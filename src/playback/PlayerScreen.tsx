@@ -628,7 +628,9 @@ function PlayingView({
       : skipPill !== null || !bufferingPill.visible
         ? {
             shown: skipPill !== null,
-            holdsFocus: skipPill !== null && skip.focusWindow,
+            // The skip pill holds the focus for as long as it shows, so OK skips the whole segment.
+            holdsFocus: skipPill !== null,
+            appeared: skipPill !== null ? skip.key : null,
             activate: skip.activate,
             dismiss: skip.dismiss,
           }
@@ -932,7 +934,7 @@ function PlayingView({
         <SkipPillButton
           pill={skipPill}
           focused={controls.focus === 'pill'}
-          filling={skip.focusWindow}
+          filling={skipPill.mode === 'watch'}
           raised={controls.visible}
           onActivate={skip.activate}
           onFocus={() => controls.setFocus('pill')}

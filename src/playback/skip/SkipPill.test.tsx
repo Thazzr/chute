@@ -21,6 +21,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
+import { PILL_MS } from './useSkipPill';
 
 type S = components['schemas'];
 
@@ -131,7 +132,8 @@ describe('the skip pill in ask mode', () => {
     expect(pill()).toHaveTextContent('Skip intro');
     expect(pillFocused()).toBe(true);
     expect(pill()).toHaveFocus();
-    expect(screen.getByTestId('player-skip-fill')).toBeInTheDocument();
+    // A skip pill has no fill: it holds the focus while it shows, not for 5 s.
+    expect(screen.queryByTestId('player-skip-fill')).toBeNull();
     tap(K.ok);
     expect(state.seeks).toEqual([60]);
     // OK on the pill is the pill's, not a play or pause.
@@ -141,27 +143,28 @@ describe('the skip pill in ask mode', () => {
     expect(isOpen()).toBe(false);
   });
 
-  it('leaves the pill visible but gives the focus back to the video after 5 s; OK then toggles play', async () => {
+  it('holds the focus for as long as the segment lasts, so OK skips late into it', async () => {
     const { state, at } = await mount({ list: [INTRO] });
     at(10);
-    advance(4999);
+    advance(PILL_MS - 1);
     expect(pillFocused()).toBe(true);
     advance(1);
-    expect(pill()).toBeInTheDocument();
-    expect(pillFocused()).toBe(false);
-    expect(screen.queryByTestId('player-skip-fill')).toBeNull();
+    expect(pillFocused()).toBe(true);
+    advance(60_000);
+    at(50);
+    expect(pillFocused()).toBe(true);
+    expect(pill()).toHaveFocus();
     tap(K.ok);
-    expect(isOpen()).toBe(true);
-    expect(state.play).toHaveBeenCalledTimes(1);
-    expect(state.seeks).toEqual([]);
-    expect(pill()).toBeInTheDocument();
+    expect(state.seeks).toEqual([60]);
+    expect(state.play).not.toHaveBeenCalled();
+    expect(isOpen()).toBe(false);
   });
 
   it('takes the focus from a pointer that moves over it, not from one that only rests on it', async () => {
     const { at } = await mount({ list: [INTRO] });
     at(10);
-    advance(5000);
-    tap(K.up);
+    tap(K.down); // opens the overlay on the pill
+    tap(K.down); // the scrubber
     expect(pillFocused()).toBe(false);
     fireEvent.mouseEnter(pill()!);
     expect(pillFocused()).toBe(false);
@@ -172,8 +175,8 @@ describe('the skip pill in ask mode', () => {
   it('is reached with Right from the last button, activates with OK, and Left goes back', async () => {
     const { state, at } = await mount({ list: [INTRO] });
     at(10);
-    advance(5000);
-    tap(K.up); // opens the overlay on the scrubber
+    tap(K.up); // opens the overlay on the pill
+    tap(K.down); // scrubber
     tap(K.down); // play/pause
     tap(K.right); // forward
     tap(K.right); // info, the last button
@@ -325,6 +328,150 @@ describe('intro mode', () => {
     advance(5000);
     at(30);
     expect(state.seeks).toEqual([60]);
+  });
+});
+
+const MEDIA = { rewind: 412, blue: 406 };
+const osdFocus = (name: string) =>
+  document.querySelector(`[data-focus-key="${name}"]`)?.getAttribute('data-focused') === 'true';
+
+describe('where the focus goes when a skip pill appears', () => {
+  it('moves to the pill from the scrubber of an open overlay', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    tap(K.up);
+    expect(osdFocus('scrubber')).toBe(true);
+    at(10);
+    expect(isOpen()).toBe(true);
+    expect(pillFocused()).toBe(true);
+    expect(osdFocus('scrubber')).toBe(false);
+    expect(pill()).toHaveFocus();
+  });
+
+  it('moves to the pill from a button of the row', async () => {
+    const { at, state } = await mount({ list: [INTRO] });
+    tap(K.up);
+    tap(K.down);
+    expect(osdFocus('playPause')).toBe(true);
+    at(10);
+    expect(pillFocused()).toBe(true);
+    expect(osdFocus('playPause')).toBe(false);
+    tap(K.ok);
+    expect(state.seeks).toEqual([60]);
+  });
+
+  it('returns the focus to the shown pill when the overlay hides by itself', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    at(10);
+    tap(K.down); // the overlay opens on the pill
+    tap(K.down); // the scrubber
+    expect(pillFocused()).toBe(false);
+    advance(5000);
+    expect(isOpen()).toBe(false);
+    expect(pillFocused()).toBe(true);
+  });
+
+  it('stays where it is while a scrub runs', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    tap(K.up);
+    tap(MEDIA.rewind);
+    await vi.waitFor(() => expect(screen.getByTestId('player-scrub')).toBeInTheDocument());
+    at(10);
+    expect(pill()).toBeInTheDocument();
+    expect(pillFocused()).toBe(false);
+  });
+
+  it('stays where it is while a skip waits for its commit', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    tap(K.up);
+    tap(K.right); // a tap on the scrubber adds a skip, which waits for its commit
+    at(10);
+    expect(pill()).toBeInTheDocument();
+    expect(pillFocused()).toBe(false);
+    expect(osdFocus('scrubber')).toBe(true);
+  });
+
+  it('stays where it is while Info is open', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    tap(MEDIA.blue);
+    expect(osdFocus('info')).toBe(true);
+    at(10);
+    expect(pill()).toBeInTheDocument();
+    expect(pillFocused()).toBe(false);
+    expect(osdFocus('info')).toBe(true);
+  });
+
+  it('is taken again by the next segment after the focus was moved away', async () => {
+    const { at } = await mount({ list: [INTRO, RECAP] });
+    at(10);
+    tap(K.down);
+    tap(K.down);
+    expect(pillFocused()).toBe(false);
+    at(110);
+    expect(pill()).toHaveTextContent('Skip recap');
+    expect(pillFocused()).toBe(true);
+  });
+
+  it('is taken by "Watch intro" after an automatic skip', async () => {
+    const { at } = await mount({
+      list: [INTRO],
+      values: { 'playback.intro_skip_mode': 'always' },
+    });
+    tap(K.up);
+    tap(K.down);
+    expect(osdFocus('playPause')).toBe(true);
+    at(10);
+    expect(pill()).toHaveTextContent('Watch intro');
+    expect(pillFocused()).toBe(true);
+    expect(screen.getByTestId('player-skip-fill')).toBeInTheDocument();
+  });
+});
+
+describe('moving to and from the skip pill', () => {
+  it.each([
+    ['Up', K.up],
+    ['Down', K.down],
+  ])('%s with the overlay hidden opens it on the pill', async (_name, key) => {
+    const { at } = await mount({ list: [INTRO] });
+    at(10);
+    expect(isOpen()).toBe(false);
+    tap(key);
+    expect(isOpen()).toBe(true);
+    expect(pillFocused()).toBe(true);
+  });
+
+  it.each([
+    ['Left', K.left],
+    ['Right', K.right],
+  ])('%s with the overlay hidden still opens it on the scrubber', async (_name, key) => {
+    const { at } = await mount({ list: [INTRO] });
+    at(10);
+    tap(key);
+    expect(isOpen()).toBe(true);
+    expect(osdFocus('scrubber')).toBe(true);
+    expect(pillFocused()).toBe(false);
+  });
+
+  it('Up from the scrubber goes to the pill, Down returns, Up on the pill goes to Exit', async () => {
+    const { at } = await mount({ list: [INTRO] });
+    at(10);
+    tap(K.down);
+    tap(K.down);
+    expect(osdFocus('scrubber')).toBe(true);
+    tap(K.up);
+    expect(pillFocused()).toBe(true);
+    tap(K.down);
+    expect(osdFocus('scrubber')).toBe(true);
+    tap(K.up);
+    tap(K.up);
+    expect(osdFocus('close')).toBe(true);
+    expect(pillFocused()).toBe(false);
+  });
+
+  it('Up from the scrubber goes to Exit when there is no pill', async () => {
+    await mount({ list: [INTRO] });
+    tap(K.up);
+    tap(K.up);
+    expect(osdFocus('close')).toBe(true);
   });
 });
 

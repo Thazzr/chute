@@ -13,7 +13,7 @@ interface Props {
   pill: Pill;
   /** The pill holds the focus (the controls decide). */
   focused: boolean;
-  /** The 5 s window is running: the fill animation plays. */
+  /** "Watch intro" is running down its 5 s: the fill animation plays. */
   filling: boolean;
   /** The overlay is open: the pill stands above its controls. */
   raised: boolean;

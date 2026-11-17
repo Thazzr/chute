@@ -530,6 +530,10 @@ describe('Back in order', () => {
       ctx.state.currentTime = 10;
       fireEvent.timeUpdate(ctx.video());
       await screen.findByTestId('player-skip');
+      // The new pill holds the focus: Up opens the overlay on it, Down twice reaches Play/Pause.
+      key(KEY.up);
+      key(KEY.down);
+      key(KEY.down);
       return ctx;
     };
 

@@ -58,7 +58,10 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
 
 - **Overlay:** hides 5 s after the last key press. Exit at the top left, a full-width scrubber, the title and episode line below it, playback controls in the middle and the menu buttons on the right. Menus open above their button.
 - **Bottom-right corner:** it holds one pill at a time.
-  - The skip pill (intro, recap, credits) wins over the buffering prompt.
+  - The skip pill (intro, recap, credits, preview) wins over the buffering prompt.
+  - A new skip pill takes the focus as it appears, also while the overlay shows, unless a scrub runs, a skip waits for its commit, or a menu or Info is open (user decision 2026-11-17).
+  - While the overlay is hidden, the skip pill keeps the focus for as long as it shows, so OK skips during the whole segment. Up or Down then opens the overlay on the pill. Only "Watch intro", which lasts 5 s, shows a fill (user decision 2026-11-17).
+  - In the overlay the pill stands above the scrubber's right end: Up from the scrubber reaches it, Down returns to the scrubber, Up goes on to Exit, and Right from the last button of the row reaches it too.
   - The buffering prompt ("Lower quality" / "Keep quality") and the undo pill ("Restore quality") hold the focus for 15 s, with a countdown line along their bottom edge that freezes while playback is paused (user decision 2026-11-11).
 - **Menus and the Info panel** are slightly translucent `--surface-raised`. An applied pick closes the menu with the focus back on its button.
 

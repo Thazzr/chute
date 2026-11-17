@@ -1103,7 +1103,7 @@ h3 {
 }
 
 /* The skip pill: bottom right inside the safe area; above the controls while they are open. The
-   fill plays over the 5 s the pill holds the focus (transform only). */
+   fill plays over the 5 s "Watch intro" stays (transform only). */
 .player-skip {
   position: absolute;
   right: var(--safe-x);

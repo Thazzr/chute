@@ -49,7 +49,14 @@ interface Args {
    */
   pill: {
     shown: boolean;
+    /** While the overlay is hidden the pill holds the focus (the keys are its). */
     holdsFocus: boolean;
+    /**
+     * Identity of a skip pill that takes the focus when it appears; it changes with every new
+     * pill, also from one segment's pill straight to the next. Null for a pill that does not
+     * (the buffering prompt, the undo pill and the Up Next card time their focus themselves).
+     */
+    appeared?: string | null;
     activate(): void;
     /** Hides it (for its segment, or answers "Keep quality"); false when none was showing. */
     dismiss(): boolean;
@@ -118,8 +125,8 @@ export function usePlayerControls(args: Args): PlayerControls {
     menuOpen || landed !== null,
   );
   // A hidden overlay (also one that hid by itself when idle) leaves the focus on the video, except
-  // for a new skip pill, which holds it for its first seconds. A pill that is gone leaves the
-  // overlay's focus on the scrubber.
+  // for a pill that holds it (the skip pill for as long as it shows). A pill that is gone leaves
+  // the overlay's focus on the scrubber.
   const focus: OsdFocus = osd.visible
     ? overlayFocus === 'pill' && !args.pill.shown
       ? 'scrubber'
@@ -127,6 +134,18 @@ export function usePlayerControls(args: Args): PlayerControls {
     : args.pill.holdsFocus
       ? 'pill'
       : 'video';
+
+  // A new skip pill takes the focus also from a visible overlay, derived while rendering so it
+  // never shows one frame without it. It stays where it is during a scrub, a pending skip or an
+  // open menu or Info: the pill is then reached with the keys.
+  const appeared = args.pill.appeared ?? null;
+  const [seenPill, setSeenPill] = useState(appeared);
+  if (appeared !== seenPill) {
+    setSeenPill(appeared);
+    if (appeared !== null && scrub.state === null && skip.pending === null && !menuOpen) {
+      setFocusState('pill');
+    }
+  }
 
   const latest = useRef({ args, skip, scrub, osd, focus });
   useEffect(() => {
@@ -370,8 +389,8 @@ export function usePlayerControls(args: Args): PlayerControls {
           break;
       }
       // OK on a pill that holds the focus acts; otherwise OK toggles play at once and shows the
-      // overlay on Play/Pause. Left and Right move between a prompt's buttons; any other key only
-      // opens the overlay.
+      // overlay on Play/Pause. Left and Right move between a prompt's buttons; Up and Down open
+      // the overlay with the focus on a pill that holds it; any other key opens it on the scrubber.
       if (!wasVisible) {
         if (key === 'enter') {
           if (current === 'pill') a.pill.activate();
@@ -386,6 +405,9 @@ export function usePlayerControls(args: Args): PlayerControls {
           a.pill.move?.(key)
         ) {
           return;
+        } else if ((key === 'up' || key === 'down') && current === 'pill') {
+          setFocusState('pill');
+          o.show();
         } else openOsd();
         return;
       }
@@ -448,7 +470,8 @@ export function usePlayerControls(args: Args): PlayerControls {
         } else if (key === 'down') {
           setFocusState('playPause');
         } else if (key === 'up') {
-          setFocusState('close');
+          // The corner pill stands above the scrubber; without one the way up is Exit.
+          setFocusState(a.pill.shown ? 'pill' : 'close');
         }
         return;
       }
@@ -460,11 +483,13 @@ export function usePlayerControls(args: Args): PlayerControls {
         return;
       }
 
-      // On the corner pill, which stands right of the last button (Info is always present and last).
+      // On the corner pill, which stands right of the last button (Info is always present and last)
+      // and above the scrubber: Down returns to the scrubber, Up goes on to Exit.
       if (current === 'pill') {
         if ((key === 'left' || key === 'right') && a.pill.move?.(key)) return;
         if (key === 'left') setFocusState('info');
-        else if (key === 'up') setFocusState('scrubber');
+        else if (key === 'down') setFocusState('scrubber');
+        else if (key === 'up') setFocusState('close');
         else if (key === 'enter') a.pill.activate();
         return;
       }

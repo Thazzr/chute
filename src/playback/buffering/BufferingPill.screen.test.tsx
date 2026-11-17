@@ -467,12 +467,49 @@ describe('the pill and the rest of the player', () => {
     expect(keepButton()).toHaveAttribute('data-focused', 'true');
     tap(K.left);
     expect(lowerButton()).toHaveAttribute('data-focused', 'true');
-    // Any other key opens the overlay with the focus on the scrubber: the pill is not focused.
+    // Up opens the overlay with the focus still on the pill; Down then moves it to the scrubber.
     tap(K.up);
+    expect(lowerButton()).toHaveAttribute('data-focused', 'true');
+    tap(K.down);
     expect(lowerButton()).toHaveAttribute('data-focused', 'false');
     tap(K.right);
     expect(lowerButton()).toHaveAttribute('data-focused', 'false');
     expect(keepButton()).toHaveAttribute('data-focused', 'false');
+  });
+});
+
+describe('the focus of an open overlay when the prompt takes the corner', () => {
+  it('stays on the scrubber after a skip pill came and went', async () => {
+    const { twoStalls, at } = await mount({ segments: [INTRO] });
+    tap(K.up);
+    at(10);
+    // The skip pill took the focus; the viewer moves back to the scrubber.
+    expect(document.querySelector('[data-focus-key="pill"]')).toHaveAttribute(
+      'data-focused',
+      'true',
+    );
+    tap(K.down);
+    tap(K.up);
+    expect(document.querySelector('[data-focus-key="pill"]')).toHaveAttribute(
+      'data-focused',
+      'true',
+    );
+    tap(K.down);
+    expect(document.querySelector('[data-focus-key="scrubber"]')).toHaveAttribute(
+      'data-focused',
+      'true',
+    );
+    // The segment ends: the pill is gone, then the prompt takes the corner with the overlay open.
+    at(70);
+    expect(screen.queryByTestId('player-skip')).toBeNull();
+    twoStalls();
+    expect(prompt()).toBeInTheDocument();
+    expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'true');
+    expect(document.querySelector('[data-focus-key="scrubber"]')).toHaveAttribute(
+      'data-focused',
+      'true',
+    );
+    expect(lowerButton()).toHaveAttribute('data-focused', 'false');
   });
 });
 
@@ -497,7 +534,8 @@ describe('the pill in the full screen, round 5', () => {
   it('hovering Keep makes it the choice and moves the focus to the pill, also from the overlay', async () => {
     const { twoStalls } = await mount();
     twoStalls();
-    tap(K.up); // the overlay opens with the focus on the scrubber
+    tap(K.up); // the overlay opens with the focus still on the pill
+    tap(K.down); // the scrubber
     expect(lowerButton()).toHaveAttribute('data-focused', 'false');
     fireEvent.mouseMove(keepButton());
     expect(keepButton()).toHaveAttribute('data-focused', 'true');
@@ -508,6 +546,7 @@ describe('the pill in the full screen, round 5', () => {
     const { twoStalls } = await mount();
     twoStalls();
     tap(K.up);
+    tap(K.down);
     tap(K.down);
     // Right along the buttons until the pill has the focus.
     for (let i = 0; i < 8 && lowerButton().getAttribute('data-focused') !== 'true'; i += 1) {

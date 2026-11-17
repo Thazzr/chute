@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { activeSegmentIndex, runsToEnd, type Segment, type SegmentKind } from './segments';
 
-/** How long a new pill holds the focus, and how long "Watch intro" stays. */
+/** How long "Watch intro" stays (and its fill runs). */
 export const PILL_MS = 5000;
 
 export type IntroSkipMode = 'never' | 'ask' | 'always';
@@ -24,8 +24,12 @@ interface Args {
 
 export interface SkipPillControl {
   pill: SkipPill | null;
-  /** The pill is new (5 s): while the overlay is hidden it holds the focus. */
-  focusWindow: boolean;
+  /**
+   * Identifies the pill that shows: it changes whenever a different pill appears (the next
+   * segment's, "Watch intro" after an automatic skip, the same segment again after the pill was
+   * gone), so the controls know to give the new one the focus. Null while there is none.
+   */
+  key: string | null;
   /** OK on the pill. */
   activate(): void;
   /** Back: hides the visible pill for its segment. False when there was none. */
@@ -91,20 +95,6 @@ export function useSkipPill(args: Args): SkipPillControl {
     key = `skip:${index}`;
   }
 
-  // The focus window opens when a pill appears and closes after PILL_MS (derived while rendering,
-  // so the pill never shows one frame without its focus).
-  const [lastKey, setLastKey] = useState<string | null>(null);
-  const [windowOpen, setWindowOpen] = useState(false);
-  if (key !== lastKey) {
-    setLastKey(key);
-    setWindowOpen(key !== null);
-  }
-  useEffect(() => {
-    if (!windowOpen) return;
-    const timer = setTimeout(() => setWindowOpen(false), PILL_MS);
-    return () => clearTimeout(timer);
-  }, [windowOpen, key]);
-
   const activate = useCallback(() => {
     const { segments: list, seekTo } = latest.current;
     if (watch !== null) {
@@ -126,5 +116,5 @@ export function useSkipPill(args: Args): SkipPillControl {
     return true;
   }, [pill, watch, index]);
 
-  return { pill, focusWindow: pill !== null && windowOpen, activate, dismiss };
+  return { pill, key, activate, dismiss };
 }
