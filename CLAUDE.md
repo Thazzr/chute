@@ -87,7 +87,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 
 ## MemPalace (project memory)
 
-A local MemPalace server is attached to this session as an MCP server (`palace_query` / `palace_exec`). This project's wing is `wing_silo_lg`. Hooks file sessions into `sessions` continuously.
+A local MemPalace server is attached to this session as an MCP server (`palace_query` / `palace_exec`). This project's wing is `wing_silo_lg`. Hooks file sessions continuously into the project wing `silo_tv`; sessions before 2026-11-17 are in `sessions`.
 
 - **Before stating anything about earlier decisions,** search first: `palace_query FIND "…" IN wing_silo_lg LIMIT 5`. If nothing turns up, say so and invent nothing.
 - **Quote what you find verbatim**; do not paraphrase.
@@ -115,7 +115,10 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - The **transport layer** (`src/api/transport/`) keeps the JS service as a fallback (launch parameter `transport=service`) until older webOS versions (6, 22, 23) are probed too.
   - `<video>`, `<img>` and `<track>` load directly; media elements are not subject to CORS.
 - **Device facts** (first test TV, 2026-11-08): webOS 24, Chrome 120, window 1920×1080 at device pixel ratio 2 on a 3840×2160 panel. The JS service runs on Node v16.20.2 there, and `message.sender` is exactly the app ID. The codec matrix and HDR flags are stored in the project memory; the device profile must read them on each TV, never assume them.
-- **Device identifiers are private:** `com.webos.service.config/getConfigs` with wildcards returns the TV's serial number among ~300 keys. The probe may show it on screen for diagnostics, but app code queries only named keys (e.g. `tv.model.supportHDR`, `tv.model.supportDolbyVisionHDR`, `tv.config.supportDolbyTVATMOS`) and never sends device identifiers anywhere.
+  - **The same TV after a firmware update** (probe 2026-11-17: firmware 43.22.72, `sdkVersion` 11.2.0): Chrome 132, window 1920×1080 at device pixel ratio **1**, JS service on Node v20.12.2. Codec matrix and CORS verdict unchanged.
+  - A firmware update can change the device pixel ratio, so the panel's resolution comes from the webOS device info (`screenWidth`/`screenHeight`), not from CSS pixels × ratio.
+- **Device identifiers are private:** `com.webos.service.config/getConfigs` with wildcards returns the TV's serial number among ~300 keys. The probe may show it on screen for diagnostics, but app code queries only named keys (e.g. `tv.model.supportHDR`, `tv.config.supportDolbyHDRContents`, `tv.config.supportDolbyTVATMOS`) and never sends device identifiers anywhere.
+  - Since the 2026-11-17 firmware, `getConfigs` refuses wildcards and some named keys (`errorCode` -6, e.g. `tv.model.supportDolbyVisionHDR`), and one refused key fails the whole call. App code therefore asks for each key in a call of its own.
 - **JS service code** (if needed) runs on the TV's own Node.js, which is old on older TVs: plain CommonJS JavaScript, ES2019 at most, no optional chaining.
 - **`requiredACG`** (ACG permission groups in `appinfo.json`) is mandatory for the Seller Lounge eligibility check from webOS 27 on, and enforced for every Luna call once present (webOS 26 can enforce it for testing; 25 and lower ignore it). Before the first store submission, `appinfo.json` declares every ACG group the app and its JS service use (`[]` if none), and every new Luna call adds its group in the same change. Until the TV probe has shown which calls we keep, the field stays out.
 - **JS service security:** the bundled service may be called by any app on the TV. It only serves our own app (caller check on `message.sender`), only proxies to `/api/v2/`, never to the TV itself or link-local addresses, and never logs headers or bodies.
@@ -128,7 +131,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Virtualize long rows and grids.
   - Request images at a fitting width (`poster_width`, `backdrop_width`, …).
   - No `backdrop-filter`, no large shadow animations, no layout animations; animate only `transform`/`opacity`.
-  - Whatever moves or scales over pictures sits on a permanent compositor layer (`will-change`), e.g. every card's art. The TV rasters at 4K (device pixel ratio 2): without the layer, a focus move re-rasters the whole row with its pictures (Home walk on the TV, 2026-11-12: 11 instead of 37 frames per second).
+  - Whatever moves or scales over pictures sits on a permanent compositor layer (`will-change`), e.g. every card's art. A TV at device pixel ratio 2 (the test TV before its 2026-11-17 firmware) rasters at 4K: without the layer, a focus move re-rasters the whole row with its pictures (Home walk on the TV, 2026-11-12: 11 instead of 37 frames per second).
   - A hidden element that stays mounted (the carousel under the focused card) runs no animation and paints nothing (`visibility: hidden`), or it keeps compositor layers.
 - **Screen:** The layout is designed for 1920×1080 and scales to 1280×720. Safe area: 5 % margin.
 
