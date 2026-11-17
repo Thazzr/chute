@@ -2,7 +2,7 @@ import { mapKey } from '../shared/keys';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
 import { localKeyValueStore } from '../shared/storage';
 import type { Platform } from '../types';
-import { readDeviceInfo, readHdrConfig, readPlatformVersion } from './device';
+import { readDeviceInfo, readHdrConfig, readPanelSize, readPlatformVersion } from './device';
 import { onRelaunch, readLaunchParams } from './launchParams';
 import { openYouTubeVideo } from './youtube';
 import { serviceFetch, servicePing } from './serviceFetch';
@@ -19,6 +19,7 @@ export const webosPlatform: Platform = {
   readDeviceInfo,
   readHdrConfig,
   readPlatformVersion,
+  readPanelSize,
   readLaunchParams,
   onRelaunch,
   mapKey,

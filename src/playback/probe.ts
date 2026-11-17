@@ -9,6 +9,7 @@ export async function collectProfileProbe(): Promise<ProfileProbe> {
   return {
     media: platform.probeMedia(),
     display: platform.probeDisplay(),
+    panel: platform.readPanelSize(),
     hdr,
     siloPlatform: platform.siloPlatformId,
     isTv: platform.isTv,

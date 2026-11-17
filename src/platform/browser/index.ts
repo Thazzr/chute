@@ -17,6 +17,7 @@ export const browserPlatform: Platform = {
   readDeviceInfo: () => Promise.resolve({ platform: 'browser', ...readBasicDeviceInfo() }),
   readHdrConfig: () => Promise.resolve({ ...NO_HDR }),
   readPlatformVersion: () => null,
+  readPanelSize: () => null,
   readLaunchParams: queryParams,
   // A browser tab is never launched again with new parameters.
   onRelaunch: () => () => undefined,

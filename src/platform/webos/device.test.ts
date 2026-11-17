@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromeMajorFromUserAgent } from '../shared/deviceBasics';
-import { readDeviceInfo, readHdrConfig, readPlatformVersion } from './device';
+import { readDeviceInfo, readHdrConfig, readPanelSize, readPlatformVersion } from './device';
 import { fake, installFakeBridge } from '../../test/fakeBridge';
 
 const SYSTEM_INFO = 'luna://com.webos.service.tv.systemproperty/getSystemInfo';
@@ -97,37 +97,78 @@ describe('readPlatformVersion', () => {
 
 describe('readHdrConfig', () => {
   const NONE = { known: false, hdr: false, dolbyVision: false, atmos: false };
+  const HDR = 'tv.model.supportHDR';
+  const DV = 'tv.model.supportDolbyVisionHDR';
+  const DV_CONTENTS = 'tv.config.supportDolbyHDRContents';
+  const ATMOS = 'tv.config.supportDolbyTVATMOS';
+  const REFUSED = JSON.stringify({
+    returnValue: false,
+    errorCode: -6,
+    errorText: 'Access denied error',
+  });
 
-  it('queries exactly the three named keys and never a wildcard', async () => {
+  /** Answers each single-key call from `answers`; a key missing there is refused. */
+  function answerKeys(answers: Record<string, unknown>) {
     installFakeBridge();
-    fake.responders.set(CONFIGS, () =>
-      JSON.stringify({
-        returnValue: true,
-        configs: {
-          'tv.model.supportHDR': true,
-          'tv.model.supportDolbyVisionHDR': false,
-          'tv.config.supportDolbyTVATMOS': true,
-        },
-      }),
-    );
-    const config = await readHdrConfig();
-    expect(fake.calls).toHaveLength(1);
-    expect(fake.calls[0]?.uri).toBe(CONFIGS);
-    expect(fake.calls[0]?.params).toEqual({
-      configNames: [
-        'tv.model.supportHDR',
-        'tv.model.supportDolbyVisionHDR',
-        'tv.config.supportDolbyTVATMOS',
-      ],
+    fake.responders.set(CONFIGS, (params) => {
+      const key = (params as { configNames: string[] }).configNames[0] ?? '';
+      return key in answers
+        ? JSON.stringify({ returnValue: true, configs: { [key]: answers[key] } })
+        : REFUSED;
     });
-    expect(JSON.stringify(fake.calls[0]?.params)).not.toContain('*');
+  }
+
+  it('makes one call per named key and never a wildcard', async () => {
+    answerKeys({ [HDR]: true, [DV]: false, [DV_CONTENTS]: false, [ATMOS]: true });
+    const config = await readHdrConfig();
+    expect(fake.calls).toHaveLength(4);
+    expect(fake.calls.every((c) => c.uri === CONFIGS)).toBe(true);
+    expect(fake.calls.map((c) => c.params)).toEqual([
+      { configNames: [HDR] },
+      { configNames: [DV] },
+      { configNames: [DV_CONTENTS] },
+      { configNames: [ATMOS] },
+    ]);
+    expect(JSON.stringify(fake.calls.map((c) => c.params))).not.toContain('*');
     expect(config).toEqual({ known: true, hdr: true, dolbyVision: false, atmos: true });
+  });
+
+  it('reads the new firmware case: DolbyVisionHDR refused, the other keys true', async () => {
+    answerKeys({ [HDR]: true, [DV_CONTENTS]: true, [ATMOS]: true });
+    expect(await readHdrConfig()).toEqual({
+      known: true,
+      hdr: true,
+      dolbyVision: true,
+      atmos: true,
+    });
+  });
+
+  it('counts Dolby Vision from supportDolbyVisionHDR alone', async () => {
+    answerKeys({ [HDR]: true, [DV]: true, [DV_CONTENTS]: false });
+    expect((await readHdrConfig()).dolbyVision).toBe(true);
+  });
+
+  it('counts Dolby Vision from supportDolbyHDRContents alone', async () => {
+    answerKeys({ [HDR]: true, [DV]: false, [DV_CONTENTS]: true });
+    expect((await readHdrConfig()).dolbyVision).toBe(true);
+  });
+
+  it('is unknown when supportHDR is refused, but still reads the other keys', async () => {
+    answerKeys({ [DV]: true, [ATMOS]: true });
+    expect(await readHdrConfig()).toEqual({
+      known: false,
+      hdr: false,
+      dolbyVision: true,
+      atmos: true,
+    });
   });
 
   it('takes the string "true" as true and a missing key as false', async () => {
     installFakeBridge();
-    fake.responders.set(CONFIGS, () =>
-      JSON.stringify({ returnValue: true, configs: { 'tv.model.supportHDR': 'true' } }),
+    fake.responders.set(CONFIGS, (params) =>
+      (params as { configNames: string[] }).configNames[0] === HDR
+        ? JSON.stringify({ returnValue: true, configs: { [HDR]: 'true' } })
+        : JSON.stringify({ returnValue: true, configs: {} }),
     );
     expect(await readHdrConfig()).toEqual({
       known: true,
@@ -137,13 +178,35 @@ describe('readHdrConfig', () => {
     });
   });
 
-  it('yields all false when the call fails', async () => {
+  it('yields all false when every call fails', async () => {
     installFakeBridge();
-    fake.responders.set(CONFIGS, () => JSON.stringify({ returnValue: false, errorText: 'denied' }));
+    fake.responders.set(CONFIGS, () => REFUSED);
     expect(await readHdrConfig()).toEqual(NONE);
   });
 
   it('yields all false without a Luna bridge', async () => {
     expect(await readHdrConfig()).toEqual(NONE);
+  });
+});
+
+describe('readPanelSize', () => {
+  it('reads the panel from the launch-time device info', () => {
+    window.webOSSystem = { deviceInfo: '{"screenWidth":3840,"screenHeight":2160}' };
+    expect(readPanelSize()).toEqual({ width: 3840, height: 2160 });
+  });
+
+  it.each([
+    ['no device info', undefined],
+    ['unparsable device info', 'not json'],
+    ['a JSON array', '[3840,2160]'],
+    ['no size', '{"modelName":"OLED"}'],
+    ['no height', '{"screenWidth":3840}'],
+    ['a zero width', '{"screenWidth":0,"screenHeight":2160}'],
+    ['a negative height', '{"screenWidth":3840,"screenHeight":-1}'],
+    ['a string width', '{"screenWidth":"3840","screenHeight":2160}'],
+    ['a string height', '{"screenWidth":3840,"screenHeight":"2160"}'],
+  ])('is null for %s', (_name, deviceInfo) => {
+    if (deviceInfo !== undefined) window.webOSSystem = { deviceInfo };
+    expect(readPanelSize()).toBeNull();
   });
 });

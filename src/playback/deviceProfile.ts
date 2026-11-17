@@ -13,6 +13,8 @@ export interface ProfileProbe {
   media: ProbeRow[];
   display: DisplayInfo;
   hdr: HdrConfig;
+  /** `Platform.readPanelSize()`: the physical panel in device pixels, null when unknown. */
+  panel: { width: number; height: number } | null;
   /** `Platform.siloPlatformId`: what the server is told about this device. */
   siloPlatform: string;
   /** `Platform.isTv`: hardware decoding and native containers apply. */
@@ -120,9 +122,14 @@ function anyHdr(hdr: Hdr): boolean {
   return hdr.hdr10 || hdr.hlg || hdr.dolby_vision_profiles.length > 0;
 }
 
-/** The panel's resolution class: CSS pixels times the device pixel ratio. */
-function maxResolution(display: DisplayInfo): string {
-  const lines = Math.min(display.width, display.height) * display.devicePixelRatio;
+/**
+ * The panel's resolution class. The platform's own panel size wins; without one it is the CSS
+ * size times the device pixel ratio.
+ */
+function maxResolution(display: DisplayInfo, panel: ProfileProbe['panel']): string {
+  const lines = panel
+    ? Math.min(panel.width, panel.height)
+    : Math.min(display.width, display.height) * display.devicePixelRatio;
   if (lines >= 2160) return '2160p';
   if (lines >= 1440) return '1440p';
   if (lines >= 1080) return '1080p';
@@ -161,7 +168,7 @@ export function buildClientCapabilities(probe: ProfileProbe): ClientCapabilities
     codecs_video_hardware: probe.isTv ? codecsVideo : [],
     codecs_audio: audioCodecs(probe),
     containers,
-    max_resolution: maxResolution(probe.display),
+    max_resolution: maxResolution(probe.display, probe.panel),
     hdr: anyHdr(hdr),
     hdr_details: hdr,
     video_decode: videoDecode(probe),

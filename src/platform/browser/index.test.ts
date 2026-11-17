@@ -81,6 +81,7 @@ describe('browserPlatform', () => {
       atmos: false,
     });
     expect(browserPlatform.readPlatformVersion()).toBeNull();
+    expect(browserPlatform.readPanelSize()).toBeNull();
   });
 
   it('maps Back from Escape, Backspace and 461', () => {

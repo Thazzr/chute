@@ -54,39 +54,64 @@ export async function readDeviceInfo(): Promise<DeviceInfo> {
   };
 }
 
-export const HDR_CONFIG_KEYS = [
-  'tv.model.supportHDR',
-  'tv.model.supportDolbyVisionHDR',
-  'tv.config.supportDolbyTVATMOS',
-] as const;
+const KEY_HDR = 'tv.model.supportHDR';
+const KEY_DOLBY_VISION = 'tv.model.supportDolbyVisionHDR';
+const KEY_DOLBY_HDR_CONTENTS = 'tv.config.supportDolbyHDRContents';
+const KEY_ATMOS = 'tv.config.supportDolbyTVATMOS';
 
 function flag(value: unknown): boolean {
   return value === true || value === 'true' || value === 1;
 }
 
-/**
- * Reads the three HDR and Atmos flags the device profile needs. Only these named keys are
- * queried: the wildcard dump of getConfigs also contains the TV's serial number. Any failure
- * (call refused, timeout) yields all false.
- */
-export async function readHdrConfig(): Promise<HdrConfig> {
-  const none: HdrConfig = { known: false, hdr: false, dolbyVision: false, atmos: false };
+/** One named config key, or null when the call was refused, failed or timed out. */
+async function readConfigKey(key: string): Promise<Record<string, unknown> | null> {
   try {
     const answer = await lunaCall<{ configs?: Record<string, unknown> }>(
       'luna://com.webos.service.config/getConfigs',
-      { configNames: [...HDR_CONFIG_KEYS] },
+      { configNames: [key] },
     );
     const configs = answer.configs;
-    if (!configs || typeof configs !== 'object') return none;
-    return {
-      known: true,
-      hdr: flag(configs['tv.model.supportHDR']),
-      dolbyVision: flag(configs['tv.model.supportDolbyVisionHDR']),
-      atmos: flag(configs['tv.config.supportDolbyTVATMOS']),
-    };
+    return configs && typeof configs === 'object' ? configs : null;
   } catch {
-    return none;
+    return null;
   }
+}
+
+/**
+ * Reads the HDR and Atmos flags the device profile needs. Only these named keys are queried: the
+ * wildcard dump of getConfigs also contains the TV's serial number. Each key is its own call
+ * because newer firmware refuses a whole call as soon as one of its keys is restricted (measured
+ * 2026-11-17: tv.model.supportDolbyVisionHDR answers "Access denied", -6). A refused, failed or
+ * timed-out key reads as false and does not affect the others. Dolby Vision counts when either
+ * of its two keys says so. `known` rests on the supportHDR call: the display evidence needs it.
+ */
+export async function readHdrConfig(): Promise<HdrConfig> {
+  const [hdr, dolbyVision, dolbyHdrContents, atmos] = await Promise.all([
+    readConfigKey(KEY_HDR),
+    readConfigKey(KEY_DOLBY_VISION),
+    readConfigKey(KEY_DOLBY_HDR_CONTENTS),
+    readConfigKey(KEY_ATMOS),
+  ]);
+  return {
+    known: hdr !== null,
+    hdr: flag(hdr?.[KEY_HDR]),
+    dolbyVision:
+      flag(dolbyVision?.[KEY_DOLBY_VISION]) || flag(dolbyHdrContents?.[KEY_DOLBY_HDR_CONTENTS]),
+    atmos: flag(atmos?.[KEY_ATMOS]),
+  };
+}
+
+/**
+ * The physical panel size in device pixels from the launch-time device info, or null when it is
+ * missing or not a pair of positive numbers. The window's CSS size times devicePixelRatio is not
+ * reliable for this: firmware 43 reports a ratio of 1 on a 4K panel.
+ */
+export function readPanelSize(): { width: number; height: number } | null {
+  const info = parseDeviceInfo();
+  const width = info?.screenWidth;
+  const height = info?.screenHeight;
+  if (typeof width !== 'number' || typeof height !== 'number') return null;
+  return width > 0 && height > 0 ? { width, height } : null;
 }
 
 /** The webOS platform version from the launch-time device info, when present. */

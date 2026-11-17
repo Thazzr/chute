@@ -38,7 +38,10 @@ export interface DeviceInfo {
 
 /** The TV's own HDR and audio flags, from named config keys only. */
 export interface HdrConfig {
-  /** True when the TV answered the config call; false means "unknown", not "unsupported". */
+  /**
+   * True when the TV answered the supportHDR call, the flag the display evidence rests on; false
+   * means "unknown", not "unsupported". The other flags read false when their own call failed.
+   */
   known: boolean;
   hdr: boolean;
   dolbyVision: boolean;
@@ -94,6 +97,8 @@ export interface Platform {
   readHdrConfig(): Promise<HdrConfig>;
   /** The platform's OS version for server-side diagnostics, or null when unknown. */
   readPlatformVersion(): string | null;
+  /** The physical panel in device pixels when the platform reports it, otherwise null. */
+  readPanelSize(): { width: number; height: number } | null;
 
   /** Launch parameters of this start (platform launch parameters merged with the query string). */
   readLaunchParams(): Record<string, unknown>;

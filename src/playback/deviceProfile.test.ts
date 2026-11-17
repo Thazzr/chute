@@ -575,6 +575,16 @@ describe('max_resolution', () => {
     expect(resolution(display(w, h, dpr))).toBe(expected);
   });
 
+  it('uses the panel size over the display when the platform reports one', () => {
+    const caps = (panel: { width: number; height: number } | null, d: DisplayInfo) =>
+      buildClientCapabilities(tvProbe({ display: d, panel })).max_resolution;
+    expect(caps({ width: 3840, height: 2160 }, display(1920, 1080, 1))).toBe('2160p');
+    expect(caps({ width: 1920, height: 1080 }, display(1920, 1080, 2))).toBe('1080p');
+    expect(caps({ width: 2160, height: 3840 }, display(1920, 1080, 1))).toBe('2160p');
+    expect(caps(null, display(1920, 1080, 1))).toBe('1080p');
+    expect(caps(null, display(1920, 1080, 2))).toBe('2160p');
+  });
+
   it('uses the shorter side, so a rotated or very wide panel is not overrated', () => {
     expect(resolution(display(3840, 1080, 1))).toBe('1080p');
     expect(resolution(display(1080, 3840, 1))).toBe('1080p');

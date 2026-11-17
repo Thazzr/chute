@@ -27,6 +27,11 @@ describe('webosPlatform', () => {
     expect(fake.calls.map((c) => c.uri)).toContain('luna://com.webos.service.config/getConfigs');
   });
 
+  it('reads the panel size from the device info', () => {
+    window.webOSSystem = { deviceInfo: '{"screenWidth":3840,"screenHeight":2160}' };
+    expect(webosPlatform.readPanelSize()).toEqual({ width: 3840, height: 2160 });
+  });
+
   it('sends proxyFetch and proxyPing to the JS service through Luna', async () => {
     installFakeBridge();
     fake.responders.set(`luna://${SERVICE_ID}/fetch`, () =>
