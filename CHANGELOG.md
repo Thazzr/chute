@@ -12,6 +12,11 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 ### Changed
 
 - **settings**: The auto-play save test checks the row after the server's answer
+- **claude**: Record the firmware's device changes and the new MemPalace wing
+
+### Fixed
+
+- **playback**: Keep HDR, Dolby Vision and 4K in the device profile on new LG firmware
 
 ## [0.4.0] - 2026-11-13
 
