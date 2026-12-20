@@ -80,6 +80,8 @@ describe('openSealedStore', () => {
     expect(everything).not.toContain('refresh-token-9f3a');
     expect(everything).not.toContain(btoa('refresh-token-9f3a'));
     expect([...deps.backing.map.keys()]).toEqual([SEALED_RECORD_KEY]);
+    // The literal name is pinned: a changed name would orphan every stored sign-in.
+    expect([...deps.backing.map.keys()]).toEqual(['chute.sealed.v1']);
   });
 
   it('writes a versioned record with a fresh iv for every write', async () => {

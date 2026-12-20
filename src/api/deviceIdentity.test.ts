@@ -23,6 +23,18 @@ describe('getDeviceId', () => {
     expect(getDeviceId()).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  it('keeps a valid id stored under chute.deviceId untouched', () => {
+    localStorage.setItem('chute.deviceId', 'stored-id_1.2:3');
+    expect(getDeviceId()).toBe('stored-id_1.2:3');
+    expect(localStorage.getItem('chute.deviceId')).toBe('stored-id_1.2:3');
+  });
+
+  it('writes a fresh id under chute.deviceId and under no other key', () => {
+    const id = getDeviceId();
+    expect(localStorage.getItem('chute.deviceId')).toBe(id);
+    expect(Object.keys({ ...localStorage })).toEqual(['chute.deviceId']);
+  });
+
   it('differs between installations', () => {
     const first = getDeviceId();
     localStorage.clear();
