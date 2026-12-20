@@ -10,7 +10,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 
 - ✅ Project scaffold: Vite, React, TypeScript, ESLint/Prettier, Vitest, Playwright, i18n basics
 - ✅ Tooling: `tools/verify.ps1` with self-tests, `tools/update-changelog.ps1`, webOS CLI
-- 🟨 Build for webOS 6: one classic script, Chromium 79 syntax, polyfills; `appinfo.json`, placeholder icons (runs on webOS 24; webOS 6 not yet tested on hardware, and the styles are not safe for Chromium 79 yet, see *Hardening*)
+- 🟨 Build for webOS 6: one classic script, Chromium 79 syntax, polyfills; `appinfo.json`, placeholder icons (runs on webOS 24 and 26; webOS 6 not tested on hardware, and the styles are not safe for Chromium 79, see *Later – older TVs*)
 - ✅ Install and launch the app on the TV (webOS 24, 2026-11-08)
 - ✅ CORS test on the TV: webOS does not enforce CORS for the packaged app, so the app talks to Silo directly; the JS service works as a fallback (Node v16 on webOS 24)
 - ✅ Generated API client from Silo's OpenAPI, transport layer, required headers, token refresh
@@ -166,21 +166,16 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
   - 🟨 the subtitle appearance as the web's dialog, saved for the profile on all devices as the web app does
 - ❌ Sleep timer: dropped (user decision 2026-11-10). LG TVs have a sleep timer of their own, and the progress reported every 10 s keeps the resume point when the TV turns off.
 
-## Hardening – older TVs and store permissions (before Phase 4)
+## Hardening – store permissions and measured times (before Phase 4)
 
 Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
 
-- ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
-  - flex `gap` (Chrome 84) stands in 77 rules (57 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
-  - `inset` (Chrome 87) stays as written where it holds a `var()`, in one rule: the search screen's own position (the scrim of the library stage was the second and lost its `inset` with the new library header). It is written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the others
-  - the one `:is()` selector (Chrome 88) needs nothing: the build gives it a `:-webkit-any()` twin
-  - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `inset`, `aspect-ratio`, `:where()`, `:focus-visible`, `:has()`, an `:is()` without its twin)
 - ⬜ HDR and Dolby Vision detection that survives `requiredACG`: a TV probe with the field declared shows which Luna calls still answer. Hopper reports that webOS 26 refuses the config service to an app that declares the field, and LG lists no group for that service. Where the engine knows the `dynamic-range` media query it becomes the fallback, and the device profile claims nothing the TV did not confirm
 - ⬜ The stored refresh token encrypted with WebCrypto: AES-GCM under a non-extractable key kept in IndexedDB. It needs no Luna call and no ACG group, so it works on every webOS version (see *Release*)
 - 🟨 Start and seek times measured on the TV and held against budgets before each release: cold launch, opening a title, the start of direct play and of HLS, a seek, held arrow keys on Home
   - ✅ the navigation on Home: `npm run tv:measure` (2026-12-20, checked against a recording of the real remote)
   - ⬜ cold launch, opening a title, the start of direct play and of HLS, a seek
-  - ⬜ the budgets, once older TVs have been measured too
+  - ⬜ the budgets, from the test TV's numbers
 - ⬜ To investigate: the TV's own HLS player once more. Our probe on webOS 26 found that it cannot read Silo's transcode playlists (`EXT-X-DEFINE`); Hopper plays Silo's HLS through it on webOS 22 and measured a start of 4.4–5.0 s there, against 7.2–11.8 s through hls.js. Our hls.js start is measured first
 - ⬜ To investigate: what happens when the Home key hides the app during playback. Today it pauses and reports; webOS may end a hidden app without notice, and a session left paused runs into the server's paused timeout
 
@@ -266,7 +261,7 @@ LG Content Store:
 - ⬜ Demo Silo server for LG's testers: reachable from the internet, with a reviewer account and legally shareable content (e.g. Blender open movies). Candidate: Silo's public demo server, which Hopper's submission names as its reviewer server; ask its operator first
 - ⬜ Privacy policy (what the app stores on the TV and sends to the user's own server) and a support page as the seller contact, both published with GitHub Pages
 - ⬜ Submission material: screenshots, UX scenario, filled-in self-checklist (always the current form from Seller Lounge)
-- ⬜ Device tests on as many webOS versions as possible (6, 22, 23, 24, 25). Known risk to check on webOS 22: Hopper reports that Media Source Extensions refuse Dolby audio (AC-3, E-AC-3) there in a buffer shared with video, which is how hls.js plays it
+- ⬜ Device tests on as many webOS versions as possible (24, 25 and newer; 6, 22 and 23 once older TVs are wanted, see *Later – older TVs*). Known risk to check on webOS 22: Hopper reports that Media Source Extensions refuse Dolby audio (AC-3, E-AC-3) there in a buffer shared with video, which is how hls.js plays it
 - ✅ For sideloading meanwhile: [`docs/install.md`](install.md) walks users through Developer Mode and installing a release with webOS Dev Manager, without a command line, including how to keep Developer Mode from expiring; installing from source is in [`docs/development.md`](development.md#install-it-on-a-tv)
 
 ## Where the TV differs from Silo's web app
@@ -293,6 +288,18 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **Card badges in one look:** the profile's badge style (classic, pill, plate, …) only decides whether a badge shows its icon; every badge is drawn in one style with 20 px text. Brand wordmarks (Dolby Vision, Dolby Atmos, HDR10, AV1) stay text, because the app's icons come from Lucide only.
 - **Playback speed** is left out (see Phase 3): the TV's video element cannot play at another speed cleanly.
 - **Extras of a TV app** that the web app has no counterpart for (user decision 2026-12-20): the time of day in the top bar, a screensaver, and diagnostics with "Report a problem" on the TV.
+
+## Later – older TVs (not planned for now)
+
+Left out for now (user decision 2026-12-20): TVs with an older browser engine than the test TV are not needed yet. The app is developed and tested on the test TV (webOS 24 and 26). The build still compiles the script for Chromium 79 and the gate still checks it, because that costs nothing; the work below waits until older TVs are wanted.
+
+- ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
+  - flex `gap` (Chrome 84) stands in 77 rules (57 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
+  - `inset` (Chrome 87) stays as written where it holds a `var()`, in one rule: the search screen's own position (the scrim of the library stage was the second and lost its `inset` with the new library header). It is written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the others
+  - the one `:is()` selector (Chrome 88) needs nothing: the build gives it a `:-webkit-any()` twin
+  - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `inset`, `aspect-ratio`, `:where()`, `:focus-visible`, `:has()`, an `:is()` without its twin)
+- ⬜ Start and seek times measured on older TVs, and the budgets held against them
+- ⬜ Device tests on webOS 6, 22 and 23 (see *Release*)
 
 ## Deliberately not planned
 

@@ -104,14 +104,15 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 ## webOS platform rules
 
 - **Target platform: webOS TV 6.0 and newer** (LG from 2021). Its web engine is Chromium 79; webOS 22 ships Chromium 87, 23 Chromium 94, 24 Chromium 108.
+  - **Older TVs are left out for now** (user decision 2026-12-20): the app is developed and tested for the test TV (webOS 24 and 26). The script rules below stay, because the build and the gate already hold them at no cost. Work that only older engines need (CSS stand-ins, tests on an old Chromium, device tests on webOS 6, 22 and 23) waits in `docs/roadmap.md` → *Later – older TVs*.
 - **Syntax:** The bundle must not contain syntax that Chromium 79 does not know.
   - Vite builds with `build.target: 'chrome79'`, which lowers `?.`/`??` and class fields.
   - `es-check es2019` checks the built bundle in the gate.
 - **APIs newer than Chromium 79** (`Array.prototype.at`, `Object.hasOwn`, `structuredClone`, `String.prototype.replaceAll`, `Promise.any`, …) come from `core-js/stable`, imported first in `src/polyfills.ts`. Web APIs that core-js does not cover (e.g. `Intl.DisplayNames`, `AbortSignal.timeout`) must not be used without a check against Chrome 79 and a fallback.
 - **CSS newer than Chromium 79** is lowered by the build only in part (audit of the built stylesheet, 2026-12-20).
   - Vite's CSS step (Lightning CSS, with the same target) writes `inset` out as `top`/`right`/`bottom`/`left` and gives `:is()` a `:-webkit-any()` twin.
-  - It leaves a shorthand that holds a `var()` as written (`inset: var(--bar-h) 0 0`; `inset` is Chrome 87), and everything it cannot express: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio` and `:where()` (88), `:has()` (105). Those need a stand-in or stay out.
-  - The existing styles still use flex `gap` (77 rules) and `inset` with a `var()` (one rule, the search screen) without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
+  - It leaves a shorthand that holds a `var()` as written (`inset: var(--bar-h) 0 0`; `inset` is Chrome 87), and everything it cannot express: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio` and `:where()` (88), `:has()` (105). Until older TVs are wanted, flex `gap` and `inset` are written as they are (a generated stand-in can cover them later); the others stay out, because nothing can stand in for them afterwards.
+  - The existing styles still use flex `gap` (77 rules) and `inset` with a `var()` (one rule, the search screen) without one; the stand-in and the gate check wait in `docs/roadmap.md` → *Later – older TVs*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
   - The bundle check fails on `type="module"`, `crossorigin`, absolute paths or more than one JS file.

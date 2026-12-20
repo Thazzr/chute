@@ -76,7 +76,7 @@ Early development; there is no release yet. The goal is a listing in the LG Cont
 | 1 · Foundation | servers, sign-in, profiles, app shell, TV navigation | 🟨 on the TV (all flows, 2026-11-11); loading, empty and error states still to finish |
 | 2 · Browse | home, libraries, detail pages, search, person pages, extras | 🟨 mostly on the TV; the detail pages after Silo's web app and the featured hero are built and partly checked there; AI translation still to check |
 | 3 · Player | playback, the overlay after Silo's web player, skips, quality, audio and subtitles, Up Next and the end screen | 🟨 released in v0.4.0; on the TV (2026-11-13): direct play with seeking, HLS, auto-play and the end screen; HDR titles still to check |
-| Hardening | styles for the oldest TVs (Chromium 79), HDR detection under store permissions, an encrypted sign-in, measured start times | ⬜ next, before Phase 4 |
+| Hardening | HDR detection under store permissions, an encrypted sign-in, measured start times | ⬜ next, before Phase 4 |
 | 4 · Personal | For You, calendar, watchlist, requests, profile settings, shuffle, subtitle search, card actions on a held OK | ⬜ planned |
 | 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics, the phone app as a remote | ⬜ planned |
 | 6 · Samsung Tizen | the same app for Samsung TVs | ⬜ after the LG release |
@@ -85,7 +85,7 @@ Every feature and its state: [roadmap](docs/roadmap.md).
 
 ## Try it on your TV
 
-It is not in the LG Content Store yet. You can install it on an LG TV from 2021 or later (webOS 6 and newer) in Developer Mode, from the file of a [release](https://github.com/Thazzr/silo-tv/releases/latest), with a desktop program and no command line. You need a Silo server.
+It is not in the LG Content Store yet. It is developed and tested on a 2024 LG TV (webOS 24 and 26); it is compiled for TVs from 2021 on (webOS 6), but its layout is not adapted to their older browser engines yet, and they are untested. You can install it in Developer Mode, from the file of a [release](https://github.com/Thazzr/silo-tv/releases/latest), with a desktop program and no command line. You need a Silo server.
 
 → **[Install silo-tv on your LG TV](docs/install.md)**, step by step
 
