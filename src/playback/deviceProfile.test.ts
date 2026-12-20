@@ -5,6 +5,7 @@ import {
   browserRows,
   hdrFlags,
   noFlags,
+  tvDisplay,
   tvProbe,
   tvRows,
 } from '../test/profileFixtures';
@@ -263,7 +264,12 @@ describe('buildPlaybackContext', () => {
       hdr_evidence: 'exact',
       hdr_types: context.output.hdr_details,
     });
-    const unknown = buildPlaybackContext(tvProbe({ hdr: { ...noFlags, known: false } }));
+    const unknown = buildPlaybackContext(
+      tvProbe({
+        hdr: { ...noFlags, known: false },
+        display: { ...tvDisplay, dynamicRangeHigh: false },
+      }),
+    );
     expect(unknown.output.display).toBeUndefined();
     expect(unknown.output.hdr_details?.hdr10).toBe(false);
   });
@@ -626,6 +632,60 @@ describe('HDR flags', () => {
   });
 });
 
+describe('HDR when the TV flags cannot be read', () => {
+  const unreadable = { ...noFlags, known: false };
+  const query = (dynamicRangeHigh: boolean) => ({ ...tvDisplay, dynamicRangeHigh });
+  const HDR_ON = { hdr10: true, hdr10_plus: false, hlg: true, dolby_vision_profiles: [] };
+  const HDR_OFF = { hdr10: false, hdr10_plus: false, hlg: false, dolby_vision_profiles: [] };
+
+  it('uses the TV flag when it is known and says yes', () => {
+    const probe = tvProbe({ hdr: { ...noFlags, hdr: true }, display: query(false) });
+    expect(buildClientCapabilities(probe).hdr_details).toEqual(HDR_ON);
+    expect(buildPlaybackContext(probe).output.display).toEqual({
+      hdr_evidence: 'exact',
+      hdr_types: HDR_ON,
+    });
+  });
+
+  it('lets a known flag that says no win over a display query that says yes', () => {
+    const probe = tvProbe({ hdr: noFlags, display: query(true) });
+    const caps = buildClientCapabilities(probe);
+    expect(caps.hdr).toBe(false);
+    expect(caps.hdr_details).toEqual(HDR_OFF);
+    const output = buildPlaybackContext(probe).output;
+    expect(output.hdr_details).toEqual(HDR_OFF);
+    expect(output.display).toEqual({ hdr_evidence: 'exact', hdr_types: HDR_OFF });
+  });
+
+  it('follows a matching display query when the flags are unknown, without Dolby Vision', () => {
+    const probe = tvProbe({ hdr: unreadable, display: query(true) });
+    const caps = buildClientCapabilities(probe);
+    expect(caps.hdr).toBe(true);
+    expect(caps.hdr_details).toEqual(HDR_ON);
+    const output = buildPlaybackContext(probe).output;
+    expect(output.hdr_details).toEqual(HDR_ON);
+    expect(output.display).toEqual({ hdr_evidence: 'exact', hdr_types: HDR_ON });
+  });
+
+  it('reports SDR and sends no display when the flags are unknown and the query does not match', () => {
+    const probe = tvProbe({ hdr: unreadable, display: query(false) });
+    const caps = buildClientCapabilities(probe);
+    expect(caps.hdr).toBe(false);
+    expect(caps.hdr_details).toEqual(HDR_OFF);
+    const output = buildPlaybackContext(probe).output;
+    expect(output.hdr_details).toEqual(HDR_OFF);
+    expect('display' in output).toBe(false);
+  });
+
+  it('still claims Dolby Vision 5 and 8 next to HDR10 when the DV flag is set', () => {
+    const probe = tvProbe({ hdr: { ...unreadable, dolbyVision: true }, display: query(true) });
+    expect(buildClientCapabilities(probe).hdr_details).toEqual({
+      ...HDR_ON,
+      dolby_vision_profiles: [5, 8],
+    });
+  });
+});
+
 describe('the playback context, exact', () => {
   const SUBTITLES = {
     sidecar_text: true,
@@ -789,7 +849,12 @@ describe('the playback context, exact', () => {
       sink_type: 'hdmi',
       display: { hdr_evidence: 'exact', hdr_types: details },
     });
-    const unknown = buildPlaybackContext(tvProbe({ hdr: { ...noFlags, known: false } })).output;
+    const unknown = buildPlaybackContext(
+      tvProbe({
+        hdr: { ...noFlags, known: false },
+        display: { ...tvDisplay, dynamicRangeHigh: false },
+      }),
+    ).output;
     expect(unknown).toEqual({
       hdr_details: { hdr10: false, hdr10_plus: false, hlg: false, dolby_vision_profiles: [] },
       sink_type: 'hdmi',

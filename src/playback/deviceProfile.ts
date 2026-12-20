@@ -105,8 +105,10 @@ function audioCodecs(probe: ProfileProbe): string[] {
 }
 
 /**
- * HDR from the TV's own flags. Dolby Vision profiles need the DV flag and the dvh1/dvhe probe
- * answer for that profile. HDR10+ is never claimed: nothing has shown the TV plays it.
+ * HDR10 and HLG follow the TV's own HDR flag when it could be read, and the engine's display query
+ * (`dynamic-range: high`) when it could not. Dolby Vision profiles need the DV flag and the dvh1/dvhe
+ * probe answer for that profile, so a TV whose flags cannot be read claims none. HDR10+ is never
+ * claimed: nothing has shown the TV plays it.
  */
 function hdrDetails(probe: ProfileProbe): Hdr {
   const dolbyVision: number[] = [];
@@ -114,10 +116,11 @@ function hdrDetails(probe: ProfileProbe): Hdr {
     if (codecOk(probe, 'dv-dvh1-05', 'dv-dvhe-05')) dolbyVision.push(5);
     if (codecOk(probe, 'dv-dvh1-08', 'dv-dvhe-08')) dolbyVision.push(8);
   }
+  const hdr = probe.hdr.known ? probe.hdr.hdr : probe.display.dynamicRangeHigh;
   return {
-    hdr10: probe.hdr.hdr,
+    hdr10: hdr,
     hdr10_plus: false,
-    hlg: probe.hdr.hdr,
+    hlg: hdr,
     dolby_vision_profiles: dolbyVision,
   };
 }
@@ -256,8 +259,10 @@ export function buildPlaybackContext(probe: ProfileProbe): PlaybackContext {
   }
 
   const output: S['OutputContextV3'] = { hdr_details: hdr, sink_type: 'hdmi' };
-  // The flags are the TV's own answer; without them the display is "unknown" and none is sent.
-  if (probe.hdr.known) output.display = { hdr_evidence: 'exact', hdr_types: hdr };
+  // The display is "exact" when the platform answered: the TV's flags, or else the engine's display
+  // query. When neither answered, the display is "unknown" and none is sent.
+  if (probe.hdr.known || probe.display.dynamicRangeHigh)
+    output.display = { hdr_evidence: 'exact', hdr_types: hdr };
 
   const platformDetails: Record<string, string> = {
     // The protocol has no Atmos field at this evidence tier; kept for the server's diagnostics.
