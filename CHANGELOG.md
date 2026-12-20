@@ -33,6 +33,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - The encrypted sign-in, the HDR fallback and what the TV says about requiredACG
 - **tools**: Tv:times measures launch, opening a title, playback start and a seek on the TV
 - The library header that leaves with the top bar, and tv:times with its first TV numbers
+- **readme**: New screenshots, taken on Silo's public demo server
 
 ### Fixed
 
