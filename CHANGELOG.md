@@ -9,15 +9,21 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 
 ## [Unreleased]
 
+### Added
+
+- **app**: A start screen while the app loads
+
 ### Changed
 
 - **settings**: The auto-play save test checks the row after the server's answer
 - **claude**: Record the firmware's device changes and the new MemPalace wing
+- **roadmap**: Put a hardening step before Phase 4 and add four TV extras
 
 ### Fixed
 
 - **playback**: Keep HDR, Dolby Vision and 4K in the device profile on new LG firmware
 - **player**: The skip pill takes the focus as it appears and is reachable with the arrows
+- **player**: A playback paused too long ends with a notice and can be continued
 
 ## [0.4.0] - 2026-11-13
 
