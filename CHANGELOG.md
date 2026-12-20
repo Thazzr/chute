@@ -14,6 +14,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **app**: A start screen while the app loads
 - **library**: One header row with a view switch, the number of titles, Sort and Filter
 - **brand**: The painted Chute icon on the launcher and the start screen
+- **boot**: The start screen's loading cue is a painted stroke
 
 ### Changed
 
