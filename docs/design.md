@@ -2,7 +2,7 @@
 
 The app should feel like a Silo app on the TV without using Silo's logo, wordmark or icons (Silo trademark policy: colours and the general look may be reused, the marks may not). The visual language follows Silo's own TV clients: dark, monochrome, content first, with focus shown by light fills and outlines instead of colour. Values below are this project's own tokens; they are not copied code.
 
-All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device pixel ratio 2 on 4K panels).
+All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pixel ratio 1 or 2, depending on its model and firmware.
 
 ## Tokens
 
@@ -31,6 +31,13 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
 - Library header: one row 16 px under the top bar, 75 px high, 16 px above the content (`--library-head` 107 px). It is drawn above the top bar's fade, which reaches 240 px down and would dim the header's controls; dialogs and menus stay above it. With several libraries their switch is a row of its own above it, 16 px apart (198 px). The views switch starts at the 80 px inset and Browse's tools end at it on the right.
 - Poster card 176×264 in rows, 260×390 in browse grids; landscape card 360×200 for Continue Watching and other in-progress rows.
 - Card gap 40 px; rows 10 px apart plus 14 px padding above and below each strip.
+
+## Pictures
+
+- A picture is asked for at the width its slot takes on the screen: the slot's CSS width, its focus scale included, times the window's device pixel ratio, rounded up (`requestedWidth` in `src/ui/media/cardInfo.ts`). The ratio is read when the request is made, because a firmware update moved the test TV from 2 to 1. The server answers with the narrowest size of its ladder that is at least as wide, so at ratio 1 a row poster (185 px) and a grid poster (260 px) are the 300 px picture.
+- Landscape cards (315 px) draw the 300 px backdrop at every ratio. The server's backdrop ladder has nothing between 300 and 1920, and a full-HD picture per card made the row heavy on the TV (see `docs/roadmap.md`).
+- Full-bleed backdrops are asked for at 1920: the featured carousel, a title's page, a box set's page.
+- The hero under a focused card draws two layers. The card's own small backdrop is there as soon as the hero follows the card. Over it comes the full-HD one from the title's own read, once no arrow key has been pressed for 600 ms; it fades in when it has loaded (240 ms, opacity only). The title's page finds that read in the cache when the card is opened.
 
 ## Type (px, weight)
 
