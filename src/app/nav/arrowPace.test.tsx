@@ -66,10 +66,10 @@ describe('a held arrow key', () => {
   it('measures the step from the last move that was let through, not from a dropped repeat', async () => {
     await row();
     await press(KEY.right);
-    await press(KEY.right, true, 90);
-    // 90 ms after the move: dropped. 90 more ms is 180 after the move, 90 after the drop.
+    await press(KEY.right, true, 60);
+    // 60 ms after the move: dropped. 60 more ms is 120 after the move, 60 after the drop.
     expect(getCurrentFocusKey()).toBe('b');
-    await press(KEY.right, true, 90);
+    await press(KEY.right, true, 60);
     expect(getCurrentFocusKey()).toBe('c');
   });
 
@@ -82,14 +82,52 @@ describe('a held arrow key', () => {
     expect(getCurrentFocusKey()).toBe('d');
   });
 
-  it('steps at exactly HELD_STEP_MS: a repeat 99 ms after a move is dropped, one at 100 ms moves', async () => {
+  it('steps at exactly HELD_STEP_MS: a repeat 74 ms after a move is dropped, one at 75 ms moves', async () => {
     await row();
     await press(KEY.right);
-    await press(KEY.right, true, 99);
+    await press(KEY.right, true, 74);
     expect(getCurrentFocusKey()).toBe('b');
     await press(KEY.right, true, 1);
     expect(getCurrentFocusKey()).toBe('c');
-    expect(HELD_STEP_MS).toBe(100);
+    expect(HELD_STEP_MS).toBe(75);
+  });
+
+  it("a held key on the TV's remote steps steadily", async () => {
+    render(
+      <FocusGroup focusKey="g">
+        {Array.from({ length: 60 }, (_, i) => (
+          <Focusable
+            key={i}
+            focusKey={`k${i}`}
+            data-rect={`${i * 100},0,50,50`}
+            autoFocus={i === 0}
+          >
+            {i}
+          </Focusable>
+        ))}
+      </FocusGroup>,
+    );
+    await settle();
+    // Gaps between the keydowns of one held Right, recorded on the TV's remote.
+    // prettier-ignore
+    const gaps = [503, 58, 42, 51, 50, 51, 50, 50, 52, 49, 51, 50, 56, 46, 48, 52, 51, 53, 49, 49, 49, 53, 53, 49, 49, 51, 52, 49, 50, 51, 51, 50, 51, 52, 50, 53, 50, 49, 50, 56, 47, 50, 51, 49, 54, 48, 51, 49, 57, 47, 49, 50, 50, 55, 55];
+    const moveTimes: number[] = [];
+    let last = getCurrentFocusKey();
+    const record = () => {
+      const now = getCurrentFocusKey();
+      if (now !== last) moveTimes.push(Date.now());
+      last = now;
+    };
+    await press(KEY.right);
+    record();
+    for (const gap of gaps) {
+      await press(KEY.right, true, gap);
+      record();
+    }
+    expect(moveTimes).toHaveLength(29);
+    const distances = moveTimes.slice(2).map((t, i) => t - moveTimes[i + 1]!);
+    expect(Math.min(...distances)).toBeGreaterThanOrEqual(90);
+    expect(Math.max(...distances)).toBeLessThanOrEqual(115);
   });
 
   it('never limits a fresh Up press that follows a held Down', async () => {

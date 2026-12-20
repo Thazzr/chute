@@ -7,8 +7,13 @@ import { NAV_KEYS } from './keys';
  * A held arrow key moves the focus at most once per this long. On a TV every move re-renders a row
  * and restarts its slide; moves that arrive faster than they are drawn queue up, and the focus
  * keeps running after the key is released.
+ *
+ * A webOS remote repeats a held key every 42 to 58 ms (measured on the test TV), so one repeat comes
+ * at most 58 ms after a move and two come at least 93 ms after it. 75 lies between the two: every
+ * second repeat is admitted and a held key steps steadily, about every 100 ms. A limit of 100 would
+ * sit on the second repeat and let some steps take 150 ms.
  */
-export const HELD_STEP_MS = 100;
+export const HELD_STEP_MS = 75;
 
 const ARROW_CODES: readonly number[] = [NAV_KEYS.left, NAV_KEYS.up, NAV_KEYS.right, NAV_KEYS.down];
 
@@ -35,9 +40,9 @@ function onKeyDown(e: KeyboardEvent): void {
  * Starts watching the arrow keys; `initNavigation` calls it and stops it with the service.
  *
  * It must be called before the library's `init`: both listen on `window` in the bubble phase, and
- * listeners of one target run in the order they were added. A text field's
- * Left and Right never get here: `guardTextField` stops them in the capture phase, and they move a
- * caret, not the focus, so they do not count for `whenNavIdle` either.
+ * listeners of one target run in the order they were added. A text field's Left and Right never get
+ * here: `guardTextField` stops them in the capture phase, and they move a caret, not the focus, so
+ * they do not count for `whenNavIdle` either.
  */
 export function startArrowPace(): () => void {
   window.addEventListener('keydown', onKeyDown);
