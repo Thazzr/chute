@@ -38,6 +38,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **claude**: Pictures in the repository come from Silo's public demo server
 - **app**: [**BREAKING**] The app is called Chute, with the app ID io.github.thazzr.chute
 - **storage**: The names of the device ID key and of the sealed record are pinned
+- **readme**: The mark stands without its tile
 
 ### Fixed
 
