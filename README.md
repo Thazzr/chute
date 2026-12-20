@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="art/icon-256.png" alt="The Chute icon: a play triangle made of three brush strokes in blue, red and orange" width="128">
+<img src="art/mark-384.png" alt="The Chute mark: a play triangle made of three brush strokes in blue, red and orange" height="160">
 
 # Chute
 

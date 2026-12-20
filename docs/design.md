@@ -70,9 +70,9 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 
 The mark is a play triangle made of three brush strokes, pulled from top to bottom: a long blue one, a shorter red one and a short orange one, in Silo's three colours (user decisions 2026-12-20). It is painted, not drawn: flat, matte paint in a few tones per colour, ragged where the brush lands and thinning out where it runs dry. Silo's own logo, wordmark and icons are not used.
 
-- **Files:** the launcher icons `public/icon.png` (80×80) and `public/largeIcon.png` (130×130) on a calm night-blue tile, and the masters in `art/`: `icon-1024.png` (full detail), `icon-small-1024.png` (simplified, with fewer and bolder streaks; the two launcher icons are scaled from it), `icon-256.png` (scaled from the full-detail master, for the README), `mark.png` (the mark alone on a transparent ground) and `mark-splash.png` (the mark as it stands on the start screen).
+- **Files:** the launcher icons `public/icon.png` (80×80) and `public/largeIcon.png` (130×130) on a calm night-blue tile, and the masters in `art/`: `icon-1024.png` (full detail), `icon-small-1024.png` (simplified, with fewer and bolder streaks; the two launcher icons are scaled from it), `mark.png` (the mark alone on a transparent ground), `mark-384.png` (the same, 384 px high, for the README) and `mark-splash.png` (the mark as it stands on the start screen).
 - The pictures are artwork: nothing in the repository regenerates them, and the bundle check holds the launcher icons to their sizes. A new size is scaled from a master, the small ones from the simplified master.
-- On black the mark stands without its tile (start screen); on anything else it keeps the tile.
+- The mark stands without its tile wherever the ground is the page's own (the start screen, the README); the tile belongs to the launcher icons.
 
 ## Start screen
 
