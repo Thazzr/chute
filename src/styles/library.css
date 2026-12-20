@@ -1,4 +1,4 @@
-/* ---- Movies and Series tabs: library pills, sub-views, Browse, the alphabet rail ---- */
+/* ---- Movies and Series tabs: library and view switches, Browse and its tools, the alphabet rail ---- */
 
 /* Like Home, the library tabs clip their content and scroll it themselves. */
 .shell-content.shell-content-library {
@@ -22,18 +22,36 @@
   min-height: 0;
 }
 
-/* The pills (75 px and 12 px below) are drawn over the Recommended hero, which bleeds under them. */
+/* The header (16 px, the 75 px switch row, 16 px; two rows with the library switch) is drawn over
+   the Recommended hero, which bleeds under it. */
 .library {
-  --library-head: 87px;
+  --library-head: 107px;
 }
 
 .library[data-pill-rows='2'] {
-  --library-head: 174px;
+  --library-head: 198px;
 }
 
-.library .lib-pills {
+/* Above the top bar (z-index 5): the bar's fade reaches 240 px down and would dim the header's
+   controls. The bar's tabs end above the header, so they never overlap; dialogs (z-index 10) stay
+   above it. No ancestor forms a stacking context, so this level counts at the root. */
+.library-head {
   position: relative;
-  z-index: 2;
+  z-index: 6;
+  flex: none;
+  padding: 16px 80px;
+}
+
+/* The views switch at the left, Browse's tools (rendered into the slot) at the right. */
+.library-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 75px;
+}
+
+.library-tools {
+  flex: none;
 }
 
 /* Skeletons and grids fill the body; the grid scrolls inside it with a transform. */
@@ -80,6 +98,81 @@
   color: var(--focus-content);
   background: var(--focus-fill);
   border-color: var(--focus-fill);
+}
+
+/* ---- The segmented switch of the library screen: one capsule, the segments inside it ---- */
+.lib-pills.lib-switch {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  width: fit-content;
+  height: 75px;
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 38px;
+}
+
+/* The outline lies over the segments, so a fill reaches the capsule's edge and the segments keep
+   the full 75 px target height. */
+.lib-pills.lib-switch::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  content: '';
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 38px;
+}
+
+.lib-pills.lib-switch-libraries {
+  margin-bottom: 16px;
+}
+
+.lib-pills.lib-switch .lib-pill {
+  padding: 0 34px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.lib-pills.lib-switch .lib-pill:first-child {
+  padding-left: 40px;
+}
+
+.lib-pills.lib-switch .lib-pill:last-child {
+  padding-right: 40px;
+}
+
+/* The label's invisible bold twin sets the segment's width, so picking a view moves nothing. */
+.lib-switch .lib-pill-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lib-switch .lib-pill-label::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: 700;
+  visibility: hidden;
+  content: attr(data-label);
+}
+
+.lib-pills.lib-switch .lib-pill.selected {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lib-pills.lib-switch .lib-pill:focus,
+.lib-pills.lib-switch .lib-pill.selected:focus {
+  color: var(--focus-content);
+  background: var(--focus-fill);
 }
 
 /* ---- Recommended ---- */
@@ -134,34 +227,47 @@
   flex-direction: column;
 }
 
-.browse-toolbar {
+.browse-tools {
   display: flex;
-  flex: none;
-  gap: 16px;
-  padding: 0 80px 12px;
+  align-items: center;
 }
 
-.browse-toolbar .btn {
+/* Quieter than the buttons: the size of the list the sort and filters give. */
+.browse-count {
+  margin-right: 28px;
+  font-size: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.browse-tools .btn {
   display: inline-flex;
   align-items: center;
   height: 75px;
   margin: 0;
-  padding: 0 32px;
+  padding: 0 28px;
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   border-radius: 38px;
-}
-
-.lib-tool-sort {
   transition: transform var(--transition);
 }
 
-.lib-tool-sort:focus {
+.browse-tools .lib-tool-sort {
+  margin-right: 12px;
+}
+
+.browse-tools .btn:focus {
   transform: scale(1.04);
 }
 
-/* Filters are set: the pill rests in the selected chrome and carries their number. */
+.lib-tool-icon {
+  flex: none;
+  margin-right: 12px;
+}
+
+/* Filters are set: the button rests in the selected chrome and carries their number. */
 .lib-tool.active {
   background: var(--chrome-selected);
 }

@@ -383,8 +383,8 @@ describe('sub-view pills', () => {
     await focus('lib-view:browse');
     await pressKey(KEY.enter);
     await screen.findByTestId('browse');
-    // Browse: Down reaches the toolbar, Down again the grid; the seventh poster is the one to keep.
-    await pressKey(KEY.down);
+    // Browse: Down from the view switch reaches the grid, Down again the next row; the seventh
+    // poster is the one to keep.
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     const seventh = gridCardKey('browse:lib-a:movie', 'Title7');

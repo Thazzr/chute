@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { ArrowDownUp, SlidersHorizontal } from 'lucide-react';
 import type { StartIntent } from '../../playback/resume';
 import { Button } from '../../app/ui';
-import { FocusGroup, Focusable } from '../../app/nav';
-import { useT } from '../../i18n';
+import { FocusGroup, Focusable, moveFocusTo } from '../../app/nav';
+import { useLanguage, useT } from '../../i18n';
+import { groupThousands } from '../../i18n/numbers';
 import {
   DEFAULT_GRID,
   Grid,
@@ -41,6 +43,7 @@ import {
   type UserLibrary,
 } from './queries';
 import { SortList } from './SortList';
+import type { ToolsSlot } from './toolsSlot';
 
 const rowsOf = (total: number) => Math.ceil(total / DEFAULT_GRID.columns);
 
@@ -51,20 +54,24 @@ export type BrowseOverlay = 'sort' | 'filter' | null;
 
 export const SORT_PILL_KEY = 'browse-sort';
 export const FILTER_PILL_KEY = 'browse-filter';
+const TOOLS_KEY = 'browse-tools';
 
 /**
- * A library's Browse view: a toolbar with the Sort and Filter pills, the poster grid of the
- * library's titles (paged, 40 at a time) and, in title order, the alphabet rail at the right
- * edge. Sort and filters are kept in the session's memory per library. The rail only jumps: the
+ * A library's Browse view: the poster grid of the library's titles (paged, 40 at a time) and, in
+ * title order, the alphabet rail at the right edge. Sort and filters are kept in the session's memory per library. The rail only jumps: the
  * list stays complete, and the grid scrolls to the first title of the letter. A jump far down
  * loads the titles around its target by position (`seek`) and not every page before it. The view
  * never takes the focus by itself.
+ *
+ * The tools (the result count and the Sort and Filter buttons) belong to this view but stand in
+ * the screen's header row: they are handed to `toolsSlot`, which the header shows.
  */
 export function BrowseView({
   library,
   kind,
   memory,
   overlay,
+  toolsSlot,
   onOverlay,
   onPlay,
   onOpenDetail,
@@ -73,11 +80,14 @@ export function BrowseView({
   kind: LibraryKind;
   memory: LibraryMemory;
   overlay: BrowseOverlay;
+  /** Where the tools stand: the screen's header row. */
+  toolsSlot: ToolsSlot;
   onOverlay: (overlay: BrowseOverlay) => void;
   onPlay: (item: CatalogItem, intent?: StartIntent) => void;
   onOpenDetail: (target: DetailTarget) => void;
 }) {
   const t = useT();
+  const lang = useLanguage();
   const { open, play } = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
   const gridId = `browse:${library.id}:${kind}`;
@@ -184,6 +194,11 @@ export function BrowseView({
 
   const active = filterCount(selection.filters);
   const filtered = active > 0;
+  // The first page is the one that asks for the total; an estimate is not shown.
+  const firstPage = pages.data?.pages[0];
+  const count = firstPage?.total_exact ? firstPage.total : undefined;
+  // Something to land on: the grid or the retry button.
+  const hasFocusables = items.length > 0 || pages.isError;
 
   let body;
   if (pages.isPending) {
@@ -231,21 +246,35 @@ export function BrowseView({
     );
   }
 
-  return (
-    <div className="browse" data-testid="browse">
-      <FocusGroup
-        focusKey="browse-toolbar"
-        enterable
-        saveLastFocusedChild
-        className="browse-toolbar"
-      >
+  // Memoised on what it shows: the header re-renders when the element changes, and this view
+  // renders on every grid window change.
+  const sortName = selection.sort;
+  const tools = useMemo(
+    () => (
+      // Like every group it enters on the child it had last: Up from the grid lands on that tool.
+      <FocusGroup focusKey={TOOLS_KEY} enterable className="browse-tools">
+        {count === undefined ? null : (
+          <span className="browse-count" data-testid="browse-count">
+            {t(
+              count === 1
+                ? kind === 'movie'
+                  ? 'library.count.movie.one'
+                  : 'library.count.series.one'
+                : kind === 'movie'
+                  ? 'library.count.movie.many'
+                  : 'library.count.series.many',
+              { count: groupThousands(count, lang) },
+            )}
+          </span>
+        )}
         <Focusable
           focusKey={SORT_PILL_KEY}
           className="btn lib-tool lib-tool-sort"
           aria-haspopup="menu"
           onClick={() => onOverlay('sort')}
         >
-          {t('library.sort.pill', { name: t(SORT_LABELS[selection.sort]) })}
+          <ArrowDownUp className="lib-tool-icon" size={26} />
+          {t('library.sort.pill', { name: t(SORT_LABELS[sortName]) })}
         </Focusable>
         <Focusable
           focusKey={FILTER_PILL_KEY}
@@ -253,6 +282,7 @@ export function BrowseView({
           aria-haspopup="dialog"
           onClick={() => onOverlay('filter')}
         >
+          <SlidersHorizontal className="lib-tool-icon" size={26} />
           {t('library.filter.pill')}
           {active > 0 ? (
             <span
@@ -265,7 +295,31 @@ export function BrowseView({
           ) : null}
         </Focusable>
       </FocusGroup>
-      <div className="browse-main">
+    ),
+    [count, kind, lang, t, sortName, active, onOverlay],
+  );
+
+  // The tools are shown by the header. Unmounting is a separate effect: one effect with a cleanup
+  // would unmount the tools between two versions and drop the focus.
+  useLayoutEffect(() => {
+    toolsSlot.set(tools);
+  }, [toolsSlot, tools]);
+  useLayoutEffect(() => () => toolsSlot.set(null), [toolsSlot]);
+
+  return (
+    <div className="browse" data-testid="browse">
+      <FocusGroup
+        focusKey="browse-main"
+        enterable={hasFocusables}
+        saveLastFocusedChild={false}
+        // Up from the grid's first row (the grid hands it on) lands on the tools.
+        onArrow={(direction, fromKey) =>
+          direction === 'up' && fromKey.startsWith(gridCardKey(gridId, ''))
+            ? moveFocusTo(TOOLS_KEY)
+            : false
+        }
+        className="browse-main"
+      >
         <div className="browse-grid">{body}</div>
         {letterIndex ? (
           <AlphabetRail
@@ -275,7 +329,7 @@ export function BrowseView({
             onJump={jumpToLetter}
           />
         ) : null}
-      </div>
+      </FocusGroup>
       {overlay === 'sort' ? (
         <SortList sort={selection.sort} descending={selection.descending} onChoose={chooseSort} />
       ) : null}

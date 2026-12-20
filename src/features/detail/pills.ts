@@ -4,14 +4,11 @@
 import type { components } from '../../api/generated/schema';
 import type { Language, MessageKey } from '../../i18n';
 import { languageName } from '../../i18n/languages';
+import { groupThousands } from '../../i18n/numbers';
 import { audioCodecBadge } from '../../playback/audioLabel';
 import type { StartChoices } from '../../playback/resume';
 import { formatBitrate, formatFileSize } from '../../playback/menus/infoFormat';
-import {
-  audioChannelsBadge,
-  groupThousands,
-  subtitleFormat,
-} from '../../playback/menus/trackMenus';
+import { audioChannelsBadge, subtitleFormat } from '../../playback/menus/trackMenus';
 import {
   resolveSubtitle,
   type InventoryItem,

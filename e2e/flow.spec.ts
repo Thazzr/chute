@@ -2230,7 +2230,8 @@ test('Movies: Browse filtered by watch state with the remote; an older server sh
   await expect(posters).toHaveCount(6);
 
   // Filter, then Status (the third facet): "Gesehen" is one choice; Back leaves it, Back applies.
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /^Genre/ })).toBeFocused();
@@ -2281,7 +2282,8 @@ test('Movies: a server that answers the watch-rule probe with 422 shows no Statu
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('browse')).toBeVisible();
   await expect(page.getByTestId('card-title')).toHaveCount(6);
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /^Genre/ })).toBeFocused();
@@ -2314,7 +2316,8 @@ test('Movies: Browse filtered by two content ratings with the remote, then Back 
   await expect(posters).toHaveCount(6);
 
   // Filter, then Altersfreigabe (the fourth facet, after the Status section the probe let in): two values; Back leaves the values, Back applies.
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -2391,7 +2394,8 @@ test('Movies: Browse sorted by year, filtered by genre, a letter jump, a detail 
   ]);
 
   // Sort by year: the list marks the current sort; Year starts with the newest.
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Sortierung · Titel' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitemradio', { name: /^Titel/ })).toBeFocused();
@@ -4214,7 +4218,8 @@ test('a long filter list scrolls so the focused genre is visible, Down and Up', 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('browse')).toBeVisible();
   await expect(page.getByTestId('card-title').first()).toBeVisible();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Sortierung · Titel' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
@@ -4546,8 +4551,8 @@ test('Magic Remote wheel: in a long filter list it moves the focus and the list 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('browse')).toBeVisible();
   await expect(page.getByTestId('card-title').first()).toBeVisible();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowRight');
+  // Mediathek, Sammlungen, the sort button, the filter button.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   // The facets come from the server: until Genre is the focused row, OK would press whatever the
   // panel focused while it loaded (Done), not open Genre.
@@ -5944,9 +5949,9 @@ test('floating top bar on Movies: it stays over the carousel, leaves with the ro
   await expect(page.getByTestId('hero-carousel')).toBeVisible();
   await expectBarShown(page, true);
 
-  // Recommended: the pills lie where they did under the band, the hero reaches the top edge.
+  // Recommended: the switch lies 16 px below the bar, the hero reaches the top edge.
   const pills = (await page.getByRole('tab', { name: 'Empfohlen' }).boundingBox())!;
-  expect(pills.y).toBe(141);
+  expect(pills.y).toBe(157);
   expect((await page.getByTestId('hero').boundingBox())!.y).toBe(0);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -5968,8 +5973,7 @@ test('floating top bar on Movies: it stays over the carousel, leaves with the ro
   await expect(page.getByTestId('browse')).toBeVisible();
   await expect(page.getByTestId('grid-track')).toBeVisible();
   await expectBarShown(page, true);
-  // Down from the pills passes the toolbar into the grid.
-  await page.keyboard.press('ArrowDown');
+  // Down from the view switch enters the grid.
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.card:focus')).toBeFocused();
   await expectBarShown(page, true);
@@ -6420,4 +6424,305 @@ test('Home: a row of a type the recipes mark does not repeat a card the row abov
   await expect(below.getByRole('button', { name: /First Title/ })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(below.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+/** The pixels of a one-pixel-wide screenshot strip, one [r, g, b] per row. */
+async function pixelStrip(page: Page, x: number, y: number, height: number) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height } });
+  return (await page.evaluate(
+    `(async () => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,${png.toString('base64')}';
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = ${height};
+      const context = canvas.getContext('2d');
+      context.drawImage(img, 0, 0);
+      const data = context.getImageData(0, 0, 1, ${height}).data;
+      return Array.from({ length: ${height} }, (_, row) => Array.from(data.slice(row * 4, row * 4 + 3)));
+    })()`,
+  )) as number[][];
+}
+
+/** The pixel at a point of the window. */
+const pixelAt = async (page: Page, x: number, y: number) => (await pixelStrip(page, x, y, 1))[0]!;
+/** The darkest channel of a pixel: 253 or more is the focus fill's plain white. */
+const darkest = (pixel: number[]) => Math.min(...pixel);
+
+/** Opens the Movies tab (Recommended) of a fresh fake server with the remote. */
+async function openMovies(page: Page, options: FakeOptions = {}) {
+  const { origin, seen } = await startFakeSilo(options);
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('library-screen')).toBeVisible();
+  // The tab's own rows have arrived; before that the content holds nothing to land on below the pills.
+  await expect(page.getByTestId('row-title').first()).toBeVisible();
+  return { origin, seen };
+}
+
+test('library header: one row with the view switch at the left and the Browse tools at the right, and the focus walk between them, keyboard only', async ({
+  page,
+}) => {
+  await openMovies(page);
+  const tabs = ['Empfohlen', 'Mediathek', 'Sammlungen'].map((name) =>
+    page.getByTestId('view-pills').getByRole('tab', { name }),
+  );
+  const segmentBoxes = async () =>
+    Promise.all(tabs.map(async (tab) => (await tab.boundingBox())!)).then((boxes) =>
+      boxes.map(({ x, width }) => ({ x, width })),
+    );
+
+  // Down from the top bar lands on the selected segment.
+  await expect(page.getByRole('button', { name: 'Filme', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(tabs[0]!).toBeFocused();
+
+  // The switch is one capsule at x 80, y 157 (16 px below the top bar), 75 px high.
+  const sw = (await page.getByTestId('view-pills').boundingBox())!;
+  expect([sw.x, sw.y, sw.height]).toEqual([80, 157, 75]);
+  // The segments lie edge to edge, each 75 px high, the first at the capsule's left edge and the
+  // last at its right edge; the capsule's outline is drawn over them.
+  const segments = await Promise.all(tabs.map(async (tab) => (await tab.boundingBox())!));
+  for (const box of segments) expect([box.y, box.height]).toEqual([157, 75]);
+  expect(segments[0]!.x).toBe(80);
+  for (let i = 1; i < segments.length; i += 1) {
+    expect(Math.abs(segments[i]!.x - (segments[i - 1]!.x + segments[i - 1]!.width))).toBeLessThan(
+      0.01,
+    );
+  }
+  const last = segments[segments.length - 1]!;
+  expect(Math.abs(last.x + last.width - (sw.x + sw.width))).toBeLessThan(0.01);
+  const outline = (await page.evaluate(
+    `(() => {
+      const style = getComputedStyle(document.querySelector('[data-testid="view-pills"]'), '::after');
+      return [style.borderTopWidth, style.borderTopColor];
+    })()`,
+  )) as string[];
+  expect(outline).toEqual(['2px', 'rgba(255, 255, 255, 0.1)']);
+  // Recommended has no tools.
+  await expect(page.getByTestId('browse-count')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0);
+
+  // Picking another view moves no segment and changes no width.
+  const before = await segmentBoxes();
+  // The selected segment has the focus: the focus look, bold.
+  await expect(tabs[0]!).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(tabs[0]!).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs[1]!).toBeFocused();
+  // An unselected segment with the focus has the same look.
+  await expect(tabs[1]!).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(tabs[1]!).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  // The selected one at rest: white on a light fill, bold.
+  await expect(tabs[0]!).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(tabs[0]!).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.2)');
+  await expect(tabs[0]!).toHaveCSS('font-weight', '700');
+  // An unselected one at rest: the dimmer text colour, no fill of its own, semi-bold.
+  await expect(tabs[2]!).toHaveCSS('color', 'rgba(237, 237, 237, 0.6)');
+  await expect(tabs[2]!).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(tabs[2]!).toHaveCSS('font-weight', '600');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('browse')).toBeVisible();
+  await expect(tabs[1]!).toHaveAttribute('aria-selected', 'true');
+  expect(await segmentBoxes()).toEqual(before);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(tabs[2]!).toHaveAttribute('aria-selected', 'true');
+  expect(await segmentBoxes()).toEqual(before);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(tabs[1]!).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('browse')).toBeVisible();
+
+  // Browse: the tools at the right end of the same row, the grid's box at y 248.
+  const sort = page.getByRole('button', { name: 'Sortierung · Titel' });
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  await expect(page.getByTestId('browse-count')).toHaveText('6 Filme');
+  const filterBox = (await filter.boundingBox())!;
+  const sortBox = (await sort.boundingBox())!;
+  expect(filterBox.x + filterBox.width).toBe(1840);
+  expect([filterBox.y, filterBox.height, sortBox.y, sortBox.height]).toEqual([157, 75, 157, 75]);
+  expect(filterBox.x - (sortBox.x + sortBox.width)).toBe(12);
+  const countBox = (await page.getByTestId('browse-count').boundingBox())!;
+  expect(sortBox.x - (countBox.x + countBox.width)).toBe(28);
+  expect((await page.locator('.browse-main').boundingBox())!.y).toBe(248);
+
+  // The focus walk: the selected segment, Right to the last one, to the sort button and the
+  // filter button; Left lands on the selected segment from the sort button.
+  await expect(tabs[1]!).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs[2]!).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(sort).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(sort).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tabs[1]!).toBeFocused();
+
+  // Down enters the grid, Up from its first row lands on the tool that had the focus last.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Alpha Title/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(sort).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Alpha Title/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(filter).toBeFocused();
+
+  // Both tools scale on focus; Up from a tool goes to the top bar, and Down from there lands on
+  // the selected segment again, not on the tool.
+  await expect
+    .poll(async () => (await filter.boundingBox())!.width / filterBox.width)
+    .toBeCloseTo(1.04, 2);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Filme', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(tabs[1]!).toBeFocused();
+  // Up from a segment goes to the top bar too.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Filme', exact: true })).toBeFocused();
+});
+
+test('library header: Collections shows no tools, and Up from its grid lands on the selected segment', async ({
+  page,
+}) => {
+  await openMovies(page, { seriesLibrary: true });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tab-series')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'Empfohlen' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('collections')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sortierung/ })).toHaveCount(0);
+  await expect(page.getByTestId('browse-count')).toHaveCount(0);
+  expect((await page.getByTestId('collections').boundingBox())!.y).toBe(248);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('grid-track').getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('tab', { name: 'Sammlungen' })).toBeFocused();
+});
+
+test("library header: the hero's scrim starts at the window's top and leaves no hard edge under the top bar", async ({
+  page,
+}) => {
+  await openMovies(page, { featured: true, posters: true });
+  await expect(page.getByTestId('hero-carousel')).toBeVisible();
+  await expect(page.getByTestId('row-title')).toHaveText(['Empfohlen für dich']);
+  const scrim = page.locator('.library-stage .hero-top-scrim').first();
+  await expect(scrim).toHaveCSS('top', '0px');
+  await expect(scrim).toHaveCSS('height', '340px');
+  expect((await scrim.boundingBox())!.y).toBe(0);
+  // The picture has to be there, or there is no edge to look for.
+  await expect
+    .poll(async () => (await pixelStrip(page, 1300, 400, 1))[0]![0], { timeout: 10_000 })
+    .toBeGreaterThan(60);
+  // Two pixel rows either side of the bar's lower edge (y 141), well right of the avatar and the
+  // tabs: the picture, the bar's own fade and the scrim must not step at that edge.
+  const rows = await pixelStrip(page, 1600, 136, 8);
+  for (let channel = 0; channel < 3; channel += 1) {
+    expect(Math.abs(rows[3]![channel]! - rows[7]![channel]!)).toBeLessThanOrEqual(6);
+  }
+});
+
+test("library header: a focused control is plain white, the top bar's fade does not dim it", async ({
+  page,
+}) => {
+  await openMovies(page);
+  const select = page.getByTestId('view-pills').getByRole('tab', { name: 'Mediathek' });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('browse')).toBeVisible();
+  // The selected segment: 6 px below its top edge and 6 px above its bottom edge.
+  await expect(select).toBeFocused();
+  const segment = (await select.boundingBox())!;
+  const x = segment.x + 12;
+  expect(darkest(await pixelAt(page, x, segment.y + 6))).toBeGreaterThanOrEqual(253);
+  expect(darkest(await pixelAt(page, x, segment.y + segment.height - 6))).toBeGreaterThanOrEqual(
+    253,
+  );
+
+  // The Filter button, once its scale transition has ended.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  await expect(filter).toBeFocused();
+  await expect
+    .poll(async () => (await filter.boundingBox())!.width, { timeout: 5000 })
+    .toBeGreaterThan(150);
+  await page.waitForTimeout(400);
+  const button = (await filter.boundingBox())!;
+  expect(darkest(await pixelAt(page, button.x + 24, button.y + 6))).toBeGreaterThanOrEqual(253);
+  expect(
+    darkest(await pixelAt(page, button.x + 24, button.y + button.height - 6)),
+  ).toBeGreaterThanOrEqual(253);
+});
+
+test('library header: a focused segment over the hero is plain white', async ({ page }) => {
+  await openMovies(page, { featured: true, posters: true });
+  await expect(page.getByTestId('hero-carousel')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  const tab = page.getByTestId('view-pills').getByRole('tab', { name: 'Empfohlen' });
+  await expect(tab).toBeFocused();
+  const box = (await tab.boundingBox())!;
+  // The first segment's left end is rounded, so the points lie 24 px in.
+  expect(darkest(await pixelAt(page, box.x + 24, box.y + 6))).toBeGreaterThanOrEqual(253);
+  expect(darkest(await pixelAt(page, box.x + 24, box.y + box.height - 6))).toBeGreaterThanOrEqual(
+    253,
+  );
+});
+
+test('library header: the sort list and the filter panel open over the header row', async ({
+  page,
+}) => {
+  await openMovies(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('browse')).toBeVisible();
+  const head = page.getByTestId('library-head-row');
+  const topmost = (x: number, y: number) =>
+    page.evaluate(
+      `document.elementFromPoint(${x}, ${y})?.closest('.dialog-backdrop, [data-testid="library-head-row"]')?.className ?? null`,
+    );
+  // Right, Right: the sort button; Enter opens the list. The header row is under its backdrop.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const sortList = page.getByTestId('sort-list');
+  await expect(sortList).toBeVisible();
+  const row = (await head.boundingBox())!;
+  const sortBox = (await sortList.boundingBox())!;
+  // Under the header's controls and in its empty middle the backdrop is on top. The panel does not
+  // reach the header row (it is centred lower), so there is no point both cover.
+  expect(sortBox.y).toBeGreaterThan(row.y + row.height);
+  expect(await topmost(1840 - 60, row.y + 37)).toBe('dialog-backdrop');
+  expect(await topmost(200, row.y + 37)).toBe('dialog-backdrop');
+  await page.keyboard.press('Escape');
+  await expect(sortList).toHaveCount(0);
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const panel = page.getByTestId('filter-panel');
+  await expect(panel).toBeVisible();
+  const panelBox = (await panel.boundingBox())!;
+  expect(panelBox.y).toBeGreaterThan(row.y + row.height);
+  expect(await topmost(1840 - 60, row.y + 37)).toBe('dialog-backdrop');
+  expect(await topmost(200, row.y + 37)).toBe('dialog-backdrop');
 });

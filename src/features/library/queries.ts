@@ -143,6 +143,8 @@ export function useBrowsePages(libraryId: string, kind: LibraryKind, selection: 
             content_rating: ratings,
             limit: GRID_PAGE_SIZE,
             cursor: pageParam,
+            // Only the first page asks for the total the view shows.
+            skip_total: pageParam === undefined ? undefined : true,
             ...GRID_IMAGE_QUERY,
           },
         },

@@ -58,7 +58,10 @@ export function PillRow({
           onFocused={onFocused}
           onClick={() => onPick(item.id)}
         >
-          {item.label}
+          {/* The twin in `data-label` reserves the width of the bold label (see `.lib-switch`). */}
+          <span className="lib-pill-label" data-label={item.label}>
+            {item.label}
+          </span>
         </Focusable>
       ))}
     </FocusGroup>

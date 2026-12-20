@@ -2,6 +2,7 @@
 // the played version's track lists. Nothing here reads or returns a path, a file name or a URL.
 import type { Language } from '../../i18n';
 import { languageName } from '../../i18n/languages';
+import { groupThousands } from '../../i18n/numbers';
 import { audioCodecBadge } from '../audioLabel';
 import type { MediaFacts, Plan, S, SelectedTracks } from '../session/types';
 import { trackIndex } from './info';
@@ -49,14 +50,6 @@ export const currentAudioIndex = (plan: Plan): number | undefined =>
 
 const joined = (parts: (string | null | undefined)[]): string =>
   parts.filter((part): part is string => Boolean(part)).join(' · ');
-
-/**
- * 48000 as "48.000" (German) or "48,000" (English). Grouped by hand: a TV's Chromium may ship
- * without the locale data `toLocaleString` needs.
- */
-export function groupThousands(value: number, lang: Language): string {
-  return String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, lang === 'de' ? '.' : ',');
-}
 
 /** "7.1", "5.1", "Stereo" (in the app's language), else "{n} ch"; null for no channel count. */
 export function audioChannelsBadge(channels: number | undefined, stereo: string): string | null {

@@ -823,20 +823,22 @@
   );
 }
 
-/* Only the library's hero, which bleeds under the pills (below the floating top bar, which has its
-   own scrim): a scrim there and a stronger bottom fade. */
+/* Only the library's hero, which bleeds under the top bar and the header: a scrim from the window's
+   top, long enough to fade out well below the bar, so no edge shows under it, and a stronger bottom
+   fade. */
 .hero-top-scrim {
   display: none;
 }
 
 .library-stage .hero-top-scrim {
   display: block;
-  inset: var(--bar-h) 0 auto;
-  height: 180px;
+  bottom: auto;
+  height: 340px;
   background: linear-gradient(
     180deg,
-    rgba(0, 0, 0, 0.7) 0,
-    rgba(0, 0, 0, 0.3) 55%,
+    rgba(0, 0, 0, 0.62) 0,
+    rgba(0, 0, 0, 0.5) 35%,
+    rgba(0, 0, 0, 0.22) 72%,
     rgba(0, 0, 0, 0) 100%
   );
 }

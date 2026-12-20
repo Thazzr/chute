@@ -323,9 +323,12 @@ describe('useBrowsePages', () => {
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(seen[0]!.url.searchParams.has('cursor')).toBe(false);
+    // Only the first page asks for the total.
+    expect(seen[0]!.url.searchParams.has('skip_total')).toBe(false);
     expect(result.current.hasNextPage).toBe(true);
     await act(() => result.current.fetchNextPage());
     expect(seen[1]!.url.searchParams.get('cursor')).toBe('c2');
+    expect(seen[1]!.url.searchParams.get('skip_total')).toBe('true');
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
     expect(result.current.hasNextPage).toBe(false);
   });
@@ -559,6 +562,19 @@ describe('useBrowseWindow', () => {
     }
     expect(seen[0]!.profile).toBe('p1');
     expect(result.current.pages.get(3)!.map((item) => item.content_id)).toEqual(['a']);
+  });
+
+  it('skips the total on every page, page 0 included: the count reads the sequential first page', async () => {
+    const seen = serve('get', '/api/v2/catalog', windowPage(['a']));
+    const { wrapper } = harness();
+    const { result } = renderHook(
+      () => useBrowseWindow('lib-1', 'movie', DEFAULT_BROWSE, [0, 1], 'wc-1'),
+      { wrapper },
+    );
+    await waitFor(() => expect([...result.current.pages.keys()]).toEqual([0, 1]));
+    const bySeek = new Map(seen.map((call) => [call.url.searchParams.get('seek'), call.url]));
+    expect(bySeek.get('0')!.searchParams.get('skip_total')).toBe('true');
+    expect(bySeek.get('40')!.searchParams.get('skip_total')).toBe('true');
   });
 
   it('reads nothing until the window cursor is known, and a new cursor or selection reads again with it', async () => {
