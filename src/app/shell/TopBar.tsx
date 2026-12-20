@@ -4,7 +4,7 @@ import { ServerMark } from '../../features/branding/components';
 import { initialOf } from '../../features/branding/branding';
 import { useBranding } from '../../features/branding/queries';
 import { FocusGroup, Focusable, useKeyFocusWithin } from '../nav';
-import { useContentAway } from './ShellBar';
+import { useBarHeld, useContentAway, useReportBarHidden } from './ShellBar';
 import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
 
 /**
@@ -45,13 +45,15 @@ export function TopBar({
   const [pointerOn, setPointerOn] = useState(false);
   const focusWithin = useKeyFocusWithin(setKeyFocused);
   const away = useContentAway();
+  const held = useBarHeld();
   // Capture phase, like the origin tracking: the key press that moves the focus must already see "keys".
   useEffect(() => {
     const forgetPointer = () => setPointerOn(false);
     window.addEventListener('keydown', forgetPointer, true);
     return () => window.removeEventListener('keydown', forgetPointer, true);
   }, []);
-  const hidden = away && !keyFocused && !pointerOn;
+  const hidden = away && !keyFocused && !pointerOn && !held;
+  useReportBarHidden(hidden);
   return (
     <>
       <FocusGroup

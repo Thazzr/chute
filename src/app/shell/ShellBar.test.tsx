@@ -1,8 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { BarAwayStore, ShellBarContext, useBarAway, useContentAway } from './ShellBar';
+import {
+  BarAwayStore,
+  ShellBarContext,
+  useBarAway,
+  useBarHidden,
+  useBarHold,
+  useContentAway,
+  useReportBarHidden,
+} from './ShellBar';
+import { FocusGroup, Focusable, setFocus } from '../nav';
 import { BAR_HEIGHT } from './tabs';
 
 function Part({ away }: { away: boolean }) {
@@ -74,6 +83,162 @@ describe('useBarAway', () => {
 
   it('does no harm outside the shell', () => {
     expect(() => render(<Part away />)).not.toThrow();
+  });
+});
+
+describe('useBarHidden', () => {
+  function Follower() {
+    return <p data-testid="follower">{useBarHidden() ? 'hidden' : 'shown'}</p>;
+  }
+
+  it('follows what the top bar reports, and tells a listener only when that changes', () => {
+    const store = new BarAwayStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    render(
+      <ShellBarContext.Provider value={store}>
+        <Follower />
+      </ShellBarContext.Provider>,
+    );
+    expect(screen.getByTestId('follower')).toHaveTextContent('shown');
+    act(() => store.reportBarHidden(true));
+    expect(screen.getByTestId('follower')).toHaveTextContent('hidden');
+    act(() => store.reportBarHidden(true));
+    expect(listener).toHaveBeenCalledTimes(1);
+    act(() => store.reportBarHidden(false));
+    expect(screen.getByTestId('follower')).toHaveTextContent('shown');
+  });
+
+  it('is held while any holder holds, and tells a listener only when that changes', () => {
+    const store = new BarAwayStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const first = {};
+    const second = {};
+    store.hold(first, true);
+    expect(store.isHeld()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.hold(second, true);
+    expect(store.isHeld()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.hold(first, false);
+    expect(store.isHeld()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.hold(second, false);
+    expect(store.isHeld()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('is shown outside the shell', () => {
+    render(<Follower />);
+    expect(screen.getByTestId('follower')).toHaveTextContent('shown');
+  });
+});
+
+describe('useReportBarHidden', () => {
+  function Reporter({ hidden }: { hidden: boolean }) {
+    useReportBarHidden(hidden);
+    return null;
+  }
+
+  it('reports the bar as hidden while mounted, and as shown once it is gone', () => {
+    const store = new BarAwayStore();
+    const view = render(
+      <ShellBarContext.Provider value={store}>
+        <Reporter hidden />
+      </ShellBarContext.Provider>,
+    );
+    expect(store.isBarHidden()).toBe(true);
+    view.unmount();
+    expect(store.isBarHidden()).toBe(false);
+  });
+});
+
+describe('useBarHold', () => {
+  function Header({ store }: { store: BarAwayStore }) {
+    return (
+      <ShellBarContext.Provider value={store}>
+        <Holder />
+      </ShellBarContext.Provider>
+    );
+  }
+  function Holder() {
+    const hold = useBarHold();
+    return (
+      <div data-testid="header" {...hold}>
+        <FocusGroup focusKey="hold-group">
+          <Focusable focusKey="hold-a" onKeyDown={(e) => e.stopPropagation()}>
+            first
+          </Focusable>
+          <Focusable focusKey="hold-b">second</Focusable>
+        </FocusGroup>
+      </div>
+    );
+  }
+  const focusKey = (key: string) => act(async () => void (await setFocus(key)));
+
+  it('forgets the pointer on a key press that an element on the way stops', () => {
+    const store = new BarAwayStore();
+    render(<Header store={store} />);
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    expect(store.isHeld()).toBe(true);
+    fireEvent.keyDown(screen.getByText('first'), { key: 'ArrowDown' });
+    expect(store.isHeld()).toBe(false);
+  });
+
+  it('keeps the pointer and the focus apart: leaving holds through the focus, a key lets go of the pointer only', async () => {
+    const store = new BarAwayStore();
+    render(<Header store={store} />);
+    await focusKey('hold-a');
+    expect(store.isHeld()).toBe(true);
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    fireEvent.mouseLeave(screen.getByTestId('header'));
+    expect(store.isHeld()).toBe(true);
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(store.isHeld()).toBe(true);
+    fireEvent.focusOut(screen.getByText('first'), { relatedTarget: null });
+    expect(store.isHeld()).toBe(false);
+  });
+
+  it('does not hold for a focus that the pointer caused', async () => {
+    const store = new BarAwayStore();
+    render(<Header store={store} />);
+    await act(async () => {
+      fireEvent.mouseMove(screen.getByText('second'));
+    });
+    expect(store.isHeld()).toBe(true);
+    fireEvent.mouseLeave(screen.getByTestId('header'));
+    expect(store.isHeld()).toBe(false);
+  });
+
+  it('keeps the hold without a gap while the focus moves between two controls inside', async () => {
+    const store = new BarAwayStore();
+    const listener = vi.fn();
+    render(<Header store={store} />);
+    await focusKey('hold-a');
+    store.subscribe(listener);
+    fireEvent.focusOut(screen.getByText('first'), { relatedTarget: screen.getByText('second') });
+    expect(store.isHeld()).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('lets go of a pointer hold when it unmounts', () => {
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    expect(store.isHeld()).toBe(true);
+    view.unmount();
+    expect(store.isHeld()).toBe(false);
+  });
+
+  it('lets go of a focus hold when it unmounts', async () => {
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    await focusKey('hold-b');
+    expect(store.isHeld()).toBe(true);
+    view.unmount();
+    expect(store.isHeld()).toBe(false);
   });
 });
 

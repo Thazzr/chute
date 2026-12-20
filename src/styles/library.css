@@ -32,6 +32,13 @@
   --library-head: 198px;
 }
 
+/* How far the content reaches up past the body: to the window's top edge, over the header and the
+   top bar's band. The header and the bar leave once the content has scrolled, so rows that have
+   moved up stay visible where they were. */
+.library {
+  --library-reach: calc(var(--bar-h) + var(--library-head));
+}
+
 /* Above the top bar (z-index 5): the bar's fade reaches 240 px down and would dim the header's
    controls. The bar's tabs end above the header, so they never overlap; dialogs (z-index 10) stay
    above it. No ancestor forms a stacking context, so this level counts at the root. */
@@ -40,6 +47,19 @@
   z-index: 6;
   flex: none;
   padding: 16px 80px;
+  transition:
+    transform var(--transition),
+    opacity var(--transition);
+  will-change: transform, opacity;
+}
+
+/* Gone with the top bar, the same way: only opacity and transform animate, and it takes no pointer.
+   It is not `visibility: hidden`, which refuses the focus: the key that brings the focus up to the
+   header must land on it before the header is shown again. */
+.library-head[data-away='true'] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-100%);
 }
 
 /* The views switch at the left, Browse's tools (rendered into the slot) at the right. */
@@ -54,11 +74,21 @@
   flex: none;
 }
 
-/* Skeletons and grids fill the body; the grid scrolls inside it with a transform. */
+/* Skeletons and grids fill the body; the grid scrolls inside it with a transform. The viewport
+   reaches up to the window's top edge and the track starts that much lower, so every card keeps its
+   place and only the region in which scrolled rows stay visible grows upwards. */
 .library-body .grid-viewport,
 .browse-grid .grid-viewport {
   position: absolute;
   inset: 0;
+}
+
+.library-body .grid-viewport {
+  top: calc(-1 * var(--library-reach));
+}
+
+.library-body .grid-track {
+  top: calc(14px + var(--library-reach));
 }
 
 .library-message {
@@ -219,6 +249,16 @@
   transition: transform var(--transition);
 }
 
+/* Without a hero the rows scrolled past the top stay visible up to the window's edge; the padding
+   keeps every row where it was. Under a hero the rows must not cover its focused-card details. */
+.library-stage[data-featured='false'] .library-rows {
+  top: calc(-1 * var(--library-reach));
+}
+
+.library-stage[data-featured='false'] .library-rows-inner {
+  padding-top: var(--library-reach);
+}
+
 /* ---- Browse ---- */
 .browse {
   position: absolute;
@@ -307,11 +347,6 @@
 }
 
 .collections {
-  position: absolute;
-  inset: 0;
-}
-
-.collections .grid-viewport {
   position: absolute;
   inset: 0;
 }

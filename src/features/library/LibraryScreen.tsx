@@ -18,6 +18,7 @@ import {
   type ArrowHandler,
 } from '../../app/nav';
 import { useContentBack } from '../../app/shell/ShellBack';
+import { useBarHidden, useBarHold } from '../../app/shell/ShellBar';
 import { AVATAR_KEY, tabOfKey } from '../../app/shell/tabs';
 import { useT, type MessageKey } from '../../i18n';
 import { RowSkeleton, type CatalogItem } from '../../ui/media';
@@ -99,6 +100,9 @@ export function LibraryScreen({
   const [overlay, setOverlay] = useState<BrowseOverlay>(null);
   // Browse hands its tools to the views row of the header.
   const [toolsSlot] = useState(createToolsSlot);
+  // The header leaves and returns with the top bar, whatever view has moved the content up.
+  const barHidden = useBarHidden();
+  const barHold = useBarHold();
 
   // --- A pill shows its content only when it is activated (OK or a click) ---------------------
   const selectLibrary = useCallback(
@@ -268,7 +272,7 @@ export function LibraryScreen({
           // The pills the hero bleeds under: one row, or two with the library pills.
           data-pill-rows={severalLibraries ? 2 : 1}
         >
-          <div className="library-head">
+          <div className="library-head" data-away={barHidden} {...barHold}>
             {severalLibraries ? (
               <PillRow
                 focusKey="library-pills"

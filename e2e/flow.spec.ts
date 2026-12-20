@@ -49,6 +49,10 @@ interface FakeOptions {
   series?: boolean;
   /** Adds a series library with a collection to the library list (the Series tab then has content). */
   seriesLibrary?: boolean;
+  /** How many rows the Movies library's Recommended view answers (one, "Recommended for You", by default). */
+  movieRows?: number;
+  /** How many collections the series library lists (one, "Space Saga", by default). */
+  collections?: number;
   /** The home capabilities request never gets an answer (the real server sometimes takes minutes). */
   homeCapabilitiesNeverAnswer?: boolean;
   /**
@@ -1477,6 +1481,17 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
                 total_count: 2,
                 items: MOVIES.slice(0, 2).map((movie) => asCard(movie)),
               },
+              ...Array.from({ length: (options.movieRows ?? 1) - 1 }, (_, i) => ({
+                id: `rec${i + 2}`,
+                section_type: 'recently_added',
+                title: `More ${i + 2}`,
+                featured: false,
+                item_limit: 20,
+                is_custom: false,
+                customized: false,
+                total_count: 2,
+                items: MOVIES.slice(0, 2).map((movie) => asCard(movie)),
+              })),
             ],
           });
         case 'GET /api/v2/library/lib-2/sections':
@@ -1525,14 +1540,14 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
           });
         }
         case 'GET /api/v2/library/lib-2/collections': {
-          const card = {
-            id: 'c1',
-            title: 'Space Saga',
+          const cards = Array.from({ length: options.collections ?? 1 }, (_, i) => ({
+            id: `c${i + 1}`,
+            title: i === 0 ? 'Space Saga' : `Collection ${i + 1}`,
             poster_url: '',
             item_count: 1,
             poster_is_collage: false,
             featured: false,
-          };
+          }));
           return send(200, {
             library_id: 'lib-2',
             collections: [],
@@ -1543,7 +1558,7 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
                 kind: 'server',
                 sort_mode: 'manual',
                 sort_order: 0,
-                collections: [card],
+                collections: cards,
               },
             ],
           });
@@ -6094,6 +6109,202 @@ test('floating top bar on Movies: it stays over the carousel, leaves with the ro
   // Back up to the first row, the bar returns; Up again reaches the pills and the tabs.
   for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowUp');
   await expectBarShown(page, true);
+});
+
+/** What lies at a point: the class of the nearest library header or grid card, or null. */
+async function topmostAt(page: Page, x: number, y: number) {
+  return page.evaluate(
+    `(() => {
+      const el = document.elementFromPoint(${x}, ${y});
+      if (el?.closest('.library-head')) return 'head';
+      if (el?.closest('.grid-slot, .card')) return 'card';
+      return el?.className ?? null;
+    })()`,
+  );
+}
+
+const centreOf = async (loc: Locator) => {
+  const box = (await loc.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+test('library header on Movies, Recommended with a hero: it leaves with the top bar while the focus is in the rows, takes no pointer, and comes back with the carousel, the pointer at the top edge and a key', async ({
+  page,
+}) => {
+  await openHome(page, { featured: true, crowded: true });
+  await restPointerOnBar(page);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('hero-carousel')).toBeVisible();
+  const head = page.locator('.library-head');
+  const segment = page.getByRole('tab', { name: 'Mediathek' });
+  const at = await centreOf(segment);
+  await expect(head).toHaveCSS('opacity', '1');
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card-poster:focus')).toBeFocused();
+  await expectBarShown(page, false);
+  await expect(head).toHaveCSS('opacity', '0');
+  // Nothing of the header lies at the segment's place: the hero (or the rows) is there.
+  expect(await topmostAt(page, at.x, at.y)).not.toBe('head');
+  // A click where the segment was changes nothing.
+  await page.mouse.click(at.x, at.y);
+  await expect(page.getByTestId('browse')).toHaveCount(0);
+
+  // The pointer resting at the top edge brings back the bar and the header together.
+  await page.mouse.move(960, 5);
+  await page.mouse.move(962, 6);
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+  // It can travel from the bar to the header without either leaving.
+  await page.mouse.move(at.x, at.y - 40, { steps: 4 });
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+  // A key forgets the pointer, and the rows have the focus: both leave again.
+  await page.keyboard.press('ArrowDown');
+  await expectBarShown(page, false);
+  await expect(head).toHaveCSS('opacity', '0');
+
+  // Up to the carousel: the header is back, and Up from the carousel reaches the selected segment.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+  await expect(head).toHaveCSS('opacity', '1');
+  await expectBarShown(page, true);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('tab', { name: 'Empfohlen' })).toBeFocused();
+  await expect(head).toHaveCSS('opacity', '1');
+});
+
+test('library header on Movies, Recommended without a hero: it leaves with the top bar once the rows have scrolled, the row above is drawn in the band they left, and it comes back on the first row', async ({
+  page,
+}) => {
+  await openMovies(page, { movieRows: 6 });
+  await restPointerOnBar(page);
+  const head = page.locator('.library-head');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card:focus')).toBeFocused();
+  // At rest the first card sits at 310 px (measured with the reach rules removed): the reach moves
+  // nothing.
+  expect((await page.locator('.card:focus').boundingBox())!.y).toBe(310);
+  await expect(head).toHaveCSS('opacity', '1');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  await expectBarShown(page, false);
+  await expect(head).toHaveCSS('opacity', '0');
+  // The row above the focused one has scrolled up behind where the bar and the header were, and
+  // is drawn there: a card of it lies under a point inside the 0-248 px band.
+  const above = page.getByTestId('row-lib-1/rec3');
+  const card = (await above.locator('.card').first().boundingBox())!;
+  const bandY = (Math.max(card.y, 0) + Math.min(card.y + card.height, 248)) / 2;
+  expect(card.y).toBeLessThan(248);
+  expect(card.y + card.height).toBeGreaterThan(0);
+  const hit = await page.evaluate(
+    `document.elementFromPoint(${card.x + card.width / 2}, ${bandY})?.closest('[data-testid="row-lib-1/rec3"] .card') !== null`,
+  );
+  expect(hit).toBe(true);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+  expect((await page.locator('.card:focus').boundingBox())!.y).toBe(310);
+});
+
+test('library header on Movies, Browse: it leaves with the top bar when the grid has scrolled, the grid is drawn up to the window edge with every card in place, and the pointer at the top edge brings back both', async ({
+  page,
+}) => {
+  await openMovies(page, { crowded: true });
+  await restPointerOnBar(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('grid-track')).toBeVisible();
+  const head = page.locator('.library-head');
+  const segment = page.getByRole('tab', { name: 'Mediathek' });
+  const sort = page.getByRole('button', { name: /^Sortierung/ });
+  const segmentAt = await centreOf(segment);
+  const sortAt = await centreOf(sort);
+  const restBox = (await head.boundingBox())!;
+  await expect(head).toHaveCSS('opacity', '1');
+  await expectBarShown(page, true);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card:focus')).toBeFocused();
+  const firstY = (await page.locator('.card:focus').boundingBox())!.y;
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowDown');
+  await expectBarShown(page, false);
+  await expect(head).toHaveCSS('opacity', '0');
+  // It slides up like the bar: once the transition is done its box lies above where it rested.
+  await expect
+    .poll(async () => {
+      const box = (await head.boundingBox())!;
+      return box.y + box.height <= restBox.y + 1;
+    })
+    .toBe(true);
+  // It takes no pointer where it actually sits now: over a grid card, in the translated box.
+  const slid = (await head.boundingBox())!;
+  expect(await topmostAt(page, 210, slid.y + slid.height / 2)).toBe('card');
+  // The grid is drawn where the header and the bar were: a poster, not an empty strip. The
+  // focused row sits where it sat before the grid reached up (262 px, measured on the old layout).
+  expect(await topmostAt(page, sortAt.x, sortAt.y)).toBe('card');
+  expect(await topmostAt(page, segmentAt.x, segmentAt.y)).toBe('card');
+  const focusedY = (await page.locator('.card:focus').boundingBox())!.y;
+  expect(firstY).toBe(262);
+  expect(focusedY).toBe(262);
+
+  // The pointer at the top edge brings back the bar and the header, over the grid; Sort opens.
+  await page.mouse.move(960, 5);
+  await page.mouse.move(962, 6);
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+  await page.mouse.move(sortAt.x, sortAt.y - 60, { steps: 4 });
+  await page.mouse.move(sortAt.x, sortAt.y, { steps: 4 });
+  await expect(head).toHaveCSS('opacity', '1');
+  await page.mouse.click(sortAt.x, sortAt.y);
+  await expect(page.getByTestId('sort-list')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sort-list')).toHaveCount(0);
+
+  // Back up the grid: the header is shown again with the bar, and Up from the first row reaches
+  // it (the Sort button above the grid).
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card:focus')).toBeFocused();
+  for (let i = 0; i < 15 && !(await sort.evaluate((el) => el.matches(':focus'))); i += 1)
+    await page.keyboard.press('ArrowUp');
+  await expect(sort).toBeFocused();
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+});
+
+test('library header on Series, Collections: it leaves with the top bar when the grid has scrolled, the grid is drawn up to the window edge, and it comes back at the top', async ({
+  page,
+}) => {
+  await openMovies(page, { seriesLibrary: true, collections: 30, crowded: true });
+  await restPointerOnBar(page);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tab-series')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('collections')).toBeVisible();
+  const head = page.locator('.library-head');
+  const segment = page.getByRole('tab', { name: 'Sammlungen' });
+  const segmentAt = await centreOf(segment);
+  await expect(head).toHaveCSS('opacity', '1');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card:focus')).toBeFocused();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  await expectBarShown(page, false);
+  await expect(head).toHaveCSS('opacity', '0');
+  expect(await topmostAt(page, segmentAt.x, segmentAt.y)).toBe('card');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await expectBarShown(page, true);
+  await expect(head).toHaveCSS('opacity', '1');
+  await page.keyboard.press('ArrowUp');
+  await expect(segment).toBeFocused();
 });
 
 test('floating top bar on Search: nothing of the page lies under the tabs at rest, and the bar leaves when the results scroll', async ({
