@@ -12,12 +12,17 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 ### Added
 
 - **app**: A start screen while the app loads
+- **library**: One header row with a view switch, the number of titles, Sort and Filter
 
 ### Changed
 
 - **settings**: The auto-play save test checks the row after the server's answer
 - **claude**: Record the firmware's device changes and the new MemPalace wing
 - **roadmap**: Put a hardening step before Phase 4 and add four TV extras
+- **roadmap**: The start screen's hand-over is seamless on the TV
+- **roadmap**: Record what the build does and does not lower in CSS
+- **app**: Home builds rows ahead, a held key is paced and read screens stay in memory
+- The library header, the smoothness step and what the TV measured
 
 ### Fixed
 
