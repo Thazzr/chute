@@ -117,6 +117,11 @@ export interface Platform {
   openYouTubeVideo(videoId: string): Promise<OpenYouTubeResult>;
 
   readonly storage: KeyValueStore;
+  /**
+   * Opens the store for sign-ins, as protected as the platform allows (encrypted where the engine
+   * can). It resolves to `storage` itself where nothing better exists, and never rejects.
+   */
+  openSecretStore(): Promise<KeyValueStore>;
 
   /** Present only where a bundled service can send requests outside the web engine's CORS rules. */
   proxyFetch?: (req: ProxyFetchRequest) => Promise<ProxyFetchResponse>;

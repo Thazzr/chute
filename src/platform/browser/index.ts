@@ -2,6 +2,7 @@ import { readBasicDeviceInfo } from '../shared/deviceBasics';
 import { mapKey } from '../shared/keys';
 import { queryParams } from '../shared/launchParams';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
+import { openLocalSecretStore } from '../shared/secretStore';
 import { localKeyValueStore } from '../shared/storage';
 import { isValidYouTubeVideoId } from '../shared/youtube';
 import type { HdrConfig, Platform } from '../types';
@@ -31,6 +32,7 @@ export const browserPlatform: Platform = {
     return Promise.resolve('opened');
   },
   storage: localKeyValueStore,
+  openSecretStore: openLocalSecretStore,
   probeMedia,
   probeDisplay,
   probeDecodingInfo,

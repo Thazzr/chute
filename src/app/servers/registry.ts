@@ -29,8 +29,9 @@ function isSavedServer(value: unknown): value is SavedServer {
 }
 
 /**
- * The servers the user added and one Session per server origin. Each session lives under its own
- * storage key, so signing out of one server never touches another. The current server is the one
+ * The servers the user added and one Session per server origin. The list lives in `storage`; each
+ * session lives under its own key in `secrets` (the platform's encrypted store), so signing out of
+ * one server never touches another. The current server is the one
  * used last; the list shows it first.
  */
 export class ServerRegistry {
@@ -43,6 +44,7 @@ export class ServerRegistry {
   constructor(
     private readonly storage: KeyValueStore | null = getPlatform().storage,
     private readonly now: () => number = Date.now,
+    private readonly secrets: KeyValueStore | null = storage,
   ) {
     for (const key of LEGACY_KEYS) storage?.remove(key);
     this.servers = this.load();
@@ -101,7 +103,7 @@ export class ServerRegistry {
     if (!this.get(origin)) return;
     this.sessions.delete(origin);
     try {
-      this.storage?.remove(sessionStorageKey(origin));
+      this.secrets?.remove(sessionStorageKey(origin));
     } catch {
       // Storage blocked: the session was not persisted either.
     }
@@ -112,7 +114,7 @@ export class ServerRegistry {
   session(origin: string): Session {
     let session = this.sessions.get(origin);
     if (!session) {
-      session = new Session(this.storage, sessionStorageKey(origin));
+      session = new Session(this.secrets, sessionStorageKey(origin));
       this.sessions.set(origin, session);
     }
     return session;

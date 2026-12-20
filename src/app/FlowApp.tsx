@@ -74,6 +74,8 @@ export interface FlowAppProps {
   registry?: ServerRegistry;
   device?: DeviceIdentity;
   storage?: KeyValueStore | null;
+  /** Where sign-ins are stored; `main.tsx` passes the platform's secret store. Without it they live in `storage`. */
+  secrets?: KeyValueStore | null;
   /** The clock of the "Profile at launch" timing; tests fake it. */
   now?: () => number;
 }
@@ -186,10 +188,11 @@ export function FlowApp({
   registry: injected,
   device: injectedDevice,
   storage,
+  secrets,
   now,
 }: FlowAppProps) {
   const queryClient = useQueryClient();
-  const [registry] = useState(() => injected ?? new ServerRegistry(storage));
+  const [registry] = useState(() => injected ?? new ServerRegistry(storage, undefined, secrets));
   const [device] = useState(() => injectedDevice ?? getDeviceIdentity());
   const [origin, setOrigin] = useState<string | null>(() => registry.current()?.origin ?? null);
   const [prefs] = useState(

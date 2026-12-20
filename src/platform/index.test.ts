@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake, installFakeBridge } from '../test/fakeBridge';
+import { openLocalSecretStore } from './shared/secretStore';
 import { getPlatform, setPlatformForTests } from '.';
 
 afterEach(() => {
@@ -16,6 +17,14 @@ describe('getPlatform', () => {
     installFakeBridge(name);
     expect(getPlatform().id).toBe('webos');
     expect(getPlatform().proxyFetch).toBeTypeOf('function');
+  });
+
+  it('both platforms open the sign-in store through openLocalSecretStore', () => {
+    expect(getPlatform().openSecretStore).toBe(openLocalSecretStore);
+    installFakeBridge();
+    setPlatformForTests(null);
+    expect(getPlatform().id).toBe('webos');
+    expect(getPlatform().openSecretStore).toBe(openLocalSecretStore);
   });
 
   it('is memoised: a bridge that appears later does not switch the platform', () => {

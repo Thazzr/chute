@@ -26,12 +26,12 @@ export function sessionStorageKey(origin: string): string {
 }
 
 /**
- * Holds the signed-in session and mirrors it to localStorage.
+ * Holds the signed-in session and writes it to the store it is given.
  *
- * Only the refresh token and the non-secret session facts are written to localStorage (plain
- * text). The access token and its expiry live in memory only: it is short-lived and a relaunch
- * simply refreshes. The refresh token must survive a relaunch, so it stays in storage; encrypting
- * it with keymanager3 on webOS 24+ is a release item before the store submission.
+ * Only the refresh token and the non-secret session facts are written. The access token and its
+ * expiry live in memory only: it is short-lived and a relaunch simply refreshes. The refresh
+ * token must survive a relaunch, so it goes to the store; the app gives sessions the platform's
+ * secret store, which keeps the record encrypted.
  */
 export class Session {
   private data: SessionData | null;

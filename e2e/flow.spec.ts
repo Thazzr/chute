@@ -2720,6 +2720,59 @@ test('Back on the server screen (the root) opens the exit popup; Cancel closes i
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
 });
 
+test('the sign-in is stored encrypted and survives a restart', async ({ page }) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+
+  // The sealed record lands in the background; no plain session record is ever written.
+  await expect
+    .poll(async () => (await page.evaluate(`Object.keys(localStorage)`)) as string[])
+    .toContain('silo-tv.sealed.v1');
+  const entries = (await page.evaluate(
+    `Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])`,
+  )) as Array<[string, string]>;
+  expect(entries.filter(([key]) => key.startsWith('silo-tv.session.v1'))).toEqual([]);
+  expect(entries.flat().join('\n')).not.toContain('-refresh');
+
+  // A restart (without the server parameter) opens signed in: the key survived in IndexedDB.
+  await page.goto(distIndexUrl);
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+});
+
+test('a plain session record of an earlier version is adopted and its plain copy deleted', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo();
+  await page.goto(distIndexUrl);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.evaluate(
+    `(() => {
+      const origin = ${JSON.stringify(origin)};
+      localStorage.setItem(
+        'silo-tv.servers.v1',
+        JSON.stringify({ v: 1, servers: [{ origin, name: 'E2E Silo', lastUsedAt: 1 }] }),
+      );
+      localStorage.setItem(
+        'silo-tv.session.v1.' + origin,
+        JSON.stringify({ v: 2, session: { refreshToken: 'seeded-refresh', user: { id: 'user-1', username: 'viewer', role: 'user' } } }),
+      );
+    })()`,
+  );
+  await page.goto(distIndexUrl);
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+  expect(seen.some((entry) => entry.path === '/api/v2/auth/refresh')).toBe(true);
+  await expect
+    .poll(async () => (await page.evaluate(`Object.keys(localStorage)`)) as string[])
+    .not.toContain(`silo-tv.session.v1.${origin}`);
+  expect((await page.evaluate(`Object.keys(localStorage)`)) as string[]).toContain(
+    'silo-tv.sealed.v1',
+  );
+});
+
 test('the Magic Remote pointer moves the focus and clicks, and the keys continue from there', async ({
   page,
 }) => {
@@ -2876,12 +2929,16 @@ test('two servers: code sign-in on A, password sign-in on B, switching and remov
           ?.authorization,
     )
     .toBe('Bearer token-b');
-  const keys = (await page.evaluate(`Object.keys(localStorage)`)) as string[];
-  expect(keys).toContain(`silo-tv.session.v1.${a.origin}`);
-  expect(keys).not.toContain(`silo-tv.session.v1.${b.origin}`);
-  // A is the one left: Back leaves the list for A's shell.
+  // A is the one left: Back leaves the list for A's shell, still signed in.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('server-name')).toHaveText('Silo A');
+  // B's session is gone: adding B again asks for a sign-in instead of opening its shell.
+  await openServerListFromShell(page);
+  await page.getByRole('button', { name: 'Server hinzufügen' }).click();
+  await page.keyboard.type(b.origin);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('signin-unavailable')).toBeVisible();
 });
 
 test('player Info (blue key): two columns of readable rows, inside the safe area and above the overlay gradient', async ({

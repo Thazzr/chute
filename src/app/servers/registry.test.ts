@@ -104,6 +104,37 @@ describe('ServerRegistry', () => {
     expect(again.session(B).get()?.refreshToken).toBe('token-b-refresh');
   });
 
+  it('keeps sessions in the secrets store and the server list in storage', () => {
+    const storage = memoryStorage();
+    const secrets = memoryStorage();
+    const registry = new ServerRegistry(storage, () => 1000, secrets);
+    registry.add(A);
+    registry.session(A).set(tokens('token-a'));
+    expect(secrets.get(`silo-tv.session.v1.${A}`)).toContain('token-a-refresh');
+    expect(storage.get(`silo-tv.session.v1.${A}`)).toBeNull();
+    expect(storage.get('silo-tv.servers.v1')).toContain(A);
+    expect(secrets.get('silo-tv.servers.v1')).toBeNull();
+    expect(new ServerRegistry(storage, () => 1000, secrets).session(A).get()?.refreshToken).toBe(
+      'token-a-refresh',
+    );
+  });
+
+  it('removing a server takes its session out of the secrets store', () => {
+    const secrets = memoryStorage();
+    const registry = new ServerRegistry(memoryStorage(), () => 1000, secrets);
+    registry.add(A);
+    registry.session(A).set(tokens('token-a'));
+    registry.remove(A);
+    expect(secrets.get(`silo-tv.session.v1.${A}`)).toBeNull();
+  });
+
+  it('keeps sessions in storage when no secrets store is given', () => {
+    const storage = memoryStorage();
+    const registry = new ServerRegistry(storage, () => 1000);
+    registry.session(A).set(tokens('token-a'));
+    expect(storage.get(`silo-tv.session.v1.${A}`)).toContain('token-a-refresh');
+  });
+
   it('signing out of one server keeps the session of the other', () => {
     const { registry, reopen } = setup();
     registry.add(A);

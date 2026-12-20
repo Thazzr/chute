@@ -1153,6 +1153,30 @@ describe('FlowApp password sign-in', () => {
     expect(storage.get('silo-tv.session.v1')).toBeNull();
   });
 
+  it('keeps the sign-in in the secrets store and not in storage', async () => {
+    serveData(BASE_URL, [profile({ id: 'p1' })], { password: true });
+    server.use(http.post(`${BASE_URL}/api/v2/auth/login`, () => HttpResponse.json(tokenPair)));
+    const secrets = memoryStorage();
+    new ServerRegistry(storage).add(BASE_URL);
+    renderApp(
+      <FlowApp
+        launch={{ probe: false, transport: null, server: '' }}
+        device={testDevice}
+        storage={storage}
+        secrets={secrets}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with password' }));
+    await userEvent.type(await screen.findByLabelText('Username'), 'test-viewer');
+    await userEvent.type(screen.getByLabelText('Password'), 'fake-password-0000');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
+    expect(secrets.get(`silo-tv.session.v1.${BASE_URL}`)).toContain('refresh-token-1');
+    expect(storage.get(`silo-tv.session.v1.${BASE_URL}`)).toBeNull();
+    expect(secrets.get('silo-tv.servers.v1')).toBeNull();
+    expect(storage.get('silo-tv.servers.v1')).toContain(BASE_URL);
+  });
+
   it('Back from the password screen returns to the code screen, which starts a fresh code', async () => {
     serveData(BASE_URL, [profile({ id: 'p1' })], { password: true });
     const starts: unknown[] = [];

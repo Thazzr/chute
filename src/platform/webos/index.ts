@@ -1,5 +1,6 @@
 import { mapKey } from '../shared/keys';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
+import { openLocalSecretStore } from '../shared/secretStore';
 import { localKeyValueStore } from '../shared/storage';
 import type { Platform } from '../types';
 import { readDeviceInfo, readHdrConfig, readPanelSize, readPlatformVersion } from './device';
@@ -27,6 +28,7 @@ export const webosPlatform: Platform = {
   exitApp: () => window.close(),
   openYouTubeVideo,
   storage: localKeyValueStore,
+  openSecretStore: openLocalSecretStore,
   proxyFetch: serviceFetch,
   proxyPing: servicePing,
   probeMedia,
