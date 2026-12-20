@@ -227,7 +227,7 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 3. `lint` – ESLint and the Prettier check;
 4. `unit tests` – Vitest;
 5. `build`;
-6. `bundle check` – `es-check`, classic script, relative paths, one JS file, matching versions;
+6. `bundle check` – `es-check`, classic script, relative paths, one JS file, matching versions, the splash picture;
 7. `e2e` – Playwright;
 8. `package` – `ares-package` as a packaging probe.
 

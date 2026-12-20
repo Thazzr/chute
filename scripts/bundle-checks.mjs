@@ -87,3 +87,30 @@ export function checkNoServiceTests(fileNames) {
     .filter((name) => /\.(test|spec)\./.test(name))
     .map((name) => `service/${name} is a test file; tests belong in tests/, not in the package`);
 }
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * LG shows `splashBackground` while the app loads: it must be set, be in dist, and be a
+ * 1920x1080 PNG.
+ * @param {{ splashBackground?: string }} appinfo
+ * @param {string[]} fileNames paths of all files in dist, relative to dist
+ * @param {(name: string) => Buffer} readDistFile
+ */
+export function checkSplash(appinfo, fileNames, readDistFile) {
+  const name = appinfo.splashBackground;
+  if (name === undefined) return ['appinfo.json has no splashBackground'];
+  if (!fileNames.includes(name)) {
+    return [`splashBackground "${name}" is not in dist`];
+  }
+  const header = readDistFile(name);
+  // IHDR follows the 8-byte signature: length and type (8 bytes), then width and height.
+  if (header.length < 24 || !header.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return [`splashBackground "${name}" is not a PNG`];
+  }
+  const width = header.readUInt32BE(16);
+  const height = header.readUInt32BE(20);
+  return width === 1920 && height === 1080
+    ? []
+    : [`splashBackground "${name}" is ${width}x${height}, it must be 1920x1080`];
+}

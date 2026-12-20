@@ -4,6 +4,7 @@ import {
   checkHtml,
   checkNoServiceTests,
   checkServiceIds,
+  checkSplash,
   checkVersions,
   serviceSourceFiles,
 } from './bundle-checks.mjs';
@@ -43,7 +44,14 @@ describe('checkHtml', () => {
 });
 
 describe('checkDistFiles', () => {
-  const files = ['index.html', 'appinfo.json', 'icon.png', 'largeIcon.png', 'assets/index-a.js'];
+  const files = [
+    'index.html',
+    'appinfo.json',
+    'icon.png',
+    'largeIcon.png',
+    'splash.png',
+    'assets/index-a.js',
+  ];
 
   it('accepts a complete dist with one js file', () => {
     expect(checkDistFiles(files)).toEqual([]);
@@ -133,4 +141,60 @@ describe('checkNoServiceTests', () => {
       expect(checkNoServiceTests(['index.js', name]).join('\n')).toContain(name);
     },
   );
+});
+
+describe('checkSplash', () => {
+  function png(width: number, height: number, signature = '89504e470d0a1a0a'): Buffer {
+    const header = Buffer.alloc(24);
+    Buffer.from(signature, 'hex').copy(header);
+    header.writeUInt32BE(width, 16);
+    header.writeUInt32BE(height, 20);
+    return header;
+  }
+  const read = (name: string) => (name === 'splash.png' ? png(1920, 1080) : Buffer.alloc(0));
+
+  it('accepts a 1920x1080 PNG named by appinfo.json', () => {
+    expect(checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], read)).toEqual([]);
+  });
+
+  it('rejects an appinfo.json without splashBackground', () => {
+    expect(checkSplash({}, ['splash.png'], read).join('\n')).toContain('no splashBackground');
+  });
+
+  it('rejects a splashBackground that is not in dist', () => {
+    expect(
+      checkSplash({ splashBackground: 'splash.png' }, ['icon.png'], read).join('\n'),
+    ).toContain('not in dist');
+  });
+
+  it('rejects a file that is not a PNG', () => {
+    const jpeg = () => png(1920, 1080, 'ffd8ffe000104a46');
+    expect(
+      checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], jpeg).join('\n'),
+    ).toContain('not a PNG');
+  });
+
+  it('rejects a file cut off before the size without throwing', () => {
+    const cut = () => png(1920, 1080).subarray(0, 12);
+    expect(
+      checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], cut).join('\n'),
+    ).toContain('not a PNG');
+  });
+
+  it.each([
+    [1920, 720],
+    [1280, 1080],
+  ])('rejects a %ix%i PNG', (width, height) => {
+    const wrong = () => png(width!, height!);
+    expect(
+      checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], wrong).join('\n'),
+    ).toContain('must be 1920x1080');
+  });
+
+  it('rejects a PNG of another size', () => {
+    const small = () => png(1280, 720);
+    expect(
+      checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], small).join('\n'),
+    ).toContain('1280x720');
+  });
 });

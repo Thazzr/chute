@@ -4,9 +4,76 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>silo-tv</title>
+    <!-- The boot view (inside #root) needs neither the bundle nor the stylesheet, so it paints at
+         once; the picture is the webOS splash, and the bar over it is the same bar, moving. All
+         lengths are the 1920x1080 design scaled by the viewport width (u = 1/1920 of it). The picture
+         is decoded synchronously (decoding="sync") so it is in the very frame that replaces the
+         webOS splash. -->
+    <style>
+      #boot {
+        --u: calc(100vw / 1920);
+        position: fixed;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+        background: #000000;
+      }
+      #boot img {
+        position: absolute;
+        left: 0;
+        top: calc(50vh - 540 * var(--u));
+        width: calc(1920 * var(--u));
+        height: calc(1080 * var(--u));
+      }
+      /* Opaque black around the track: the track's anti-aliased corners then blend with black, as
+         in the picture, instead of with the picture's own anti-aliased corners. */
+      #boot .bar {
+        position: absolute;
+        left: calc(790 * var(--u));
+        top: calc(50vh - 540 * var(--u) + 685 * var(--u));
+        width: calc(340 * var(--u));
+        height: calc(26 * var(--u));
+        background: #000000;
+      }
+      #boot .track {
+        position: absolute;
+        left: calc(10 * var(--u));
+        top: calc(10 * var(--u));
+        width: calc(320 * var(--u));
+        height: calc(6 * var(--u));
+        border-radius: calc(3 * var(--u));
+        background: #242424;
+        overflow: hidden;
+      }
+      #boot .fill {
+        width: calc(128 * var(--u));
+        height: 100%;
+        background: #ededed;
+        will-change: transform;
+        animation: boot-slide 1.2s ease-in-out infinite alternate;
+      }
+      /* 150 % of the fill's own width is the 192 px that move it from the left to the right end. */
+      @keyframes boot-slide {
+        from {
+          transform: translateX(0);
+        }
+        to {
+          transform: translateX(150%);
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" aria-hidden="true">
+        <img src="/splash.png" alt="" decoding="sync" />
+        <div class="bar">
+          <div class="track"><div class="fill"></div></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

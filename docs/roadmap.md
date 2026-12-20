@@ -35,6 +35,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - ✅ Server branding from `GET /api/v2/theme/branding`: the server's name, its mark (icon) in the server list and top bar, its wordmark on the sign-in and server screens, its sign-in background and subtitle, and its accent colour for highlights (only when it stays readable on the dark UI; otherwise the default). The app's own launcher icon stays fixed, because webOS reads it from the package (TV 2026-11-11)
 - 🟨 Loading, empty and error states
 - ✅ German and English: following the TV's language (German when the TV is German, otherwise English), or chosen in the app's settings (Automatic, Deutsch, English; stored on the TV) (TV 2026-11-10)
+- 🟨 Start screen (user decision 2026-12-20): while the app loads, webOS shows `splash.png` (the play mark, the working title and a loading bar on black), and the app's own HTML shows the same picture with the bar moving from its first paint until the first screen replaces it, so the screen is never blank in between. Still to check on the TV: whether webOS draws the app icon over the picture
 
 ## Phase 2 – Browse (target v0.3.0)
 
@@ -233,7 +234,7 @@ Repository and project:
 
 LG Content Store:
 
-- ⬜ A name and icon of its own, following the Silo trademark policy; ask the Silo team (trademark@siloserver.org) before submitting
+- ⬜ A name and icon of its own, following the Silo trademark policy; ask the Silo team (trademark@siloserver.org) before submitting. The start screen carries the name too: `npm run splash` renders the picture anew
 - ⬜ LG QA requirements built in from the start: 5-way navigation and Magic Remote pointer everywhere, a selection effect on every object, exit popup on Back at the entry page, loading cues, 75 px targets and 20 px text at 1080p
 - ⬜ `requiredACG` in `appinfo.json` with exactly the ACG groups the app and its service use
 - ⬜ JS service secured: callable only by this app, no requests to the TV itself or link-local addresses

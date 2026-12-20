@@ -94,7 +94,7 @@ Between releases, every CI run keeps the package it built as the artifact `ipk` 
 |---|---|
 | `npm run dev` | the Vite dev server in the browser |
 | `npm run build` | the production bundle in `dist/`: one classic script for webOS |
-| `npm run check:bundle` | checks `dist/` for webOS: ES2019 syntax, a classic script, relative paths, one JS file, matching versions |
+| `npm run check:bundle` | checks `dist/` for webOS: ES2019 syntax, a classic script, relative paths, one JS file, matching versions, the splash picture |
 | `npm run package` | builds the `.ipk` in `out/` |
 | `npm run tv:deploy` | builds, packages, installs and launches on the TV |
 | `npm run verify` | the full gate, see below |
@@ -106,6 +106,7 @@ Between releases, every CI run keeps the package it built as the artifact `ipk` 
 | `npm run openapi:update` | refreshes the slim Silo API spec from `SILO_SERVER` (no address is stored) |
 | `npm run generate:api` | regenerates the typed API client from `openapi/silo-v2.json` |
 | `npm run icons` | regenerates the app icons |
+| `npm run splash` | renders the start screen picture `public/splash.png` with Playwright's Chromium (see [design](design.md#start-screen)) |
 
 ## Tests and quality checks
 
@@ -118,7 +119,7 @@ Between releases, every CI run keeps the package it built as the artifact `ipk` 
 3. **lint**: ESLint and the Prettier check
 4. **unit tests**: Vitest with React Testing Library and jsdom; the API is mocked with MSW, and fixtures are typed against the generated API types
 5. **build**
-6. **bundle check**: `es-check` for ES2019 (Chromium 79 on webOS 6), a classic script, relative paths, one JS file, matching versions
+6. **bundle check**: `es-check` for ES2019 (Chromium 79 on webOS 6), a classic script, relative paths, one JS file, matching versions, a 1920×1080 PNG as the splash picture
 7. **e2e**: Playwright in Chromium at 1920×1080. It loads `dist/index.html` over `file://`, the way the TV loads the app, and drives it by keyboard only, like a remote.
 8. **package**: `ares-package` as a packaging probe
 

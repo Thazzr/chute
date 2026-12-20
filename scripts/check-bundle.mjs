@@ -7,6 +7,7 @@ import {
   checkHtml,
   checkNoServiceTests,
   checkServiceIds,
+  checkSplash,
   checkVersions,
   serviceSourceFiles,
 } from './bundle-checks.mjs';
@@ -59,6 +60,7 @@ if (existsSync(appinfoPath)) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'));
   appId = appinfo.id;
   violations.push(...checkVersions(appinfo.version, pkg.version));
+  violations.push(...checkSplash(appinfo, files, (name) => readFileSync(join(dist, name))));
 }
 
 const jsFiles = files.filter((name) => name.endsWith('.js'));
