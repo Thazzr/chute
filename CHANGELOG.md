@@ -23,6 +23,11 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **roadmap**: Record what the build does and does not lower in CSS
 - **app**: Home builds rows ahead, a held key is paced and read screens stay in memory
 - The library header, the smoothness step and what the TV measured
+- **nav**: A held arrow key steps evenly on the TV's remote
+- **tools**: Npm run tv:measure measures the navigation on the TV
+- **tools**: Tv:measure compares the median of several warm passes
+- **media**: Cards draw pictures at the size the screen shows, the hero reads its own backdrop
+- Picture sizes, the hero's two layers and what the row step costs
 
 ### Fixed
 
