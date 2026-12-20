@@ -34,6 +34,8 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **tools**: Tv:times measures launch, opening a title, playback start and a seek on the TV
 - The library header that leaves with the top bar, and tv:times with its first TV numbers
 - **readme**: New screenshots, taken on Silo's public demo server
+- **claude**: Pictures in the repository come from Silo's public demo server
+- **app**: [**BREAKING**] The app is called Chute, with the app ID io.github.thazzr.chute
 
 ### Fixed
 
