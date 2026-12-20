@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FOCUS_EXPRESSION,
+  HOME_READY_EXPRESSION,
   HAS_FOCUS_EXPRESSION,
   PAIRS,
   PAIR_NAMES,
@@ -1691,5 +1692,51 @@ describe('warm comparison', () => {
     const old = { passes: [1, 2].map((v) => ({ scenarios: [sc('a', v, { stepMs: null })] })) };
     const text = formatComparison(old, run('new', 1, 2));
     expect(text).toContain('stepMs - -> 100,');
+  });
+});
+
+describe('Home-ready expression', () => {
+  // The page is evaluated as a string, like the tool does on the TV.
+  const setBody = (html: string) => (0, eval)(`document.body.innerHTML = ${JSON.stringify(html)}`);
+  afterEach(() => setBody(''));
+  const ready = () => (0, eval)(HOME_READY_EXPRESSION) as boolean;
+
+  it('is false while Home loads: skeleton rows with skeleton cards under home-loading', () => {
+    setBody(`
+      <div data-testid="home">
+        <div role="status" data-testid="home-loading">
+          <div data-testid="row-skeleton"><div class="card card-skeleton"></div></div>
+        </div>
+      </div>`);
+    expect(ready()).toBe(false);
+  });
+
+  it('is true with a real card and no loading body', () => {
+    setBody(`
+      <div data-testid="home"><div data-testid="row-a"><button class="card"></button></div></div>`);
+    expect(ready()).toBe(true);
+  });
+
+  it('is false with a real card while home-loading is still there', () => {
+    setBody(`
+      <div data-testid="home">
+        <div data-testid="home-loading"></div>
+        <div data-testid="row-a"><button class="card"></button></div>
+      </div>`);
+    expect(ready()).toBe(false);
+  });
+
+  it('is false with a real card in a row outside Home', () => {
+    setBody(`
+      <div data-testid="home"></div>
+      <div data-testid="row-a"><button class="card"></button></div>`);
+    expect(ready()).toBe(false);
+  });
+
+  it('is false with skeleton cards only', () => {
+    setBody(
+      '<div data-testid="home"><div data-testid="row-a"><div class="card card-skeleton"></div></div></div>',
+    );
+    expect(ready()).toBe(false);
   });
 });

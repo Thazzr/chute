@@ -36,6 +36,9 @@ export const PAIRS = {
 };
 export const PAIR_NAMES = Object.keys(PAIRS);
 
+/** What a label may contain: it ends up in a file name. */
+export const LABEL_PATTERN = /^[A-Za-z0-9._-]+$/;
+
 const FLAGS = ['--label', '--passes', '--only', '--compare', '--out', '--device', '--wait'];
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -75,7 +78,7 @@ export function parseMeasureArgs(argv, env = {}, now = new Date()) {
     const value = argv[++i];
     if (value === undefined) throw new Error(`${arg} needs a value`);
     if (arg === '--label') {
-      if (!/^[A-Za-z0-9._-]+$/.test(value)) {
+      if (!LABEL_PATTERN.test(value)) {
         throw new Error(`--label may only use A-Z a-z 0-9 . _ - , got "${value}"`);
       }
       result.label = value;
@@ -148,7 +151,7 @@ export function playExpression(events) {
 }
 
 /** Median of numbers: the middle one, or the mean of the two middle ones. */
-function median(values) {
+export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length >> 1;
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -318,8 +321,10 @@ export async function installRecorder(evaluate) {
   }
 }
 
+// Home is ready when a real card exists: the loading body also renders rows of skeleton cards
+// (`.card.card-skeleton`) and stays under [data-testid="home-loading"] until the data is in.
 export const HOME_READY_EXPRESSION =
-  '!!document.querySelector(\'[data-testid="home"] [data-testid^="row-"] .card\')';
+  '!!document.querySelector(\'[data-testid="home"] [data-testid^="row-"] .card:not(.card-skeleton)\') && !document.querySelector(\'[data-testid="home-loading"]\')';
 
 /** Where the focus is, without any text: testid or class, position, and the two regions. */
 export const FOCUS_EXPRESSION = `(function () {
@@ -522,9 +527,9 @@ const TABLE_COLUMNS = [
   ['moves after release', 'movesAfterRelease'],
 ];
 
-const cell = (value) => (value === null || value === undefined ? '-' : String(value));
+export const cell = (value) => (value === null || value === undefined ? '-' : String(value));
 
-function renderTable(rows) {
+export function renderTable(rows) {
   const widths = rows[0].map((_, c) => Math.max(...rows.map((row) => row[c].length)));
   return rows
     .map((row) =>
@@ -564,7 +569,7 @@ const RANGED_METRICS = ['stepMs', 'fps', 'longTaskMs', 'maxKeyWaitMs'];
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
-function statOf(values) {
+export function statOf(values) {
   const present = values.filter((v) => v !== null && v !== undefined);
   if (!present.length) return { median: null, min: null, max: null };
   return {
@@ -595,7 +600,7 @@ export function summarizeWarm(passes) {
 }
 
 /** `25.1 [19.4-27]`: the median, and the range unless min equals max. */
-function formatStat(stat) {
+export function formatStat(stat) {
   if (stat.median === null) return '-';
   return stat.min === stat.max ? String(stat.median) : `${stat.median} [${stat.min}-${stat.max}]`;
 }
@@ -650,7 +655,7 @@ function percentText(oldValue, newValue) {
   return ` (${percent >= 0 ? '+' : ''}${percent} %)`;
 }
 
-const formatChange = (oldValue, newValue) =>
+export const formatChange = (oldValue, newValue) =>
   `${cell(oldValue)} -> ${cell(newValue)}${percentText(oldValue, newValue)}`;
 
 /** Lines comparing the new run with the old one: the cold pass, then the warm medians. */
