@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Silo-Server/silo-server/issues
     about: Server problems (libraries, transcoding, accounts) belong to the Silo project.
   - name: A security problem
-    url: https://github.com/Thazzr/silo-tv/security/advisories/new
+    url: https://github.com/Thazzr/chute/security/advisories/new
     about: Report it privately, never in a public issue.

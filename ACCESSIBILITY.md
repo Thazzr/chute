@@ -1,6 +1,6 @@
 # Accessibility
 
-silo-tv is a TV app, used from the couch with a remote control. These are the commitments it is built and tested against:
+Chute is a TV app, used from the couch with a remote control. These are the commitments it is built and tested against:
 
 - **The remote is enough.** Every element is reachable with the arrow keys and activated with OK, and Back works everywhere. The Magic Remote pointer and wheel work too, but are never the only way.
 - **The focus is always visible:** an outline and a slight enlargement on everything that can be focused, never colour alone. Back returns to the element you came from.
@@ -17,4 +17,4 @@ silo-tv is a TV app, used from the couch with a remote control. These are the co
 
 ## Reporting a barrier
 
-If something in the app is hard or impossible to use for you, please [open an issue](https://github.com/Thazzr/silo-tv/issues/new/choose) and describe what you tried, your TV model and how you use it (remote, pointer, screen reader). Barriers are treated as bugs.
+If something in the app is hard or impossible to use for you, please [open an issue](https://github.com/Thazzr/chute/issues/new/choose) and describe what you tried, your TV model and how you use it (remote, pointer, screen reader). Barriers are treated as bugs.

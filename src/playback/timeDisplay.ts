@@ -11,7 +11,7 @@ export const TIME_MODE_DEFAULT: TimeMode = 'combined';
 /** The profile setting `ui.time_format`. `auto` follows the app language: German 24 h, English 12 h. */
 export type TimeFormat = 'auto' | '12h' | '24h';
 
-const STORAGE_KEY = 'silo-tv.settings.timeDisplay';
+const STORAGE_KEY = 'chute.settings.timeDisplay';
 
 /** The stored mode, or Combined when it is missing, unknown or storage fails. */
 export function getTimeMode(store: KeyValueStore = getPlatform().storage): TimeMode {

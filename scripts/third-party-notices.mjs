@@ -23,8 +23,8 @@ export const ALLOWED_LICENSES = [
 
 const HEADER = `THIRD-PARTY NOTICES
 
-silo-tv is licensed under the Mozilla Public License 2.0 (MPL-2.0).
-Source code: https://github.com/Thazzr/silo-tv
+Chute is licensed under the Mozilla Public License 2.0 (MPL-2.0).
+Source code: https://github.com/Thazzr/chute
 
 This application includes the open-source packages listed below. Each one is
 distributed under its own license, reproduced here as its license requires.

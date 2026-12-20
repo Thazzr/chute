@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The plan is in the [roadmap](https://github.com/Thazzr/silo-tv/blob/main/docs/roadmap.md); please check it first.
+        The plan is in the [roadmap](https://github.com/Thazzr/chute/blob/main/docs/roadmap.md); please check it first.
         The app aims to offer what Silo's web client offers a viewer, made for the remote.
   - type: textarea
     id: what

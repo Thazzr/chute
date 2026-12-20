@@ -42,18 +42,18 @@ describe('the language setting storage', () => {
     expect(getLanguageSetting(store)).toBe('auto');
     setLanguageSetting('de', store);
     expect(getLanguageSetting(store)).toBe('de');
-    expect([...store.data.keys()]).toEqual(['silo-tv.settings.language']);
+    expect([...store.data.keys()]).toEqual(['chute.settings.language']);
   });
 
   it('survives a reload: it is read back from the device storage', () => {
     setLanguageSetting('en');
-    expect(window.localStorage.getItem('silo-tv.settings.language')).toBe('en');
+    expect(window.localStorage.getItem('chute.settings.language')).toBe('en');
     expect(getLanguageSetting()).toBe('en');
   });
 
   it('is Automatic for an unknown stored value', () => {
     const store = memory();
-    store.set('silo-tv.settings.language', 'klingon');
+    store.set('chute.settings.language', 'klingon');
     expect(getLanguageSetting(store)).toBe('auto');
   });
 

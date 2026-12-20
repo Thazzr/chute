@@ -8,7 +8,7 @@ export const STILL_WATCHING_MAX = 20;
 /** What the settings screen offers; any other stored value in range still applies. */
 export const STILL_WATCHING_CHOICES = [0, 1, 2, 3, 5, 10, 20] as const;
 
-const STORAGE_KEY = 'silo-tv.settings.stillWatchingThreshold';
+const STORAGE_KEY = 'chute.settings.stillWatchingThreshold';
 
 /**
  * The automatic advances in a row in this app session. It lives in memory: it describes this one

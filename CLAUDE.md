@@ -174,7 +174,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - "Silo's icons" means Silo's own artwork: the app icon and the brand marks.
   - UI icons come from [Lucide](https://lucide.dev) (ISC), the open icon set Silo's web player uses, so the same symbol means the same thing in both apps.
   - The player's bar and menus follow the web player's layout as closely as a TV allows (user decision 2026-11-11), scaled to the 20 px text and 75 px targets rule.
-- **Name:** The app needs a name of its own (Silo trademark policy). "Silo …", "Silo[word]" and "[word]Silo" are not allowed; wordplay is. The description reads "a client for Silo". Until the user decides, it is called `silo-tv` (repository Thazzr/silo-tv, app ID `io.github.thazzr.silotv`, fixed before the first store release).
+- **Name: Chute** (user decision 2026-12-20; the working title was `silo-tv`). Silo's trademark policy does not allow "Silo …", "Silo[word]" or "[word]Silo"; wordplay is allowed, and a chute is where a silo lets its grain out. The description reads "a client for Silo". Repository `Thazzr/chute`, app ID `io.github.thazzr.chute`, JS service `io.github.thazzr.chute.service`; machine identifiers (package name, client header, storage keys) are the lower-case `chute`. The name was checked by web search only (no TV or streaming app of that name; two lapsed US marks); the trademark registers themselves are checked before the first store submission.
 - **Text:**
   - UI text exists in German (informal "du") and English.
   - Every key is in both `src/i18n/de.json` and `src/i18n/en.json`.

@@ -74,7 +74,7 @@ describe('openKeyVault', () => {
   it('rejects when the database cannot be opened', async () => {
     const factory = new IDBFactory();
     await new Promise<void>((resolve, reject) => {
-      const newer = factory.open('silo-tv-keys', 2);
+      const newer = factory.open('chute-keys', 2);
       newer.onsuccess = () => {
         newer.result.close();
         resolve();

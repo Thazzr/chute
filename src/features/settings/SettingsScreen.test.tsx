@@ -157,7 +157,7 @@ describe('SettingsScreen still-watching row', () => {
     expect(getStillWatchingThreshold()).toBe(5);
     expect(pill('5')).toHaveClass('selected');
     expect(pill('3')).not.toHaveClass('selected');
-    expect(window.localStorage.getItem('silo-tv.settings.stillWatchingThreshold')).toBe('5');
+    expect(window.localStorage.getItem('chute.settings.stillWatchingThreshold')).toBe('5');
   });
 
   it('Never stores 0, and a stored value is selected when the screen opens', () => {
@@ -226,7 +226,7 @@ describe('SettingsScreen rewind row', () => {
     await pressKey(KEY.enter);
     expect(pill('15 s')).toHaveClass('selected');
     expect(pill('7 s')).not.toHaveClass('selected');
-    expect(window.localStorage.getItem('silo-tv.settings.resumeRewindSeconds')).toBe('15');
+    expect(window.localStorage.getItem('chute.settings.resumeRewindSeconds')).toBe('15');
     expect(getResumeRewind()).toBe(15);
   });
 
@@ -303,7 +303,7 @@ describe('SettingsScreen language row', () => {
     await waitFor(() => expect(pill('Deutsch')).toHaveFocus());
     await pressKey(KEY.enter);
     expect(getLanguageSetting()).toBe('de');
-    expect(window.localStorage.getItem('silo-tv.settings.language')).toBe('de');
+    expect(window.localStorage.getItem('chute.settings.language')).toBe('de');
     // Visible texts are German now, and the option labels keep their own language.
     expect(screen.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Dieser Fernseher' })).toBeInTheDocument();

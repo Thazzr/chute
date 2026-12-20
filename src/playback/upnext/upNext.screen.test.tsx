@@ -129,7 +129,7 @@ async function mount(options: Options = {}) {
     }),
   );
   if (options.threshold)
-    window.localStorage.setItem('silo-tv.settings.stillWatchingThreshold', options.threshold);
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', options.threshold);
   const session = new Session(memoryStorage());
   session.set({
     accessToken: ACCESS_TOKEN,
@@ -358,7 +358,7 @@ describe('the credits card', () => {
   });
 
   it('an automatic start counts, and a viewer’s start does not', async () => {
-    window.localStorage.setItem('silo-tv.settings.stillWatchingThreshold', '1');
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
     const viewer = await mount();
     viewer.at(5100);
     key(KEY.enter);

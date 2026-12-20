@@ -40,12 +40,12 @@ describe('the time mode setting', () => {
       setTimeMode(mode, store);
       expect(getTimeMode(store)).toBe(mode);
     }
-    expect([...store.data.keys()]).toEqual(['silo-tv.settings.timeDisplay']);
+    expect([...store.data.keys()]).toEqual(['chute.settings.timeDisplay']);
   });
 
   it('falls back to Combined for an unknown value and when storage throws', () => {
     const store = memory();
-    store.set('silo-tv.settings.timeDisplay', 'bogus');
+    store.set('chute.settings.timeDisplay', 'bogus');
     expect(getTimeMode(store)).toBe('combined');
     expect(getTimeMode(throwing)).toBe('combined');
     expect(() => setTimeMode('endsAt', throwing)).not.toThrow();

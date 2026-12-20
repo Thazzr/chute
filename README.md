@@ -1,13 +1,13 @@
 <div align="center">
 
-# silo-tv
+# Chute
 
 **A native TV app for [Silo](https://github.com/Silo-Server/silo-server) on LG webOS TVs**<br>
 made for the remote control and the couch
 
-[![CI](https://github.com/Thazzr/silo-tv/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Thazzr/silo-tv/actions/workflows/ci.yml)
-[![Mutation score](https://img.shields.io/endpoint?url=https%3A%2F%2Fthazzr.github.io%2Fsilo-tv%2Fbadge.json)](https://thazzr.github.io/silo-tv/mutation/)
-[![Release](https://img.shields.io/github/v/release/Thazzr/silo-tv?label=release)](https://github.com/Thazzr/silo-tv/releases/latest)
+[![CI](https://github.com/Thazzr/chute/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Thazzr/chute/actions/workflows/ci.yml)
+[![Mutation score](https://img.shields.io/endpoint?url=https%3A%2F%2Fthazzr.github.io%2Fchute%2Fbadge.json)](https://thazzr.github.io/chute/mutation/)
+[![Release](https://img.shields.io/github/v/release/Thazzr/chute?label=release)](https://github.com/Thazzr/chute/releases/latest)
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
 ![Platform: LG webOS 6+](https://img.shields.io/badge/platform-LG%20webOS%206%2B-a50034.svg)
 ![Status: in development](https://img.shields.io/badge/status-in%20development-orange.svg)
@@ -17,7 +17,7 @@ made for the remote control and the couch
 ![The Home screen: a hero with the title, its synopsis and Play, and the Continue Watching row below it](docs/screenshots/home.webp)
 
 > [!NOTE]
-> Not an official Silo project. "Silo" is a trademark of Silo Media L.L.C.; this app is an independent client for Silo. `silo-tv` is a working title: the app gets a name of its own before the first store release.
+> Not an official Silo project. "Silo" is a trademark of Silo Media L.L.C.; this app is an independent client for Silo.
 
 ## What it does
 
@@ -58,14 +58,14 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 ## Test results
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://thazzr.github.io/silo-tv/status/test-results-dark.svg">
-  <img alt="Test results of the latest CI run on main: the gate's steps, unit and end-to-end test counts, code coverage and the mutation score" src="https://thazzr.github.io/silo-tv/status/test-results-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://thazzr.github.io/chute/status/test-results-dark.svg">
+  <img alt="Test results of the latest CI run on main: the gate's steps, unit and end-to-end test counts, code coverage and the mutation score" src="https://thazzr.github.io/chute/status/test-results-light.svg">
 </picture>
 
 This card updates itself after every CI run on `main` and every weekly mutation run:
 
-- **CI** runs the full gate on every push: types, lint, unit and component tests, the webOS bundle check, end-to-end tests in a browser driven like a remote, and packaging. → [CI runs](https://github.com/Thazzr/silo-tv/actions/workflows/ci.yml)
-- **Mutation testing** changes the code in thousands of small ways and counts how many of these changes the tests catch. A run below the 77 % baseline fails. → [Mutation report](https://thazzr.github.io/silo-tv/mutation/)
+- **CI** runs the full gate on every push: types, lint, unit and component tests, the webOS bundle check, end-to-end tests in a browser driven like a remote, and packaging. → [CI runs](https://github.com/Thazzr/chute/actions/workflows/ci.yml)
+- **Mutation testing** changes the code in thousands of small ways and counts how many of these changes the tests catch. A run below the 77 % baseline fails. → [Mutation report](https://thazzr.github.io/chute/mutation/)
 - **On a real TV:** every phase ends with a test of its flows, with direct play and HLS.
 
 What each check does, and how to run it yourself: [Tests and quality checks](docs/development.md#tests-and-quality-checks).
@@ -89,9 +89,9 @@ Every feature and its state: [roadmap](docs/roadmap.md).
 
 ## Try it on your TV
 
-It is not in the LG Content Store yet. It is developed and tested on a 2024 LG TV (webOS 24 and 26); it is compiled for TVs from 2021 on (webOS 6), but its layout is not adapted to their older browser engines yet, and they are untested. You can install it in Developer Mode, from the file of a [release](https://github.com/Thazzr/silo-tv/releases/latest), with a desktop program and no command line. You need a Silo server.
+It is not in the LG Content Store yet. It is developed and tested on a 2024 LG TV (webOS 24 and 26); it is compiled for TVs from 2021 on (webOS 6), but its layout is not adapted to their older browser engines yet, and they are untested. You can install it in Developer Mode, from the file of a [release](https://github.com/Thazzr/chute/releases/latest), with a desktop program and no command line. You need a Silo server.
 
-→ **[Install silo-tv on your LG TV](docs/install.md)**, step by step
+→ **[Install Chute on your LG TV](docs/install.md)**, step by step
 
 ## How it is built
 

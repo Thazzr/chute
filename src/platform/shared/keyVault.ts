@@ -5,7 +5,7 @@ export interface KeyVault {
   save(id: string, key: CryptoKey): Promise<void>;
 }
 
-const DATABASE = 'silo-tv-keys';
+const DATABASE = 'chute-keys';
 const STORE = 'keys';
 
 function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {

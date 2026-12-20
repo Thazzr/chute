@@ -19,7 +19,7 @@ describe('getDeviceId', () => {
   });
 
   it('replaces a stored id with characters Silo would drop', () => {
-    localStorage.setItem('silo-tv.deviceId', 'not valid!');
+    localStorage.setItem('chute.deviceId', 'not valid!');
     expect(getDeviceId()).toMatch(/^[0-9a-f]{32}$/);
   });
 

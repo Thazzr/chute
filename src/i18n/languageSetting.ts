@@ -5,7 +5,7 @@ import { getPlatform, type KeyValueStore } from '../platform';
 export const LANGUAGE_CHOICES = ['auto', 'de', 'en'] as const;
 export type LanguageSetting = (typeof LANGUAGE_CHOICES)[number];
 
-const STORAGE_KEY = 'silo-tv.settings.language';
+const STORAGE_KEY = 'chute.settings.language';
 
 /** Set when storage refuses a write, so the choice still holds until the app closes. */
 let session: LanguageSetting | null = null;

@@ -96,8 +96,8 @@ describe('ServerRegistry', () => {
     expect(registry.session(A)).toBe(registry.session(A));
     expect(registry.session(A).get()?.accessToken).toBe('token-a');
     expect(registry.session(B).get()?.accessToken).toBe('token-b');
-    expect(storage.get(`silo-tv.session.v1.${A}`)).toContain('token-a-refresh');
-    expect(storage.get(`silo-tv.session.v1.${B}`)).toContain('token-b-refresh');
+    expect(storage.get(`chute.session.v1.${A}`)).toContain('token-a-refresh');
+    expect(storage.get(`chute.session.v1.${B}`)).toContain('token-b-refresh');
     // They survive a restart, still separated.
     const again = reopen();
     expect(again.session(A).get()?.refreshToken).toBe('token-a-refresh');
@@ -110,10 +110,10 @@ describe('ServerRegistry', () => {
     const registry = new ServerRegistry(storage, () => 1000, secrets);
     registry.add(A);
     registry.session(A).set(tokens('token-a'));
-    expect(secrets.get(`silo-tv.session.v1.${A}`)).toContain('token-a-refresh');
-    expect(storage.get(`silo-tv.session.v1.${A}`)).toBeNull();
-    expect(storage.get('silo-tv.servers.v1')).toContain(A);
-    expect(secrets.get('silo-tv.servers.v1')).toBeNull();
+    expect(secrets.get(`chute.session.v1.${A}`)).toContain('token-a-refresh');
+    expect(storage.get(`chute.session.v1.${A}`)).toBeNull();
+    expect(storage.get('chute.servers.v1')).toContain(A);
+    expect(secrets.get('chute.servers.v1')).toBeNull();
     expect(new ServerRegistry(storage, () => 1000, secrets).session(A).get()?.refreshToken).toBe(
       'token-a-refresh',
     );
@@ -125,14 +125,14 @@ describe('ServerRegistry', () => {
     registry.add(A);
     registry.session(A).set(tokens('token-a'));
     registry.remove(A);
-    expect(secrets.get(`silo-tv.session.v1.${A}`)).toBeNull();
+    expect(secrets.get(`chute.session.v1.${A}`)).toBeNull();
   });
 
   it('keeps sessions in storage when no secrets store is given', () => {
     const storage = memoryStorage();
     const registry = new ServerRegistry(storage, () => 1000);
     registry.session(A).set(tokens('token-a'));
-    expect(storage.get(`silo-tv.session.v1.${A}`)).toContain('token-a-refresh');
+    expect(storage.get(`chute.session.v1.${A}`)).toContain('token-a-refresh');
   });
 
   it('signing out of one server keeps the session of the other', () => {
@@ -156,8 +156,8 @@ describe('ServerRegistry', () => {
     registry.session(B).set(tokens('token-b'));
     registry.remove(A);
     expect(registry.list().map((s) => s.origin)).toEqual([B]);
-    expect(storage.get(`silo-tv.session.v1.${A}`)).toBeNull();
-    expect(storage.get(`silo-tv.session.v1.${B}`)).not.toBeNull();
+    expect(storage.get(`chute.session.v1.${A}`)).toBeNull();
+    expect(storage.get(`chute.session.v1.${B}`)).not.toBeNull();
     // A server added again under the same address starts signed out.
     registry.add(A);
     expect(registry.hasSession(A)).toBe(false);
@@ -185,23 +185,19 @@ describe('ServerRegistry', () => {
     expect(calls).toBe(4);
   });
 
-  it('drops the keys of the single-server app and ignores an unknown stored shape', () => {
+  it('ignores an unknown stored shape', () => {
     const storage = memoryStorage();
-    storage.set('silo-tv.server.v1', A);
-    storage.set('silo-tv.session.v1', '{"v":1}');
-    storage.set('silo-tv.servers.v1', JSON.stringify({ v: 2, servers: [] }));
+    storage.set('chute.servers.v1', JSON.stringify({ v: 2, servers: [] }));
     const { registry } = setup(storage);
-    expect(storage.get('silo-tv.server.v1')).toBeNull();
-    expect(storage.get('silo-tv.session.v1')).toBeNull();
     expect(registry.list()).toEqual([]);
-    storage.set('silo-tv.servers.v1', 'not json');
+    storage.set('chute.servers.v1', 'not json');
     expect(setup(storage).registry.list()).toEqual([]);
   });
 
   it('skips stored entries that are malformed', () => {
     const storage = memoryStorage();
     storage.set(
-      'silo-tv.servers.v1',
+      'chute.servers.v1',
       JSON.stringify({
         v: 1,
         servers: [{ origin: A, name: 'A', lastUsedAt: 5 }, { origin: B }, 7],

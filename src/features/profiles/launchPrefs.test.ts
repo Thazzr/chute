@@ -122,9 +122,9 @@ describe('ProfileLaunchPrefs', () => {
 
   it('reads damaged or unknown storage as a new TV', () => {
     const storage = memoryStorage();
-    storage.set(`silo-tv.profileLaunch.v1.${ORIGIN}`, '{not json');
+    storage.set(`chute.profileLaunch.v1.${ORIGIN}`, '{not json');
     expect(new ProfileLaunchPrefs(storage).get(ORIGIN).mode).toBe('every');
-    storage.set(`silo-tv.profileLaunch.v1.${ORIGIN}`, JSON.stringify({ v: 2, record: {} }));
+    storage.set(`chute.profileLaunch.v1.${ORIGIN}`, JSON.stringify({ v: 2, record: {} }));
     expect(new ProfileLaunchPrefs(storage).get(ORIGIN).lastProfileId).toBeNull();
   });
 

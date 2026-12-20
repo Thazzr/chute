@@ -34,7 +34,7 @@ export function splashHtml() {
 <svg width="1920" height="1080" viewBox="0 0 1920 1080">
   <polygon points="923,379 923,511 1033,445" fill="#ededed" />
 </svg>
-<div class="name">silo-tv</div>
+<div class="name">Chute</div>
 <div class="track"><div class="fill"></div></div>`;
 }
 

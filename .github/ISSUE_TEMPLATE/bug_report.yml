@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for reporting. Please leave out your server address, account names and tokens.
         A problem in the Silo server itself belongs to [Silo's issue tracker](https://github.com/Silo-Server/silo-server/issues);
-        a security problem goes to [a private report](https://github.com/Thazzr/silo-tv/security/advisories/new), not here.
+        a security problem goes to [a private report](https://github.com/Thazzr/chute/security/advisories/new), not here.
   - type: textarea
     id: what
     attributes:

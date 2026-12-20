@@ -167,5 +167,5 @@ jobs:
             *-*) channel=(--prerelease --latest=false) ;;
             *) channel=(--latest) ;;
           esac
-          gh release create "$TAG" --verify-tag --title "silo-tv $version" --notes-file notes.md "${channel[@]}" \
+          gh release create "$TAG" --verify-tag --title "Chute $version" --notes-file notes.md "${channel[@]}" \
             out/*.ipk out/*.ipk.sha256 dist/THIRD_PARTY_NOTICES.txt

@@ -212,7 +212,7 @@ describe('renderCard texts', () => {
   const svg = renderCard(GREEN, MUTATION, 'light');
 
   it('writes the header with ref, short sha and the UTC date', () => {
-    expect(texts(svg)).toContain('silo-tv \u00B7 test results');
+    expect(texts(svg)).toContain('Chute \u00B7 test results');
     expect(texts(svg)).toContain('main @ abcdef0 \u00B7 2026-11-11 14:05 UTC');
   });
 

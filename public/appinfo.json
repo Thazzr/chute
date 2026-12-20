@@ -1,10 +1,10 @@
 {
-  "id": "io.github.thazzr.silotv",
+  "id": "io.github.thazzr.chute",
   "version": "0.4.0",
   "vendor": "Thazzr",
   "type": "web",
   "main": "index.html",
-  "title": "silo-tv",
+  "title": "Chute",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "splashBackground": "splash.png",

@@ -77,7 +77,7 @@ describe('parseInspectorUrl', () => {
 });
 
 describe('pickTarget', () => {
-  const appId = 'io.github.thazzr.silotv';
+  const appId = 'io.github.thazzr.chute';
   const page = (url: string, extra = {}) => ({ type: 'page', url, ...extra });
 
   it('prefers a page with index.html', () => {

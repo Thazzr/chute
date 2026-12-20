@@ -2746,11 +2746,11 @@ test('the sign-in is stored encrypted and survives a restart', async ({ page }) 
   // The sealed record lands in the background; no plain session record is ever written.
   await expect
     .poll(async () => (await page.evaluate(`Object.keys(localStorage)`)) as string[])
-    .toContain('silo-tv.sealed.v1');
+    .toContain('chute.sealed.v1');
   const entries = (await page.evaluate(
     `Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])`,
   )) as Array<[string, string]>;
-  expect(entries.filter(([key]) => key.startsWith('silo-tv.session.v1'))).toEqual([]);
+  expect(entries.filter(([key]) => key.startsWith('chute.session.v1'))).toEqual([]);
   expect(entries.flat().join('\n')).not.toContain('-refresh');
 
   // A restart (without the server parameter) opens signed in: the key survived in IndexedDB.
@@ -2768,11 +2768,11 @@ test('a plain session record of an earlier version is adopted and its plain copy
     `(() => {
       const origin = ${JSON.stringify(origin)};
       localStorage.setItem(
-        'silo-tv.servers.v1',
+        'chute.servers.v1',
         JSON.stringify({ v: 1, servers: [{ origin, name: 'E2E Silo', lastUsedAt: 1 }] }),
       );
       localStorage.setItem(
-        'silo-tv.session.v1.' + origin,
+        'chute.session.v1.' + origin,
         JSON.stringify({ v: 2, session: { refreshToken: 'seeded-refresh', user: { id: 'user-1', username: 'viewer', role: 'user' } } }),
       );
     })()`,
@@ -2782,9 +2782,9 @@ test('a plain session record of an earlier version is adopted and its plain copy
   expect(seen.some((entry) => entry.path === '/api/v2/auth/refresh')).toBe(true);
   await expect
     .poll(async () => (await page.evaluate(`Object.keys(localStorage)`)) as string[])
-    .not.toContain(`silo-tv.session.v1.${origin}`);
+    .not.toContain(`chute.session.v1.${origin}`);
   expect((await page.evaluate(`Object.keys(localStorage)`)) as string[]).toContain(
-    'silo-tv.sealed.v1',
+    'chute.sealed.v1',
   );
 });
 

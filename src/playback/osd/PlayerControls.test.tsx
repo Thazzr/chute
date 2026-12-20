@@ -728,14 +728,14 @@ describe('the clock above the scrubber', () => {
   });
 
   it('shows Position / length alone', async () => {
-    window.localStorage.setItem('silo-tv.settings.timeDisplay', 'position');
+    window.localStorage.setItem('chute.settings.timeDisplay', 'position');
     await mount();
     tap(K.up);
     expect(clock().textContent).toBe('0:00 / 1:30:00');
   });
 
   it('shows the time left with a true minus sign', async () => {
-    window.localStorage.setItem('silo-tv.settings.timeDisplay', 'remaining');
+    window.localStorage.setItem('chute.settings.timeDisplay', 'remaining');
     const { state, video } = await mount();
     state.currentTime = 4080;
     fireEvent.timeUpdate(video);
@@ -745,7 +745,7 @@ describe('the clock above the scrubber', () => {
   });
 
   it('shows the end time alone', async () => {
-    window.localStorage.setItem('silo-tv.settings.timeDisplay', 'endsAt');
+    window.localStorage.setItem('chute.settings.timeDisplay', 'endsAt');
     await mount();
     at1400();
     tap(K.up);
@@ -777,9 +777,9 @@ describe('the clock above the scrubber', () => {
   });
 
   it('reads the mode when the player opens, not later', async () => {
-    window.localStorage.setItem('silo-tv.settings.timeDisplay', 'remaining');
+    window.localStorage.setItem('chute.settings.timeDisplay', 'remaining');
     await mount();
-    window.localStorage.setItem('silo-tv.settings.timeDisplay', 'position');
+    window.localStorage.setItem('chute.settings.timeDisplay', 'position');
     tap(K.up);
     expect(clock()).toHaveAttribute('data-mode', 'remaining');
   });

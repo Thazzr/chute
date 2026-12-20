@@ -1,9 +1,9 @@
 {
-  "id": "io.github.thazzr.silotv.service",
+  "id": "io.github.thazzr.chute.service",
   "description": "HTTP proxy for the Silo API",
   "services": [
     {
-      "name": "io.github.thazzr.silotv.service",
+      "name": "io.github.thazzr.chute.service",
       "commands": [{ "name": "fetch" }, { "name": "ping" }]
     }
   ]

@@ -42,7 +42,7 @@ function deviceMiddleware(options: SiloClientOptions): Middleware {
       request.headers.set('X-Silo-Device-Id', options.device.id);
       request.headers.set('X-Silo-Device-Name', headerSafe(options.device.name));
       request.headers.set('X-Silo-Device-Platform', getPlatform().siloPlatformId);
-      request.headers.set('X-Silo-Client', 'silo-tv');
+      request.headers.set('X-Silo-Client', 'chute');
       request.headers.set('X-Silo-Client-Version', version);
       // The settings contract resolves the like-client layer (profile_client values) from this
       // header. Only its own endpoints read it, so no other call carries it.

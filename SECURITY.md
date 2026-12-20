@@ -4,13 +4,13 @@
 
 Please report security problems **privately**, not in a public issue:
 
-→ [Report a vulnerability](https://github.com/Thazzr/silo-tv/security/advisories/new) (GitHub's private vulnerability reporting)
+→ [Report a vulnerability](https://github.com/Thazzr/chute/security/advisories/new) (GitHub's private vulnerability reporting)
 
 Describe what is affected, how to reproduce it, and what an attacker could gain. Never include real tokens, passwords or server addresses; placeholders are enough. You will usually get an answer within a week. Once a fix is released, the advisory is published with credit to you, unless you prefer otherwise.
 
 ## Supported versions
 
-The project is before 1.0. Only the newest [release](https://github.com/Thazzr/silo-tv/releases) and the `main` branch get fixes.
+The project is before 1.0. Only the newest [release](https://github.com/Thazzr/chute/releases) and the `main` branch get fixes.
 
 ## Scope
 

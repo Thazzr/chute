@@ -305,12 +305,12 @@ export function renderCard(ci, mutation, variant) {
     ? ci.steps.map((step, index) => chip(index, step, theme)).join('')
     : `<text x="32" y="236" font-size="14" fill="${theme.secondary}">${NO_RECENT_RUN}</text>`;
 
-  const label = `silo-tv test results, ${head}`;
+  const label = `Chute test results, ${head}`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="300" viewBox="0 0 880 300" role="img" aria-label="${escapeXml(label)}" font-family="${FONT}">
 <title>${escapeXml(label)}</title>
 <rect x="0.5" y="0.5" width="879" height="299" rx="14" fill="${theme.background}" stroke="${theme.frame}"/>
-<text x="32" y="42" font-size="20" font-weight="700" fill="${theme.text}">silo-tv · test results</text>
+<text x="32" y="42" font-size="20" font-weight="700" fill="${theme.text}">Chute · test results</text>
 <text x="848" y="42" font-size="14" text-anchor="end" fill="${theme.secondary}">${escapeXml(head)}</text>
 ${tiles.join('\n')}
 ${steps}
@@ -338,10 +338,10 @@ export function renderIndex({ repository, hasMutation }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>silo-tv status</title>
+<title>Chute status</title>
 </head>
 <body>
-<h1>silo-tv status</h1>
+<h1>Chute status</h1>
 <p><img src="status/${CARD_FILES.light}" alt="Latest test results" width="880" height="300"></p>
 <ul>
 ${links.join('\n')}

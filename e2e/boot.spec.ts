@@ -170,7 +170,7 @@ test('the generator page has the designed values', async ({ browser }) => {
   expect(design).toEqual({
     points: '923,379 923,511 1033,445',
     polygonFill: '#ededed',
-    nameText: 'silo-tv',
+    nameText: 'Chute',
     nameStyle: ['64px', '500', '64px', '0.64px', 'rgb(237, 237, 237)', 'center'],
     family: expect.stringMatching(/^Inter\b/),
     nameBox: [0, 571, 1920, 64],

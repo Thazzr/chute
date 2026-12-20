@@ -1,6 +1,6 @@
 # Development and deployment
 
-How to build silo-tv, run it in the browser, install it on an LG TV and check it. The house rules for changes are in [`CLAUDE.md`](../CLAUDE.md); the feature plan is in [`roadmap.md`](roadmap.md).
+How to build Chute, run it in the browser, install it on an LG TV and check it. The house rules for changes are in [`CLAUDE.md`](../CLAUDE.md); the feature plan is in [`roadmap.md`](roadmap.md).
 
 - [Requirements and setup](#requirements-and-setup)
 - [Run it in the browser](#run-it-in-the-browser)
@@ -71,13 +71,13 @@ The app is not in the LG Content Store yet. To install a release without a comma
 - `PROBE=1` opens the diagnostics probe instead of the app.
 - `TRANSPORT=direct|service` chooses how the app talks to Silo (default `direct`).
 
-**A released `.ipk`:** each [release](https://github.com/Thazzr/silo-tv/releases) carries the package with its SHA-256 and the license notices of the bundled third-party packages. With the TV connected as above (steps 1 and 2), install it with:
+**A released `.ipk`:** each [release](https://github.com/Thazzr/chute/releases) carries the package with its SHA-256 and the license notices of the bundled third-party packages. With the TV connected as above (steps 1 and 2), install it with:
 
 ```bash
-npx ares-install --device tv io.github.thazzr.silotv_<version>_all.ipk
+npx ares-install --device tv io.github.thazzr.chute_<version>_all.ipk
 ```
 
-Between releases, every CI run keeps the package it built as the artifact `ipk` for 30 days (open a run under [Actions → CI](https://github.com/Thazzr/silo-tv/actions/workflows/ci.yml); downloading needs a GitHub account).
+Between releases, every CI run keeps the package it built as the artifact `ipk` for 30 days (open a run under [Actions → CI](https://github.com/Thazzr/chute/actions/workflows/ci.yml); downloading needs a GitHub account).
 
 ## Diagnostics on the TV
 
@@ -141,8 +141,8 @@ Before a phase ends, its flows are also tested on a real TV, with direct play an
   - The first full run (2026-11-11) scored 79.3 % over 15,215 mutants. The workflow fails when the merged score drops below the baseline of 77 % (`MUTATION_BREAK`).
   - One pitfall: Stryker credits a mutant only to tests that run the code inside a test. A unit built once in a `describe` body leaves its mutants uncaught, even when the tests check its values.
 - **GitHub Pages** ([`.github/workflows/pages.yml`](../.github/workflows/pages.yml)) publishes the results after each CI run on `main` and each mutation run:
-  - the [test results card](https://thazzr.github.io/silo-tv/status/test-results-dark.svg) in the README, drawn from the latest CI run and the latest mutation run;
-  - the [mutation report](https://thazzr.github.io/silo-tv/mutation/);
+  - the [test results card](https://thazzr.github.io/chute/status/test-results-dark.svg) in the README, drawn from the latest CI run and the latest mutation run;
+  - the [mutation report](https://thazzr.github.io/chute/mutation/);
   - the badge data.
 
   It is the only workflow that deploys the site. The others hand it their results as artifacts.

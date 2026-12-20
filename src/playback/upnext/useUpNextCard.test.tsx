@@ -82,14 +82,14 @@ describe('the credits card trigger', () => {
   });
 
   it('does not show once the still-watching gate is closed', () => {
-    window.localStorage.setItem('silo-tv.settings.stillWatchingThreshold', '1');
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
     recordAutoAdvance();
     const { result } = setup();
     expect(result.current.shown).toBe(false);
   });
 
   it('shows while the gate is still open (N advances allowed)', () => {
-    window.localStorage.setItem('silo-tv.settings.stillWatchingThreshold', '2');
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '2');
     recordAutoAdvance();
     const { result } = setup();
     expect(result.current.shown).toBe(true);

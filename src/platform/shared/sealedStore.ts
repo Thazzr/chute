@@ -2,7 +2,7 @@ import type { KeyValueStore } from '../types';
 import type { KeyVault } from './keyVault';
 
 /** The one backing key that holds every entry, encrypted. */
-export const SEALED_RECORD_KEY = 'silo-tv.sealed.v1';
+export const SEALED_RECORD_KEY = 'chute.sealed.v1';
 
 const VAULT_KEY_ID = 'sealed-store';
 const IV_LENGTH = 12;

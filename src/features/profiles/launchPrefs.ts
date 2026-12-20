@@ -38,7 +38,7 @@ const EMPTY: LaunchRecord = {
 };
 
 // Bump when the stored shape changes; an unknown version reads as a new TV.
-const STORAGE_KEY = 'silo-tv.profileLaunch.v1';
+const STORAGE_KEY = 'chute.profileLaunch.v1';
 
 function storageKey(origin: string): string {
   return `${STORAGE_KEY}.${origin}`;

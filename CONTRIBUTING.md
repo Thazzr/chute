@@ -1,10 +1,10 @@
-# Contributing to silo-tv
+# Contributing to Chute
 
 Thank you for helping. Reports from TVs and webOS versions other than the test TV's are especially useful: the app is tested on webOS 24 and 26 so far, and it targets webOS 6 and newer.
 
 ## Reporting a bug or an idea
 
-- Use the [issue forms](https://github.com/Thazzr/silo-tv/issues/new/choose). For a bug they ask for:
+- Use the [issue forms](https://github.com/Thazzr/chute/issues/new/choose). For a bug they ask for:
   - the TV model, the webOS version and the app version;
   - your Silo server's version;
   - for playback, how it played (direct play or HLS).

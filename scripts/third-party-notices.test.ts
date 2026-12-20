@@ -143,7 +143,7 @@ describe('third-party-notices', () => {
     install({ a: { license: 'MIT', files: { LICENSE: 'x' } } });
     const { text } = run();
     expect(text).toContain('MPL-2.0');
-    expect(text).toContain('https://github.com/Thazzr/silo-tv');
+    expect(text).toContain('https://github.com/Thazzr/chute');
   });
 
   it('fails for a GPL-3.0 package and names it', () => {

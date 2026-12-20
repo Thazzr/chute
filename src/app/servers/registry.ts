@@ -12,10 +12,7 @@ export interface SavedServer {
 }
 
 // Bump when the stored shape changes; an unknown version reads as "no servers".
-const STORAGE_KEY = 'silo-tv.servers.v1';
-
-// Keys of the single-server app. The app is unreleased, so they are dropped, not migrated.
-const LEGACY_KEYS = ['silo-tv.server.v1', 'silo-tv.session.v1'];
+const STORAGE_KEY = 'chute.servers.v1';
 
 function isSavedServer(value: unknown): value is SavedServer {
   if (value === null || typeof value !== 'object') return false;
@@ -46,7 +43,6 @@ export class ServerRegistry {
     private readonly now: () => number = Date.now,
     private readonly secrets: KeyValueStore | null = storage,
   ) {
-    for (const key of LEGACY_KEYS) storage?.remove(key);
     this.servers = this.load();
     this.rebuild();
   }

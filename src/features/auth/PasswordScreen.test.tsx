@@ -263,7 +263,7 @@ describe('PasswordScreen', () => {
     expect(logged).not.toContain(PASS);
     // The session's own storage, the browser's storage and React Query's caches.
     const stored = JSON.stringify([
-      storage.get('silo-tv.session.v1'),
+      storage.get('chute.session.v1'),
       { ...localStorage },
       { ...sessionStorage },
       session.get(),

@@ -72,7 +72,7 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
 
 - **Picture** (1920×1080, `npm run splash`): black; the play mark, a triangle in `#ededed` with its corners at (923, 379), (923, 511) and (1033, 445); the name in Inter 500 at 64 px, centred, on the line from y 571 to 635; a bar of 320×6 px at (800, 695) with a 3 px radius, its track `#242424` and its fill `#ededed`, 128 px wide at the left end. No other text (LG: as little text as possible on a splash).
 - **Boot view:** the picture scaled to the viewport, and over its bar the same bar with the fill sliding to the right end and back. Only `transform` moves, on a layer of its own, so it keeps running while the bundle loads. It is decorative (`aria-hidden`).
-- The geometry stands in two places, `scripts/generate-splash.mjs` and the inline style of `index.html`; change both together. The name on the picture is the app's working title.
+- The geometry stands in two places, `scripts/generate-splash.mjs` and the inline style of `index.html`; change both together.
 
 ## Player
 

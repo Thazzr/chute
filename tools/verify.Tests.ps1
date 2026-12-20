@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $verify = Join-Path $PSScriptRoot "verify.ps1"
 $pwsh = (Get-Process -Id $PID).Path
 
-$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) "silo-tv-verify-tests-$PID"
+$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) "chute-verify-tests-$PID"
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 $fakeLog = Join-Path $tempDir "calls.log"
 $reportDir = Join-Path $tempDir "reports"

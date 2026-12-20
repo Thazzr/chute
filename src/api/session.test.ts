@@ -226,7 +226,7 @@ describe('proactive refresh', () => {
   /** A session as after a relaunch: refresh token only, no access token yet. */
   function relaunched() {
     localStorage.setItem(
-      'silo-tv.session.v1',
+      'chute.session.v1',
       JSON.stringify({ v: 2, session: { refreshToken: 'refresh-old', user: account } }),
     );
     return new Session(getPlatform().storage);
@@ -384,7 +384,7 @@ describe('refresh edge cases', () => {
         slow(() => problemResponse('dependency_unavailable', 503, { 'Retry-After': '5' })),
     });
     localStorage.setItem(
-      'silo-tv.session.v1',
+      'chute.session.v1',
       JSON.stringify({ v: 2, session: { refreshToken: 'refresh-old', user: account } }),
     );
     const { client } = clientOf(transport, new Session(getPlatform().storage));
@@ -522,7 +522,7 @@ describe('refresh edge cases', () => {
 });
 
 describe('Session', () => {
-  const STORED = 'silo-tv.session.v1';
+  const STORED = 'chute.session.v1';
 
   it('stores v2 without the access token or its expiry', () => {
     signedInSession();
@@ -626,7 +626,7 @@ describe('profile proof the server no longer accepts', () => {
     expect(session.get()).toMatchObject({ refreshToken: 'refresh-old', user: account });
     expect(session.get()?.profileId).toBeUndefined();
     expect(session.get()?.profileToken).toBeUndefined();
-    const raw = localStorage.getItem('silo-tv.session.v1')!;
+    const raw = localStorage.getItem('chute.session.v1')!;
     expect(raw).not.toContain('proof-2');
     expect(raw).not.toContain('p2');
   });

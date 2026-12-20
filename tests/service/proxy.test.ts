@@ -214,11 +214,11 @@ describe('proxy fetch', () => {
   });
 });
 
-const APP_ID = 'io.github.thazzr.silotv';
+const APP_ID = 'io.github.thazzr.chute';
 
 describe('appIdOf', () => {
   it('strips the .service suffix, and matches the app ID of the app side', () => {
-    expect(appIdOf('io.github.thazzr.silotv.service')).toBe(APP_ID);
+    expect(appIdOf('io.github.thazzr.chute.service')).toBe(APP_ID);
     // Read as text: importing the app module would pull browser-only code into the node typecheck.
     const source = readFileSync('src/platform/webos/serviceFetch.ts', 'utf8');
     expect(appIdOf(pkg.name)).toBe(/APP_ID = '([^']+)'/.exec(source)?.[1]);
@@ -232,6 +232,7 @@ describe('isAllowedCaller', () => {
 
   it.each([
     'com.other.app',
+    'io.github.thazzr.silotv',
     `${APP_ID}.evil`,
     `${APP_ID}x`,
     `${APP_ID}-1`,

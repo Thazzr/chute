@@ -7,7 +7,7 @@ export const REWIND_MAX_SECONDS = 30;
 /** What the settings screen offers; any other stored value in range still applies. */
 export const REWIND_CHOICES = [0, 5, 7, 10, 15, 20, 30] as const;
 
-const STORAGE_KEY = 'silo-tv.settings.resumeRewindSeconds';
+const STORAGE_KEY = 'chute.settings.resumeRewindSeconds';
 
 function readRaw(store: KeyValueStore): string | null {
   try {

@@ -669,7 +669,7 @@ describe('FlowApp', () => {
 
   it('counts an episode that started by itself towards the still-watching gate: the next player shows no credits card', async () => {
     // One automatic advance is allowed; the next episode then waits for the viewer.
-    window.localStorage.setItem('silo-tv.settings.stillWatchingThreshold', '1');
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
     resetStillWatchingStreak();
     serveData();
     server.use(
@@ -1148,9 +1148,9 @@ describe('FlowApp password sign-in', () => {
     expect(logins).toEqual([{ username: 'test-viewer', password: 'fake-password-0000' }]);
     expect(registry.session(BASE_URL).get()).toMatchObject({ accessToken: 'access-token-1' });
     // The tokens live under this server's own key.
-    expect(storage.get(`silo-tv.session.v1.${BASE_URL}`)).toContain('refresh-token-1');
-    expect(storage.get(`silo-tv.session.v1.${BASE_URL}`)).not.toContain('access-token-1');
-    expect(storage.get('silo-tv.session.v1')).toBeNull();
+    expect(storage.get(`chute.session.v1.${BASE_URL}`)).toContain('refresh-token-1');
+    expect(storage.get(`chute.session.v1.${BASE_URL}`)).not.toContain('access-token-1');
+    expect(storage.get('chute.session.v1')).toBeNull();
   });
 
   it('keeps the sign-in in the secrets store and not in storage', async () => {
@@ -1171,10 +1171,10 @@ describe('FlowApp password sign-in', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'fake-password-0000');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
-    expect(secrets.get(`silo-tv.session.v1.${BASE_URL}`)).toContain('refresh-token-1');
-    expect(storage.get(`silo-tv.session.v1.${BASE_URL}`)).toBeNull();
-    expect(secrets.get('silo-tv.servers.v1')).toBeNull();
-    expect(storage.get('silo-tv.servers.v1')).toContain(BASE_URL);
+    expect(secrets.get(`chute.session.v1.${BASE_URL}`)).toContain('refresh-token-1');
+    expect(storage.get(`chute.session.v1.${BASE_URL}`)).toBeNull();
+    expect(secrets.get('chute.servers.v1')).toBeNull();
+    expect(storage.get('chute.servers.v1')).toContain(BASE_URL);
   });
 
   it('Back from the password screen returns to the code screen, which starts a fresh code', async () => {
@@ -1562,7 +1562,7 @@ describe('FlowApp profile at launch', () => {
       newTv();
       // A timed mode that was never offered: only the default (Every time) gets the question.
       storage.set(
-        'silo-tv.profileLaunch.v1.' + BASE_URL,
+        'chute.profileLaunch.v1.' + BASE_URL,
         JSON.stringify({
           v: 1,
           record: {
@@ -1671,11 +1671,11 @@ describe('FlowApp profile at launch', () => {
     flow();
     await screen.findByTestId('server-list');
     // The server used last is the first row.
-    expect(storage.get('silo-tv.profileLaunch.v1.' + OTHER)).not.toBeNull();
+    expect(storage.get('chute.profileLaunch.v1.' + OTHER)).not.toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: /^Remove/ })[0]!);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(registry.get(OTHER)).toBeNull());
-    expect(storage.get('silo-tv.profileLaunch.v1.' + OTHER)).toBeNull();
-    expect(storage.get('silo-tv.profileLaunch.v1.' + BASE_URL)).not.toBeNull();
+    expect(storage.get('chute.profileLaunch.v1.' + OTHER)).toBeNull();
+    expect(storage.get('chute.profileLaunch.v1.' + BASE_URL)).not.toBeNull();
   });
 });

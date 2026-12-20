@@ -18,7 +18,7 @@ export type SessionEvent = 'changed' | 'signedOut' | 'profileLocked';
 
 // Bump when the stored shape changes; an unknown version is treated as "signed out". The storage
 // key keeps its name; the record inside carries its own version (`v`).
-const STORAGE_KEY = 'silo-tv.session.v1';
+const STORAGE_KEY = 'chute.session.v1';
 
 /** Storage key of the session of one server origin: every server keeps its own sign-in. */
 export function sessionStorageKey(origin: string): string {

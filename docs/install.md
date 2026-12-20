@@ -1,6 +1,6 @@
-# Install silo-tv on your LG TV
+# Install Chute on your LG TV
 
-silo-tv is not in the LG Content Store yet. Until it is, you install it yourself, from a file, with your TV in LG's **Developer Mode**. This guide does it with a free desktop program and needs no command line.
+Chute is not in the LG Content Store yet. Until it is, you install it yourself, from a file, with your TV in LG's **Developer Mode**. This guide does it with a free desktop program and needs no command line.
 
 **You need:**
 
@@ -40,12 +40,12 @@ LG's own description of these steps: [Developer Mode app](https://webostv.develo
 
 You do this only once. Key Server is needed only while adding the TV; you can switch it off afterwards.
 
-## 4. Install silo-tv
+## 4. Install Chute
 
-1. Open the [latest silo-tv release](https://github.com/Thazzr/silo-tv/releases/latest).
-2. Download the file ending in `.ipk`, e.g. `io.github.thazzr.silotv_0.4.0_all.ipk`.
+1. Open the [latest Chute release](https://github.com/Thazzr/chute/releases/latest).
+2. Download the file ending in `.ipk`, e.g. `io.github.thazzr.chute_0.4.0_all.ipk`.
 3. In Dev Manager, choose to install an app and select the downloaded `.ipk`.
-4. silo-tv appears among the TV's apps. Start it, enter your Silo server's address, and sign in: with the code the TV shows, confirmed on your phone, or with your password.
+4. Chute appears among the TV's apps. Start it, enter your Silo server's address, and sign in: with the code the TV shows, confirmed on your phone, or with your password.
 
 To check the download, compare the file with the `.sha256` file next to it on the release page. This step is optional.
 
@@ -53,12 +53,12 @@ To check the download, compare the file with the `.sha256` file next to it on th
 
 A Developer Mode session lasts **1000 hours**, a bit more than 41 days. The Developer Mode app shows the time left as "Remain Session".
 
-**When it runs out, the TV turns Developer Mode off and removes silo-tv**, and with it your sign-in on this TV. To prevent that:
+**When it runs out, the TV turns Developer Mode off and removes Chute**, and with it your sign-in on this TV. To prevent that:
 
 - open the Developer Mode app now and then and press **EXTEND** while the TV is online; or
 - use **Renew session** in Dev Manager.
 
-A session that has already run out cannot be extended. Then you turn Developer Mode on again and install silo-tv again.
+A session that has already run out cannot be extended. Then you turn Developer Mode on again and install Chute again.
 
 Good to know:
 
@@ -67,7 +67,7 @@ Good to know:
 
 ## Updating to a new version
 
-Download the new `.ipk` from the [releases](https://github.com/Thazzr/silo-tv/releases) and install it the same way. It replaces the installed version. On our test TVs the sign-in survived updates.
+Download the new `.ipk` from the [releases](https://github.com/Thazzr/chute/releases) and install it the same way. It replaces the installed version. On our test TVs the sign-in survived updates.
 
 ## When something does not work
 
@@ -76,10 +76,10 @@ Download the new `.ipk` from the [releases](https://github.com/Thazzr/silo-tv/re
   - check that Key Server is on in the Developer Mode app, and the passphrase is typed exactly;
   - the TV's IP address may have changed: look it up again. A fixed IP address for the TV in your router avoids this.
 - **The TV does not answer although Key Server is on:** open the Developer Mode app and accept LG's terms if it asks.
-- **silo-tv disappeared:** the Developer Mode session ran out. See step 5.
-- **A problem in silo-tv itself:** please [report it](https://github.com/Thazzr/silo-tv/issues/new/choose) with your TV model and webOS version.
+- **Chute disappeared:** the Developer Mode session ran out. See step 5.
+- **A problem in Chute itself:** please [report it](https://github.com/Thazzr/chute/issues/new/choose) with your TV model and webOS version.
 
 ## Other ways
 
 - **Command line:** with LG's webOS CLI (`ares-install`), see [`development.md`](development.md#install-it-on-a-tv). It is the way for developers.
-- **Homebrew Channel:** an app store of the webOS Homebrew community. It is not needed for silo-tv, and Developer Mode's time limit applies to it as well.
+- **Homebrew Channel:** an app store of the webOS Homebrew community. It is not needed for Chute, and Developer Mode's time limit applies to it as well.

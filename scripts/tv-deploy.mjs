@@ -13,7 +13,7 @@ import { buildLaunchParams } from './launch-params.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const device = process.env.WEBOS_DEVICE || 'tv';
-const appId = 'io.github.thazzr.silotv';
+const appId = 'io.github.thazzr.chute';
 const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8'));
 const build = resolveBuild(process.env);
 const ipk = `out/${appId}_${version}_all.ipk`;

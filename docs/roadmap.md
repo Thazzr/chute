@@ -35,7 +35,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - ✅ Server branding from `GET /api/v2/theme/branding`: the server's name, its mark (icon) in the server list and top bar, its wordmark on the sign-in and server screens, its sign-in background and subtitle, and its accent colour for highlights (only when it stays readable on the dark UI; otherwise the default). The app's own launcher icon stays fixed, because webOS reads it from the package (TV 2026-11-11)
 - 🟨 Loading, empty and error states
 - ✅ German and English: following the TV's language (German when the TV is German, otherwise English), or chosen in the app's settings (Automatic, Deutsch, English; stored on the TV) (TV 2026-11-10)
-- 🟨 Start screen (user decision 2026-12-20): while the app loads, webOS shows `splash.png` (the play mark, the working title and a loading bar on black), and the app's own HTML shows the same picture with the bar moving from its first paint until the first screen replaces it, so the screen is never blank in between. On the TV the hand-over from the picture to the moving bar and on to the first screen is seamless (user, 2026-12-20, webOS firmware 43.22.72). Still to check there: whether webOS draws the app icon over the picture
+- 🟨 Start screen (user decision 2026-12-20): while the app loads, webOS shows `splash.png` (the play mark, the name and a loading bar on black), and the app's own HTML shows the same picture with the bar moving from its first paint until the first screen replaces it, so the screen is never blank in between. On the TV the hand-over from the picture to the moving bar and on to the first screen is seamless (user, 2026-12-20, webOS firmware 43.22.72). Still to check there: whether webOS draws the app icon over the picture
 
 ## Phase 2 – Browse (target v0.3.0)
 
@@ -257,7 +257,10 @@ Repository and project:
 
 LG Content Store:
 
-- ⬜ A name and icon of its own, following the Silo trademark policy; ask the Silo team (trademark@siloserver.org) before submitting. The start screen carries the name too: `npm run splash` renders the picture anew
+- 🟨 A name and icon of its own, following the Silo trademark policy.
+  - ✅ Name: **Chute** (user decision 2026-12-20), with the repository `Thazzr/chute` and the app ID `io.github.thazzr.chute`. Checked by web search only; before submitting, check the trademark registers and ask the Silo team (trademark@siloserver.org).
+  - ⬜ Icon: a play triangle of three brush strokes in Silo's blue, red and orange (in work with the user); it replaces `icon.png`, `largeIcon.png` and the mark on the start screen.
+  - The start screen carries the name too: `npm run splash` renders the picture anew
 - ⬜ LG QA requirements built in from the start: 5-way navigation and Magic Remote pointer everywhere, a selection effect on every object, exit popup on Back at the entry page, loading cues, 75 px targets and 20 px text at 1080p
 - ⬜ `requiredACG` in `appinfo.json` with exactly the ACG groups the app and its service use (LG's list, read 2026-12-20: `systemconfig.query` for `getSystemInfo`, `application.launcher` for handing a trailer to the YouTube app; open is what happens to the config service, see *Hardening*)
 - ⬜ JS service secured: callable only by this app, no requests to the TV itself or link-local addresses
