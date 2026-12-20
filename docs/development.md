@@ -170,7 +170,7 @@ npm run generate:api
 | `src/app/` | app root, flow and routing, the shell with the top bar, focus navigation (`nav/`), server list |
 | `src/features/` | the screens: sign-in, profiles, home, library, detail, box sets, person, search, settings, branding |
 | `src/playback/` | the player: engine over the video element and hls.js, the protocol v3 session (`session/`), the overlay (`osd/`), menus, skips, subtitles, the device profile |
-| `src/platform/` | the `Platform` adapter: everything webOS-specific, with a browser implementation (a Tizen one follows in Phase 6) |
+| `src/platform/` | the `Platform` adapter: everything webOS-specific, with a browser implementation (a Tizen one follows in Phase 6); `shared/` holds what both use, among it the encrypted store for sign-ins |
 | `src/ui/` | shared UI: cards, rows, grids, skeletons, images |
 | `src/i18n/` | German and English texts |
 | `src/probe/` | the diagnostics probe |

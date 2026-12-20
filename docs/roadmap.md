@@ -170,8 +170,13 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 
 Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
 
-- ⬜ HDR and Dolby Vision detection that survives `requiredACG`: a TV probe with the field declared shows which Luna calls still answer. Hopper reports that webOS 26 refuses the config service to an app that declares the field, and LG lists no group for that service. Where the engine knows the `dynamic-range` media query it becomes the fallback, and the device profile claims nothing the TV did not confirm
-- ⬜ The stored refresh token encrypted with WebCrypto: AES-GCM under a non-extractable key kept in IndexedDB. It needs no Luna call and no ACG group, so it works on every webOS version (see *Release*)
+- 🟨 HDR and Dolby Vision detection that survives `requiredACG`. The device profile claims nothing the TV did not confirm
+  - 🟨 the fallback (2026-12-20): when the TV's HDR flag cannot be read, HDR10 and HLG follow the engine's display query (`dynamic-range: high`, which the test TV answers with yes), and the display record still counts as exact. A flag that could be read wins. Dolby Vision has no second source and is not claimed then. On the test TV the flag answers, so the fallback cannot be seen there
+  - ⬜ open: which Luna calls a store build keeps. The test TV (firmware 43.22.72) does not enforce the field for a Developer Mode install (probe 2026-12-20: a freshly installed probe app with an empty list still got `getSystemInfo` and the config keys). LG's guide names `systemconfig.query` for `getSystemInfo` and `application.launcher` for launching another app, no group for the config service, and none for an app's own service. Hopper reports that webOS 26 refuses the config service to an app that declares the field. To settle on a TV that enforces the field, or through the Seller Lounge Q&A
+- ✅ The stored sign-ins are encrypted (2026-12-20): one AES-GCM record under a non-extractable key kept in IndexedDB, with no Luna call and no ACG group. Sign-ins stored in plain text by earlier versions are taken over and their plain copy deleted. On the TV (2026-12-20): the installed app's plain sign-in was taken over at the update, nothing readable is left in the stored data, and the app is still signed in after a restart; reading the key and decrypting take about 25 ms before the first render
+  - where the engine has no WebCrypto or IndexedDB, or the key database does not open within three seconds, sign-ins are stored as before, so that such a TV does not ask for a sign-in at every start
+  - known limit: the test TV refuses persistent storage (`navigator.storage.persist()` answers no), so the engine may clear the key database under storage pressure; the stored sign-ins are then unreadable and the user signs in again
+  - what it protects: the token no longer stands in plain text in the app's data. The key lies in the same data, so it does not protect against someone who can read the TV's file system
 - 🟨 Start and seek times measured on the TV and held against budgets before each release: cold launch, opening a title, the start of direct play and of HLS, a seek, held arrow keys on Home
   - ✅ the navigation on Home: `npm run tv:measure` (2026-12-20, checked against a recording of the real remote)
   - ⬜ cold launch, opening a title, the start of direct play and of HLS, a seek
@@ -252,11 +257,12 @@ LG Content Store:
 
 - ⬜ A name and icon of its own, following the Silo trademark policy; ask the Silo team (trademark@siloserver.org) before submitting. The start screen carries the name too: `npm run splash` renders the picture anew
 - ⬜ LG QA requirements built in from the start: 5-way navigation and Magic Remote pointer everywhere, a selection effect on every object, exit popup on Back at the entry page, loading cues, 75 px targets and 20 px text at 1080p
-- ⬜ `requiredACG` in `appinfo.json` with exactly the ACG groups the app and its service use
+- ⬜ `requiredACG` in `appinfo.json` with exactly the ACG groups the app and its service use (LG's list, read 2026-12-20: `systemconfig.query` for `getSystemInfo`, `application.launcher` for handing a trailer to the YouTube app; open is what happens to the config service, see *Hardening*)
 - ⬜ JS service secured: callable only by this app, no requests to the TV itself or link-local addresses
 - 🟨 Tokens stored as protected as the platform allows; no credentials in source or file names
   - done (2026-11-10): the access token lives in memory only, only the refresh token is stored; HLS through hls.js and subtitle sidecars authenticate with a header instead of `token=` in the URL (direct play keeps it, a media element cannot send headers). TV 2026-11-10: the sign-in survived the update to the new storage format, and a longer HLS session with pause and resume played through
-  - open: encrypt the stored refresh token with WebCrypto (see *Hardening*); keymanager3 on webOS 24+ (ACG group `securitykey.operation`) only if a TV probe shows that it protects more
+  - done (2026-12-20): the stored sign-ins are encrypted with WebCrypto (see *Hardening*)
+  - open: keymanager3 on webOS 24+ (ACG group `securitykey.operation`) only if a TV probe shows that it protects more
 - ⬜ Seller Lounge account (individual or corporate seller)
 - ⬜ Demo Silo server for LG's testers: reachable from the internet, with a reviewer account and legally shareable content (e.g. Blender open movies). Candidate: Silo's public demo server, which Hopper's submission names as its reviewer server; ask its operator first
 - ⬜ Privacy policy (what the app stores on the TV and sends to the user's own server) and a support page as the seller contact, both published with GitHub Pages

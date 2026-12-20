@@ -38,7 +38,7 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 | **Made for the remote** | arrows, OK and Back everywhere, the Magic Remote pointer and wheel, and focus that comes back to where you were |
 | **Your server's look** | its name, logo, sign-in background and accent colour |
 | **German and English** | following the TV's language, or chosen in the app's settings |
-| **Careful with your sign-in** | the access token stays in memory, only the refresh token is stored on the TV, and HLS and subtitles send it in a header instead of the URL |
+| **Careful with your sign-in** | the access token stays in memory, the sign-in is stored encrypted on the TV, and HLS and subtitles send the token in a header instead of the URL |
 
 ## Screenshots
 
@@ -76,7 +76,7 @@ Early development; there is no release yet. The goal is a listing in the LG Cont
 | 1 · Foundation | servers, sign-in, profiles, app shell, TV navigation | 🟨 on the TV (all flows, 2026-11-11); loading, empty and error states still to finish |
 | 2 · Browse | home, libraries, detail pages, search, person pages, extras | 🟨 mostly on the TV; the detail pages after Silo's web app and the featured hero are built and partly checked there; AI translation still to check |
 | 3 · Player | playback, the overlay after Silo's web player, skips, quality, audio and subtitles, Up Next and the end screen | 🟨 released in v0.4.0; on the TV (2026-11-13): direct play with seeking, HLS, auto-play and the end screen; HDR titles still to check |
-| Hardening | HDR detection under store permissions, an encrypted sign-in, measured start times | ⬜ next, before Phase 4 |
+| Hardening | an encrypted sign-in, HDR detection that does not hang on one TV service, measured start times | 🟨 in progress, before Phase 4: the sign-in is encrypted and the HDR fallback is built; the start times are still to measure |
 | 4 · Personal | For You, calendar, watchlist, requests, profile settings, shuffle, subtitle search, card actions on a held OK | ⬜ planned |
 | 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics, the phone app as a remote | ⬜ planned |
 | 6 · Samsung Tizen | the same app for Samsung TVs | ⬜ after the LG release |
