@@ -19,6 +19,29 @@ describe('checkHtml', () => {
     expect(checkHtml(goodHtml)).toEqual([]);
   });
 
+  it('accepts a relative img and an img with a data URL', () => {
+    const relative = goodHtml.replace('</body>', '<img src="./boot-stroke.png" alt=""></body>');
+    const data = goodHtml.replace(
+      '</body>',
+      '<img alt="" src="data:image/png;base64,AAAA"></body>',
+    );
+    expect(checkHtml(relative)).toEqual([]);
+    expect(checkHtml(data)).toEqual([]);
+  });
+
+  it.each(['/boot-stroke.png', 'file:///boot-stroke.png', 'https://cdn.example/a.png'])(
+    'rejects the img src %s',
+    (src) => {
+      const html = goodHtml.replace('</body>', `<img src="${src}" alt=""></body>`);
+      expect(checkHtml(html).join('\n')).toContain(`img src "${src}"`);
+    },
+  );
+
+  it('rejects an absolute img src in single quotes', () => {
+    const html = goodHtml.replace('</body>', "<img src='/x.png' alt=''></body>");
+    expect(checkHtml(html).join('\n')).toContain('img src "/x.png"');
+  });
+
   it('rejects type="module"', () => {
     const html = goodHtml.replace('<script defer', '<script type="module" defer');
     expect(checkHtml(html).join('\n')).toContain('type="module"');
@@ -51,6 +74,8 @@ describe('checkDistFiles', () => {
     'icon.png',
     'largeIcon.png',
     'splash.png',
+    'boot-stroke.png',
+    'boot-cover.png',
     'assets/index-a.js',
   ];
 
@@ -58,9 +83,12 @@ describe('checkDistFiles', () => {
     expect(checkDistFiles(files)).toEqual([]);
   });
 
-  it.each(['appinfo.json', 'icon.png', 'largeIcon.png'])('reports missing %s', (missing) => {
-    expect(checkDistFiles(files.filter((f) => f !== missing)).join('\n')).toContain(missing);
-  });
+  it.each(['appinfo.json', 'icon.png', 'largeIcon.png', 'boot-stroke.png', 'boot-cover.png'])(
+    'reports missing %s',
+    (missing) => {
+      expect(checkDistFiles(files.filter((f) => f !== missing)).join('\n')).toContain(missing);
+    },
+  );
 
   it('rejects additional js chunks', () => {
     expect(checkDistFiles([...files, 'assets/chunk-b.js']).join('\n')).toContain('exactly one');

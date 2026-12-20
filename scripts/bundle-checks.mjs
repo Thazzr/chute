@@ -1,6 +1,12 @@
 // Pure check functions for the shipped bundle. Each returns a list of violation messages.
 
-export const REQUIRED_DIST_FILES = ['appinfo.json', 'icon.png', 'largeIcon.png'];
+export const REQUIRED_DIST_FILES = [
+  'appinfo.json',
+  'icon.png',
+  'largeIcon.png',
+  'boot-stroke.png',
+  'boot-cover.png',
+];
 
 export function checkHtml(html) {
   const violations = [];
@@ -22,12 +28,16 @@ export function checkHtml(html) {
     const href = /\shref\s*=\s*["']([^"']*)["']/i.exec(` ${attrs}`)?.[1];
     if (href !== undefined) checkReference(violations, `link href "${href}"`, href);
   }
+  for (const [, attrs] of html.matchAll(/<img\b([^>]*)>/gi)) {
+    const src = /\ssrc\s*=\s*["']([^"']*)["']/i.exec(` ${attrs}`)?.[1];
+    if (src !== undefined) checkReference(violations, `img src "${src}"`, src);
+  }
   return violations;
 }
 
 function checkReference(violations, label, value) {
-  if (value.startsWith('/') || /^https?:/i.test(value)) {
-    violations.push(`${label} is not relative; it must not start with "/" or "http"`);
+  if (value.startsWith('/') || /^(https?|file):/i.test(value)) {
+    violations.push(`${label} is not relative; it must not start with "/", "http" or "file"`);
   }
 }
 

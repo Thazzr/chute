@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chute</title>
     <!-- The boot view (inside #root) needs neither the bundle nor the stylesheet, so it paints at
-         once; the picture is the webOS splash, and the bar over it is the same bar, moving. All
-         lengths are the 1920x1080 design scaled by the viewport width (u = 1/1920 of it). The picture
-         is decoded synchronously (decoding="sync") so it is in the very frame that replaces the
-         webOS splash. -->
+         once; the picture is the webOS splash, and over the stroke's place sits a black box with the
+         same stroke, painted again and again: a black cover slides away to the right and unveils it,
+         then the stroke fades out. All lengths are the 1920x1080 design scaled by the viewport width
+         (u = 1/1920 of it). The pictures are decoded synchronously (decoding="sync") so they are in
+         the very frame that replaces the webOS splash. -->
     <style>
       #boot {
         --u: calc(100vw / 1920);
@@ -20,47 +21,74 @@
         overflow: hidden;
         background: #000000;
       }
-      #boot img {
+      #boot > img {
         position: absolute;
         left: 0;
         top: calc(50vh - 540 * var(--u));
         width: calc(1920 * var(--u));
         height: calc(1080 * var(--u));
       }
-      /* Opaque black around the track: the track's anti-aliased corners then blend with black, as
-         in the picture, instead of with the picture's own anti-aliased corners. */
-      #boot .bar {
+      /* Opaque black over the stroke baked into the splash picture; it also holds the cover's
+         travel (779 to 1486) and stays clear of the name above (its line ends at y 635). */
+      #boot .paint {
         position: absolute;
-        left: calc(790 * var(--u));
-        top: calc(50vh - 540 * var(--u) + 685 * var(--u));
-        width: calc(340 * var(--u));
-        height: calc(26 * var(--u));
+        left: calc(779 * var(--u));
+        top: calc(50vh - 540 * var(--u) + 680 * var(--u));
+        width: calc(707 * var(--u));
+        height: calc(37 * var(--u));
         background: #000000;
-      }
-      #boot .track {
-        position: absolute;
-        left: calc(10 * var(--u));
-        top: calc(10 * var(--u));
-        width: calc(320 * var(--u));
-        height: calc(6 * var(--u));
-        border-radius: calc(3 * var(--u));
-        background: #242424;
         overflow: hidden;
       }
-      #boot .fill {
-        width: calc(128 * var(--u));
-        height: 100%;
-        background: #ededed;
-        will-change: transform;
-        animation: boot-slide 1.2s ease-in-out infinite alternate;
+      /* Natural size at 1920 px width (331x29 at (795, 684)); the box starts at (779, 680). */
+      #boot .stroke {
+        position: absolute;
+        left: calc(16 * var(--u));
+        top: calc(4 * var(--u));
+        width: calc(331 * var(--u));
+        height: calc(29 * var(--u));
+        will-change: opacity;
+        animation: boot-fade 2.8s linear infinite;
       }
-      /* 150 % of the fill's own width is the 192 px that move it from the left to the right end. */
-      @keyframes boot-slide {
-        from {
-          transform: translateX(0);
+      #boot .cover {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: calc(360 * var(--u));
+        height: calc(37 * var(--u));
+        will-change: transform;
+        animation: boot-pull 2.8s linear infinite;
+      }
+      /* Both loops last the same time and start in the still picture's state (whole stroke seen).
+         The stroke fades out, the cover jumps back over the empty place, the stroke returns under
+         the cover, and the cover pulls to the right: the stroke is painted. */
+      @keyframes boot-fade {
+        0%,
+        10% {
+          opacity: 1;
         }
-        to {
-          transform: translateX(150%);
+        24%,
+        30% {
+          opacity: 0;
+        }
+        30.01%,
+        100% {
+          opacity: 1;
+        }
+      }
+      @keyframes boot-pull {
+        0%,
+        27% {
+          transform: translateX(calc(347 * var(--u)));
+        }
+        27.01%,
+        32% {
+          transform: translateX(0);
+          /* The pull starts at 32 %; from 27.01 % the value stays 0 either way. */
+          animation-timing-function: ease-in-out;
+        }
+        86%,
+        100% {
+          transform: translateX(calc(347 * var(--u)));
         }
       }
     </style>
@@ -69,8 +97,9 @@
     <div id="root">
       <div id="boot" aria-hidden="true">
         <img src="/splash.png" alt="" decoding="sync" />
-        <div class="bar">
-          <div class="track"><div class="fill"></div></div>
+        <div class="paint">
+          <img class="stroke" src="/boot-stroke.png" alt="" decoding="sync" />
+          <img class="cover" src="/boot-cover.png" alt="" decoding="sync" />
         </div>
       </div>
     </div>

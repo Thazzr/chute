@@ -1,8 +1,9 @@
 // Renders the start screen picture (public/splash.png, the webOS splashBackground) with
 // Chromium: the painted mark (art/mark-splash.png, already scaled and shown unscaled), the name
-// and the bar on black. index.html's boot view repeats the bar over this picture at the same place,
-// so the geometry here and in index.html must stay the same (e2e/boot.spec.ts compares them pixel
-// for pixel).
+// and the painted stroke (public/boot-stroke.png, natural size) on black. index.html's boot view
+// hides the stroke in a black box over this picture and paints the same stroke again and again, so
+// the geometry here and in index.html must stay the same (e2e/boot.spec.ts compares them pixel for
+// pixel).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,17 +11,22 @@ import { chromium } from '@playwright/test';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const markPath = resolve(root, 'art/mark-splash.png');
+const strokePath = resolve(root, 'public/boot-stroke.png');
 const fontPath = resolve(root, 'node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2');
 
 // Top left of the mark: puts its painted centre at x 960, y 445.
 const MARK_LEFT = 927;
 const MARK_TOP = 380;
+// Top left of the stroke, shown at its natural size (331x29).
+const STROKE_LEFT = 795;
+const STROKE_TOP = 684;
 
 export function splashHtml() {
   const mark = readFileSync(markPath);
   // IHDR width and height follow the 8-byte signature and the chunk length and type.
   const markWidth = mark.readUInt32BE(16);
   const markHeight = mark.readUInt32BE(20);
+  const stroke = readFileSync(strokePath);
   const font = readFileSync(fontPath).toString('base64');
   return `<!doctype html>
 <style>
@@ -36,15 +42,11 @@ export function splashHtml() {
     position: absolute; left: 0; top: 571px; width: 1920px; text-align: center;
     font: 500 64px/1 Inter; letter-spacing: 0.01em; color: #ededed;
   }
-  .track {
-    position: absolute; left: 800px; top: 695px; width: 320px; height: 6px;
-    border-radius: 3px; background: #242424; overflow: hidden;
-  }
-  .fill { width: 128px; height: 6px; background: #ededed; }
+  .stroke { position: absolute; left: ${STROKE_LEFT}px; top: ${STROKE_TOP}px; }
 </style>
 <img class="mark" alt="" width="${markWidth}" height="${markHeight}" src="data:image/png;base64,${mark.toString('base64')}" />
 <div class="name">Chute</div>
-<div class="track"><div class="fill"></div></div>`;
+<img class="stroke" alt="" src="data:image/png;base64,${stroke.toString('base64')}" />`;
 }
 
 /**
