@@ -14,7 +14,7 @@ made for the remote control and the couch
 
 </div>
 
-![The Home screen: a hero with the title's logo and the Trending row below it](docs/screenshots/home.webp)
+![The Home screen: a hero with the title, its synopsis and Play, and the Continue Watching row below it](docs/screenshots/home.webp)
 
 > [!NOTE]
 > Not an official Silo project. "Silo" is a trademark of Silo Media L.L.C.; this app is an independent client for Silo. `silo-tv` is a working title: the app gets a name of its own before the first store release.
@@ -44,12 +44,16 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 
 | | |
 |---|---|
-| ![A series detail page with title art, rating, synopsis, cast line and season pills](docs/screenshots/series-detail.webp) | ![The episode row of a season and the Trailers & More row below it](docs/screenshots/episodes.webp) |
-| **Detail page**: title art, ratings, seasons | **Episodes** and Trailers & More |
-| ![Search with the on-screen keyboard and results while typing](docs/screenshots/search.webp) | ![The browse grid with sort, filter and the letter rail](docs/screenshots/browse.webp) |
-| **Search** with an on-screen keyboard for the remote | **Browse** with sort, filters and a letter rail |
+| ![Home with the focus on a card in a row: the title's art, its details and the row of posters](docs/screenshots/home-row.webp) | ![The library grid with the view switch, the number of titles, Sort, Filter and the letter rail](docs/screenshots/browse.webp) |
+| **Home**: the focused card fills the stage | **Library** with sort, filters and a letter rail |
+| ![A movie's page with title art, badges, rating, synopsis, Play and the audio and subtitle choices](docs/screenshots/movie-detail.webp) | ![A series' page with title art, rating, synopsis, Resume and the first episodes](docs/screenshots/series-detail.webp) |
+| **Movie page**: title art, ratings, audio and subtitles | **Series page**: resume where you stopped |
+| ![The episodes of a season and the Cast & Crew row below them](docs/screenshots/episodes.webp) | ![Search with the on-screen keyboard and results while typing](docs/screenshots/search.webp) |
+| **Episodes** and Cast & Crew | **Search** with an on-screen keyboard for the remote |
 
-<sub>Taken at 1920×1080 against a test server. Posters, stills and logos belong to their rights holders and are not covered by this project's license.</sub>
+![The player: the picture with the title, the timeline, skip back and forward, pause, quality and info](docs/screenshots/player.webp)
+
+<sub>Taken at 1920×1080 against Silo's public demo server. Posters, stills and logos belong to their rights holders and are not covered by this project's license.</sub>
 
 ## Test results
 
