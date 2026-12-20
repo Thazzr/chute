@@ -10,8 +10,8 @@
 // while the page is busy, because key events injected through the Web Inspector are lost on a busy
 // page. They are therefore not trusted events (isTrusted is false).
 
-export const DEFAULTS = { passes: 2, waitSec: 60 };
-export const MAX_PASSES = 5;
+export const DEFAULTS = { passes: 4, waitSec: 60 };
+export const MAX_PASSES = 9;
 
 const KEY_NAMES = { left: 'ArrowLeft', up: 'ArrowUp', right: 'ArrowRight', down: 'ArrowDown' };
 
@@ -147,16 +147,20 @@ export function playExpression(events) {
   return `window.__tvMeasure.play(${JSON.stringify(named)})`;
 }
 
+/** Median of numbers: the middle one, or the mean of the two middle ones. */
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 /** Median of the gaps between consecutive values, after dropping the first `skip` gaps; null if none. */
 function medianGap(times, skip) {
   const gaps = times
     .slice(1)
     .map((t, i) => t - times[i])
-    .slice(skip)
-    .sort((a, b) => a - b);
-  if (!gaps.length) return null;
-  const mid = gaps.length >> 1;
-  return Math.round(gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2);
+    .slice(skip);
+  return gaps.length ? Math.round(median(gaps)) : null;
 }
 
 const sum = (values) => values.reduce((a, b) => a + b, 0);
@@ -520,14 +524,8 @@ const TABLE_COLUMNS = [
 
 const cell = (value) => (value === null || value === undefined ? '-' : String(value));
 
-/** One table for a pass: a row per scenario, null as `-`. */
-export function formatPassTable(scenarios) {
-  const rows = [TABLE_COLUMNS.map(([title]) => title)].concat(
-    scenarios.map((s) =>
-      TABLE_COLUMNS.map(([, key]) => cell(typeof key === 'function' ? key(s) : s[key])),
-    ),
-  );
-  const widths = TABLE_COLUMNS.map((_, c) => Math.max(...rows.map((row) => row[c].length)));
+function renderTable(rows) {
+  const widths = rows[0].map((_, c) => Math.max(...rows.map((row) => row[c].length)));
   return rows
     .map((row) =>
       row
@@ -535,6 +533,85 @@ export function formatPassTable(scenarios) {
         .join('  '),
     )
     .join('\n');
+}
+
+const headers = () => TABLE_COLUMNS.map(([title]) => title);
+
+/** One table for a pass: a row per scenario, null as `-`. */
+export function formatPassTable(scenarios) {
+  return renderTable([
+    headers(),
+    ...scenarios.map((s) =>
+      TABLE_COLUMNS.map(([, key]) => cell(typeof key === 'function' ? key(s) : s[key])),
+    ),
+  ]);
+}
+
+// ---- Warm passes ----
+
+const WARM_METRICS = [
+  'moves',
+  'stepMs',
+  'fps',
+  'slowFrames',
+  'worstFrameMs',
+  'longTasks',
+  'longTaskMs',
+  'maxKeyWaitMs',
+  'movesAfterRelease',
+];
+const RANGED_METRICS = ['stepMs', 'fps', 'longTaskMs', 'maxKeyWaitMs'];
+
+const round1 = (n) => Math.round(n * 10) / 10;
+
+function statOf(values) {
+  const present = values.filter((v) => v !== null && v !== undefined);
+  if (!present.length) return { median: null, min: null, max: null };
+  return {
+    median: round1(median(present)),
+    min: Math.min(...present),
+    max: Math.max(...present),
+  };
+}
+
+/**
+ * Per scenario and metric the median, min and max over the warm passes (passes 2 to n; the first
+ * pass is cold and never enters). Nulls are left out; `seen` is the lowest. Null below two passes.
+ */
+export function summarizeWarm(passes) {
+  if (passes.length < 2) return null;
+  const warm = passes.slice(1);
+  return warm[0].scenarios.map((first) => {
+    const runs = warm.map((pass) => pass.scenarios.find((s) => s.name === first.name));
+    return {
+      name: first.name,
+      sent: first.sent,
+      seen: Math.min(...runs.map((run) => run.seen)),
+      stats: Object.fromEntries(
+        WARM_METRICS.map((key) => [key, statOf(runs.map((run) => run[key]))]),
+      ),
+    };
+  });
+}
+
+/** `25.1 [19.4-27]`: the median, and the range unless min equals max. */
+function formatStat(stat) {
+  if (stat.median === null) return '-';
+  return stat.min === stat.max ? String(stat.median) : `${stat.median} [${stat.min}-${stat.max}]`;
+}
+
+/** The warm summary as a table with the same columns as a pass; ranges on the four timing ones. */
+export function formatWarmTable(summary, passCount) {
+  const rows = summary.map((item) =>
+    TABLE_COLUMNS.map(([, key]) => {
+      if (typeof key === 'function') return key(item);
+      if (key === 'name') return item.name;
+      return RANGED_METRICS.includes(key)
+        ? formatStat(item.stats[key])
+        : cell(item.stats[key].median);
+    }),
+  );
+  return [`Warm passes 2 to ${passCount} (median)`, renderTable([headers(), ...rows])].join('\n');
 }
 
 // ---- Comparison ----
@@ -552,6 +629,7 @@ export function parseResultFile(text) {
   const valid =
     data !== null &&
     Array.isArray(data.passes) &&
+    data.passes.length > 0 &&
     data.passes.every(
       (pass) =>
         pass !== null &&
@@ -562,31 +640,53 @@ export function parseResultFile(text) {
   return data;
 }
 
-function formatChange(oldValue, newValue) {
+/** ` (+x %)` from two values; empty when either is missing or the old one is 0. */
+function percentText(oldValue, newValue) {
   if (oldValue === null || newValue === null || oldValue === undefined || newValue === undefined) {
-    return `${cell(oldValue)} -> ${cell(newValue)}`;
+    return '';
   }
-  const base = `${oldValue} -> ${newValue}`;
-  if (oldValue === 0) return base;
+  if (oldValue === 0) return '';
   const percent = Math.round(((newValue - oldValue) / oldValue) * 100);
-  return `${base} (${percent >= 0 ? '+' : ''}${percent} %)`;
+  return ` (${percent >= 0 ? '+' : ''}${percent} %)`;
 }
 
-/** Lines comparing the new run with the old one, per pass and scenario. */
+const formatChange = (oldValue, newValue) =>
+  `${cell(oldValue)} -> ${cell(newValue)}${percentText(oldValue, newValue)}`;
+
+/** Lines comparing the new run with the old one: the cold pass, then the warm medians. */
 export function formatComparison(oldRun, newRun) {
-  const lines = [];
-  newRun.passes.forEach((pass, p) => {
-    lines.push(`Pass ${p + 1} compared with ${oldRun.label ?? 'the old run'}`);
-    for (const scenario of pass.scenarios) {
-      const before = oldRun.passes[p]?.scenarios.find((s) => s.name === scenario.name);
-      if (!before) {
-        lines.push(`  ${scenario.name}: new`);
-        continue;
-      }
-      const parts = COMPARED.map((key) => `${key} ${formatChange(before[key], scenario[key])}`);
-      lines.push(`  ${scenario.name}: ${parts.join(', ')}`);
+  const label = oldRun.label ?? 'the old run';
+  const lines = [`Cold pass compared with ${label}`];
+  const oldCold = oldRun.passes[0].scenarios;
+  for (const scenario of newRun.passes[0].scenarios) {
+    const before = oldCold.find((s) => s.name === scenario.name);
+    if (!before) {
+      lines.push(`  ${scenario.name}: new`);
+      continue;
     }
-  });
+    const parts = COMPARED.map((key) => `${key} ${formatChange(before[key], scenario[key])}`);
+    lines.push(`  ${scenario.name}: ${parts.join(', ')}`);
+  }
+  lines.push(`Warm passes compared with ${label}`);
+  const oldWarm = summarizeWarm(oldRun.passes);
+  const newWarm = summarizeWarm(newRun.passes);
+  if (!oldWarm || !newWarm) {
+    const missing = !oldWarm && !newWarm ? 'both runs' : !oldWarm ? 'the old run' : 'the new run';
+    lines.push(`  no warm passes in ${missing}`);
+    return lines.join('\n');
+  }
+  for (const item of newWarm) {
+    const before = oldWarm.find((o) => o.name === item.name);
+    if (!before) {
+      lines.push(`  ${item.name}: new`);
+      continue;
+    }
+    const parts = COMPARED.map((key) => {
+      const [o, n] = [before.stats[key], item.stats[key]];
+      return `${key} ${formatStat(o)} -> ${formatStat(n)}${percentText(o.median, n.median)}`;
+    });
+    lines.push(`  ${item.name}: ${parts.join(', ')}`);
+  }
   return lines.join('\n');
 }
 

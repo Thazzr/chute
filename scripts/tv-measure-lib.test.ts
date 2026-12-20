@@ -18,6 +18,7 @@ import {
   formatComparison,
   formatPassTable,
   formatTraceSummary,
+  formatWarmTable,
   hashText,
   holdRepeatOffsets,
   measureScenario,
@@ -26,6 +27,7 @@ import {
   playExpression,
   runMeasurement,
   summarizeTrace,
+  summarizeWarm,
   tracePath,
 } from './tv-measure-lib.mjs';
 
@@ -44,7 +46,7 @@ describe('parseMeasureArgs', () => {
   it('uses the defaults, a local timestamp label and the device tv', () => {
     expect(parseMeasureArgs([], {}, NOW)).toEqual({
       label: '20261220-090507',
-      passes: 2,
+      passes: 4,
       only: PAIR_NAMES,
       compare: null,
       trace: false,
@@ -104,10 +106,10 @@ describe('parseMeasureArgs', () => {
     [['--passes'], '--passes needs a value'],
     [['--label', 'a b'], '--label may only use'],
     [['--label', 'ä'], '--label may only use'],
-    [['--passes', '0'], '--passes needs a whole number from 1 to 5'],
-    [['--passes', '6'], '--passes needs a whole number from 1 to 5'],
-    [['--passes', '2.5'], '--passes needs a whole number from 1 to 5'],
-    [['--passes', 'two'], '--passes needs a whole number from 1 to 5'],
+    [['--passes', '0'], '--passes needs a whole number from 1 to 9'],
+    [['--passes', '10'], '--passes needs a whole number from 1 to 9'],
+    [['--passes', '2.5'], '--passes needs a whole number from 1 to 9'],
+    [['--passes', 'two'], '--passes needs a whole number from 1 to 9'],
     [
       ['--only', 'rows,nope'],
       'Unknown pair "nope"; valid pairs: rows, rows-quick, row-held, rows-held',
@@ -362,7 +364,7 @@ describe('comparison', () => {
     expect(text).toContain('fps 10 -> 15 (+50 %)');
     expect(text).toContain('longTaskMs 200 -> 100 (-50 %)');
     expect(text).toContain('moves 6 -> 6 (+0 %)');
-    expect(text).toContain('Pass 1 compared with old');
+    expect(text).toContain('Cold pass compared with old');
   });
 
   it('gives no percent when the old value is 0 or a value is null', () => {
@@ -389,7 +391,7 @@ describe('comparison', () => {
       ),
     );
     expect(text).toContain('  b: new');
-    expect(text.split('\n').filter((l) => l.endsWith(': new'))).toHaveLength(3);
+    expect(text.split('\n').filter((l) => l.endsWith(': new'))).toHaveLength(1);
   });
 
   it('accepts a result and rejects malformed files', () => {
@@ -1203,9 +1205,9 @@ describe('recorder source', () => {
 });
 
 describe('hardening: parser', () => {
-  it('accepts 5 passes and rejects 6', () => {
-    expect(parseMeasureArgs(['--passes', '5'], {}, NOW).passes).toBe(5);
-    expect(() => parseMeasureArgs(['--passes', '6'], {}, NOW)).toThrow('from 1 to 5');
+  it('accepts 9 passes and rejects 10', () => {
+    expect(parseMeasureArgs(['--passes', '9'], {}, NOW).passes).toBe(9);
+    expect(() => parseMeasureArgs(['--passes', '10'], {}, NOW)).toThrow('from 1 to 9');
   });
 
   it('rejects an empty label', () => {
@@ -1392,16 +1394,18 @@ describe('hardening: comparison', () => {
   });
 
   it('calls a result without a label the old run', () => {
-    expect(formatComparison(run({}), run({}))).toContain('Pass 1 compared with the old run');
-    expect(formatComparison(run({}, 'base'), run({}))).toContain('Pass 1 compared with base');
+    expect(formatComparison(run({}), run({}))).toContain('Cold pass compared with the old run');
+    expect(formatComparison(run({}, 'base'), run({}))).toContain('Cold pass compared with base');
   });
 
   it('lists the compared metrics in the documented order', () => {
     const scenario = { fps: 1, longTaskMs: 1, moves: 1, stepMs: 1, maxKeyWaitMs: 1 };
     expect(formatComparison(run(scenario), run(scenario))).toBe(
       [
-        'Pass 1 compared with the old run',
+        'Cold pass compared with the old run',
         '  a: fps 1 -> 1 (+0 %), longTaskMs 1 -> 1 (+0 %), moves 1 -> 1 (+0 %), stepMs 1 -> 1 (+0 %), maxKeyWaitMs 1 -> 1 (+0 %)',
+        'Warm passes compared with the old run',
+        '  no warm passes in both runs',
       ].join('\n'),
     );
   });
@@ -1457,6 +1461,7 @@ describe('hardening: trace summary', () => {
 
 describe('hardening: parseResultFile', () => {
   it.each([
+    '{"passes":[]}',
     '{"passes":[null]}',
     '{"passes":[{"scenarios":[null]}]}',
     '{"passes":[{"scenarios":[]},null]}',
@@ -1486,5 +1491,205 @@ describe('recorder version', () => {
   it('pins the version of the current recorder, so a changed recorder shows up here', () => {
     // Update this value together with any change to the recorder, start or stop expression.
     expect(RECORDER_VERSION).toBe('5d253eba');
+  });
+});
+
+describe('warm summary', () => {
+  const sc = (over: Record<string, unknown> = {}) => ({
+    name: 'a',
+    sent: 6,
+    seen: 6,
+    moves: 6,
+    stepMs: 100,
+    fps: 20,
+    slowFrames: 1,
+    worstFrameMs: 80,
+    longTasks: 1,
+    longTaskMs: 60,
+    maxKeyWaitMs: 40,
+    movesAfterRelease: null,
+    ...over,
+  });
+  const pass = (...scenarios: Record<string, unknown>[]) => ({ scenarios });
+  const cold = pass(sc({ fps: 1, stepMs: 9999, seen: 1 }));
+
+  it('takes median, min and max over three warm passes and ignores the cold pass', () => {
+    const summary = summarizeWarm([
+      cold,
+      pass(sc({ fps: 25 })),
+      pass(sc({ fps: 19.4 })),
+      pass(sc({ fps: 27 })),
+    ])!;
+    expect(summary[0]!.stats.fps).toEqual({ median: 25, min: 19.4, max: 27 });
+    expect(summary[0]!.seen).toBe(6);
+  });
+
+  it('takes the mean of the two middle values for two warm passes', () => {
+    const summary = summarizeWarm([cold, pass(sc({ fps: 20 })), pass(sc({ fps: 25 }))])!;
+    expect(summary[0]!.stats.fps).toEqual({ median: 22.5, min: 20, max: 25 });
+  });
+
+  it('rounds the median to one decimal', () => {
+    const summary = summarizeWarm([cold, pass(sc({ fps: 20 })), pass(sc({ fps: 20.5 }))])!;
+    expect(summary[0]!.stats.fps.median).toBe(20.3);
+  });
+
+  it('takes the single warm pass as it is, and has no summary below two passes', () => {
+    const one = summarizeWarm([cold, pass(sc({ fps: 21 }))])!;
+    expect(one[0]!.stats.fps).toEqual({ median: 21, min: 21, max: 21 });
+    expect(summarizeWarm([cold])).toBeNull();
+    expect(summarizeWarm([])).toBeNull();
+  });
+
+  it('computes over the non-null values and is null when none is left', () => {
+    const summary = summarizeWarm([
+      cold,
+      pass(sc({ stepMs: null, movesAfterRelease: null })),
+      pass(sc({ stepMs: 100 })),
+      pass(sc({ stepMs: 140 })),
+    ])!;
+    expect(summary[0]!.stats.stepMs).toEqual({ median: 120, min: 100, max: 140 });
+    expect(summary[0]!.stats.movesAfterRelease).toEqual({ median: null, min: null, max: null });
+  });
+
+  it('keeps sent and takes the lowest seen, per scenario', () => {
+    const summary = summarizeWarm([
+      pass(sc(), sc({ name: 'b' })),
+      pass(sc({ seen: 6 }), sc({ name: 'b', seen: 5 })),
+      pass(sc({ seen: 4 }), sc({ name: 'b', seen: 6 })),
+    ])!;
+    expect(
+      summary.map((i: { name: string; sent: number; seen: number }) => [i.name, i.sent, i.seen]),
+    ).toEqual([
+      ['a', 6, 4],
+      ['b', 6, 5],
+    ]);
+  });
+
+  it('prints a range in each of the four timing columns, each with its own numbers', () => {
+    const summary = summarizeWarm([
+      cold,
+      pass(sc({ stepMs: 100, fps: 19.4, longTaskMs: 60, maxKeyWaitMs: 40 })),
+      pass(sc({ stepMs: 120, fps: 27, longTaskMs: 90, maxKeyWaitMs: 70 })),
+      pass(sc({ stepMs: 110, fps: 25.1, longTaskMs: 75, maxKeyWaitMs: 55, seen: 5 })),
+    ])!;
+    const lines = formatWarmTable(summary, 4).split('\n');
+    expect(lines[0]).toBe('Warm passes 2 to 4 (median)');
+    expect(lines[1]!.split(/\s{2,}/)[0]).toBe('scenario');
+    // scenario, moves, keys, step ms, fps, slow frames, worst frame, long task ms, max key wait, after release
+    expect(lines[2]!.split(/\s{2,}/)).toEqual([
+      'a',
+      '6',
+      '5/6',
+      '110 [100-120]',
+      '25.1 [19.4-27]',
+      '1',
+      '80',
+      '75 [60-90]',
+      '55 [40-70]',
+      '-',
+    ]);
+  });
+
+  it('shows only the median in a column without a range, though the passes differ', () => {
+    const summary = summarizeWarm([
+      cold,
+      pass(sc({ moves: 8, slowFrames: 10 })),
+      pass(sc({ moves: 9, slowFrames: 14 })),
+      pass(sc({ moves: 9, slowFrames: 12 })),
+    ])!;
+    const row = formatWarmTable(summary, 4)
+      .split('\n')[2]!
+      .split(/\s{2,}/);
+    expect(row[1]).toBe('9');
+    expect(row[5]).toBe('12');
+  });
+
+  it('treats a metric missing from every warm pass as null, in the table and the comparison', () => {
+    const lacking = (over: Record<string, unknown> = {}) => {
+      const rest: Record<string, unknown> = sc(over);
+      delete rest.stepMs;
+      return rest;
+    };
+    const old = { label: 'old', passes: [cold, pass(lacking()), pass(lacking())] };
+    const summary = summarizeWarm(old.passes)!;
+    expect(summary[0]!.stats.stepMs).toEqual({ median: null, min: null, max: null });
+    expect(
+      formatWarmTable(summary, 3)
+        .split('\n')[2]!
+        .split(/\s{2,}/)[3],
+    ).toBe('-');
+    const fresh = {
+      label: 'new',
+      passes: [cold, pass(sc({ stepMs: 90 })), pass(sc({ stepMs: 99 }))],
+    };
+    const text = formatComparison(old, fresh);
+    expect(text).toContain('stepMs - -> 94.5 [90-99],');
+  });
+
+  it('computes over the other passes when a metric is missing from one', () => {
+    const without: Record<string, unknown> = sc();
+    delete without.stepMs;
+    const summary = summarizeWarm([
+      cold,
+      pass(without),
+      pass(sc({ stepMs: 100 })),
+      pass(sc({ stepMs: 140 })),
+    ])!;
+    expect(summary[0]!.stats.stepMs).toEqual({ median: 120, min: 100, max: 140 });
+  });
+});
+
+describe('warm comparison', () => {
+  const sc = (name: string, fps: number, over: Record<string, unknown> = {}) => ({
+    name,
+    sent: 6,
+    seen: 6,
+    moves: 6,
+    stepMs: 100,
+    fps,
+    longTaskMs: 60,
+    maxKeyWaitMs: 40,
+    ...over,
+  });
+  const run = (label: string | undefined, ...fps: number[]) => ({
+    ...(label === undefined ? {} : { label }),
+    passes: fps.map((value) => ({ scenarios: [sc('a', value)] })),
+  });
+
+  it('compares the cold pass and then the warm medians with their ranges', () => {
+    const text = formatComparison(run('old', 1, 10, 20, 30), run('new', 2, 20, 30, 40));
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('Cold pass compared with old');
+    expect(lines[1]).toContain('fps 1 -> 2 (+100 %)');
+    expect(lines[2]).toBe('Warm passes compared with old');
+    // medians 20 -> 30 from ranges [10-30] and [20-40]
+    expect(lines[3]).toContain('fps 20 [10-30] -> 30 [20-40] (+50 %)');
+    expect(lines[3]).toContain('moves 6 -> 6 (+0 %)');
+  });
+
+  it('says which run has no warm passes', () => {
+    expect(formatComparison(run('old', 1), run('new', 1, 2))).toContain(
+      'no warm passes in the old run',
+    );
+    expect(formatComparison(run('old', 1, 2), run('new', 1))).toContain(
+      'no warm passes in the new run',
+    );
+    expect(formatComparison(run('old', 1), run('new', 1))).toContain('no warm passes in both runs');
+  });
+
+  it('marks a scenario missing in the old warm passes as new', () => {
+    const newRun = {
+      label: 'new',
+      passes: [1, 2].map((v) => ({ scenarios: [sc('a', v), sc('b', v)] })),
+    };
+    const text = formatComparison(run('old', 1, 2), newRun);
+    expect(text.split('\n').filter((l) => l.endsWith('b: new'))).toHaveLength(2);
+  });
+
+  it('gives no percent in the warm block when the old median is missing or 0', () => {
+    const old = { passes: [1, 2].map((v) => ({ scenarios: [sc('a', v, { stepMs: null })] })) };
+    const text = formatComparison(old, run('new', 1, 2));
+    expect(text).toContain('stepMs - -> 100,');
   });
 });

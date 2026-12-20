@@ -1,6 +1,9 @@
 // Measures the app's arrow-key navigation on Home on the TV and writes the numbers as JSON, so
-// runs before and after a change are comparable. The keys go through the webOS Web Inspector
-// (CDP Input), the frame gaps, long tasks and focus moves are recorded in the page.
+// runs before and after a change are comparable. The recorder and the key player run in the page
+// (installed through the webOS Web Inspector); frame gaps, long tasks and focus moves are recorded
+// there.
+// --passes is 4 by default (maximum 9): the first pass is cold, the others are warm, and the warm
+// ones are summarised as a median with its range, which is the number to compare.
 // Usage: npm run tv:measure -- [--label <text>] [--passes <n>] [--only <pair>[,<pair>]]
 //        [--compare <file>] [--trace] [--out <file>] [--device <name>] [--wait <s>]
 // --trace records the whole last pass (about 35 s with all pairs, a lot of events), so combine it
@@ -23,10 +26,12 @@ import {
   formatComparison,
   formatPassTable,
   formatTraceSummary,
+  formatWarmTable,
   parseMeasureArgs,
   parseResultFile,
   runMeasurement,
   summarizeTrace,
+  summarizeWarm,
   tracePath,
 } from './tv-measure-lib.mjs';
 
@@ -78,6 +83,8 @@ try {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(result, null, 2));
     passes.forEach((pass, i) => console.log(`Pass ${i + 1}\n${formatPassTable(pass.scenarios)}\n`));
+    const warm = summarizeWarm(passes);
+    if (warm) console.log(`${formatWarmTable(warm, passes.length)}\n`);
     console.log(`Result written to ${out}`);
     if (old) console.log(`\n${formatComparison(old, result)}`);
     if (traceEvents) {
