@@ -17,6 +17,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 ### Fixed
 
 - **playback**: Keep HDR, Dolby Vision and 4K in the device profile on new LG firmware
+- **player**: The skip pill takes the focus as it appears and is reachable with the arrows
 
 ## [0.4.0] - 2026-11-13
 
