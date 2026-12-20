@@ -111,7 +111,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 - **CSS newer than Chromium 79** is lowered by the build only in part (audit of the built stylesheet, 2026-12-20).
   - Vite's CSS step (Lightning CSS, with the same target) writes `inset` out as `top`/`right`/`bottom`/`left` and gives `:is()` a `:-webkit-any()` twin.
   - It leaves a shorthand that holds a `var()` as written (`inset: var(--bar-h) 0 0`; `inset` is Chrome 87), and everything it cannot express: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio` and `:where()` (88), `:has()` (105). Those need a stand-in or stay out.
-  - The existing styles still use flex `gap` (78 rules) and `inset` with a `var()` (two rules) without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
+  - The existing styles still use flex `gap` (77 rules) and `inset` with a `var()` (one rule, the search screen) without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
   - The bundle check fails on `type="module"`, `crossorigin`, absolute paths or more than one JS file.
@@ -136,8 +136,10 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Virtualize long rows and grids.
   - Request images at a fitting width (`poster_width`, `backdrop_width`, …).
   - No `backdrop-filter`, no large shadow animations, no layout animations; animate only `transform`/`opacity`.
-  - Whatever moves or scales over pictures sits on a permanent compositor layer (`will-change`), e.g. every card's art. A TV at device pixel ratio 2 (the test TV before its 2026-11-17 firmware) rasters at 4K: without the layer, a focus move re-rasters the whole row with its pictures (Home walk on the TV, 2026-11-12: 11 instead of 37 frames per second).
+  - Whatever moves or scales over pictures sits on a permanent compositor layer (`will-change`), e.g. every card's art. A TV at device pixel ratio 2 (the test TV before its 2026-11-17 firmware) rasters at 4K: without the layer, a focus move re-rasters the whole row with its pictures (Home walk on the TV, 2026-11-12: 11 instead of 37 frames per second). The layers stay at device pixel ratio 1 too (the same TV after its firmware update, 2026-12-20: without them the walk down Home's rows runs at 3 instead of 12–23 frames per second).
   - A hidden element that stays mounted (the carousel under the focused card) runs no animation and paints nothing (`visibility: hidden`), or it keeps compositor layers.
+  - A held arrow key is paced in the navigation layer (`src/app/nav/arrowPace.ts`), for every screen at once; a screen adds no limit of its own.
+  - Rows of cards are never taken down in the frames in which the page slides: the row window (`useRowWindow`) builds at once what the focus needs and trims and builds ahead only when the arrow keys rest.
 - **Screen:** The layout is designed for 1920×1080 and scales to 1280×720. Safe area: 5 % margin.
 
 ## Silo API rules

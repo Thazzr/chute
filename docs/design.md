@@ -28,6 +28,7 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
 
 - Safe area: 5 % (96 px left/right, 54 px top/bottom) for anything that must stay visible; full-bleed artwork may extend under it.
 - Side inset 88 px for the top bar and the home hero; 80 px for row headers and grids; 100 px on detail pages.
+- Library header: one row 16 px under the top bar, 75 px high, 16 px above the content (`--library-head` 107 px). It is drawn above the top bar's fade, which reaches 240 px down and would dim the header's controls; dialogs and menus stay above it. With several libraries their switch is a row of its own above it, 16 px apart (198 px). The views switch starts at the 80 px inset and Browse's tools end at it on the right.
 - Poster card 176×264 in rows, 260×390 in browse grids; landscape card 360×200 for Continue Watching and other in-progress rows.
 - Card gap 40 px; rows 10 px apart plus 14 px padding above and below each strip.
 
@@ -36,6 +37,7 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
 - Home hero title 84 (700), meta 20 (500, secondary), synopsis 22 (400, secondary).
 - Row title 36 (600); card title 24 (500, 600 when focused); card second line 20 (400).
 - Top bar tab 26 (600).
+- Library header: segment 26 (600, selected 700), Sort and Filter 24 (600), number of titles 22 (500, secondary).
 - Detail title 84 (700), metadata 24 (500), synopsis 26 (400), section header 36 (600).
 - First-run headline 88 (700), body 28 (400). Profile picker title 64 (700).
 - Player title 36 (600), series line 20 (500).
@@ -44,12 +46,15 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
 ## Focus and interaction
 
 - **Cards:** scale 1.05 on whole pixels, the 4 px inner ring, a soft shadow (black 50 %, 20 px blur, 10 px down). Animate only `transform` and `opacity`, 150 ms ease-out.
-- **Buttons and pills:** focused = white fill with black content; scale 1.04 for fields and the sort pill, no scale for others.
+- **Buttons and pills:** focused = white fill with black content; scale 1.04 for fields and the library's Sort and Filter buttons, no scale for others.
+- **Segmented switch** (the library's views and its library chooser, after the web app's): one capsule (white 7 % fill) with the segments inside it edge to edge, each the full 75 px high; the capsule's 2 px outline in white 10 % is drawn over them, so a fill reaches the capsule's edge. Unselected labels are secondary text; the selected segment has a white 20 % fill and white, bold text; the focused one has the white focus fill and does not scale. A segment is as wide as its bold label, so choosing a view moves nothing. The switch is always entered on its selected segment, from every side; Right from its last segment goes to Sort, and Up from the Browse grid to the tool used last.
 - **Page scroll** (detail page): `--scroll-transition`, 400 ms `cubic-bezier(0.33, 1, 0.68, 1)` (ease-out cubic), transform only, the page on its own compositor layer (`will-change: transform`). The focused block's first line sits on the top safe-area line (54 px), measured from the real layout; blocks above it fade out (opacity), so nothing shows half-cut at the top. Once scrolled, the backdrop is dimmed to at least 85 % black across the full width.
 - **Animating over large images** (TV rule, measured on webOS 24 at 4K raster): an element that fades or moves over a full-screen picture, and the picture itself, sit on permanent compositor layers (`will-change`). Without that, every transition start and end promotes or demotes a layer and re-rasters the picture, which costs a visible ~80 ms frame.
 - **Every focusable element has a visible focus state and a hover state** (Magic Remote pointer); hover moves focus. Targets are at least 75×75 px.
 - **The pointer never scrolls** (user decision 2026-11-09, TV test): hover moves the focus where the element is, and nothing moves for it, neither a page, a row strip, a grid nor a native scroll box, so a half-visible card at the edge cannot slide away under the cursor. Only the wheel and the arrow keys scroll; the next key press moves on from the hovered element and brings the element it reaches into view. Code (`src/app/nav/origin.ts`): `focusFromPointer()` is true while the focused element is the one the pointer focused; every scroll-to-focus path checks it.
 - **Tabs and pills switch only on activation** (OK or a pointer click), never on focus or hover, for every bar: top bar, library views, seasons. The shown tab keeps a "selected" mark that differs from focus. Down from a focused tab that is not selected enters the content that is shown; coming back up lands on the selected tab (user decision 2026-11-09).
+- **A held arrow key** moves the focus at most once per 100 ms (`HELD_STEP_MS`), in the navigation layer and so on every screen; a single press always moves. A TV draws a focus move slower than the remote repeats, and moves that queue up keep the focus running after the key is released. The player's own seek keys are not part of it.
+- **Rows of cards on Home:** the rows from 1 above to 2 below the focused row are built at once, and no row is taken down while arrow keys arrive. After 450 ms without one the window settles to 2 above and 3 below; it never holds more than 8 rows.
 - **Focus memory:** returning to a screen or row restores the item that was focused; Back lands on the card you came from.
 - **Back:** goes one step back; on the entry screen it opens the exit popup ("Exit the app?" – Exit / Cancel, Cancel focused), Exit calls `platform.exitApp()`.
 - **Loading:** skeletons shaped like the layout they replace; a spinner only inside buttons and the player.

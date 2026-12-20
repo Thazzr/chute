@@ -45,6 +45,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - 🟨 Row titles in the viewer's language: the server's built-in sections carry a title key, which the app shows in German as the web app does ("Diese Woche im Trend"); a title an admin typed shows as typed
 - 🟨 Rows of at most 20 cards plus an "Explore all" card that opens the full, paged page
 - 🟨 Library tabs for Movies and Series (the browse grid with its filters checked on the TV, 2026-11-09):
+  - one header row like the web app's (user decision 2026-12-20): the views as a segmented switch at the left and, in Browse, the number of titles, Sort and Filter at the right; over the Recommended hero the scrim fades from the top of the screen, so no edge shows under the top bar
   - Recommended rows
   - Browse grid with sort, filters (genre, decade, content rating, and watch state – unwatched, watched, in progress – when a silent probe shows the server accepts its rules) and an alphabet rail
   - Collections
@@ -69,6 +70,17 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - ✅ Box sets: page with the films in release order and "Play" / "Continue" for the first unwatched film; a box set row on movie pages (the row on the TV 2026-11-09, the page 2026-11-11)
 - ✅ Long synopses and biographies scroll in the text dialog (TV 2026-11-11)
 - ✅ Smooth scrolling on TV hardware (TV 2026-11-09): memoised rows and cards, artwork prefetched in the direction of travel, arrow keys in rows and grids move by index without the navigation library's layout measuring, permanent compositor layers over large pictures (measured with `npm run tv:profile`)
+- 🟨 Smoother navigation, from a comparison with Hopper's notes and a reading of our own code (2026-12-20). Measured on the TV before and after (Chrome 132, device pixel ratio 1; held keys sent through the inspector, so they queue up like a remote's):
+  - ✅ Home builds the rows around the focus ahead while the viewer rests and takes none down while they move (TV 2026-12-20: walking down the rows with single presses, 8.9 instead of 3.8 frames per second on the first pass and 27 instead of 22 on a later one, with 972 instead of 1320 ms and 398 instead of 587 ms of long tasks)
+  - 🟨 a held arrow key moves the focus at most ten times a second, so no moves queue up behind the pictures; single presses are never limited (TV 2026-12-20, repeats every 40 ms along a row: a press waited 99–250 ms at most to be handled instead of 388 ms, at 43–46 instead of 39 frames per second). Open: whether the TV's own remote marks its repeats as repeats, and how fast it repeats. A remote that repeats about every 100 ms loses steps to the limit (7–8 of 10 in the test), so the limit may have to sit lower
+  - 🟨 what a screen read stays in memory for six hours, so Back after a film shows Home and the title's page at once and refreshes them in the background (not yet seen on the TV: it needs a film of more than five minutes)
+  - ✅ a compositor layer per card stays, at device pixel ratio 1 too (TV 2026-12-20: without `will-change` on the card art the walk down the rows falls to 2.5–3.3 frames per second, from 12–23)
+  - what a step from row to row still costs (TV trace 2026-12-20, about 16 steps in 9.5 s, per step): the engine dividing the page into layers anew 55 ms, our script 60 ms, the DOM focus call 34 ms, waiting for the compositor 28 ms, style, layout and paint about 50 ms together. Pictures are decoded off the main thread. A bare focus call costs 6–14 ms on this TV whatever the page's text-selection settings
+  - ⬜ a row step that builds and measures less: every card asks React Query for its settings by itself, and the navigation library's layout measuring and ours ask the engine for a layout about 450 times per step
+  - ⬜ the library's Recommended view with the same row rule as Home
+  - ⬜ the hero's backdrop as two mounted pictures that cross-fade once the new one is decoded
+  - ⬜ blurred previews (ThumbHash) in place of the flat colour while a picture loads
+  - ⬜ permanent compositor layers for the moving row and grid tracks, only if a TV measurement shows a gain: more layers can cost more than they save
 - ✅ The Magic Remote wheel scrolls lists (LG recommendation): one wheel notch is one Up/Down step everywhere; suspended in the player and the probe (TV 2026-11-09)
 - ✅ The Magic Remote pointer moves the focus but never scrolls the page at the screen edge (TV 2026-11-10)
 - 🟨 Featured hero carousel, as in Silo's web app, on Home and on the Movies and Series tabs (user decision 2026-11-10):
@@ -154,8 +166,8 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
 
 - ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
-  - flex `gap` (Chrome 84) stands in 78 rules (58 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
-  - `inset` (Chrome 87) stays as written where it holds a `var()`, in two rules: the search screen's own position and a scrim of the library stage. They are written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the other 39
+  - flex `gap` (Chrome 84) stands in 77 rules (57 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
+  - `inset` (Chrome 87) stays as written where it holds a `var()`, in one rule: the search screen's own position (the scrim of the library stage was the second and lost its `inset` with the new library header). It is written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the others
   - the one `:is()` selector (Chrome 88) needs nothing: the build gives it a `:-webkit-any()` twin
   - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `inset`, `aspect-ratio`, `:where()`, `:focus-visible`, `:has()`, an `:is()` without its twin)
 - ⬜ HDR and Dolby Vision detection that survives `requiredACG`: a TV probe with the field declared shows which Luna calls still answer. Hopper reports that webOS 26 refuses the config service to an app that declares the field, and LG lists no group for that service. Where the engine knows the `dynamic-range` media query it becomes the fallback, and the device profile claims nothing the TV did not confirm
@@ -256,6 +268,7 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **A top bar, not a sidebar:** the web navigates through a left sidebar; the TV keeps its tabs in a bar that floats over the top of the content and leaves with it, since a remote reaches a row of tabs above the content in one press.
 - **No hover:** cards have no play disc and no More button; a held OK will open a card's actions (Phase 4, user decision 2026-12-20). OK on a card opens its page and the remote's Play key plays it. Rows have no scroll arrows; the focus moves them.
 - **Popovers become list dialogs** with 75 px rows (the More menu, the resume question, later the track pickers); Back closes them.
+- **The library's header stays in place:** in the web app the Browse toolbar scrolls away with the list and shows a chip for every active filter. On the TV the views, the number of titles, Sort and Filter stay in one fixed row, and the active filters are a number on the Filter button. Sort and its direction are one list (choosing the active order again turns it round), not a dropdown with an arrow button beside it.
 - **"Alle entdecken" is the last card of a row**, not a link beside the row title: a header link would need a focus stop of its own in every row.
 - **Breadcrumbs are text:** Back is the way back, so the crumbs on season and episode pages are not focusable.
 - **Episode hops do not stack:** moving from an episode to another one of its season through "Weitere Folgen" replaces the page, so one Back leaves the walk and lands on the last episode viewed. The web keeps each hop in the browser history, but a remote has no breadcrumb to jump up with (user, 2026-11-12).
