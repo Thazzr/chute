@@ -29,6 +29,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **media**: Cards draw pictures at the size the screen shows, the hero reads its own backdrop
 - Picture sizes, the hero's two layers and what the row step costs
 - **roadmap**: The picture work as measured on the TV with the final build
+- Older TVs are left out for now
 
 ### Fixed
 
