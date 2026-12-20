@@ -46,6 +46,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - 🟨 Rows of at most 20 cards plus an "Explore all" card that opens the full, paged page
 - 🟨 Library tabs for Movies and Series (the browse grid with its filters checked on the TV, 2026-11-09):
   - one header row like the web app's (user decision 2026-12-20): the views as a segmented switch at the left and, in Browse, the number of titles, Sort and Filter at the right; over the Recommended hero the scrim fades from the top of the screen, so no edge shows under the top bar
+  - the header leaves with the top bar in every view and the posters use its place (user decision 2026-12-20: once the view is chosen, going down is for choosing a title); it is back at the top, where Sort and Filter are, or with the pointer at the top edge. Seen on the TV in Recommended and in Browse (2026-12-20)
   - Recommended rows
   - Browse grid with sort, filters (genre, decade, content rating, and watch state – unwatched, watched, in progress – when a silent probe shows the server accepts its rules) and an alphabet rail
   - Collections
@@ -179,7 +180,8 @@ Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparis
   - what it protects: the token no longer stands in plain text in the app's data. The key lies in the same data, so it does not protect against someone who can read the TV's file system
 - 🟨 Start and seek times measured on the TV and held against budgets before each release: cold launch, opening a title, the start of direct play and of HLS, a seek, held arrow keys on Home
   - ✅ the navigation on Home: `npm run tv:measure` (2026-12-20, checked against a recording of the real remote)
-  - ⬜ cold launch, opening a title, the start of direct play and of HLS, a seek
+  - ✅ launch, opening a title, the start of direct play and a seek: `npm run tv:times` (2026-12-20). On the TV (three passes, each after a fresh launch, the median with its range): the page's script is done after 2.7 [1.8–3.6] s, the first answer from the server is there after 3.9 [2.2–4.6] s and the first row's pictures after 5.3 [3.2–6.2] s; a title page is open 0.56 [0.42–1.2] s after OK; a resumed direct play shows its first frame 2.5 [1.9–2.5] s after the answer to the resume question; a 30 s skip lands after 1.1 [1.0–1.1] s and plays on after 3.0 [2.9–3.1] s. The launch varies most, and more than half of it passes before the app's script has run
+  - ⬜ the start of HLS: the tool plays whatever the server plans, which is direct play on the test TV; a measured HLS start needs a title or a quality setting that makes the server transcode
   - ⬜ the budgets, from the test TV's numbers
 - ⬜ To investigate: the TV's own HLS player once more. Our probe on webOS 26 found that it cannot read Silo's transcode playlists (`EXT-X-DEFINE`); Hopper plays Silo's HLS through it on webOS 22 and measured a start of 4.4–5.0 s there, against 7.2–11.8 s through hls.js. Our hls.js start is measured first
 - ⬜ To investigate: what happens when the Home key hides the app during playback. Today it pauses and reports; webOS may end a hidden app without notice, and a session left paused runs into the server's paused timeout
