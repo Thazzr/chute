@@ -10,8 +10,9 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { movies, personOf, servePerson, shows, type PersonServe } from '../../test/personFixtures';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
-import { gridCardKey } from '../../ui/media';
+import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { PersonMemory, type PersonEntryMemory, type PersonTarget } from './personMemory';
 import { PersonScreen } from './PersonScreen';
@@ -19,7 +20,10 @@ import { CardPrefsProvider } from '../../ui/media';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const sleep = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -230,6 +234,21 @@ describe('PersonScreen: the filmography', () => {
     expect(list.has('poster_width')).toBe(true);
     expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
     await focusKeyIs('person-pill:all');
+  });
+
+  it.each([1, 2])('asks for the grid poster width and nothing else at ratio %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const calls = serveMovies(3);
+    setup();
+    await ready();
+    await screen.findByRole('button', { name: /Movie 1/ });
+    const list = calls.titles.find((q) => q.get('limit') === '40')!;
+    expect(list.get('poster_width')).toBe(
+      String(Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio)),
+    );
+    for (const absent of ['backdrop_width', 'logo_width', 'still_width', 'photo_width']) {
+      expect(list.has(absent)).toBe(false);
+    }
   });
 
   it('counts one title in the singular and an inexact total with a plus', async () => {

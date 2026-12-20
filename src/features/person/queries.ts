@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { useSilo } from '../../app/SiloContext';
-import { GRID_IMAGE_QUERY } from '../../ui/media';
+import { gridImageQuery } from '../../ui/media';
 import { retryUnlessMissing } from '../detail/queries';
 import { GRID_PAGE_SIZE } from '../home/queries';
 import { FILTER_TYPE, type PersonFilter } from './info';
@@ -43,7 +43,7 @@ export function usePersonTitles(personId: string, filter: PersonFilter) {
             sort: '-year',
             limit: GRID_PAGE_SIZE,
             cursor: pageParam,
-            ...GRID_IMAGE_QUERY,
+            ...gridImageQuery(),
           },
         },
       });

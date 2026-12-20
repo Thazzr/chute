@@ -4,6 +4,13 @@
 
 export type CardShape = 'poster' | 'landscape' | 'person';
 
+/** The diameter of a person's round portrait (Search's people row, the cast rows). */
+export const PERSON_ART_SIZE = 128;
+/** How far a focused card's art grows (src/styles/media.css, detail.css and search.css draw 1.05). */
+export const CARD_FOCUS_SCALE = 1.05;
+/** The widest the hero's title art is drawn, in CSS px (`.hero-logo` in src/styles/media.css). */
+export const HERO_LOGO_WIDTH = 880;
+
 /**
  * Poster 185x278 and wide 315x177 in rows, the sizes of Silo's web app at its standard card size;
  * posters grow to 260x390 in browse grids.
@@ -12,7 +19,7 @@ export const CARD_SIZE: Record<CardShape, { width: number; height: number }> = {
   poster: { width: 185, height: 278 },
   landscape: { width: 315, height: 177 },
   /** A round portrait of 128 px in a 150 px column; the name goes under it (Search's people row). */
-  person: { width: 150, height: 128 },
+  person: { width: 150, height: PERSON_ART_SIZE },
 };
 export const GRID_CARD_SIZE = { width: 260, height: 390 } as const;
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { catalogItem } from '../../test/flowFixtures';
 import { boxSetSummary } from '../../test/boxSetFixtures';
 import { translate } from '../../i18n';
@@ -7,15 +8,29 @@ import {
   cardSubtitle,
   cardTitle,
   filmCountText,
-  GRID_IMAGE_QUERY,
+  BACKDROP_WIDTH,
+  CARD_BACKDROP_WIDTH,
+  featuredImageQuery,
+  devicePixelRatio,
+  gridImageQuery,
+  imageSlots,
   landscapeArt,
   posterArt,
-  ROW_IMAGE_QUERY,
+  requestedWidth,
+  rowImageQuery,
+  slotWidth,
   sectionCardShape,
   watchedFraction,
   wideCaption,
   yearsText,
 } from './cardInfo';
+import {
+  CARD_FOCUS_SCALE,
+  CARD_SIZE,
+  GRID_CARD_SIZE,
+  HERO_LOGO_WIDTH,
+  PERSON_ART_SIZE,
+} from './layout';
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate('en', key, params);
@@ -194,14 +209,69 @@ describe('wideCaption', () => {
 });
 
 describe('image widths', () => {
-  it('asks for widths that fit the cards: a 2x poster, the hero backdrop, the title art', () => {
-    expect(ROW_IMAGE_QUERY).toEqual({
-      poster_width: 352,
-      backdrop_width: 1920,
-      logo_width: 880,
-      still_width: 720,
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('rounds the slot width times the scale times the ratio up', () => {
+    expect(requestedWidth(185, 1.05, 1)).toBe(195);
+    expect(requestedWidth(185, 1.05, 2)).toBe(389);
+    expect(requestedWidth(185, 1.05, 1.5)).toBe(292);
+    expect(requestedWidth(100, 1, 1)).toBe(100);
+    expect(requestedWidth(100, 1.5, 1)).toBe(150);
+  });
+
+  it('reads the device pixel ratio of the window and falls back to 1', () => {
+    stubPixelRatio(2);
+    expect(devicePixelRatio()).toBe(2);
+    stubPixelRatio(1.5);
+    expect(devicePixelRatio()).toBe(1.5);
+    stubPixelRatio(undefined);
+    expect(devicePixelRatio()).toBe(1);
+    stubPixelRatio(0);
+    expect(devicePixelRatio()).toBe(1);
+    stubPixelRatio(-2);
+    expect(devicePixelRatio()).toBe(1);
+  });
+
+  it('widens a slot by the focus scale unless told otherwise', () => {
+    stubPixelRatio(2);
+    expect(slotWidth(200)).toBe(Math.ceil(200 * CARD_FOCUS_SCALE * 2));
+    expect(slotWidth(200, 1)).toBe(400);
+  });
+
+  it.each([1, 2])('asks for the slot sizes of the cards at ratio %s', (ratio) => {
+    stubPixelRatio(ratio);
+    const poster = Math.ceil(CARD_SIZE.poster.width * CARD_FOCUS_SCALE * ratio);
+    const grid = Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio);
+    const still = Math.ceil(CARD_SIZE.landscape.width * CARD_FOCUS_SCALE * ratio);
+    const logo = HERO_LOGO_WIDTH * ratio;
+    const photo = Math.ceil(PERSON_ART_SIZE * CARD_FOCUS_SCALE * ratio);
+    expect(imageSlots.photo()).toBe(photo);
+    expect(rowImageQuery()).toEqual({
+      poster_width: poster,
+      backdrop_width: 300,
+      logo_width: logo,
+      still_width: still,
     });
-    expect(GRID_IMAGE_QUERY.poster_width).toBe(520);
+    expect(gridImageQuery()).toEqual({ poster_width: grid });
+  });
+
+  it('gives a row poster the 300 px picture at ratio 1 and the 500 px one at ratio 2', () => {
+    stubPixelRatio(1);
+    expect(rowImageQuery().poster_width).toBe(195);
+    expect(gridImageQuery().poster_width).toBe(273);
+    stubPixelRatio(2);
+    expect(rowImageQuery().poster_width).toBe(389);
+    expect(gridImageQuery().poster_width).toBe(546);
+  });
+
+  it('asks for the 300 px backdrop for cards and 1920 for the hero, at every ratio', () => {
+    expect(BACKDROP_WIDTH).toBe(1920);
+    expect(CARD_BACKDROP_WIDTH).toBe(300);
+    for (const ratio of [1, 2]) {
+      stubPixelRatio(ratio);
+      expect(rowImageQuery().backdrop_width).toBe(300);
+      expect(featuredImageQuery()).toEqual({ backdrop_width: 1920 });
+    }
   });
 });
 

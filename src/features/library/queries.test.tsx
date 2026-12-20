@@ -14,7 +14,9 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage, library } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
 import { collectionCard, collectionTab, facets } from '../../test/libraryFixtures';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
+import { CARD_FOCUS_SCALE, GRID_CARD_SIZE } from '../../ui/media';
 import { DEFAULT_BROWSE, WATCH_PROBE_GROUPS, type BrowseSelection } from './browse';
 import {
   isMixed,
@@ -29,6 +31,7 @@ import {
   useLetters,
   useLibraries,
   useLibraryCollections,
+  useLibraryFeaturedSection,
   useLibrarySections,
   useSearchCapabilities,
   useSignOut,
@@ -39,16 +42,19 @@ type S = components['schemas'];
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const ROW_IMAGES = {
-  poster_width: '352',
-  backdrop_width: '1920',
+  poster_width: '195',
+  backdrop_width: '300',
   logo_width: '880',
-  still_width: '720',
+  still_width: '331',
 };
-const GRID_IMAGES = { poster_width: '520', still_width: '720' };
+const GRID_IMAGES = { poster_width: '273' };
 
 function harness(profileId: string | null = 'p1') {
   const session = new Session(memoryStorage());
@@ -240,6 +246,25 @@ describe('useLibrarySections', () => {
     const bad = renderHook(() => useLibrarySections('lib-1'), { wrapper: harness().wrapper });
     await waitFor(() => expect(bad.result.current.isError).toBe(true));
     expect(bad.result.current.error).toBeInstanceOf(SiloApiError);
+  });
+});
+
+describe('image widths of the library section reads', () => {
+  it('asks the featured read for the 1920 backdrop and nothing else, whatever the device pixel ratio', async () => {
+    const seen = serve('get', '/api/v2/library/lib-1/sections/f1/items', homeSection('f1', 1));
+    const { wrapper } = harness();
+    const { result } = renderHook(() => useLibraryFeaturedSection('lib-1', 'f1'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(paramsOf(seen[0]!.url)).toEqual({ backdrop_width: '1920' });
+  });
+
+  it.each([1, 2])('asks the sections for the small card backdrop at ratio %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const seen = serve('get', '/api/v2/library/lib-1/sections', { sections: [homeSection('a')] });
+    const { wrapper } = harness();
+    const { result } = renderHook(() => useLibrarySections('lib-1'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(paramsOf(seen[0]!.url).backdrop_width).toBe('300');
   });
 });
 
@@ -562,6 +587,24 @@ describe('useBrowseWindow', () => {
     }
     expect(seen[0]!.profile).toBe('p1');
     expect(result.current.pages.get(3)!.map((item) => item.content_id)).toEqual(['a']);
+  });
+
+  it.each([1, 2])('asks for the grid poster width and nothing else at ratio %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const seen = serve('get', '/api/v2/catalog', windowPage(['a']));
+    const { wrapper } = harness();
+    const { result } = renderHook(
+      () => useBrowseWindow('lib-1', 'movie', DEFAULT_BROWSE, [2], 'wc-1'),
+      { wrapper },
+    );
+    await waitFor(() => expect([...result.current.pages.keys()]).toEqual([2]));
+    const params = paramsOf(seen[0]!.url);
+    expect(params.poster_width).toBe(
+      String(Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio)),
+    );
+    for (const absent of ['backdrop_width', 'logo_width', 'still_width', 'photo_width']) {
+      expect(params).not.toHaveProperty(absent);
+    }
   });
 
   it('skips the total on every page, page 0 included: the count reads the sequential first page', async () => {

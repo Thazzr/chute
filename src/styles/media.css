@@ -767,6 +767,25 @@
   animation: hero-fade 240ms ease-out;
 }
 
+/* The full-HD picture over the card's small one, in the same box. It stays invisible until it has
+   loaded, then fades in; it sits on its own layer because it fades over a picture. */
+.hero-backdrop-full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right top;
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+  will-change: opacity;
+}
+
+.hero-backdrop-full[data-loaded='true'] {
+  opacity: 1;
+}
+
 @keyframes hero-fade {
   from {
     opacity: 0;

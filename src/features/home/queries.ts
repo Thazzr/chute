@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
-import { GRID_IMAGE_QUERY, ROW_IMAGE_QUERY } from '../../ui/media';
+import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
 
 export type HomeSection = components['schemas']['Section'];
 export type HomeItem = components['schemas']['CatalogItem'];
@@ -79,7 +79,7 @@ export function useHomeSections() {
       const { sectionLimit } = limits();
       const { data, error, response } = await client.GET('/api/v2/home/sections', {
         params: {
-          query: { item_limit: sectionLimit, ...ROW_IMAGE_QUERY },
+          query: { item_limit: sectionLimit, ...rowImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);
@@ -102,7 +102,7 @@ export function useFeaturedSection(sectionId: string | undefined) {
     enabled: sectionId !== undefined,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/home/sections/{id}/items', {
-        params: { path: { id: sectionId! }, query: { ...ROW_IMAGE_QUERY } },
+        params: { path: { id: sectionId! }, query: featuredImageQuery() },
       });
       if (!data) throw toApiError(error, response);
       return data;
@@ -117,7 +117,7 @@ export function useSectionReader(rowLimit: number | undefined) {
     const { data, error, response } = await client.GET('/api/v2/home/sections/{id}/items', {
       params: {
         path: { id: sectionId },
-        query: { item_limit: rowLimit, ...ROW_IMAGE_QUERY },
+        query: { item_limit: rowLimit, ...rowImageQuery() },
       },
     });
     if (!data) throw toApiError(error, response);
@@ -175,7 +175,7 @@ export function useSectionPages(sectionId: string, library?: { id: string; type?
             type: library?.type,
             limit: GRID_PAGE_SIZE,
             cursor: pageParam,
-            ...GRID_IMAGE_QUERY,
+            ...gridImageQuery(),
           },
         },
       });

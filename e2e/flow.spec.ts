@@ -156,6 +156,12 @@ interface FakeOptions {
    */
   featured?: boolean;
   /**
+   * Continue Watching's "Second Title" card has a small backdrop of its own (`/img/bd-card.svg`),
+   * and its item read the full one (`/img/bd-bright.svg`): the hero's card mode lays the second
+   * over the first.
+   */
+  heroArt?: boolean;
+  /**
    * The Continue Watching rewatch (e9, the first of two episodes; use it with `rewatch`) is 2700 s
    * long, as its plan says, and the server speaks the settings contract with auto-play on. With
    * `credits` its file has a credits marker from 2400 s to the end; the second episode has none.
@@ -468,6 +474,13 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
           '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="rgb(200,200,200)"/></svg>',
         );
       }
+      if (req.method === 'GET' && url.pathname === '/img/bd-card.svg') {
+        // A darker grey than the full picture, so a test can tell the two apart.
+        res.writeHead(200, { ...cors, 'Content-Type': 'image/svg+xml' });
+        return res.end(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="169"><rect width="300" height="169" fill="rgb(60,60,60)"/></svg>',
+        );
+      }
       const tallMovie = tall
         ? {
             poster_url: '/img/poster-m2.png',
@@ -628,6 +641,7 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
                 },
                 ...tallMovie,
                 ...longMovie,
+                ...(options.heroArt ? { backdrop_url: '/img/bd-bright.svg' } : {}),
                 ...(options.pills ? { versions: trackedFiles('m2') } : {}),
                 ...(options.translation
                   ? translated
@@ -1266,6 +1280,7 @@ async function startFakeSilo(options: FakeOptions = {}): Promise<{ origin: strin
                     duration_seconds: 5400,
                     item_source: 'in_progress',
                     overview: 'The second title, half way through.',
+                    ...(options.heroArt ? { backdrop_url: '/img/bd-card.svg' } : {}),
                     ...(options.badges ? { overlay_summary: { resolution: '2160p' } } : {}),
                   },
                   ...(withRewatch
@@ -1686,7 +1701,7 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
   // The rows do not wait for the capabilities, so the first request has no item_limit; the rows
   // were asked for at widths that fit the cards.
   expect(home?.search).not.toContain('item_limit');
-  expect(home?.search).toContain('poster_width=352');
+  expect(home?.search).toContain('poster_width=195');
   // Playback went through protocol v3 with the same credentials.
   const start = seen.find((entry) => entry.path === '/api/v2/playback/start');
   expect(start?.authorization).toBe('Bearer fake-access');
@@ -3953,7 +3968,7 @@ test('detail page: a movie in a box set shows its row; Explore all opens the box
   await expect(row.getByTestId('card-pill-start')).toHaveText('DIESER FILM');
   expect(
     seen.some(
-      (e) => e.path === '/api/v2/catalog/items/m2/box-set' && e.search.includes('poster_width=352'),
+      (e) => e.path === '/api/v2/catalog/items/m2/box-set' && e.search.includes('poster_width=195'),
     ),
   ).toBe(true);
 
@@ -5769,6 +5784,36 @@ test('Home rows like the web: wide Continue Watching cards with three lines, the
   // The series, the first and the third title come first.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Alle entdecken/ })).toBeFocused();
+});
+
+test("Home: the focused wide card's hero shows the card's small picture and lays the full-HD one of the item read over it", async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ heroArt: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeFocused();
+
+  const small = page.getByTestId('hero-backdrop');
+  const large = page.getByTestId('hero-backdrop-full');
+  await expect(small).toHaveAttribute('src', /\/img\/bd-card\.svg$/);
+  await expect(large).toHaveAttribute('src', /\/img\/bd-bright\.svg$/);
+  // It has loaded and is drawn: opaque, over the small picture, in the same box.
+  await expect(large).toHaveAttribute('data-loaded', 'true');
+  await expect(large).toHaveCSS('opacity', '1');
+  const boxes = await Promise.all([small.boundingBox(), large.boundingBox()]);
+  expect(boxes[1]).toEqual(boxes[0]);
+  expect(boxes[0]!.width).toBeGreaterThan(1000);
+
+  // The row asks for the 300 px backdrop; the item read for the hero's full-HD one.
+  const sections = seen.find((e) => e.path === '/api/v2/home/sections');
+  expect(sections?.search).toContain('backdrop_width=300');
+  const read = seen.find((e) => e.path === '/api/v2/catalog/items/m2');
+  expect(read?.search).toContain('backdrop_width=1920');
 });
 
 test('rows mode keeps the focused row inside the safe area: its last caption line ends at or above 1026 px, wide and poster rows on Home, a poster row on Movies', async ({

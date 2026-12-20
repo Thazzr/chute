@@ -233,7 +233,7 @@ describe('Home in the shell', () => {
     expect(request.get('scope')).toBe('home');
     expect(request.get('section_id')).toBe('more');
     expect(request.get('limit')).toBe('40');
-    expect(request.get('poster_width')).toBe('520');
+    expect(request.get('poster_width')).toBe('273');
     await pressKey(KEY.down);
 
     // Back: Home again, on the Explore all card it was opened from.

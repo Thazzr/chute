@@ -25,11 +25,16 @@ import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import type { PersonTarget } from '../person/personMemory';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
-import { CardPrefsProvider } from '../../ui/media';
+import { CARD_SIZE, CardPrefsProvider } from '../../ui/media';
+import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
+import { stubPixelRatio } from '../../test/pixelRatio';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const sleep = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -153,8 +158,30 @@ describe('DetailScreen: a movie', () => {
     setup({ itemId: 'm1' });
     await ready();
     expect(query.get('backdrop_width')).toBe('1920');
-    expect(query.get('logo_width')).toBe('880');
-    expect(query.get('still_width')).toBe('720');
+    expect(query.get('logo_width')).toBe('650');
+    expect(query.get('still_width')).toBe('347');
+  });
+
+  it.each([1, 2])('sizes the detail pictures for a device pixel ratio of %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    let query = new URLSearchParams();
+    server.use(
+      http.get(`${BASE_URL}/api/v2/catalog/items/:id`, ({ request }) => {
+        query = new URL(request.url).searchParams;
+        return HttpResponse.json(itemDetail());
+      }),
+      http.get(`${BASE_URL}/api/v2/recommendations/similar/:id`, () =>
+        HttpResponse.json({ items: [] }),
+      ),
+    );
+    setup({ itemId: 'm1' });
+    await ready();
+    const widen = (width: number, scale = 1.05) => String(Math.ceil(width * scale * ratio));
+    expect(query.get('poster_width')).toBe(widen(SEASON_CARD.width));
+    expect(query.get('still_width')).toBe(widen(EPISODE_ROW_CARD.width));
+    expect(query.get('logo_width')).toBe(widen(DETAIL_LOGO_WIDTH, 1));
+    expect(query.get('photo_width')).toBe(widen(128));
+    expect(query.get('backdrop_width')).toBe('1920');
   });
 
   it('shows badges only for what the item really has', async () => {
@@ -560,7 +587,7 @@ describe('DetailScreen: the hero like the web', () => {
     await ready();
     const poster = screen.getByTestId('detail-poster');
     expect(poster.querySelector('img')).toHaveAttribute('src', `${BASE_URL}/img/m1-poster.webp`);
-    expect(query.get('poster_width')).toBe('352');
+    expect(query.get('poster_width')).toBe('231');
   });
 
   it('shows the title on a tile in place of a missing poster', async () => {
@@ -721,7 +748,19 @@ describe('DetailScreen: the box set row of a movie', () => {
     expect(calls.boxSets).toHaveLength(1);
     expect(calls.boxSets[0]!.id).toBe('m1');
     expect(calls.boxSets[0]!.query.has('library_id')).toBe(false);
-    expect(calls.boxSets[0]!.query.get('poster_width')).toBe('352');
+    expect(calls.boxSets[0]!.query.get('poster_width')).toBe('195');
+  });
+
+  it.each([1, 2])('sizes the box set row posters for a device pixel ratio of %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const calls = serveDetail(server, withBox);
+    setup({ itemId: 'm1' });
+    await ready();
+    await screen.findByTestId('row-boxset');
+    expect(calls.boxSets[0]!.query.get('poster_width')).toBe(
+      String(Math.ceil(CARD_SIZE.poster.width * 1.05 * ratio)),
+    );
+    expect(calls.boxSets[0]!.query.get('backdrop_width')).toBe('1920');
   });
 
   it('marks the film on screen with THIS FILM, and only that one', async () => {

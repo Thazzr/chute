@@ -472,7 +472,7 @@ describe('DetailScreen: the episode grid of a season page', () => {
     );
     setup({ itemId: 'season-1' });
     await screen.findByTestId('episodes-empty');
-    expect(queries[0]).toContain('still_width=720');
+    expect(queries[0]).toContain('still_width=347');
   });
 
   it('shows a grid of stills while the episodes load', async () => {

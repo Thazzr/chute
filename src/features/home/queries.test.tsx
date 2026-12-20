@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../api/generated/schema';
 import { SiloApiError } from '../../api/problem';
 import { Session } from '../../api/session';
@@ -13,12 +13,14 @@ import { SiloProvider } from '../../app/SiloContext';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
 import {
   GRID_PAGE_SIZE,
   ROW_ITEM_LIMIT,
   itemLimitFor,
   useDismissItem,
+  useFeaturedSection,
   useHomeCapabilities,
   useHomeSections,
   useSectionLimits,
@@ -30,16 +32,19 @@ type S = components['schemas'];
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const ROW_IMAGES = {
-  poster_width: '352',
-  backdrop_width: '1920',
+  poster_width: '195',
+  backdrop_width: '300',
   logo_width: '880',
-  still_width: '720',
+  still_width: '331',
 };
-const GRID_IMAGES = { poster_width: '520', still_width: '720' };
+const GRID_IMAGES = { poster_width: '273' };
 
 const CAPABILITIES_KEY = ['home', 'capabilities', BASE_URL];
 
@@ -234,6 +239,28 @@ describe('useHomeSections', () => {
     await waitFor(() => expect(result.current.query.isError).toBe(true));
     expect(result.current.query.error).toBeInstanceOf(SiloApiError);
   });
+});
+
+describe('image widths of the section reads', () => {
+  it('asks the featured read for the 1920 backdrop and nothing else, whatever the device pixel ratio', async () => {
+    const seen = serve('get', '/api/v2/home/sections/f1/items', homeSection('f1', 1));
+    const { wrapper } = harness();
+    const { result } = renderHook(() => useFeaturedSection('f1'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(paramsOf(seen[0]!.url)).toEqual({ backdrop_width: '1920' });
+  });
+
+  it.each([1, 2])(
+    'asks the section reader for the small card backdrop at ratio %s',
+    async (ratio) => {
+      stubPixelRatio(ratio);
+      const seen = serve('get', '/api/v2/home/sections/s1/items', homeSection('s1', 1));
+      const { wrapper } = harness();
+      const { result } = renderHook(() => useSectionReader(undefined), { wrapper });
+      await result.current('s1');
+      expect(paramsOf(seen[0]!.url).backdrop_width).toBe('300');
+    },
+  );
 });
 
 describe('useSectionReader', () => {

@@ -1,20 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { useSilo } from '../../app/SiloContext';
-import { IMAGE_WIDTHS } from '../../ui/media';
+import { BACKDROP_WIDTH, imageSlots } from '../../ui/media';
 import { retryUnlessMissing } from '../detail/queries';
 
 /** The box set page: grid posters for its films and the box set's backdrop at the hero's size. */
-export const BOXSET_IMAGE_QUERY = {
-  poster_width: IMAGE_WIDTHS.gridPoster,
-  backdrop_width: IMAGE_WIDTHS.backdrop,
-} as const;
+export const boxSetImageQuery = () => ({
+  poster_width: imageSlots.gridPoster(),
+  backdrop_width: BACKDROP_WIDTH,
+});
 
 /** The row on a movie's page: the films are shown at the row's card size. */
-export const BOXSET_ROW_IMAGE_QUERY = {
-  poster_width: IMAGE_WIDTHS.rowPoster,
-  backdrop_width: IMAGE_WIDTHS.backdrop,
-} as const;
+export const boxSetRowImageQuery = () => ({
+  poster_width: imageSlots.rowPoster(),
+  backdrop_width: BACKDROP_WIDTH,
+});
 
 /**
  * One box set with its films in collection order. A 404 means box sets are off for the library or
@@ -32,7 +32,7 @@ export function useBoxSet(boxSetId: string, libraryId: string) {
       const { data, error, response } = await client.GET('/api/v2/catalog/box-sets/{id}', {
         params: {
           path: { id: boxSetId },
-          query: { library_id: libraryId, ...BOXSET_IMAGE_QUERY },
+          query: { library_id: libraryId, ...boxSetImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);
@@ -58,7 +58,7 @@ export function useItemBoxSet(itemId: string, libraryId: string | undefined, ena
       const { data, error, response } = await client.GET('/api/v2/catalog/items/{id}/box-set', {
         params: {
           path: { id: itemId },
-          query: { library_id: libraryId, ...BOXSET_ROW_IMAGE_QUERY },
+          query: { library_id: libraryId, ...boxSetRowImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);

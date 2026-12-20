@@ -227,6 +227,21 @@ export async function startPerfServer(): Promise<{ origin: string; close: () => 
         default: {
           const items = /^\/api\/v2\/home\/sections\/([^/]+)\/items$/.exec(url.pathname);
           if (req.method === 'GET' && items?.[1] === 'hero') return send(200, featuredSection());
+          // The hero reads the focused card's item for its full-HD backdrop.
+          const itemRead = /^\/api\/v2\/catalog\/items\/([^/]+)$/.exec(url.pathname);
+          if (req.method === 'GET' && itemRead) {
+            return send(200, {
+              ...card(itemRead[1]!, 0),
+              cast: [],
+              crew: [],
+              genres: [],
+              keywords: [],
+              ratings: [],
+              status: 'matched',
+              subtitles: [],
+              versions: [],
+            });
+          }
           return send(404, { title: 'not found', status: 404 });
         }
       }

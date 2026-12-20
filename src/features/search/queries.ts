@@ -8,7 +8,7 @@ import {
 import { toApiError } from '../../api/client';
 import { SiloApiError } from '../../api/problem';
 import { useSilo } from '../../app/SiloContext';
-import { GRID_IMAGE_QUERY } from '../../ui/media';
+import { gridImageQuery } from '../../ui/media';
 import { GRID_PAGE_SIZE } from '../home/queries';
 import { useSearchCapabilities } from '../library/queries';
 import {
@@ -72,7 +72,7 @@ export function useSearchTitles(query: string, segment: Segment) {
       if (pageParam === undefined) await quietPeriod(signal);
       const { data, error, response } = await client.GET('/api/v2/catalog', {
         params: {
-          query: { q: query, type, limit: GRID_PAGE_SIZE, cursor: pageParam, ...GRID_IMAGE_QUERY },
+          query: { q: query, type, limit: GRID_PAGE_SIZE, cursor: pageParam, ...gridImageQuery() },
         },
         signal,
       });

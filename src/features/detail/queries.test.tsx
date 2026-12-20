@@ -5,7 +5,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stubPixelRatio } from '../../test/pixelRatio';
+import { CARD_FOCUS_SCALE, CARD_SIZE, PERSON_ART_SIZE } from '../../ui/media';
+import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
 import { SiloApiError } from '../../api/problem';
 import { Session } from '../../api/session';
 import { SiloProvider } from '../../app/SiloContext';
@@ -15,7 +18,7 @@ import { catalogItem } from '../../test/flowFixtures';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
 import {
   BOXSET_ROW_LIMIT,
-  DETAIL_IMAGE_QUERY,
+  detailImageQuery,
   SIMILAR_LIMIT,
   itemDetailKey,
   retryUnlessMissing,
@@ -28,16 +31,19 @@ import {
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 /** What every detail read asks for in its image query, spelled out so a width change shows up. */
 const IMAGE_PARAMS = {
-  poster_width: '352',
+  poster_width: '231',
   backdrop_width: '1920',
-  logo_width: '880',
-  still_width: '720',
-  photo_width: '352',
+  logo_width: '650',
+  still_width: '347',
+  photo_width: '135',
 };
 
 function harness(profileId: string | null = 'p1', queryClient?: QueryClient) {
@@ -97,17 +103,25 @@ function serve(path: string, answer: Record<string, unknown> | 'fail' | 'missing
 
 const paramsOf = (url: URL) => Object.fromEntries(url.searchParams.entries());
 
+describe('image query', () => {
+  it.each([1, 2])('asks for the page slots at ratio %s', (ratio) => {
+    stubPixelRatio(ratio);
+    const widen = (width: number, scale = CARD_FOCUS_SCALE) => Math.ceil(width * scale * ratio);
+    expect(CARD_SIZE.poster.width).toBeLessThan(SEASON_CARD.width);
+    expect(detailImageQuery()).toEqual({
+      poster_width: widen(SEASON_CARD.width),
+      backdrop_width: 1920,
+      logo_width: widen(DETAIL_LOGO_WIDTH, 1),
+      still_width: widen(EPISODE_ROW_CARD.width),
+      photo_width: widen(PERSON_ART_SIZE),
+    });
+  });
+});
+
 describe('constants and keys', () => {
-  it('pins the limits and the image widths of the detail reads', () => {
+  it('pins the limits of the detail reads', () => {
     expect(SIMILAR_LIMIT).toBe(12);
     expect(BOXSET_ROW_LIMIT).toBe(20);
-    expect(DETAIL_IMAGE_QUERY).toEqual({
-      poster_width: 352,
-      backdrop_width: 1920,
-      logo_width: 880,
-      still_width: 720,
-      photo_width: 352,
-    });
   });
 
   it('builds the item and season keys the translation run polls', () => {

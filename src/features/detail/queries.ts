@@ -2,20 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { SiloApiError } from '../../api/problem';
 import { useSilo, type SiloContextValue } from '../../app/SiloContext';
-import { IMAGE_WIDTHS } from '../../ui/media';
+import { BACKDROP_WIDTH, imageSlots, slotWidth } from '../../ui/media';
+import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
 
 /**
- * The image query of the detail reads: the full-bleed backdrop and the title art at the hero's
- * size, posters at the card size of the "More like this" row, stills at the episode card size and
- * portraits at twice the cast card's width.
+ * The image query of the detail reads: the full-bleed backdrop, the title art at the detail hero's
+ * width, posters at the widest poster of the page (the season cards, wider than the cover and the
+ * "More like this" row), stills at the episode row's card size and portraits at the cast card's.
  */
-export const DETAIL_IMAGE_QUERY = {
-  poster_width: IMAGE_WIDTHS.rowPoster,
-  backdrop_width: IMAGE_WIDTHS.backdrop,
-  logo_width: IMAGE_WIDTHS.logo,
-  still_width: IMAGE_WIDTHS.still,
-  photo_width: 352,
-} as const;
+export const detailImageQuery = () => ({
+  poster_width: slotWidth(SEASON_CARD.width),
+  backdrop_width: BACKDROP_WIDTH,
+  logo_width: slotWidth(DETAIL_LOGO_WIDTH, 1),
+  still_width: slotWidth(EPISODE_ROW_CARD.width),
+  photo_width: imageSlots.photo(),
+});
 
 /** "More like this" asks for this many titles. */
 export const SIMILAR_LIMIT = 12;
@@ -53,7 +54,7 @@ export function itemDetailOptions(
       const { data, error, response } = await client.GET('/api/v2/catalog/items/{id}', {
         params: {
           path: { id: itemId },
-          query: DETAIL_IMAGE_QUERY,
+          query: detailImageQuery(),
         },
       });
       if (!data) throw toApiError(error, response);
@@ -78,7 +79,7 @@ export function useSeasons(seriesId: string, enabled: boolean) {
       const { data, error, response } = await client.GET('/api/v2/catalog/series/{id}/seasons', {
         params: {
           path: { id: seriesId },
-          query: DETAIL_IMAGE_QUERY,
+          query: detailImageQuery(),
         },
       });
       if (!data) throw toApiError(error, response);
@@ -101,7 +102,7 @@ export function useSeasonEpisodes(seriesId: string, season: number | undefined) 
         {
           params: {
             path: { id: seriesId, num: season ?? 0 },
-            query: DETAIL_IMAGE_QUERY,
+            query: detailImageQuery(),
           },
         },
       );
@@ -125,7 +126,7 @@ export function useSimilar(itemId: string, enabled: boolean) {
         {
           params: {
             path: { item_id: itemId },
-            query: { limit: SIMILAR_LIMIT, ...DETAIL_IMAGE_QUERY },
+            query: { limit: SIMILAR_LIMIT, ...detailImageQuery() },
           },
         },
       );

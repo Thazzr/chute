@@ -473,7 +473,9 @@ describe('FlowApp', () => {
     fireEvent.keyDown(window, { keyCode: KEY.enter });
     fireEvent.keyUp(window, { keyCode: KEY.enter });
     expect(await screen.findByTestId('detail-title')).toBeInTheDocument();
-    expect(detailCalls.items).toEqual(['e1']);
+    // The hero reads the focused card's detail too (for its large picture): the ids are what counts.
+    const detailIds = () => [...new Set(detailCalls.items)];
+    expect(detailIds()).toEqual(['e1']);
     expect(calls.capabilities).toBe(0);
     fireEvent.keyDown(window, { keyCode: 461 });
     await screen.findByTestId('home');
@@ -489,7 +491,7 @@ describe('FlowApp', () => {
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
     expect(await screen.findByTestId('detail-title')).toHaveTextContent('Episode 2.3');
-    expect(detailCalls.items).toEqual(['e1', 'e23']);
+    expect(detailIds()).toEqual(['e1', 'e23']);
   });
 
   it('replaces the episode page on a Weitere Folgen hop, so Back leaves the walk at once', async () => {

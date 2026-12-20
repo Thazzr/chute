@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQueries, useQuery } from '@tanstack/r
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
-import { GRID_IMAGE_QUERY, ROW_IMAGE_QUERY } from '../../ui/media';
+import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
 import { GRID_PAGE_SIZE, useHomeCapabilities, useSectionLimits } from '../home/queries';
 import {
   contentRatings,
@@ -77,7 +77,7 @@ export function useLibrarySections(libraryId: string) {
       const { data, error, response } = await client.GET('/api/v2/library/{id}/sections', {
         params: {
           path: { id: libraryId },
-          query: { item_limit: limit, ...ROW_IMAGE_QUERY },
+          query: { item_limit: limit, ...rowImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);
@@ -99,7 +99,7 @@ export function useLibraryFeaturedSection(libraryId: string, sectionId: string |
         {
           params: {
             path: { id: libraryId, section_id: sectionId! },
-            query: { ...ROW_IMAGE_QUERY },
+            query: featuredImageQuery(),
           },
         },
       );
@@ -145,7 +145,7 @@ export function useBrowsePages(libraryId: string, kind: LibraryKind, selection: 
             cursor: pageParam,
             // Only the first page asks for the total the view shows.
             skip_total: pageParam === undefined ? undefined : true,
-            ...GRID_IMAGE_QUERY,
+            ...gridImageQuery(),
           },
         },
       });
@@ -193,7 +193,7 @@ export function useBrowseWindow(
               cursor: windowCursor,
               seek: page * GRID_PAGE_SIZE,
               skip_total: true,
-              ...GRID_IMAGE_QUERY,
+              ...gridImageQuery(),
             },
           },
         });

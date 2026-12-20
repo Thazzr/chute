@@ -1,4 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { whenNavIdle } from '../../app/nav';
+import { useSilo } from '../../app/SiloContext';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
 import { useProfileSetting } from '../settings/profileSettings';
 import {
@@ -9,11 +12,23 @@ import {
   wideCaption,
   type CatalogItem,
 } from '../../ui/media';
+import { itemDetailOptions } from '../detail/queries';
 import { Carousel, HeroError } from './Carousel';
 import { heroMeta } from './heroMeta';
 
 /** How long the focus must rest on a card before the hero follows it. */
 export const HERO_REST_MS = 250;
+/**
+ * How long a card's detail read stays fresh for the hero's large picture: resting on the same card
+ * again within this time asks for nothing and the picture does not swap under the viewer.
+ */
+export const HERO_ART_STALE_MS = 5 * 60 * 1000;
+/**
+ * How long no arrow key must have been pressed before the card's large picture is read and loaded.
+ * The small layer follows after `HERO_REST_MS`; a full-HD picture that arrives during the next
+ * step's slide only to be dropped by the step after it costs frames on the TV.
+ */
+export const HERO_ART_IDLE_MS = 600;
 
 /**
  * Follows `value` once it has stopped changing for `restMs`. The first value is taken at once,
@@ -109,12 +124,31 @@ function FocusedCard({ item, wide }: { item: CatalogItem; wide: boolean }) {
   const episode = item.type.trim().toLowerCase() === 'episode';
   // An unwatched episode's own still would give the story away: the backdrop is then left out.
   const hidden = heroProtection(item, spoilers);
-  const backdrop = hidden.hideBackdrop
-    ? null
-    : url(
-        (episode ? (item.series_backdrop_url ?? item.backdrop_url) : item.backdrop_url) ??
-          undefined,
-      );
+  // The row item's backdrop is the small picture the card draws; the hero's large one comes from
+  // the item's detail read, from the same field (an episode's own still never replaces series art).
+  const seriesArt = episode && item.series_backdrop_url !== undefined;
+  const smallPath = hidden.hideBackdrop
+    ? undefined
+    : seriesArt
+      ? item.series_backdrop_url
+      : item.backdrop_url;
+  const backdrop = url(smallPath);
+  // The large picture waits until the arrow keys have rested on this card; a new card waits again.
+  const [restedId, setRestedId] = useState<string | null>(null);
+  useEffect(
+    () => whenNavIdle(HERO_ART_IDLE_MS, () => setRestedId(item.content_id)),
+    [item.content_id],
+  );
+  const artRested = restedId === item.content_id;
+  const silo = useSilo();
+  const detail = useQuery({
+    ...itemDetailOptions(silo, item.content_id),
+    // The hero reuses a fresh entry instead of asking on every rest. The query is disabled when
+    // the card mounts, so the page's `refetchOnMount: 'always'` never applies: only staleness does.
+    staleTime: HERO_ART_STALE_MS,
+    enabled: backdrop !== null && artRested,
+  });
+  const full = url(seriesArt ? detail.data?.series_backdrop_url : detail.data?.backdrop_url);
   const logo = url(item.logo_url);
   const title = cardTitle(item);
   const hasLogo = logo !== null && failed !== logo;
@@ -139,6 +173,7 @@ function FocusedCard({ item, wide }: { item: CatalogItem; wide: boolean }) {
           decoding="async"
         />
       ) : null}
+      {backdrop && artRested && full ? <FullBackdrop key={full} src={full} /> : null}
       <div className="hero-shade" aria-hidden="true" />
       <div className="hero-text">
         {reserveLogo ? (
@@ -178,6 +213,22 @@ function FocusedCard({ item, wide }: { item: CatalogItem; wide: boolean }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** The full-HD picture over the card's small one; it fades in when it has loaded. */
+function FullBackdrop({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <img
+      className="hero-backdrop-full"
+      data-testid="hero-backdrop-full"
+      data-loaded={loaded}
+      src={src}
+      alt=""
+      decoding="async"
+      onLoad={() => setLoaded(true)}
+    />
   );
 }
 

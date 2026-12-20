@@ -12,7 +12,8 @@ import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
 import type { StartIntent } from '../../playback/resume';
-import { gridCardKey } from '../../ui/media';
+import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import type { DetailTarget } from '../detail/detailMemory';
 import { BoxSetMemory, type BoxSetTarget } from './boxSetMemory';
 import { BoxSetScreen } from './BoxSetScreen';
@@ -20,7 +21,10 @@ import { CardPrefsProvider } from '../../ui/media';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const focusKeyIs = (focusKey: string) => waitFor(() => expect(getCurrentFocusKey()).toBe(focusKey));
@@ -210,8 +214,19 @@ describe('BoxSetScreen: the hero', () => {
     expect(calls.reads[0]!.id).toBe('bs-7');
     const query = calls.reads[0]!.query;
     expect(query.get('library_id')).toBe('lib-9');
-    expect(query.get('poster_width')).toBe('520');
+    expect(query.get('poster_width')).toBe('273');
     expect(query.get('backdrop_width')).toBe('1920');
+  });
+
+  it.each([1, 2])('sizes the grid posters for a device pixel ratio of %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const calls = serve();
+    setup({ boxSetId: 'bs-7', libraryId: 'lib-9' });
+    await ready();
+    expect(calls.reads[0]!.query.get('poster_width')).toBe(
+      String(Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio)),
+    );
+    expect(calls.reads[0]!.query.get('backdrop_width')).toBe('1920');
   });
 });
 

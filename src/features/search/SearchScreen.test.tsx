@@ -310,7 +310,7 @@ describe('SearchScreen: searching', () => {
     expect(query.get('limit')).toBe('40');
     expect(query.get('cursor')).toBeNull();
     expect(query.get('sort')).toBeNull();
-    expect(query.get('poster_width')).toBe('520');
+    expect(query.get('poster_width')).toBe('273');
   });
 
   it('cancels the request of the old text when the text changes', async () => {

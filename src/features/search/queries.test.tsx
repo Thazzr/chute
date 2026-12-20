@@ -27,7 +27,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-const GRID_IMAGES = { poster_width: '520', still_width: '720' };
+const GRID_IMAGES = { poster_width: '273' };
 
 function harness(profileId: string | null = 'p1') {
   const session = new Session(memoryStorage());

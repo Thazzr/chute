@@ -424,7 +424,7 @@ describe('Recommended', () => {
     const query = calls.sections[0]!.query;
     // The item limit is the row length; the images are the rows' size.
     expect(query.get('item_limit')).toBe('20');
-    expect(query.get('poster_width')).toBe('352');
+    expect(query.get('poster_width')).toBe('195');
   });
 
   it('cuts a row to 20 cards and ends it with Explore all, which hands the row on', async () => {

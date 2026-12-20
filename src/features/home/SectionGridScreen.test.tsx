@@ -97,7 +97,7 @@ describe('SectionGridScreen', () => {
     expect(query.get('scope')).toBe('home');
     expect(query.get('section_id')).toBe('trending');
     expect(query.get('limit')).toBe('40');
-    expect(query.get('poster_width')).toBe('520');
+    expect(query.get('poster_width')).toBe('273');
     expect(query.has('cursor')).toBe(false);
   });
 

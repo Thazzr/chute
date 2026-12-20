@@ -3,40 +3,88 @@
 import type { components } from '../../api/generated/schema';
 import type { MessageKey } from '../../i18n';
 import { resumePoint } from '../../playback/resume';
-import type { CardShape } from './layout';
+import {
+  CARD_FOCUS_SCALE,
+  CARD_SIZE,
+  GRID_CARD_SIZE,
+  HERO_LOGO_WIDTH,
+  PERSON_ART_SIZE,
+  type CardShape,
+} from './layout';
 
 export type CatalogItem = components['schemas']['CatalogItem'];
 export type CatalogBoxSet = components['schemas']['CatalogBoxSet'];
 
 /**
- * The widths the app asks the server for, in device pixels per image slot. The server answers
- * with the narrowest cached size that is at least this wide (poster ladder 300/500/1000, backdrop
- * 300/1920/2560, still 300/500/1280, logo 500/500/1280), so a row of 176 px cards gets the 500 px
- * poster and nothing is fetched at a size the screen cannot use. The numbers are the card widths
- * at the TV's 2x device pixel ratio; the backdrop is the hero's full-bleed picture at 1x, and
- * also serves the landscape cards.
+ * The width of a picture the app asks the server for: the widest its slot is drawn at (CSS px,
+ * the focus scale included) times the device pixel ratio, rounded up. The server answers with the
+ * narrowest cached size that is at least this wide (poster ladder 300/500/1000, backdrop
+ * 300/1920/2560, still 300/500/1280, logo 500/500/1280), so nothing is fetched at a size the
+ * screen cannot show: a row poster of 185 px is the 300 px picture at ratio 1 and the 500 px one
+ * at ratio 2.
  */
-export const IMAGE_WIDTHS = {
-  rowPoster: 352,
-  gridPoster: 520,
-  backdrop: 1920,
-  logo: 880,
-  still: 720,
-} as const;
+export function requestedWidth(cssWidth: number, scale: number, ratio: number): number {
+  return Math.ceil(cssWidth * scale * ratio);
+}
 
-/** The image query of a request that fills rows and the hero. */
-export const ROW_IMAGE_QUERY = {
-  poster_width: IMAGE_WIDTHS.rowPoster,
-  backdrop_width: IMAGE_WIDTHS.backdrop,
-  logo_width: IMAGE_WIDTHS.logo,
-  still_width: IMAGE_WIDTHS.still,
-} as const;
+/**
+ * The device pixel ratio of the running window; a missing or non-positive value counts as 1. It is
+ * read at run time and never assumed: a firmware update moved the test TV from ratio 2 to 1.
+ */
+export function devicePixelRatio(): number {
+  const ratio = window.devicePixelRatio;
+  return ratio > 0 ? ratio : 1;
+}
 
-/** The image query of a request that fills a browse grid of posters. */
-export const GRID_IMAGE_QUERY = {
-  poster_width: IMAGE_WIDTHS.gridPoster,
-  still_width: IMAGE_WIDTHS.still,
-} as const;
+/** The slot's width in device pixels at the running window's ratio, the focus scale included. */
+export const slotWidth = (cssWidth: number, scale = CARD_FOCUS_SCALE) =>
+  requestedWidth(cssWidth, scale, devicePixelRatio());
+
+/**
+ * The hero's full-bleed backdrop (the featured carousel and the focused card's large layer). The
+ * ladder is 300/1920/2560; 1920 is the 1080p picture at every ratio.
+ */
+export const BACKDROP_WIDTH = 1920;
+
+/**
+ * The backdrop of a landscape card, 315 px wide (331 px focused). The ladder has nothing between
+ * 300 and 1920, and a full-HD picture per card is what made the first row heavy on the TV; 300 is
+ * 5 % narrower than the card (10 % under the focused one). The same at every device pixel ratio.
+ */
+export const CARD_BACKDROP_WIDTH = 300;
+
+/** The widths of the slots of a request, in CSS px with their scale; see `requestedWidth`. */
+export const imageSlots = {
+  /** A poster in a row. */
+  rowPoster: () => slotWidth(CARD_SIZE.poster.width),
+  /** A poster in a browse grid. */
+  gridPoster: () => slotWidth(GRID_CARD_SIZE.width),
+  /** A still on a wide card of a row. */
+  still: () => slotWidth(CARD_SIZE.landscape.width),
+  /** The hero's title art, which is not scaled by focus. */
+  logo: () => slotWidth(HERO_LOGO_WIDTH, 1),
+  /** A cast or crew portrait. */
+  photo: () => slotWidth(PERSON_ART_SIZE),
+};
+
+/** The image query of a request that fills rows; the focused card's hero reads its large picture on its own. */
+export const rowImageQuery = () => ({
+  poster_width: imageSlots.rowPoster(),
+  backdrop_width: CARD_BACKDROP_WIDTH,
+  logo_width: imageSlots.logo(),
+  still_width: imageSlots.still(),
+});
+
+/** The image query of the featured section, the hero carousel: its slides draw the backdrop and text only. */
+export const featuredImageQuery = () => ({ backdrop_width: BACKDROP_WIDTH });
+
+/**
+ * The image query of a request that fills a grid of posters. Every grid draws poster cards, and an
+ * episode there shows its series poster, so no still is asked for.
+ */
+export const gridImageQuery = () => ({
+  poster_width: imageSlots.gridPoster(),
+});
 
 export const isEpisode = (item: CatalogItem) => item.type.trim().toLowerCase() === 'episode';
 

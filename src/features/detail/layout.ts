@@ -132,6 +132,9 @@ export function isAbove(
   return order.indexOf(zone) < order.indexOf(focused);
 }
 
+/** The title art in the detail hero (`.detail-logo` in src/styles/detail.css), in CSS px. */
+export const DETAIL_LOGO_WIDTH = 650;
+
 /** A season card: a 220x330 poster (the web's 140x210, scaled) with its label and episode count. */
 export const SEASON_CARD = { width: 220, height: 330 } as const;
 export const SEASON_STEP = SEASON_CARD.width + CARD_GAP;

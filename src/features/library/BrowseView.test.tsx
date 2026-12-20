@@ -16,14 +16,18 @@ import {
 import { KEY, pressKey } from '../../test/keys';
 import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
-import { gridCardKey, GRID_ROW_PITCH } from '../../ui/media';
+import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey, GRID_ROW_PITCH } from '../../ui/media';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { DEFAULT_BROWSE } from './browse';
 import { LibraryScreen } from './LibraryScreen';
 import { LibraryMemory } from './libraryMemory';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const GRID = 'browse:lib-1:movie';
@@ -91,10 +95,20 @@ describe('Browse', () => {
     expect(query.get('sort')).toBe('title');
     expect(query.get('match')).toBe('all');
     expect(query.get('limit')).toBe('40');
-    expect(query.get('poster_width')).toBe('520');
+    expect(query.get('poster_width')).toBe('273');
     for (const absent of ['groups', 'name_prefix', 'cursor']) expect(query.has(absent)).toBe(false);
     await screen.findByRole('button', { name: /Title 3/ });
     expect(sortPill()).toHaveTextContent('Sort · Title');
+  });
+
+  it.each([1, 2])('sizes the grid posters for a device pixel ratio of %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const calls = serveLibrary(server);
+    setup();
+    const query = await firstRead(calls);
+    expect(query.get('poster_width')).toBe(
+      String(Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio)),
+    );
   });
 
   it('shows a grid skeleton while the first page loads', async () => {

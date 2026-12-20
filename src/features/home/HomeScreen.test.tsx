@@ -14,8 +14,16 @@ import {
   serveHome,
 } from '../../test/homeFixtures';
 import { KEY, pressKey } from '../../test/keys';
+import { stubPixelRatio } from '../../test/pixelRatio';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
-import { FocusIndexMemory, cardFocusKey, type CatalogItem } from '../../ui/media';
+import {
+  CARD_FOCUS_SCALE,
+  CARD_SIZE,
+  FocusIndexMemory,
+  HERO_LOGO_WIDTH,
+  cardFocusKey,
+  type CatalogItem,
+} from '../../ui/media';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import { createQueryClient } from '../../app/queryClient';
 import { spySpatialSearch } from '../../app/nav/testing';
@@ -25,7 +33,10 @@ import { HomeScreen, LONG_PRESS_MS } from './HomeScreen';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+});
 afterAll(() => server.close());
 
 const sleep = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -90,10 +101,26 @@ describe('HomeScreen: rows', () => {
     await screen.findByTestId('row-recent');
     const query = calls.lists[0]!;
     expect(query.get('item_limit')).toBe('20');
-    expect(query.get('poster_width')).toBe('352');
-    expect(query.get('backdrop_width')).toBe('1920');
+    expect(query.get('poster_width')).toBe('195');
+    expect(query.get('backdrop_width')).toBe('300');
     expect(query.get('logo_width')).toBe('880');
-    expect(query.get('still_width')).toBe('720');
+    expect(query.get('still_width')).toBe('331');
+  });
+
+  it.each([1, 2])('sizes the row pictures for a device pixel ratio of %s', async (ratio) => {
+    stubPixelRatio(ratio);
+    const calls = serveHome(server);
+    setup();
+    await screen.findByTestId('row-recent');
+    const query = calls.lists[0]!;
+    expect(query.get('poster_width')).toBe(
+      String(Math.ceil(CARD_SIZE.poster.width * CARD_FOCUS_SCALE * ratio)),
+    );
+    expect(query.get('still_width')).toBe(
+      String(Math.ceil(CARD_SIZE.landscape.width * CARD_FOCUS_SCALE * ratio)),
+    );
+    expect(query.get('logo_width')).toBe(String(HERO_LOGO_WIDTH * ratio));
+    expect(query.get('backdrop_width')).toBe('300');
   });
 
   it('cuts item_limit to what the server accepts', async () => {
