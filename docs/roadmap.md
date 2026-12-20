@@ -153,10 +153,11 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 
 Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
 
-- ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS passes through as written:
-  - flex `gap` (Chrome 84) is used throughout the styles and gets a stand-in where the engine lacks it
-  - the one `:is()` selector (Chrome 88) is written out
-  - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `aspect-ratio`, `:is()`, `:where()`, `:focus-visible`, `:has()`)
+- ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
+  - flex `gap` (Chrome 84) stands in 78 rules (58 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
+  - `inset` (Chrome 87) stays as written where it holds a `var()`, in two rules: the search screen's own position and a scrim of the library stage. They are written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the other 39
+  - the one `:is()` selector (Chrome 88) needs nothing: the build gives it a `:-webkit-any()` twin
+  - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `inset`, `aspect-ratio`, `:where()`, `:focus-visible`, `:has()`, an `:is()` without its twin)
 - ⬜ HDR and Dolby Vision detection that survives `requiredACG`: a TV probe with the field declared shows which Luna calls still answer. Hopper reports that webOS 26 refuses the config service to an app that declares the field, and LG lists no group for that service. Where the engine knows the `dynamic-range` media query it becomes the fallback, and the device profile claims nothing the TV did not confirm
 - ⬜ The stored refresh token encrypted with WebCrypto: AES-GCM under a non-extractable key kept in IndexedDB. It needs no Luna call and no ACG group, so it works on every webOS version (see *Release*)
 - ⬜ Start and seek times measured on the TV and held against budgets before each release: cold launch, opening a title, the start of direct play and of HLS, a seek, held arrow keys on Home

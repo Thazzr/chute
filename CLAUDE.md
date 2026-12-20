@@ -108,7 +108,10 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Vite builds with `build.target: 'chrome79'`, which lowers `?.`/`??` and class fields.
   - `es-check es2019` checks the built bundle in the gate.
 - **APIs newer than Chromium 79** (`Array.prototype.at`, `Object.hasOwn`, `structuredClone`, `String.prototype.replaceAll`, `Promise.any`, …) come from `core-js/stable`, imported first in `src/polyfills.ts`. Web APIs that core-js does not cover (e.g. `Intl.DisplayNames`, `AbortSignal.timeout`) must not be used without a check against Chrome 79 and a fallback.
-- **CSS newer than Chromium 79** is not lowered by the build: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio`, `:is()` and `:where()` (88) and `:has()` (105) need a stand-in or stay out. The existing styles still use flex `gap` without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
+- **CSS newer than Chromium 79** is lowered by the build only in part (audit of the built stylesheet, 2026-12-20).
+  - Vite's CSS step (Lightning CSS, with the same target) writes `inset` out as `top`/`right`/`bottom`/`left` and gives `:is()` a `:-webkit-any()` twin.
+  - It leaves a shorthand that holds a `var()` as written (`inset: var(--bar-h) 0 0`; `inset` is Chrome 87), and everything it cannot express: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio` and `:where()` (88), `:has()` (105). Those need a stand-in or stay out.
+  - The existing styles still use flex `gap` (78 rules) and `inset` with a `var()` (two rules) without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
   - The bundle check fails on `type="module"`, `crossorigin`, absolute paths or more than one JS file.
