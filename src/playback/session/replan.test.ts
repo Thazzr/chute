@@ -111,6 +111,7 @@ describe('classifyRefusal', () => {
   it.each([
     [410, 'anything', 'ended'],
     [410, 'not_found', 'ended'],
+    [410, 'playback_session_ended', 'ended'],
     [404, 'session_not_found', 'gone'],
     [404, '', 'gone'],
     [404, 'not_found', 'refused'],
@@ -124,7 +125,16 @@ describe('classifyRefusal', () => {
     [403, '', 'refused'],
     [422, 'invalid', 'refused'],
   ])('maps %i %s to %s', (status, code, kind) => {
-    expect(classifyRefusal(status, code)).toEqual({ kind });
+    expect(classifyRefusal(status, code)).toEqual(
+      kind === 'ended' ? { kind, pausedTimeout: false } : { kind },
+    );
+  });
+
+  it('names a 410 for a paused timeout', () => {
+    expect(classifyRefusal(410, 'playback_session_paused_timeout')).toEqual({
+      kind: 'ended',
+      pausedTimeout: true,
+    });
   });
 });
 
@@ -344,7 +354,10 @@ describe('Replanner.replan', () => {
 
   it('maps a refused request through classifyRefusal, and a thrown error to transient', async () => {
     const t = setup([{ status: 410 }, { status: 503 }, 'throw', { status: 400 }]);
-    expect(await t.replanner.replan('track_change')).toEqual({ kind: 'ended' });
+    expect(await t.replanner.replan('track_change')).toEqual({
+      kind: 'ended',
+      pausedTimeout: false,
+    });
     expect(await t.replanner.replan('track_change')).toEqual({ kind: 'transient' });
     expect(await t.replanner.replan('track_change')).toEqual({ kind: 'transient' });
     expect(await t.replanner.replan('track_change')).toEqual({ kind: 'refused' });
@@ -483,6 +496,15 @@ describe('Replanner settle (viewer-asked replans)', () => {
     const t = setup([{ status: 410 }]);
     await t.replanner.qualityChange('480p');
     expect(t.sessionGone).toHaveBeenCalledTimes(1);
+    expect(t.sessionGone).toHaveBeenCalledWith(false);
+  });
+
+  it('reports a paused timeout on a 410 with its problem code', async () => {
+    const t = setup([{ status: 410, code: 'playback_session_paused_timeout' }]);
+    await t.replanner.seekTo(10);
+    await t.replanner.trackChange({});
+    expect(t.sessionGone).toHaveBeenCalledTimes(1);
+    expect(t.sessionGone).toHaveBeenCalledWith(true);
   });
 
   it('restarts at the playing position when the server does not know the session', async () => {

@@ -220,7 +220,7 @@ describe('always, on Auto', () => {
       bandwidth_estimate_kbps: 7000,
       bandwidth_estimate_source: 'observed_rebuffer',
       observed_throughput_kbps: 4000,
-      client_features: ['playback_plan_v3', 'buffering_quality_v1'],
+      client_features: ['playback_plan_v3', 'paused_timeout_v1', 'buffering_quality_v1'],
     });
     expect(ctx.log.replan[0]).not.toHaveProperty('learned_limit');
     expect(ctx.view().offer?.kind).toBe('undo');
@@ -254,7 +254,7 @@ describe('always, on Auto', () => {
     const body = ctx.log.replan[0]!;
     expect(body).toMatchObject({
       bandwidth_estimate_kbps: 7000,
-      client_features: ['playback_plan_v3'],
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
     });
     for (const field of [
       'bandwidth_estimate_source',
@@ -263,7 +263,9 @@ describe('always, on Auto', () => {
     ]) {
       expect(body).not.toHaveProperty(field);
     }
-    expect(ctx.log.start[0]).toMatchObject({ client_features: ['playback_plan_v3'] });
+    expect(ctx.log.start[0]).toMatchObject({
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
+    });
     expect(ctx.log.start[0]).not.toHaveProperty('learned_limit');
   });
 
@@ -545,7 +547,7 @@ describe('never', () => {
       const ctx = await setup({ mode });
       expect(ctx.log.start[0]).not.toHaveProperty('learned_limit');
       expect(ctx.log.start[0]).toMatchObject({
-        client_features: ['playback_plan_v3', 'buffering_quality_v1'],
+        client_features: ['playback_plan_v3', 'paused_timeout_v1', 'buffering_quality_v1'],
       });
     }
   });
@@ -732,7 +734,9 @@ describe('the bodies without any buffering event', () => {
     ]) {
       expect(start).not.toHaveProperty(field);
     }
-    expect(start).toMatchObject({ client_features: ['playback_plan_v3', 'buffering_quality_v1'] });
+    expect(start).toMatchObject({
+      client_features: ['playback_plan_v3', 'paused_timeout_v1', 'buffering_quality_v1'],
+    });
   });
 });
 
@@ -1112,7 +1116,9 @@ describe('the controller around the buffering controller', () => {
 
   it('without a buffering dependency it runs always and does not claim the feature', async () => {
     const ctx = await setup({ noBufferingDep: true });
-    expect(ctx.log.start[0]).toMatchObject({ client_features: ['playback_plan_v3'] });
+    expect(ctx.log.start[0]).toMatchObject({
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
+    });
     expect(ctx.log.start[0]).not.toHaveProperty('learned_limit');
     await ctx.twoStalls();
     expect(ctx.log.replan[0]).toMatchObject({ bandwidth_estimate_kbps: 7000 });

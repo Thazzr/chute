@@ -54,7 +54,12 @@ export type SessionState =
       plan?: Plan;
       sessionId?: string;
       mediaUrl?: string;
-    };
+    }
+  /**
+   * The server ended a session that stayed paused too long. The viewer may continue in a new
+   * session; `position` (source seconds) is where the viewer paused.
+   */
+  | { kind: 'pausedTimeout'; position: number };
 
 /** What the overlay needs for the file that plays: its chapters and whether it has scrub previews. */
 export interface PreviewFacts {
@@ -132,8 +137,8 @@ export type ReplanResult =
   | { kind: 'terminal'; message?: string; reason?: string }
   /** The session is unknown to the server (404): a new attempt can pick up where it was. */
   | { kind: 'gone' }
-  /** The server ended the session on purpose (410). */
-  | { kind: 'ended' }
+  /** The server ended the session on purpose (410); `pausedTimeout` when it was paused too long. */
+  | { kind: 'ended'; pausedTimeout: boolean }
   /** Network failure, 5xx, 408, 429 or replan_in_progress: worth trying again. */
   | { kind: 'transient' }
   | { kind: 'refused' }

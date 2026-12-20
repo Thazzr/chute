@@ -129,7 +129,7 @@ describe('start', () => {
     expect(body).toMatchObject({
       installation_id: INSTALLATION_ID,
       protocol_version: 3,
-      client_features: ['playback_plan_v3'],
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
       file_id: 'file-b',
       profile_id: 'p1',
       quality_preference: 'auto',
@@ -276,13 +276,13 @@ describe('start', () => {
     );
     expect(never.start[0]?.body).toMatchObject({
       learned_limit: 'ignore',
-      client_features: ['playback_plan_v3', 'buffering_quality_v1'],
+      client_features: ['playback_plan_v3', 'paused_timeout_v1', 'buffering_quality_v1'],
     });
     server.resetHandlers();
     clearInstallationCache();
     const unset = servePlayback(server);
     await ready(setup(undefined, { known: true, quality: 'auto' }));
-    expect(unset.start[0]?.body.client_features).toEqual(['playback_plan_v3']);
+    expect(unset.start[0]?.body.client_features).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
     expect(unset.start[0]?.body).not.toHaveProperty('learned_limit');
     server.resetHandlers();
     clearInstallationCache();
@@ -291,6 +291,7 @@ describe('start', () => {
     // Known but no mode: `always`, which sends no learned-limit control.
     expect(known.start[0]?.body.client_features).toEqual([
       'playback_plan_v3',
+      'paused_timeout_v1',
       'buffering_quality_v1',
     ]);
     expect(known.start[0]?.body).not.toHaveProperty('learned_limit');
@@ -720,6 +721,115 @@ describe('progress', () => {
     act(() => hook.result.current.onPlaying());
     await until(() => calls.progress.length === 4);
     expect(calls.progress[3]?.body).toMatchObject({ is_paused: false, sequence: 4 });
+  });
+});
+
+describe('continuing after a paused timeout', () => {
+  it('starts one new session for repeated calls, and none while the session lives', async () => {
+    const calls = servePlayback(server, {
+      start: [playableDecision(), playableDecision(playbackPlan(), 'session-2')],
+    });
+    server.use(
+      http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, () =>
+        HttpResponse.json(
+          {
+            type: 'x/playback_session_paused_timeout',
+            title: 'ended',
+            status: 410,
+            code: 'playback_session_paused_timeout',
+            instance: 'urn:silo:request:1',
+          },
+          { status: 410, headers: { 'content-type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const hook = setup();
+    await ready(hook);
+    hook.result.current.bindPlayer(player(754).read);
+    // A live session has nothing to continue.
+    act(() => hook.result.current.continueAt(10));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.start).toHaveLength(1);
+
+    act(() => hook.result.current.onPlaying());
+    act(() => hook.result.current.onPause());
+    await waitFor(() =>
+      expect(hook.result.current.state).toMatchObject({
+        kind: 'pausedTimeout',
+        position: 754,
+      }),
+    );
+    act(() => {
+      hook.result.current.continueAt(754);
+      hook.result.current.continueAt(754);
+    });
+    await until(() => calls.start.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.start).toHaveLength(2);
+    expect(calls.start[1]?.body).toMatchObject({ start_position: 747 });
+    expect(calls.stop).toHaveLength(0);
+  });
+});
+
+describe('where a paused timeout continues', () => {
+  const timedOut = () =>
+    HttpResponse.json(
+      {
+        type: 'x/playback_session_paused_timeout',
+        title: 'ended',
+        status: 410,
+        code: 'playback_session_paused_timeout',
+        instance: 'urn:silo:request:1',
+      },
+      { status: 410, headers: { 'content-type': 'application/problem+json' } },
+    );
+
+  it('is the start position when no player reading exists', async () => {
+    servePlayback(server, {
+      watch: watchDetail({
+        user_data: watchUserData({ position_seconds: 362, played: true, duration_seconds: 3514 }),
+      }),
+    });
+    server.use(http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, timedOut));
+    const hook = setup();
+    await waitFor(() => expect(hook.result.current.state.kind).toBe('prompt'));
+    act(() => hook.result.current.choose(300));
+    await ready(hook);
+    // No player is bound and no engine is attached: nothing can be read.
+    await act(async () => {
+      await hook.result.current.qualityChange('720p');
+    });
+    expect(hook.result.current.state).toEqual({ kind: 'pausedTimeout', position: 300 });
+  });
+
+  it('keeps the first end when a second one follows', async () => {
+    servePlayback(server);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, timedOut),
+      http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, async () => {
+        await gate;
+        return timedOut();
+      }),
+    );
+    const hook = setup();
+    await ready(hook);
+    const p = player(754);
+    hook.result.current.bindPlayer(p.read);
+    act(() => hook.result.current.onPlaying());
+    // The progress report waits for its answer while a replan ends the session first.
+    act(() => hook.result.current.onPause());
+    await act(async () => {
+      await hook.result.current.qualityChange('720p');
+    });
+    expect(hook.result.current.state).toEqual({ kind: 'pausedTimeout', position: 754 });
+    p.reading.position = 900;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hook.result.current.state).toEqual({ kind: 'pausedTimeout', position: 754 });
   });
 });
 

@@ -648,8 +648,8 @@ describe('the playback context, exact', () => {
   };
   const ALL_HDR = { hdr10: true, hdr10_plus: false, hlg: true, dolby_vision_profiles: [5, 8] };
 
-  it('exports the base client feature and the hls.js feature id', () => {
-    expect(CLIENT_FEATURES).toEqual(['playback_plan_v3']);
+  it('exports the client features and the hls.js feature id', () => {
+    expect(CLIENT_FEATURES).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
     expect(HLS_VARIABLE_SUBSTITUTION).toBe('hls_variable_substitution_v1');
   });
 

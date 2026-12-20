@@ -22,8 +22,11 @@ const NO_BUFFERING = { feature: false, mode: 'always' as const, keptKbps: null }
 /** The recovery chain's bounds: `attempt_count` 1-8 and 16 remembered plan keys (§6). */
 export const MAX_RECOVERIES = 8;
 
+/** The problem code of a 410 for a session that stayed paused longer than the server allows. */
+export const PAUSED_TIMEOUT_CODE = 'playback_session_paused_timeout';
+
 export function classifyRefusal(status: number, code: string): ReplanResult {
-  if (status === 410) return { kind: 'ended' };
+  if (status === 410) return { kind: 'ended', pausedTimeout: code === PAUSED_TIMEOUT_CODE };
   if (status === 404 && code !== 'not_found') return { kind: 'gone' };
   if (status >= 500 || status === 408 || status === 429 || code === 'replan_in_progress') {
     return { kind: 'transient' };
@@ -83,7 +86,7 @@ export interface ReplanDeps {
   recoveryActive(): boolean;
   /** What a replan the viewer asked for leaves to do. */
   fail(reason: 'terminal', message?: string, code?: string): void;
-  sessionGone(): void;
+  sessionGone(pausedTimeout: boolean): void;
   restartAt(position: number): Promise<void>;
 }
 
@@ -193,7 +196,7 @@ export class Replanner {
   /** What a replan the viewer asked for (not a failure) leaves to do. */
   private async settle(result: ReplanResult, position: number): Promise<void> {
     if (result.kind === 'terminal') this.deps.fail('terminal', result.message, result.reason);
-    else if (result.kind === 'ended') this.deps.sessionGone();
+    else if (result.kind === 'ended') this.deps.sessionGone(result.pausedTimeout);
     else if (result.kind === 'gone') await this.deps.restartAt(position);
     // transient, refused and busy: the current plan keeps playing and the request is dropped.
   }

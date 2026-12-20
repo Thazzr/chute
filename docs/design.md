@@ -64,6 +64,7 @@ All sizes are CSS pixels on the 1920×1080 layout (the TV renders it at device p
   - In the overlay the pill stands above the scrubber's right end: Up from the scrubber reaches it, Down returns to the scrubber, Up goes on to Exit, and Right from the last button of the row reaches it too.
   - The buffering prompt ("Lower quality" / "Keep quality") and the undo pill ("Restore quality") hold the focus for 15 s, with a countdown line along their bottom edge that freezes while playback is paused (user decision 2026-11-11).
 - **Menus and the Info panel** are slightly translucent `--surface-raised`. An applied pick closes the menu with the focus back on its button.
+- **Paused too long:** when the server ends a session that stayed paused too long, a notice takes the player's place: one sentence in the normal text colour (it is not an error, so no error colour and no details line), "Fortsetzen bei {time}" with the focus, and "Zurück" below it. OK, Play and Play/Pause continue where the viewer paused; Back leaves the player (user decision 2026-12-20).
 
 ## Branding from the server
 

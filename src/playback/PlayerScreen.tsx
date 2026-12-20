@@ -10,6 +10,7 @@ import {
   useProfileSettings,
   useServerKnowsSetting,
 } from '../features/settings/profileSettings';
+import { PausedTimeoutNotice } from './PausedTimeoutNotice';
 import { BufferingPill } from './buffering/BufferingPill';
 import { useBufferingPill } from './buffering/useBufferingPill';
 import { HtmlVideoEngine } from './engine/HtmlVideoEngine';
@@ -250,6 +251,17 @@ export function PlayerScreen({
           {t('player.startOver')}
         </Button>
       </Screen>
+    );
+  }
+
+  if (state.kind === 'pausedTimeout') {
+    return (
+      <PausedTimeoutNotice
+        title={title}
+        position={state.position}
+        onContinue={() => playback.continueAt(state.position)}
+        onExit={onExit}
+      />
     );
   }
 

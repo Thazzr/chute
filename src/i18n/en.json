@@ -372,6 +372,7 @@
   "player.error.terminal": "The server cannot play this title.",
   "player.error.failed": "Playback failed.",
   "player.error.sessionEnded": "The playback session has ended.",
+  "player.error.pausedTimeout": "Playback stopped because it was paused for too long.",
   "media.runtime.minutes": "{m} min",
   "media.runtime.hours": "{h}h",
   "media.runtime.hoursMinutes": "{h}h {m}m",

@@ -160,7 +160,7 @@ export class PlaybackController {
       reading: () => this.reading(),
       hasPlayed: () => this.hasPlayed,
       isPlaying: () => this.playing,
-      onEnded: () => this.sessionGone(),
+      onEnded: (pausedTimeout) => this.sessionGone(pausedTimeout),
       onExpired: (position) => void this.recovery.restartAt(position),
     });
     this.stopSequence = new StopSequence({
@@ -212,7 +212,7 @@ export class PlaybackController {
       origin: () => this.origin,
       recoveryActive: () => this.recovery.active,
       fail: (reason, message, code) => this.fail(reason, message, code),
-      sessionGone: () => this.sessionGone(),
+      sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
       restartAt: (position) => this.recovery.restartAt(position),
     });
     this.recovery = new Recovery({
@@ -234,7 +234,7 @@ export class PlaybackController {
       replan: (operation, options) => this.replanner.replan(operation, options),
       sendPausedProgress: () => this.progress.send(true),
       fail: (reason, message, code) => this.fail(reason, message, code),
-      sessionGone: () => this.sessionGone(),
+      sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
       prepareRestart: () => this.prepareRestart(),
       start: (position) => this.start(position),
     });
@@ -277,13 +277,42 @@ export class PlaybackController {
     });
   }
 
-  private sessionGone(): void {
+  /**
+   * The server ended the session (410): nothing is sent for it any more, no stop either. One that
+   * stayed paused too long (`pausedTimeout`) carries the position the viewer may continue at.
+   * Any other end is an error, whose `fail` clears the heartbeat; the session stays stopped for good.
+   */
+  private sessionGone(pausedTimeout: boolean): void {
     if (this.stopped) return;
     this.stopped = true;
-    this.progress.clearTimer();
-    this.progress.dropPending();
-    this.recovery.cancelWait();
-    this.fail('sessionEnded');
+    if (pausedTimeout) {
+      // The viewer may continue (`continueAt`): the old heartbeat must not run beside the new
+      // session's, and a reconnect still waiting must not start a session behind the notice.
+      this.progress.clearTimer();
+      this.recovery.cancelWait();
+      // Where the viewer paused: the last reading, else where the session started.
+      this.set({
+        kind: 'pausedTimeout',
+        position: this.reading()?.position ?? this.startPosition,
+      });
+    } else {
+      this.fail('sessionEnded');
+    }
+  }
+
+  /**
+   * After a paused timeout: a new session of the same title at `position` (where the viewer
+   * paused), moved back by the "Rewind on resume" setting like `resume()`, with the tracks and the
+   * quality that played, and it plays by itself. It is the viewer's own start, so the recovery's
+   * restart limit does not apply, and it works again after the next timeout.
+   */
+  async continueAt(position: number): Promise<void> {
+    // Only an ended session continues (a second press before the screen changed does nothing).
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.viewerPaused = false;
+    this.prepareRestart();
+    await this.start(rewound(position, getResumeRewind()));
   }
 
   // --- Preparation ---------------------------------------------------------------------------

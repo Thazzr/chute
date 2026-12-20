@@ -42,6 +42,8 @@ export interface PlaybackSession {
   choose(position: number): void;
   /** From the resume prompt: continue at the resume point, rewound. */
   resume(): void;
+  /** From the paused-timeout notice: a new session of the same title at `position`, rewound. */
+  continueAt(position: number): void;
   bindPlayer(read: (() => PlayerReading | null) | null): void;
   attachEngine(engine: PlayerEngine | null): void;
   /** The position on the source's timeline, for the screen's own display. */
@@ -150,6 +152,10 @@ export function usePlaybackSession(
 
   const choose = useCallback((position: number) => void controller.current?.start(position), []);
   const resume = useCallback(() => void controller.current?.resume(), []);
+  const continueAt = useCallback(
+    (position: number) => void controller.current?.continueAt(position),
+    [],
+  );
   const bindPlayer = useCallback(
     (read: (() => PlayerReading | null) | null) => controller.current?.bindPlayer(read),
     [],
@@ -197,6 +203,7 @@ export function usePlaybackSession(
       mediaError,
       choose,
       resume,
+      continueAt,
       bindPlayer,
       attachEngine,
       reading,
@@ -220,6 +227,7 @@ export function usePlaybackSession(
       mediaError,
       choose,
       resume,
+      continueAt,
       bindPlayer,
       attachEngine,
       reading,

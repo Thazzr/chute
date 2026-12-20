@@ -95,6 +95,7 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
   - the session stop goes out 2 s after the video is unloaded: on webOS 26 a stop that aborts a stream the media stack still reads makes every later direct-play MKV hang
   - a load that brings neither metadata nor an error within 20 s asks the server for another route
   - implausible times from webOS (INT64_MAX nanoseconds, "unknown") never reach the overlay or the progress report
+- 🟨 Paused too long: the server ends a session that stays paused longer than its admin setting `playback.paused_session_timeout_minutes` (15 minutes by default). The app lists `paused_timeout_v1`, so the server names that end, and the player shows a notice instead of an error: "Die Wiedergabe wurde beendet, weil sie zu lange pausiert war.", with "Fortsetzen bei …" (a new session where the viewer paused, moved back by "Rewind on resume", with the same tracks and quality) and "Zurück" (differs from the web, see below; user decision 2026-12-20)
 - ✅ Direct play, HLS remux and transcode verified on the TV (webOS 26, 2026-11-10; again for v0.4.0 on 2026-11-13, with seeking)
   - HLS plays through hls.js over Media Source Extensions: Silo's transcode playlists use HLS variable substitution (`EXT-X-DEFINE`), which webOS's own HLS player cannot read; direct play stays on the native element
   - 🟨 device profile with H.264, HEVC, VP9, AV1, HDR10, HDR10+, Dolby Vision and multichannel audio, as far as the TV supports them (HDR and Dolby Vision titles still to be checked)
@@ -262,6 +263,7 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **The crew of a season or an episode is a row of cards** under the cast, not the web's text box with a line of names per job: cards are the one pattern the arrows walk everywhere, and the box's sideways-scrolling lines of text were the only exception (user decision 2026-11-13). The jobs and names are the web's.
 - **The credits card follows "Auto-play next episode"** (user decision 2026-11-13): with the setting off it waits for the viewer without a countdown, as the setting promises and Silo's Roku app does; the web's card counts down either way.
 - **The credits card keeps the screen while it is open** (user decision 2026-11-13): when the last 30 s begin under the card, the end screen comes only at the end of the episode; the web's end screen cancels the card.
+- **A playback the server ended after a long pause continues from the player** (user decision 2026-12-20): the notice stays in the player and offers "Fortsetzen bei …". The web leaves the player with a toast, and the viewer starts again from the title's page, which is several presses on a remote.
 - **Translation of episode overviews** starts from the translate pill in the action row, not from a chip in the grid's heading.
 - **Sizes:** text is at least 20 px and targets at least 75 px at 1080p, so captions, badges and chips are larger than the web's, and section headings keep the app's TV type scale.
 - **No blur or filters:** glass surfaces are opaque; spoiler protection blurs with a ThumbHash picture instead of a CSS filter.

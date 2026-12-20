@@ -28,8 +28,12 @@ export interface ProfileProbe {
   hlsJs?: boolean;
 }
 
-/** The features the client sends on start and replan. Only the base plan feature: nothing opt-in. */
-export const CLIENT_FEATURES = ['playback_plan_v3'];
+/**
+ * The features the client sends on start and replan. `paused_timeout_v1` promises that the player
+ * leaves a session the server ended for being paused too long with a notice of its own (the
+ * server then names that end instead of the generic one) and starts no new attempt by itself.
+ */
+export const CLIENT_FEATURES = ['playback_plan_v3', 'paused_timeout_v1'];
 
 function row(probe: ProfileProbe, id: string): ProbeRow | undefined {
   return probe.media.find((r) => r.id === id);

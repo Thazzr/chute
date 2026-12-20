@@ -363,7 +363,7 @@ describe('always, on Auto', () => {
     const body = calls.replan[0]!.body;
     expect(body).toMatchObject({
       bandwidth_estimate_kbps: 7000,
-      client_features: ['playback_plan_v3'],
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
     });
     for (const field of [
       'bandwidth_estimate_source',
@@ -372,7 +372,9 @@ describe('always, on Auto', () => {
     ]) {
       expect(body).not.toHaveProperty(field);
     }
-    expect(calls.start[0]!.body).toMatchObject({ client_features: ['playback_plan_v3'] });
+    expect(calls.start[0]!.body).toMatchObject({
+      client_features: ['playback_plan_v3', 'paused_timeout_v1'],
+    });
   });
 });
 

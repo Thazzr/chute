@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiloClient } from '../../api/client';
 import { PROGRESS_INTERVAL_MS, ProgressReporter, type ProgressDeps } from './ProgressReporter';
+import { problem } from '../../test/apiFixtures';
 import type { PlayerReading } from './types';
 
 interface Sent {
   sessionId: string;
   body: { sequence: number; position: number; is_paused: boolean };
-  settle(status?: number): Promise<void>;
+  settle(status?: number, code?: string): Promise<void>;
   fail(): Promise<void>;
 }
 
@@ -32,8 +33,11 @@ function setup() {
       sent.push({
         sessionId: init.params.path.session_id,
         body: init.body,
-        settle: async (status = 200) => {
-          resolve({ error: undefined, response: new Response(null, { status }) });
+        settle: async (status = 200, code?: string) => {
+          resolve({
+            error: code ? problem(code, status) : undefined,
+            response: new Response(null, { status }),
+          });
           await promise.catch(() => undefined);
           await Promise.resolve();
           await Promise.resolve();
@@ -246,6 +250,17 @@ describe('ProgressReporter single flight', () => {
     state.reading = { position: 5, paused: false };
     reporter.send(false);
     expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    ['playback_session_paused_timeout', true],
+    ['playback_session_ended', false],
+    [undefined, false],
+  ])('tells onEnded whether a 410 (%s) is a paused timeout', async (code, flag) => {
+    const { reporter, sent, deps } = setup();
+    reporter.send(true);
+    await sent[0]!.settle(410, code);
+    expect(deps.onEnded).toHaveBeenCalledWith(flag);
   });
 
   it('still handles a 410 answer and then sends no waiting report', async () => {

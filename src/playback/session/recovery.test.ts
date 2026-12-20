@@ -426,10 +426,11 @@ describe('Recovery results of a failure recovery', () => {
     expect(h.deps.sessionGone).not.toHaveBeenCalled();
   });
 
-  it('reports an ended session as gone', async () => {
-    const h = make({ replan: result('ended') });
+  it.each([false, true])('reports an ended session as gone (paused timeout: %s)', async (flag) => {
+    const h = make({ replan: result('ended', { pausedTimeout: flag }) });
     await h.rec.onMediaError(FAIL);
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
+    expect(h.deps.sessionGone).toHaveBeenCalledWith(flag);
     expect(h.deps.fail).not.toHaveBeenCalled();
     expect(h.deps.start).not.toHaveBeenCalled();
   });
@@ -631,12 +632,13 @@ describe('Recovery reconnect', () => {
     expect(h.rec.active).toBe(false);
   });
 
-  it('reports an ended session as gone', async () => {
-    const h = lostConnection({ replan: result('ended') });
+  it.each([false, true])('reports an ended session as gone (paused timeout: %s)', async (flag) => {
+    const h = lostConnection({ replan: result('ended', { pausedTimeout: flag }) });
     const run = h.rec.onMediaError(lost);
     await vi.advanceTimersByTimeAsync(1_000);
     await run;
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
+    expect(h.deps.sessionGone).toHaveBeenCalledWith(flag);
     expect(h.deps.start).not.toHaveBeenCalled();
     expect(h.deps.fail).not.toHaveBeenCalled();
   });
@@ -718,6 +720,7 @@ describe('Recovery restartAt', () => {
     expect(h.deps.start).toHaveBeenCalledTimes(3);
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(3);
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
+    expect(h.deps.sessionGone).toHaveBeenCalledWith(false);
   });
 
   it('ignores a second restart while one runs', async () => {

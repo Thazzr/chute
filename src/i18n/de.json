@@ -372,6 +372,7 @@
   "player.error.terminal": "Der Server kann diesen Titel nicht abspielen.",
   "player.error.failed": "Die Wiedergabe ist fehlgeschlagen.",
   "player.error.sessionEnded": "Die Wiedergabesitzung wurde beendet.",
+  "player.error.pausedTimeout": "Die Wiedergabe wurde beendet, weil sie zu lange pausiert war.",
   "media.runtime.minutes": "{m} Min.",
   "media.runtime.hours": "{h} Std.",
   "media.runtime.hoursMinutes": "{h} Std. {m} Min.",

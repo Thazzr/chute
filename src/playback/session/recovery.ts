@@ -108,7 +108,7 @@ export interface RecoveryDeps {
   /** A paused report is the longest grace the server gives a quiet session (§2.5). */
   sendPausedProgress(): void;
   fail(reason: 'terminal' | 'failed', message?: string, code?: string): void;
-  sessionGone(): void;
+  sessionGone(pausedTimeout: boolean): void;
   /** Forgets the session and its plans; the position and the tracks playing now carry over. */
   prepareRestart(): void;
   start(position: number): Promise<void>;
@@ -177,7 +177,7 @@ export class Recovery {
         deps.fail('terminal', result.message, result.reason);
         return;
       case 'ended':
-        deps.sessionGone();
+        deps.sessionGone(result.pausedTimeout);
         return;
       case 'gone':
         await this.restartAt(deps.reading()?.position ?? deps.startPosition());
@@ -225,7 +225,7 @@ export class Recovery {
           return;
         }
         if (result.kind === 'ended') {
-          deps.sessionGone();
+          deps.sessionGone(result.pausedTimeout);
           return;
         }
         if (result.kind !== 'transient') {
@@ -249,7 +249,7 @@ export class Recovery {
   async restartAt(position: number): Promise<void> {
     if (this.deps.isStopped() || this.restarting) return;
     if (this.restarts >= MAX_RESTARTS) {
-      this.deps.sessionGone();
+      this.deps.sessionGone(false);
       return;
     }
     this.restarts += 1;

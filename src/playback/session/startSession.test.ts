@@ -269,6 +269,7 @@ describe('requestStart body in full', () => {
     const call = post.mock.calls[0] as unknown as [string, { body: Record<string, unknown> }];
     const { body } = call[1];
     expect(body.client_features).toEqual(CLIENT_FEATURES);
+    expect(body.client_features).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
     expect(body.client_features).not.toEqual([]);
     expect(body.subtitle_fidelity_preference).toBe('compatible');
     expect(body.quality_preference).toBe('1080p');
