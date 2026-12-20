@@ -31,6 +31,8 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **roadmap**: The picture work as measured on the TV with the final build
 - Older TVs are left out for now
 - The encrypted sign-in, the HDR fallback and what the TV says about requiredACG
+- **tools**: Tv:times measures launch, opening a title, playback start and a seek on the TV
+- The library header that leaves with the top bar, and tv:times with its first TV numbers
 
 ### Fixed
 
@@ -38,6 +40,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **player**: The skip pill takes the focus as it appears and is reachable with the arrows
 - **player**: A playback paused too long ends with a notice and can be continued
 - **playback**: HDR follows the display query when the TV's HDR flag cannot be read
+- **library**: The library header leaves with the top bar in every view
 
 ### Security
 
