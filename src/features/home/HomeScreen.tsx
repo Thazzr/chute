@@ -26,6 +26,7 @@ import {
   type CardShape,
   type CatalogItem,
   type FocusIndexMemory,
+  useRowWindow,
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_KEY } from './Carousel';
@@ -46,9 +47,8 @@ import { useItemOpener } from './useItemOpener';
 
 /** How long OK must be held on a Continue Watching card to ask about removing it. */
 export const LONG_PRESS_MS = 600;
-/** Rows mounted above and below the focused one; the others are an empty strip of the same height. */
-const MOUNT_ROWS_BEFORE = 1;
-const MOUNT_ROWS_AFTER = 2;
+/** With a featured carousel the first rows show under the hero, so they stay mounted. */
+const CAROUSEL_ROWS = 3;
 const LAST_ROW_KEY = 'home:last-row';
 
 interface RowModel {
@@ -196,6 +196,8 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   // The stage moves up while the focus is in the rows, so the top bar leaves with it.
   useBarAway(inRows);
   const activeRow = Math.min(focusedRow, Math.max(0, rows.length - 1));
+  // The rows that have cards; the others are an empty strip of the same height.
+  const mountedRows = useRowWindow(activeRow, rows.length);
   const card = useMemo(() => {
     if (focusedCard) return focusedCard;
     // Before the first focus: the card the memory points at, else the first one.
@@ -414,9 +416,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
           >
             {rows.map((row, index) => {
               // With a carousel the first rows stay mounted too: they show under the hero.
-              const near =
-                (index >= activeRow - MOUNT_ROWS_BEFORE && index <= activeRow + MOUNT_ROWS_AFTER) ||
-                (featured !== null && index <= MOUNT_ROWS_AFTER);
+              const near = mountedRows.has(index) || (featured !== null && index < CAROUSEL_ROWS);
               if (row.failed) {
                 return (
                   <section
@@ -453,10 +453,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
                   hasMore={row.hasMore}
                   memory={rowMemory}
                   mounted={near}
-                  prefetchRow={
-                    index === activeRow - MOUNT_ROWS_BEFORE - 1 ||
-                    index === activeRow + MOUNT_ROWS_AFTER + 1
-                  }
+                  prefetchRow={index === mountedRows.above || index === mountedRows.below}
                   rowIndex={index}
                   onOpen={openCard}
                   onPlay={playCardKey}

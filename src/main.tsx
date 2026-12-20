@@ -1,9 +1,10 @@
 import './polyfills';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AppRoot } from './app/AppRoot';
 import { initNavigation } from './app/nav';
+import { createQueryClient } from './app/queryClient';
 import { I18nProvider } from './i18n';
 import './styles/fonts.css';
 import './styles/tokens.css';
@@ -20,10 +21,7 @@ import './styles/subtitle-dialog.css';
 // Before the first render: focusable elements register with the service as they mount.
 initNavigation();
 
-// TV defaults: one retry, and no refetch when the window regains focus (the remote has no tabs).
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-});
+const queryClient = createQueryClient();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

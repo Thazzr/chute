@@ -10,14 +10,15 @@ import {
   type SpatialNavigationServiceOptions,
 } from '@noriginmedia/norigin-spatial-navigation';
 import { NavAdapter } from './adapter';
+import { startArrowPace } from './arrowPace';
+import { NAV_KEYS } from './keys';
 import { clearPointerFocus, markPointerFocus, startOriginTracking } from './origin';
 import { startWheelNavigation } from './wheel';
 
 /** Options of the service (key handling, layout measuring); tests pass a fake layout. */
 export type NavigationOptions = Partial<SpatialNavigationServiceOptions>;
 
-/** Remote keys the library handles. Back is not among them: the screen stack owns it. */
-export const NAV_KEYS = { left: 37, up: 38, right: 39, down: 40, enter: 13 } as const;
+export { NAV_KEYS };
 
 const TEXT_FIELD_KEYS: readonly number[] = [NAV_KEYS.left, NAV_KEYS.right, NAV_KEYS.enter];
 
@@ -52,6 +53,9 @@ export function initNavigation(options: NavigationOptions = {}): void {
             if (given) Object.assign(this, given);
           }
         };
+  // Before the library: it decides a press inside its own keydown listener, which must find the
+  // repeat flag of that press already set (listeners of one target run in the order added).
+  const stopPace = startArrowPace();
   init({
     shouldFocusDOMNode: true,
     domNodeFocusOptions: { preventScroll: true },
@@ -65,6 +69,7 @@ export function initNavigation(options: NavigationOptions = {}): void {
   const stopWheel = startWheelNavigation();
   teardown = () => {
     stopWheel();
+    stopPace();
     stopOrigin();
     window.removeEventListener('keydown', guardTextField, true);
     destroy();

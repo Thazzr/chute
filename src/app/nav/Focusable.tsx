@@ -7,6 +7,7 @@ import {
   type InputHTMLAttributes,
 } from 'react';
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowDirection } from './arrows';
 import { FrameContext } from './ScreenFrame';
 import { getCurrentFocusKey, setFocus, setFocusFromPointer } from './init';
@@ -47,7 +48,9 @@ function useNavItem<E extends HTMLElement>({
     focusable: !disabled,
     onEnterPress: () => click.current(),
     // False keeps the library from searching when a group above decided the press (arrows.ts).
-    onArrowPress: (direction) => arrowRef.current?.(direction as ArrowDirection, focusKey) !== true,
+    // A dropped repeat (a held key, see arrowPace.ts) is decided like a handled press: no search.
+    onArrowPress: (direction) =>
+      admitArrowStep() && arrowRef.current?.(direction as ArrowDirection, focusKey) !== true,
     onFocus: () => focused.current(),
   });
 

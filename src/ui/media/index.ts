@@ -53,3 +53,5 @@ export { CardPrefsProvider, useSpoilerSettings } from './CardPrefs';
 export type { SpoilerSettings } from './spoilers';
 export { thumbhashColor, thumbhashPreview } from './thumbhash';
 export { useMediaUrl } from './useMediaUrl';
+export { MAX_MOUNTED_ROWS, ROW_IDLE_MS, useRowWindow } from './useRowWindow';
+export type { RowWindow } from './useRowWindow';

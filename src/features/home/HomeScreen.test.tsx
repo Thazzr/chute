@@ -17,6 +17,7 @@ import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
 import { FocusIndexMemory, cardFocusKey, type CatalogItem } from '../../ui/media';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
+import { createQueryClient } from '../../app/queryClient';
 import { spySpatialSearch } from '../../app/nav/testing';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_REST_MS } from './Hero';
@@ -506,5 +507,39 @@ describe('HomeScreen: removing from Continue Watching', () => {
       expect(document.querySelector(`[data-focus-key="${key('cw', 'e2')}"]`)).not.toBeNull(),
     );
     expect(calls.rows).toHaveLength(2);
+  });
+});
+
+describe('HomeScreen: coming back after a long time away', () => {
+  const HOUR_MS = 60 * 60 * 1000;
+
+  it('shows the rows it read before in the first render, and reads them again in the background', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const calls = serveHome(server, { sections: [homeSection('a', 2)] });
+      const queryClient = createQueryClient();
+      // The fake clock is driven by hand: waitFor would wait on a timer that never fires.
+      const until = async (done: () => boolean) => {
+        for (let i = 0; i < 100 && !done(); i += 1) {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(20);
+          });
+        }
+        expect(done()).toBe(true);
+      };
+      const first = setup(new FocusIndexMemory(), queryClient);
+      await until(() => screen.queryByTestId('row-a') !== null);
+      first.unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
+      });
+
+      setup(new FocusIndexMemory(), queryClient);
+      expect(screen.queryByTestId('home-loading')).toBeNull();
+      expect(screen.getByTestId('row-a')).toBeInTheDocument();
+      await until(() => calls.lists.length === 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

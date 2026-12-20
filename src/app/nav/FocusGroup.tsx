@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowHandler } from './arrows';
 import { getCurrentFocusKey } from './init';
 
@@ -70,6 +71,8 @@ export function FocusGroup({
   } = useFocusable<unknown, HTMLDivElement>({
     focusKey,
     focusable: enterable,
+    // Only asked while the group itself holds the focus (no focusable child): the same pace rule.
+    onArrowPress: admitArrowStep,
     // The service also reports focus that moved to a child; only the group itself counts here.
     onFocus: onFocusSelf
       ? () => {
