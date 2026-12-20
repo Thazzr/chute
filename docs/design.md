@@ -66,11 +66,19 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 - **Back:** goes one step back; on the entry screen it opens the exit popup ("Exit the app?" – Exit / Cancel, Cancel focused), Exit calls `platform.exitApp()`.
 - **Loading:** skeletons shaped like the layout they replace; a spinner only inside buttons and the player.
 
+## Icon and mark
+
+The mark is a play triangle made of three brush strokes, pulled from top to bottom: a long blue one, a shorter red one and a short orange one, in Silo's three colours (user decisions 2026-12-20). It is painted, not drawn: flat, matte paint in a few tones per colour, ragged where the brush lands and thinning out where it runs dry. Silo's own logo, wordmark and icons are not used.
+
+- **Files:** the launcher icons `public/icon.png` (80×80) and `public/largeIcon.png` (130×130) on a calm night-blue tile, and the masters in `art/`: `icon-1024.png` (full detail), `icon-small-1024.png` (simplified, with fewer and bolder streaks; the two launcher icons are scaled from it), `icon-256.png` (scaled from the full-detail master, for the README), `mark.png` (the mark alone on a transparent ground) and `mark-splash.png` (the mark as it stands on the start screen).
+- The pictures are artwork: nothing in the repository regenerates them, and the bundle check holds the launcher icons to their sizes. A new size is scaled from a master, the small ones from the simplified master.
+- On black the mark stands without its tile (start screen); on anything else it keeps the tile.
+
 ## Start screen
 
 One picture, shown twice: by webOS while the app loads (`public/splash.png`, the `splashBackground` of `appinfo.json`) and by the boot view in `index.html`, which is on screen from the first paint until React's first commit replaces it. The hand-over must not be visible, so `e2e/boot.spec.ts` compares the two pixel for pixel.
 
-- **Picture** (1920×1080, `npm run splash`): black; the play mark, a triangle in `#ededed` with its corners at (923, 379), (923, 511) and (1033, 445); the name in Inter 500 at 64 px, centred, on the line from y 571 to 635; a bar of 320×6 px at (800, 695) with a 3 px radius, its track `#242424` and its fill `#ededed`, 128 px wide at the left end. No other text (LG: as little text as possible on a splash).
+- **Picture** (1920×1080, `npm run splash`): black; the mark (`art/mark-splash.png`, 91×132 px, shown unscaled with its top left at (927, 380), which puts its painted centre at x 960, y 445); the name in Inter 500 at 64 px, centred, on the line from y 571 to 635; a bar of 320×6 px at (800, 695) with a 3 px radius, its track `#242424` and its fill `#ededed`, 128 px wide at the left end. No other text (LG: as little text as possible on a splash).
 - **Boot view:** the picture scaled to the viewport, and over its bar the same bar with the fill sliding to the right end and back. Only `transform` moves, on a layer of its own, so it keeps running while the bundle loads. It is decorative (`aria-hidden`).
 - The geometry stands in two places, `scripts/generate-splash.mjs` and the inline style of `index.html`; change both together.
 

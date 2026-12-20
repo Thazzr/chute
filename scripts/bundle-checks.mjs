@@ -90,6 +90,30 @@ export function checkNoServiceTests(fileNames) {
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+/** Width and height from the IHDR chunk, or null when the buffer is not (the start of) a PNG. */
+function pngSize(header) {
+  // IHDR follows the 8-byte signature: length and type (8 bytes), then width and height.
+  if (header.length < 24 || !header.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
+  return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+}
+
+/**
+ * Checks that the file appinfo.json names under `field` is in dist and is a PNG of the given size.
+ * @param {Record<string, string | undefined>} appinfo
+ * @param {string[]} fileNames paths of all files in dist, relative to dist
+ * @param {(name: string) => Buffer} readDistFile
+ */
+function checkPicture(appinfo, field, width, height, fileNames, readDistFile) {
+  const name = appinfo[field];
+  if (name === undefined) return [`appinfo.json has no ${field}`];
+  if (!fileNames.includes(name)) return [`${field} "${name}" is not in dist`];
+  const size = pngSize(readDistFile(name));
+  if (size === null) return [`${field} "${name}" is not a PNG`];
+  return size.width === width && size.height === height
+    ? []
+    : [`${field} "${name}" is ${size.width}x${size.height}, it must be ${width}x${height}`];
+}
+
 /**
  * LG shows `splashBackground` while the app loads: it must be set, be in dist, and be a
  * 1920x1080 PNG.
@@ -98,19 +122,19 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
  * @param {(name: string) => Buffer} readDistFile
  */
 export function checkSplash(appinfo, fileNames, readDistFile) {
-  const name = appinfo.splashBackground;
-  if (name === undefined) return ['appinfo.json has no splashBackground'];
-  if (!fileNames.includes(name)) {
-    return [`splashBackground "${name}" is not in dist`];
-  }
-  const header = readDistFile(name);
-  // IHDR follows the 8-byte signature: length and type (8 bytes), then width and height.
-  if (header.length < 24 || !header.subarray(0, 8).equals(PNG_SIGNATURE)) {
-    return [`splashBackground "${name}" is not a PNG`];
-  }
-  const width = header.readUInt32BE(16);
-  const height = header.readUInt32BE(20);
-  return width === 1920 && height === 1080
-    ? []
-    : [`splashBackground "${name}" is ${width}x${height}, it must be 1920x1080`];
+  return checkPicture(appinfo, 'splashBackground', 1920, 1080, fileNames, readDistFile);
+}
+
+/**
+ * The launcher shows `icon` (80x80) and `largeIcon` (130x130): both must be set, be in dist and
+ * be PNGs of exactly that size.
+ * @param {{ icon?: string, largeIcon?: string }} appinfo
+ * @param {string[]} fileNames paths of all files in dist, relative to dist
+ * @param {(name: string) => Buffer} readDistFile
+ */
+export function checkIcons(appinfo, fileNames, readDistFile) {
+  return [
+    ...checkPicture(appinfo, 'icon', 80, 80, fileNames, readDistFile),
+    ...checkPicture(appinfo, 'largeIcon', 130, 130, fileNames, readDistFile),
+  ];
 }

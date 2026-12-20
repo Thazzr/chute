@@ -17,7 +17,6 @@
     "perf:scroll": "vite build --mode perf && playwright test -c playwright.perf.config.ts",
     "verify": "pwsh -NoProfile -File tools/verify.ps1",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "icons": "node scripts/generate-icons.mjs",
     "splash": "node scripts/generate-splash.mjs",
     "package": "ares-package dist service -o out -n",
     "tv:deploy": "node scripts/tv-deploy.mjs",

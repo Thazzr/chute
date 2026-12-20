@@ -7,6 +7,7 @@ import {
   checkHtml,
   checkNoServiceTests,
   checkServiceIds,
+  checkIcons,
   checkSplash,
   checkVersions,
   serviceSourceFiles,
@@ -60,7 +61,9 @@ if (existsSync(appinfoPath)) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'));
   appId = appinfo.id;
   violations.push(...checkVersions(appinfo.version, pkg.version));
-  violations.push(...checkSplash(appinfo, files, (name) => readFileSync(join(dist, name))));
+  const readDistFile = (name) => readFileSync(join(dist, name));
+  violations.push(...checkSplash(appinfo, files, readDistFile));
+  violations.push(...checkIcons(appinfo, files, readDistFile));
 }
 
 const jsFiles = files.filter((name) => name.endsWith('.js'));

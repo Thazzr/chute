@@ -4,6 +4,7 @@ import {
   checkHtml,
   checkNoServiceTests,
   checkServiceIds,
+  checkIcons,
   checkSplash,
   checkVersions,
   serviceSourceFiles,
@@ -196,5 +197,67 @@ describe('checkSplash', () => {
     expect(
       checkSplash({ splashBackground: 'splash.png' }, ['splash.png'], small).join('\n'),
     ).toContain('1280x720');
+  });
+});
+
+describe('checkIcons', () => {
+  function png(width: number, height: number, signature = '89504e470d0a1a0a'): Buffer {
+    const header = Buffer.alloc(24);
+    Buffer.from(signature, 'hex').copy(header);
+    header.writeUInt32BE(width, 16);
+    header.writeUInt32BE(height, 20);
+    return header;
+  }
+  const appinfo = { icon: 'icon.png', largeIcon: 'largeIcon.png' };
+  const files = ['icon.png', 'largeIcon.png'];
+  const read = (name: string) => (name === 'icon.png' ? png(80, 80) : png(130, 130));
+
+  it('accepts an 80x80 icon and a 130x130 largeIcon', () => {
+    expect(checkIcons(appinfo, files, read)).toEqual([]);
+  });
+
+  it('rejects an icon of the wrong width', () => {
+    const wide = (name: string) => (name === 'icon.png' ? png(81, 80) : png(130, 130));
+    expect(checkIcons(appinfo, files, wide)).toEqual([
+      'icon "icon.png" is 81x80, it must be 80x80',
+    ]);
+  });
+
+  it('rejects a largeIcon of the wrong height', () => {
+    const tall = (name: string) => (name === 'icon.png' ? png(80, 80) : png(130, 131));
+    expect(checkIcons(appinfo, files, tall)).toEqual([
+      'largeIcon "largeIcon.png" is 130x131, it must be 130x130',
+    ]);
+  });
+
+  it('rejects a file that is not a PNG', () => {
+    const jpeg = (name: string) =>
+      name === 'icon.png' ? png(80, 80, 'ffd8ffe000104a46') : png(130, 130);
+    expect(checkIcons(appinfo, files, jpeg)).toEqual(['icon "icon.png" is not a PNG']);
+  });
+
+  it('rejects an icon that is not in dist', () => {
+    expect(checkIcons(appinfo, ['largeIcon.png'], read)).toEqual([
+      'icon "icon.png" is not in dist',
+    ]);
+  });
+
+  it('rejects an appinfo.json without icon', () => {
+    expect(checkIcons({ largeIcon: 'largeIcon.png' }, files, read)).toEqual([
+      'appinfo.json has no icon',
+    ]);
+  });
+
+  it('rejects an appinfo.json without largeIcon', () => {
+    expect(checkIcons({ icon: 'icon.png' }, files, read)).toEqual([
+      'appinfo.json has no largeIcon',
+    ]);
+  });
+
+  it('rejects the 80x80 picture given as largeIcon', () => {
+    const same = { icon: 'icon.png', largeIcon: 'icon.png' };
+    expect(checkIcons(same, ['icon.png'], read)).toEqual([
+      'largeIcon "icon.png" is 80x80, it must be 130x130',
+    ]);
   });
 });

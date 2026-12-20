@@ -9,6 +9,7 @@ import { distIndexPath, distIndexUrl } from './paths.ts';
 
 const publicSplashPath = distIndexPath.replace(/dist\/index\.html$/, 'public/splash.png');
 const distSplashPath = distIndexPath.replace(/index\.html$/, 'splash.png');
+const markPath = distIndexPath.replace(/dist\/index\.html$/, 'art/mark-splash.png');
 
 /** Raw RGBA of a PNG, decoded on a canvas of a script-enabled page. */
 async function decode(browser: Browser, png: Buffer) {
@@ -152,8 +153,8 @@ test('the generator page has the designed values', async ({ browser }) => {
     const style = (selector, ...names) =>
       names.map((name) => getComputedStyle(document.querySelector(selector))[name]);
     return {
-      points: document.querySelector('polygon').getAttribute('points'),
-      polygonFill: document.querySelector('polygon').getAttribute('fill'),
+      markBox: box('.mark'),
+      markNatural: [document.querySelector('.mark').naturalWidth, document.querySelector('.mark').naturalHeight],
       nameText: document.querySelector('.name').textContent,
       nameStyle: style('.name', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'color', 'textAlign'),
       family: getComputedStyle(document.querySelector('.name')).fontFamily,
@@ -168,8 +169,8 @@ test('the generator page has the designed values', async ({ browser }) => {
   })()`)) as Record<string, unknown>;
   await page.close();
   expect(design).toEqual({
-    points: '923,379 923,511 1033,445',
-    polygonFill: '#ededed',
+    markBox: [927, 380, 91, 132],
+    markNatural: [91, 132],
     nameText: 'Chute',
     nameStyle: ['64px', '500', '64px', '0.64px', 'rgb(237, 237, 237)', 'center'],
     family: expect.stringMatching(/^Inter\b/),
@@ -209,4 +210,22 @@ test('public/splash.png is the generator output', async ({ browser }) => {
   // Text anti-aliasing may differ between machines, so the name's box gets a tolerance.
   expect(outside).toBe(0);
   expect(insideDiffering / insideTotal).toBeLessThanOrEqual(0.1);
+});
+
+test('the splash shows the mark file unscaled at its box', async ({ browser }) => {
+  const markFile = readFileSync(markPath);
+  const mark = await decode(browser, markFile);
+  const splash = await decode(browser, readFileSync(publicSplashPath));
+  const width = markFile.readUInt32BE(16);
+  const height = markFile.readUInt32BE(20);
+  expect([width, height]).toEqual([91, 132]);
+  let differing = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = ((380 + y) * 1920 + 927 + x) * 4;
+      const from = (y * width + x) * 4;
+      if (splash.pixels.compare(mark.pixels, from, from + 4, at, at + 4) !== 0) differing++;
+    }
+  }
+  expect(differing).toBe(0);
 });

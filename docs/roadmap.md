@@ -259,7 +259,8 @@ LG Content Store:
 
 - 🟨 A name and icon of its own, following the Silo trademark policy.
   - ✅ Name: **Chute** (user decision 2026-12-20), with the repository `Thazzr/chute` and the app ID `io.github.thazzr.chute`. Checked by web search only; before submitting, check the trademark registers and ask the Silo team (trademark@siloserver.org).
-  - ⬜ Icon: a play triangle of three brush strokes in Silo's blue, red and orange (in work with the user); it replaces `icon.png`, `largeIcon.png` and the mark on the start screen.
+  - ✅ Icon and mark: a play triangle of three painted brush strokes in Silo's blue, red and orange (user decision 2026-12-20), as the launcher icons and on the start screen; masters in `art/` (see [design](design.md#icon-and-mark)).
+  - ⬜ The loading cue of the start screen as a painted stroke in the mark's colours instead of the bar (user idea 2026-12-20; artwork in work).
   - The start screen carries the name too: `npm run splash` renders the picture anew
 - ⬜ LG QA requirements built in from the start: 5-way navigation and Magic Remote pointer everywhere, a selection effect on every object, exit popup on Back at the entry page, loading cues, 75 px targets and 20 px text at 1080p
 - ⬜ `requiredACG` in `appinfo.json` with exactly the ACG groups the app and its service use (LG's list, read 2026-12-20: `systemconfig.query` for `getSystemInfo`, `application.launcher` for handing a trailer to the YouTube app; open is what happens to the config service, see *Hardening*)

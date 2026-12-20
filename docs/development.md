@@ -107,7 +107,6 @@ Between releases, every CI run keeps the package it built as the artifact `ipk` 
 | `npm run test:mutation` | the mutation run with [StrykerJS](https://stryker-mutator.io); hours for all files, `STRYKER_SHARD=3/24` runs one of the 24 shards the CI uses |
 | `npm run openapi:update` | refreshes the slim Silo API spec from `SILO_SERVER` (no address is stored) |
 | `npm run generate:api` | regenerates the typed API client from `openapi/silo-v2.json` |
-| `npm run icons` | regenerates the app icons |
 | `npm run splash` | renders the start screen picture `public/splash.png` with Playwright's Chromium (see [design](design.md#start-screen)) |
 
 ## Tests and quality checks
