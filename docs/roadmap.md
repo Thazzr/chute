@@ -10,7 +10,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 
 - ✅ Project scaffold: Vite, React, TypeScript, ESLint/Prettier, Vitest, Playwright, i18n basics
 - ✅ Tooling: `tools/verify.ps1` with self-tests, `tools/update-changelog.ps1`, webOS CLI
-- 🟨 Build for webOS 6: one classic script, Chromium 79 syntax, polyfills; `appinfo.json`, placeholder icons (runs on webOS 24; webOS 6 not yet tested on hardware)
+- 🟨 Build for webOS 6: one classic script, Chromium 79 syntax, polyfills; `appinfo.json`, placeholder icons (runs on webOS 24; webOS 6 not yet tested on hardware, and the styles are not safe for Chromium 79 yet, see *Hardening*)
 - ✅ Install and launch the app on the TV (webOS 24, 2026-11-08)
 - ✅ CORS test on the TV: webOS does not enforce CORS for the packaged app, so the app talks to Silo directly; the JS service works as a fallback (Node v16 on webOS 24)
 - ✅ Generated API client from Silo's OpenAPI, transport layer, required headers, token refresh
@@ -147,6 +147,20 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
   - 🟨 the subtitle appearance as the web's dialog, saved for the profile on all devices as the web app does
 - ❌ Sleep timer: dropped (user decision 2026-11-10). LG TVs have a sleep timer of their own, and the progress reported every 10 s keeps the resume point when the TV turns off.
 
+## Hardening – older TVs and store permissions (before Phase 4)
+
+Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
+
+- ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS passes through as written:
+  - flex `gap` (Chrome 84) is used throughout the styles and gets a stand-in where the engine lacks it
+  - the one `:is()` selector (Chrome 88) is written out
+  - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `aspect-ratio`, `:is()`, `:where()`, `:focus-visible`, `:has()`)
+- ⬜ HDR and Dolby Vision detection that survives `requiredACG`: a TV probe with the field declared shows which Luna calls still answer. Hopper reports that webOS 26 refuses the config service to an app that declares the field, and LG lists no group for that service. Where the engine knows the `dynamic-range` media query it becomes the fallback, and the device profile claims nothing the TV did not confirm
+- ⬜ The stored refresh token encrypted with WebCrypto: AES-GCM under a non-extractable key kept in IndexedDB. It needs no Luna call and no ACG group, so it works on every webOS version (see *Release*)
+- ⬜ Start and seek times measured on the TV and held against budgets before each release: cold launch, opening a title, the start of direct play and of HLS, a seek, held arrow keys on Home
+- ⬜ To investigate: the TV's own HLS player once more. Our probe on webOS 26 found that it cannot read Silo's transcode playlists (`EXT-X-DEFINE`); Hopper plays Silo's HLS through it on webOS 22 and measured a start of 4.4–5.0 s there, against 7.2–11.8 s through hls.js. Our hls.js start is measured first
+- ⬜ To investigate: what happens when the Home key hides the app during playback. Today it pauses and reports; webOS may end a hidden app without notice, and a session left paused runs into the server's paused timeout
+
 ## Phase 4 – Personal and discovery (target v0.5.0)
 
 - ⬜ "For You" with the server's recommendation rows
@@ -154,6 +168,8 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 - ⬜ Shuffle for a library, collection, series and season, where the server offers that scope. Silo has no shuffle for box sets or people. (Moved from Phase 3, user decision 2026-11-13.)
 - ⬜ Search and download subtitles through the server's subtitle providers, in the player's Subtitles menu. (Moved from Phase 3, user decision 2026-11-13.)
 - ⬜ Watchlist, favorites and history pages, each with removal (marking watched, favourites, ratings and the watchlist on the detail page come with the detail pages in Phase 2)
+- ⬜ Card actions on a held OK (user decision 2026-12-20): holding OK on a card opens its actions (mark watched, favourite, watchlist), the TV's stand-in for the web's hover buttons
+- ⬜ The time of day in the top bar, beside the avatar, in the profile's `ui.time_format` (user decision 2026-12-20; the web app has none)
 - ⬜ Requests, when the server offers them:
   - Discover rows
   - request, cancel, notify me
@@ -177,9 +193,11 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 - ⬜ Watch Party: host and join rooms, host-pick and vote rooms, synchronized playback
 - ⬜ Edit home rows
 - ⬜ Notifications
+- ⬜ Screensaver (user decision 2026-12-20): after some minutes without a key press, artwork from the library instead of a standing screen. Never during playback; any key or pointer movement closes it without acting on the screen behind it. First check what webOS's own screensaver already does for an app that shows a still screen
+- ⬜ Diagnostics and "Report a problem" (user decision 2026-12-20): a log that stays on the TV and can be read there, and a QR code to the issue form that carries the app version and the TV model, never titles, server addresses or tokens
 - ⬜ Music and audiobooks with an audio player of their own
 - ⬜ Launch parameters and deep links (e.g. straight to a title); presence in the LG home launcher
-- ⬜ To investigate: remote control from the Silo phone app (SiloControl) and sign-in through the phone app. Both need network services a webOS app may not be allowed to provide.
+- ⬜ Remote control from the Silo phone app (SiloControl) and sign-in through the phone app. It is feasible on webOS: Hopper ships a JS service that advertises the TV over mDNS and takes the phone's connection, unencrypted on the home network as with Silo's Roku app. It stays in Phase 5 (user decision 2026-12-20); whether LG's review accepts such a service is still open. A service of ours follows the JS service rules in `CLAUDE.md` and asks the viewer before a phone may control the TV
 
 ## Phase 6 – Samsung Tizen port (after the LG release)
 
@@ -220,12 +238,12 @@ LG Content Store:
 - ⬜ JS service secured: callable only by this app, no requests to the TV itself or link-local addresses
 - 🟨 Tokens stored as protected as the platform allows; no credentials in source or file names
   - done (2026-11-10): the access token lives in memory only, only the refresh token is stored; HLS through hls.js and subtitle sidecars authenticate with a header instead of `token=` in the URL (direct play keeps it, a media element cannot send headers). TV 2026-11-10: the sign-in survived the update to the new storage format, and a longer HLS session with pause and resume played through
-  - open: encrypt the stored refresh token with keymanager3 on webOS 24+ (ACG group `securitykey.operation`), after a TV probe
+  - open: encrypt the stored refresh token with WebCrypto (see *Hardening*); keymanager3 on webOS 24+ (ACG group `securitykey.operation`) only if a TV probe shows that it protects more
 - ⬜ Seller Lounge account (individual or corporate seller)
-- ⬜ Demo Silo server for LG's testers: reachable from the internet, with a reviewer account and legally shareable content (e.g. Blender open movies)
-- ⬜ Privacy policy (what the app stores on the TV and sends to the user's own server)
+- ⬜ Demo Silo server for LG's testers: reachable from the internet, with a reviewer account and legally shareable content (e.g. Blender open movies). Candidate: Silo's public demo server, which Hopper's submission names as its reviewer server; ask its operator first
+- ⬜ Privacy policy (what the app stores on the TV and sends to the user's own server) and a support page as the seller contact, both published with GitHub Pages
 - ⬜ Submission material: screenshots, UX scenario, filled-in self-checklist (always the current form from Seller Lounge)
-- ⬜ Device tests on as many webOS versions as possible (6, 22, 23, 24, 25)
+- ⬜ Device tests on as many webOS versions as possible (6, 22, 23, 24, 25). Known risk to check on webOS 22: Hopper reports that Media Source Extensions refuse Dolby audio (AC-3, E-AC-3) there in a buffer shared with video, which is how hls.js plays it
 - ✅ For sideloading meanwhile: [`docs/install.md`](install.md) walks users through Developer Mode and installing a release with webOS Dev Manager, without a command line, including how to keep Developer Mode from expiring; installing from source is in [`docs/development.md`](development.md#install-it-on-a-tv)
 
 ## Where the TV differs from Silo's web app
@@ -233,7 +251,7 @@ LG Content Store:
 The app follows the web app wherever a TV allows it (user decision 2026-11-11). These differences are forced by the remote, the distance or the TV's engine:
 
 - **A top bar, not a sidebar:** the web navigates through a left sidebar; the TV keeps its tabs in a bar that floats over the top of the content and leaves with it, since a remote reaches a row of tabs above the content in one press.
-- **No hover:** cards have no play disc and no More button (whether a remote key should offer the web's card actions is still open); OK on a card opens its page and the remote's Play key plays it. Rows have no scroll arrows; the focus moves them.
+- **No hover:** cards have no play disc and no More button; a held OK will open a card's actions (Phase 4, user decision 2026-12-20). OK on a card opens its page and the remote's Play key plays it. Rows have no scroll arrows; the focus moves them.
 - **Popovers become list dialogs** with 75 px rows (the More menu, the resume question, later the track pickers); Back closes them.
 - **"Alle entdecken" is the last card of a row**, not a link beside the row title: a header link would need a focus stop of its own in every row.
 - **Breadcrumbs are text:** Back is the way back, so the crumbs on season and episode pages are not focusable.
@@ -249,6 +267,7 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **No blur or filters:** glass surfaces are opaque; spoiler protection blurs with a ThumbHash picture instead of a CSS filter.
 - **Card badges in one look:** the profile's badge style (classic, pill, plate, …) only decides whether a badge shows its icon; every badge is drawn in one style with 20 px text. Brand wordmarks (Dolby Vision, Dolby Atmos, HDR10, AV1) stay text, because the app's icons come from Lucide only.
 - **Playback speed** is left out (see Phase 3): the TV's video element cannot play at another speed cleanly.
+- **Extras of a TV app** that the web app has no counterpart for (user decision 2026-12-20): the time of day in the top bar, a screensaver, and diagnostics with "Report a problem" on the TV.
 
 ## Deliberately not planned
 
@@ -259,4 +278,4 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **Downloads** and offline playback
 - **Live TV**, DVR, IPTV: Silo rules these out on principle
 - **Browser sign-in** via OIDC/OAuth on the TV, and account sign-up. Code sign-in covers those accounts, because the confirmation happens in the phone's browser.
-- **Server discovery on the network** (mDNS): a webOS web app cannot do it; the server address is entered.
+- **Server discovery on the network** (mDNS): a webOS web app cannot browse for servers; the server address is entered. (The other direction, a phone finding the TV, is in Phase 5.)

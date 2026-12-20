@@ -76,8 +76,9 @@ Early development; there is no release yet. The goal is a listing in the LG Cont
 | 1 · Foundation | servers, sign-in, profiles, app shell, TV navigation | 🟨 on the TV (all flows, 2026-11-11); loading, empty and error states still to finish |
 | 2 · Browse | home, libraries, detail pages, search, person pages, extras | 🟨 mostly on the TV; the detail pages after Silo's web app and the featured hero are built and partly checked there; AI translation still to check |
 | 3 · Player | playback, the overlay after Silo's web player, skips, quality, audio and subtitles, Up Next and the end screen | 🟨 released in v0.4.0; on the TV (2026-11-13): direct play with seeking, HLS, auto-play and the end screen; HDR titles still to check |
-| 4 · Personal | For You, calendar, watchlist, requests, profile settings, shuffle, subtitle search | ⬜ planned |
-| 5 · Extras | Watch Party, notifications, music and audiobooks | ⬜ planned |
+| Hardening | styles for the oldest TVs (Chromium 79), HDR detection under store permissions, an encrypted sign-in, measured start times | ⬜ next, before Phase 4 |
+| 4 · Personal | For You, calendar, watchlist, requests, profile settings, shuffle, subtitle search, card actions on a held OK | ⬜ planned |
+| 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics, the phone app as a remote | ⬜ planned |
 | 6 · Samsung Tizen | the same app for Samsung TVs | ⬜ after the LG release |
 
 Every feature and its state: [roadmap](docs/roadmap.md).

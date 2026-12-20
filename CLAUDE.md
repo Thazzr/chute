@@ -14,7 +14,8 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - **References** (read for behaviour, do not copy code):
   - `Silo-Server/silo-server`: API docs in `docs/*-api.md` and `docs/architecture/`, the OpenAPI file `contracts/api/v2/openapi.json`, and the React web client in `web/src`.
   - `Silo-Server/silo-roku`: the native Roku client. Its `docs/spec.md` is the best reference for how a TV client behaves.
-  - Both are AGPL-3.0-or-later and owned by Silo Media L.L.C. **No code is copied from them.** The store build should carry only code this project owns, so that distributing it under LG's store terms cannot conflict with someone else's copyleft. Reading them to understand the API and the behaviour is fine.
+  - `wjbeckett/hopper-webos` ("Hopper"): another webOS client for Silo. Its `docs/PERFORMANCE.md`, `docs/DECISIONS.md` and the webOS notes in its `CLAUDE.md` record findings from a webOS 22 TV. A finding from there counts here once our own TV or a test confirms it.
+  - All three are AGPL-3.0-or-later (Silo's two are owned by Silo Media L.L.C.). **No code is copied from them.** The store build should carry only code this project owns, so that distributing it under LG's store terms cannot conflict with someone else's copyleft. Reading them to understand the API and the behaviour is fine.
 - **Test server and dev account:** both are named in `CLAUDE.local.md`. The test server is the user's real server. Work only with the dev account, which has no admin rights, never with the user's main account.
 - **Test device:** an LG TV from model year 2021 or later in Developer Mode. The user sets it up once with `ares-setup-device`; only the user types its passphrase.
 
@@ -107,6 +108,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Vite builds with `build.target: 'chrome79'`, which lowers `?.`/`??` and class fields.
   - `es-check es2019` checks the built bundle in the gate.
 - **APIs newer than Chromium 79** (`Array.prototype.at`, `Object.hasOwn`, `structuredClone`, `String.prototype.replaceAll`, `Promise.any`, …) come from `core-js/stable`, imported first in `src/polyfills.ts`. Web APIs that core-js does not cover (e.g. `Intl.DisplayNames`, `AbortSignal.timeout`) must not be used without a check against Chrome 79 and a fallback.
+- **CSS newer than Chromium 79** is not lowered by the build: flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio`, `:is()` and `:where()` (88) and `:has()` (105) need a stand-in or stay out. The existing styles still use flex `gap` without one; the stand-in and the gate check are planned in `docs/roadmap.md` → *Hardening*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
   - The bundle check fails on `type="module"`, `crossorigin`, absolute paths or more than one JS file.
