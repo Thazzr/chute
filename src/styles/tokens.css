@@ -18,6 +18,8 @@
   --focus-ring-width: 4px;
   --error: #ff6961;
   --warning: #f4c869;
+  /* The bar on the player's server notice (an administrator's message); the warning tone uses --warning. */
+  --notice-info: #7cc4f5;
   --danger: #ff453a;
   --progress: #ffffff;
   --progress-track: rgba(0, 0, 0, 0.6);

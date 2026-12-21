@@ -20,6 +20,7 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 | `--focus-ring` | 4 px `rgba(255, 255, 255, 0.7)` inside the edge | focused cards |
 | `--accent` | none by default; the server's branding accent when it keeps 4.5:1 contrast on `--bg` | small highlights only, never the only focus cue |
 | `--error` / `--warning` / `--danger` | `#FF6961` / `#F4C869` / `#FF453A` | messages, sign out |
+| `--notice-info` | `#7CC4F5` | the edge of a server message's card in the player; a warning's card uses `--warning` |
 | `--progress` | fill `#FFFFFF` (or the server accent when it passes the contrast rule) on a track of `rgba(0, 0, 0, 0.6)` with a 1 px `rgba(255, 255, 255, 0.35)` outline, 6 px high, radius 3 px, inset 10 px from the left, right and bottom edge of the artwork | progress on cards and in the player – it must stay visible on bright artwork (TV test 2026-11-09: a 4 px light bar on the edge of bright posters was almost invisible) |
 | `--radius-card` | 16 px | every card and still, as in Silo's web app (`rounded-xl`) |
 | `--font` | Inter (OFL), bundled: Regular 400, Medium 500, SemiBold 600, Bold 700 | everything; tabular digits for timecodes |
@@ -94,6 +95,8 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
   - The buffering prompt ("Lower quality" / "Keep quality") and the undo pill ("Restore quality") hold the focus for 15 s, with a countdown line along their bottom edge that freezes while playback is paused (user decision 2026-11-11).
 - **Menus and the Info panel** are slightly translucent `--surface-raised`. An applied pick closes the menu with the focus back on its button.
 - **Paused too long:** when the server ends a session that stayed paused too long, a notice takes the player's place: one sentence in the normal text colour (it is not an error, so no error colour and no details line), "Fortsetzen bei {time}" with the focus, and "Zurück" below it. OK, Play and Play/Pause continue where the viewer paused; Back leaves the player (user decision 2026-12-20).
+- **Messages from the server:** an administrator's message, and the server's notice that it restarts or shuts down, show as a card at the top centre inside the safe area, at most 900 px wide: a title (28 px, semibold, two lines at most) and the text under it (24 px, six lines at most) on an opaque dark surface, with a 6 px bar on its left edge in `--notice-info` for a message and `--warning` for a notice. It stays 8 s (the time stands while the app is hidden), fades by opacity, takes no focus and does not pause; a new one replaces it. It sits above the end screen too. The Exit button (top left) and the bar's title line (bottom) stay free.
+- **Ended by an administrator:** a notice in the player's place, like the paused-too-long one: the heading says that an administrator ended the session (or carries the server's own title), the reason stands under it when one was given, and "Zurück" has the focus; OK and Back leave the player.
 
 ## Settings
 

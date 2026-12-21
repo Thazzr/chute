@@ -1102,6 +1102,77 @@ h3 {
   transform: translateX(-50%);
 }
 
+/* A message from the server (playback control channel): a card at the top centre inside the safe
+   area. The bar's title line is at the bottom and Exit is top left, so nothing is covered. Above the
+   end screen (z-index 20). Shows and hides by opacity only; hidden, it paints nothing. */
+.server-notice {
+  position: fixed;
+  top: var(--safe-y);
+  left: 50%;
+  z-index: 30;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(900px, calc(100% - 2 * var(--safe-x)));
+  padding: 20px 32px 20px 38px;
+  pointer-events: none;
+  background: rgba(21, 23, 28, 0.96);
+  border-radius: var(--radius-control);
+  transform: translateX(-50%);
+  opacity: 1;
+  transition:
+    opacity 200ms ease-out,
+    visibility 0s linear 0s;
+  will-change: opacity;
+}
+
+.server-notice::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  content: '';
+  background: var(--notice-info);
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.server-notice[data-tone='warning']::before {
+  background: var(--warning);
+}
+
+.server-notice[data-visible='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    visibility 0s linear 200ms;
+}
+
+.server-notice-title,
+.server-notice-message {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+.server-notice-title {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+  -webkit-line-clamp: 2;
+}
+
+.server-notice-message {
+  margin-top: 8px;
+  font-size: 24px;
+  line-height: 1.3;
+  color: var(--text);
+  -webkit-line-clamp: 6;
+}
+
 /* The skip pill: bottom right inside the safe area; above the controls while they are open. The
    fill plays over the 5 s "Watch intro" stays (transform only). */
 .player-skip {

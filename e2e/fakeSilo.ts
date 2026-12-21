@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 // A fake Silo server on 127.0.0.1 with permissive CORS (like probe.spec.ts, a real server instead
 // of page.route(): Playwright does not apply the response-side CORS check to routed requests).
 // It speaks just enough of /api/v2 for the first flow: server check, device-code sign-in that is
@@ -1279,6 +1279,14 @@ export async function startFakeSilo(
           return send(200, { outcome: 'applied' });
         case 'DELETE /api/v2/playback/e2e-session':
           return send(200, { outcome: 'stopped' });
+        case 'POST /api/v2/playback/sessions/e2e-session/control/ws-ticket':
+          // The control socket's ticket: 43 base64url characters, as the app checks.
+          return send(200, {
+            ticket: 'e2e-control-ticket-e2e-control-ticket-e2e-0',
+            protocol: 'silo.playback-control.v2',
+            expires_in: 30,
+            max_connection_seconds: 3600,
+          });
         case 'GET /api/v2/stream/e2e-session':
           // The media never answers: the player keeps its loading cue.
           return;
@@ -1648,6 +1656,44 @@ export async function startFakeSilo(
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
+}
+
+/** The page's playback control socket, served by the test instead of a server. */
+export interface ControlSocketHandle {
+  /** What the app sent, parsed, in order (hello first). */
+  received: Record<string, unknown>[];
+  /** Whether the app closed the socket (or it was never opened). */
+  closed(): boolean;
+  /** Sends a frame to the app; fails when the app has not connected. */
+  send(frame: Record<string, unknown>): void;
+}
+
+/**
+ * Takes over the page's control WebSocket with Playwright's `routeWebSocket` (no server behind it).
+ * The hello and every answer are only recorded: the socket accepts whatever the app sends.
+ */
+export async function routeControlSocket(page: Page): Promise<ControlSocketHandle> {
+  const received: Record<string, unknown>[] = [];
+  let route: WebSocketRoute | null = null;
+  let closed = true;
+  await page.routeWebSocket(/\/api\/v2\/playback\/sessions\/[^/]+\/control\/ws$/, (ws) => {
+    route = ws;
+    closed = false;
+    ws.onMessage((message) => {
+      received.push(JSON.parse(String(message)) as Record<string, unknown>);
+    });
+    ws.onClose(() => {
+      closed = true;
+    });
+  });
+  return {
+    received,
+    closed: () => closed,
+    send: (frame) => {
+      if (!route) throw new Error('the app has not opened the control socket');
+      route.send(JSON.stringify(frame));
+    },
+  };
 }
 
 /** Closes every fake server this process started; each spec file registers it with `test.afterAll`. */

@@ -11,6 +11,8 @@ import {
   useServerKnowsSetting,
 } from '../features/settings/profileSettings';
 import { PausedTimeoutNotice } from './PausedTimeoutNotice';
+import { ServerEndedNotice } from './ServerEndedNotice';
+import { ServerNoticeCard, useServerNoticeShown } from './ServerNotice';
 import { BufferingPill } from './buffering/BufferingPill';
 import { useBufferingPill } from './buffering/useBufferingPill';
 import { HtmlVideoEngine } from './engine/HtmlVideoEngine';
@@ -238,6 +240,13 @@ export function PlayerScreen({
     return () => clearTimeout(handle);
   }, [noticeId]);
   const shownNotice = bufferingNotice && bufferingNotice.id !== goneNotice ? bufferingNotice : null;
+  // A message from the server; like the notices above it outlives the playing view.
+  const serverNoticeShown = useServerNoticeShown(playback.serverNotice);
+  // A server end that carries nothing to read (no administrator, no message) leaves as Back does.
+  const silentEnd = state.kind === 'endedByServer' && !state.admin && state.message === null;
+  useEffect(() => {
+    if (silentEnd) leave();
+  }, [silentEnd, leave]);
 
   if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
 
@@ -260,6 +269,18 @@ export function PlayerScreen({
         title={title}
         position={state.position}
         onContinue={() => playback.continueAt(state.position)}
+        onExit={onExit}
+      />
+    );
+  }
+
+  if (state.kind === 'endedByServer') {
+    // Nothing is drawn for a silent end: the effect above has left already.
+    return silentEnd ? null : (
+      <ServerEndedNotice
+        admin={state.admin}
+        title={state.title}
+        message={state.message}
         onExit={onExit}
       />
     );
@@ -351,6 +372,7 @@ export function PlayerScreen({
           onClose={leave}
         />
       ) : null}
+      <ServerNoticeCard notice={playback.serverNotice} shown={serverNoticeShown} />
     </>
   );
 }

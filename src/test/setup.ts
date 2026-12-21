@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { destroyNavigation, initNavigation } from '../app/nav';
 import { stopTiming } from '../playback/stopTiming';
+import { FakeSocket } from './fakeSocket';
 import { fakeLayout } from './navLayout';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded machine (parallel runs, the gate)
@@ -18,7 +19,12 @@ if (hasDom) HTMLMediaElement.prototype.load = () => undefined;
 
 // The spatial navigation service is a singleton; each test starts it fresh, with a fake layout.
 beforeEach(() => {
-  if (hasDom) initNavigation(fakeLayout);
+  if (hasDom) {
+    initNavigation(fakeLayout);
+    // The player's control channel opens a WebSocket; no test reaches a network with it.
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+  }
   // The playback stop waits 2 s after the unload in the app; tests do not (playbackStop.test.tsx does).
   stopTiming.delayMs = 0;
 });

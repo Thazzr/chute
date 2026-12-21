@@ -2,6 +2,7 @@
 // logic, in ./session) to a component and hands the screen its state and its player callbacks.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSilo } from '../app/SiloContext';
+import type { ServerNotice } from './control/commands';
 import type { PlayerEngine } from './engine/PlayerEngine';
 import type { StartIntent } from './resume';
 import type { BufferingMode } from './session/bufferingQuality';
@@ -38,6 +39,8 @@ const AUTO_PROFILE: ProfileQuality = { known: true, quality: 'auto' };
 export interface PlaybackSession {
   state: SessionState;
   mediaError: MediaFailure | null;
+  /** The latest message or notice the server sent over the control channel; null before any. */
+  serverNotice: ServerNotice | null;
   /** From the resume prompt: start over (`0`) or at another position, as given. */
   choose(position: number): void;
   /** From the resume prompt: continue at the resume point, rewound. */
@@ -81,6 +84,7 @@ export function usePlaybackSession(
   const [state, setState] = useState<SessionState>({ kind: 'loading' });
   const [buffering, setBuffering] = useState<BufferingView>(NO_BUFFERING_VIEW);
   const [mediaError, setMediaError] = useState<MediaFailure | null>(null);
+  const [serverNotice, setServerNotice] = useState<ServerNotice | null>(null);
   const controller = useRef<PlaybackController | null>(null);
   const ended = useRef(onEnded);
   useEffect(() => {
@@ -126,6 +130,7 @@ export function usePlaybackSession(
       bandwidthCap,
       buffering: bufferingSettings,
       onBuffering: setBuffering,
+      onNotice: setServerNotice,
       onState: setState,
       onMediaError: setMediaError,
       onEnded: () => ended.current?.(),
@@ -201,6 +206,7 @@ export function usePlaybackSession(
     () => ({
       state,
       mediaError,
+      serverNotice,
       choose,
       resume,
       continueAt,
@@ -225,6 +231,7 @@ export function usePlaybackSession(
     [
       state,
       mediaError,
+      serverNotice,
       choose,
       resume,
       continueAt,

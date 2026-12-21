@@ -11,6 +11,20 @@ export const INSTALLATION_ID = 'install-1';
 export const SESSION_ID = 'session-12345678-abcd';
 /** A recognisable access token, so tests can prove it never reaches the screen. */
 export const ACCESS_TOKEN = 'secret-access-token-xyz';
+/** A well-formed control-socket ticket: 43 base64url characters. */
+export const CONTROL_TICKET = 'Zm9vYmFyLXRpY2tldC0xMjM0NTY3ODkwYWJjZGVmZ2g';
+
+export function controlTicket(
+  overrides: Partial<S['PlaybackControlSocketTicket']> = {},
+): S['PlaybackControlSocketTicket'] {
+  return {
+    expires_in: 30,
+    max_connection_seconds: 3600,
+    protocol: 'silo.playback-control.v2',
+    ticket: CONTROL_TICKET,
+    ...overrides,
+  };
+}
 
 export function playbackCapabilities(
   overrides: Partial<S['PlaybackCapabilities']> = {},
@@ -152,6 +166,8 @@ export interface PlaybackCalls {
   progress: { sessionId: string; body: Json }[];
   stop: { sessionId: string; body: Json }[];
   replan: { sessionId: string; body: Json }[];
+  /** The control socket's ticket requests. */
+  tickets: { sessionId: string; body: Json; headers: Headers }[];
 }
 
 export interface PlaybackServerOptions {
@@ -177,6 +193,7 @@ export function servePlayback(
     progress: [],
     stop: [],
     replan: [],
+    tickets: [],
   };
   const starts = options.start ?? [playableDecision()];
   // A recovery plan has a key of its own: a plan already tried is a loop to the client.
@@ -216,6 +233,17 @@ export function servePlayback(
       });
       return HttpResponse.json({ outcome: 'stopped' });
     }),
+    http.post(
+      `${BASE_URL}/api/v2/playback/sessions/:sessionId/control/ws-ticket`,
+      async ({ request, params }) => {
+        calls.tickets.push({
+          sessionId: String(params.sessionId),
+          body: (await request.json()) as Json,
+          headers: request.headers,
+        });
+        return HttpResponse.json(controlTicket());
+      },
+    ),
     http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, async ({ request, params }) => {
       calls.replan.push({
         sessionId: String(params.sessionId),

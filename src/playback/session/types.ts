@@ -59,7 +59,12 @@ export type SessionState =
    * The server ended a session that stayed paused too long. The viewer may continue in a new
    * session; `position` (source seconds) is where the viewer paused.
    */
-  | { kind: 'pausedTimeout'; position: number };
+  | { kind: 'pausedTimeout'; position: number }
+  /**
+   * An administrator (or the server) ended the playback from the dashboard. The viewer sees the
+   * notice screen, or, without an administrator and without a message, leaves as after Back.
+   */
+  | { kind: 'endedByServer'; admin: boolean; title: string | null; message: string | null };
 
 /** What the overlay needs for the file that plays: its chapters and whether it has scrub previews. */
 export interface PreviewFacts {

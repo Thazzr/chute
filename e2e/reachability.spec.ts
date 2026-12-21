@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { auditScreen, type AuditItem, type DirectionFinding, type Screen } from './audit.ts';
-import { pressPlayKey, startFakeSilo, stopFakeServers, type FakeOptions } from './fakeSilo.ts';
+import {
+  pressPlayKey,
+  routeControlSocket,
+  startFakeSilo,
+  stopFakeServers,
+  type FakeOptions,
+} from './fakeSilo.ts';
 import { distIndexUrl } from './paths.ts';
 
 // Reachability audit (LG's app QA: every interactive element is reachable with the 5-way keys).
@@ -809,6 +815,21 @@ screenTest('player error', { ...RICH, failing: ['/api/v2/playback/start'] }, asy
     .focus();
   await pressPlayKey(page);
   await expect(page.getByTestId('player-error')).toBeVisible();
+});
+// An administrator's stop with a message: the notice screen, whose one button is the way out.
+screenTest('player ended by the server', RICH, async (page) => {
+  const control = await routeControlSocket(page);
+  await playMovie(page);
+  await expect.poll(() => control.received.some((frame) => frame.type === 'hello')).toBe(true);
+  control.send({
+    type: 'command',
+    command_id: 's1',
+    session_id: 'e2e-session',
+    name: 'stop',
+    issued_by: { kind: 'admin' },
+    payload: { message: 'Wartung' },
+  });
+  await expect(page.getByTestId('player-server-ended')).toBeVisible();
 });
 // The Info panel has no controls of its own: the walk covers the overlay behind it.
 screenTest('player info', RICH, async (page) => {

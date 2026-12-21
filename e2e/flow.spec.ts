@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from './paths.ts';
-import { startFakeSilo, pressPlayKey, stopFakeServers, type FakeOptions } from './fakeSilo.ts';
+import {
+  startFakeSilo,
+  pressPlayKey,
+  routeControlSocket,
+  stopFakeServers,
+  type FakeOptions,
+} from './fakeSilo.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -5666,4 +5672,133 @@ test('boot: with a stored sign-in the start screen runs on, as the same node, un
   await expect(page.locator('#boot')).toHaveCount(0);
   const same = await page.evaluate(`window.__bootNode.isConnected === false`);
   expect(same).toBe(true);
+});
+
+test('player: the control channel shows a server message, follows an administrator pause and ends on a stop with the reason, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true });
+  const control = await routeControlSocket(page);
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
+  await expect(play).toBeFocused();
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  // No media plays here: the element is given a play state of its own, which the events follow.
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    let paused = false;
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.play = () => {
+      paused = false;
+      video.dispatchEvent(new Event('play'));
+      video.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
+    };
+    video.pause = () => {
+      paused = true;
+      video.dispatchEvent(new Event('pause'));
+    };
+    video.dispatchEvent(new Event('playing'));
+  })()`);
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+
+  // The ticket was asked for the session and the socket said hello.
+  await expect
+    .poll(() => control.received.some((frame) => frame.type === 'hello'), { timeout: 10_000 })
+    .toBe(true);
+  expect(
+    seen.some(
+      (e) =>
+        e.method === 'POST' && e.path === '/api/v2/playback/sessions/e2e-session/control/ws-ticket',
+    ),
+  ).toBe(true);
+  expect(control.received[0]).toMatchObject({
+    type: 'hello',
+    session_id: 'e2e-session',
+    client: { name: 'chute' },
+  });
+
+  // A message: the card shows the text, and the app answered ack, then completed.
+  control.send({
+    type: 'command',
+    command_id: 'm1',
+    session_id: 'e2e-session',
+    name: 'display_message',
+    payload: { title: 'Hinweis vom Admin', message: 'Das Essen ist fertig.' },
+  });
+  const notice = page.getByTestId('server-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Hinweis vom Admin');
+  await expect(notice).toContainText('Das Essen ist fertig.');
+  await expect
+    .poll(() => control.received.filter((frame) => frame.command_id === 'm1').map((f) => f.type))
+    .toEqual(['ack', 'result']);
+  expect(control.received.find((frame) => frame.type === 'result')).toMatchObject({
+    status: 'completed',
+  });
+  // It took no focus: the player's keys still work.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('player-osd')).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+
+  // An administrator pauses: the picture and the bar follow, as after the remote's key.
+  control.send({
+    type: 'command',
+    command_id: 'p1',
+    session_id: 'e2e-session',
+    name: 'pause',
+    issued_by: { kind: 'admin' },
+    payload: {},
+  });
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
+  await expect
+    .poll(() => control.received.some((f) => f.command_id === 'p1' && f.type === 'result'))
+    .toBe(true);
+
+  // An administrator stops with a reason: the notice screen shows it and OK leaves to the detail page.
+  control.send({
+    type: 'command',
+    command_id: 's1',
+    session_id: 'e2e-session',
+    name: 'stop',
+    reason: 'Wartung',
+    issued_by: { kind: 'admin' },
+    payload: {},
+  });
+  const ended = page.getByTestId('player-server-ended');
+  await expect(ended).toBeVisible();
+  await expect(ended.getByRole('heading')).toHaveText(
+    'Ein Administrator hat diese Wiedergabesitzung beendet.',
+  );
+  await expect(ended).toContainText('Wartung');
+  const back = page.getByRole('button', { name: 'Zurück' });
+  await expect(back).toBeFocused();
+  // The stop went out, then the app answered and closed the channel.
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
+  await expect
+    .poll(() => control.received.some((f) => f.command_id === 's1' && f.type === 'result'), {
+      timeout: 15_000,
+    })
+    .toBe(true);
+  await expect.poll(() => control.closed()).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player-server-ended')).toHaveCount(0);
+  await expect(play).toBeVisible();
 });

@@ -8,6 +8,7 @@ import { FakeEngine } from '../test/fakeEngine';
 import {
   ACCESS_TOKEN,
   SESSION_ID,
+  controlTicket,
   playableDecision,
   playbackCapabilities,
   playbackPlan,
@@ -75,6 +76,8 @@ function setup(options: StubOptions = {}) {
       ),
     ),
     POST: vi.fn(async (path: string, init: { body: Json }) => {
+      // The control channel's ticket: not what these tests watch.
+      if (path.endsWith('/ws-ticket')) return { data: controlTicket(), response: ok() };
       if (path.endsWith('/start')) {
         await options.startGate;
         return { data: playableDecision(playbackPlan(), SESSION_ID), response: ok(201) };

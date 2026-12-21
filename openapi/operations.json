@@ -92,5 +92,6 @@
   { "path": "/api/v2/playback/connection", "method": "get" },
   { "path": "/api/v2/playback/connection/learned-limit", "method": "delete" },
   { "path": "/api/v2/playback/bandwidth-probe", "method": "get" },
-  { "path": "/api/v2/playback/bandwidth-probe/results", "method": "post" }
+  { "path": "/api/v2/playback/bandwidth-probe/results", "method": "post" },
+  { "path": "/api/v2/playback/sessions/{session_id}/control/ws-ticket", "method": "post" }
 ]

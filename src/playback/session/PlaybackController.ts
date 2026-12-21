@@ -5,9 +5,19 @@
 //
 // It holds the session's state and wires the modules next to it: startSession (before a plan
 // plays), ProgressReporter, Replanner, Recovery with the first-frame watchdog, StopSequence.
-import type { SiloClient } from '../../api/client';
+import { CLIENT_NAME, type SiloClient } from '../../api/client';
 import type { Session } from '../../api/session';
 import type { ClientCapabilities, PlaybackContext } from '../deviceProfile';
+import { ControlChannel, type ControlSocket } from '../control/ControlChannel';
+import {
+  CommandRejected,
+  runCommand,
+  type CommandActions,
+  type ServerEnding,
+  type ServerNotice,
+} from '../control/commands';
+import { controlSocketUrl } from '../control/protocol';
+import { mintTicket } from '../control/ticket';
 import { isHlsStream, type PlayerEngine } from '../engine/PlayerEngine';
 import { mediaUrlWithToken } from '../mediaUrl';
 import { rewound, type StartIntent } from '../resume';
@@ -81,6 +91,10 @@ export interface ControllerDeps {
   buffering?(): { feature: boolean; mode: BufferingMode };
   /** What the buffering controller offers the screen: the prompt, the undo pill, the notices. */
   onBuffering?(view: BufferingView): void;
+  /** An administrator's message or a server notice arrived over the control channel. */
+  onNotice?(notice: ServerNotice): void;
+  /** Opens the control channel's socket; the browser's WebSocket by default (tests fake it). */
+  controlSocket?(url: string, protocols: string[]): ControlSocket;
   onState(state: SessionState): void;
   onMediaError(failure: MediaFailure | null): void;
   /** The stream played to its end and the session is stopped. */
@@ -140,6 +154,9 @@ export class PlaybackController {
   private subtitleAuto: 'pending' | 'following' | 'manual';
   /** The subtitle (none = `undefined`) an automatic `track_change` in flight asks the plan for. */
   private requestedSubtitle: { id: string | undefined } | null = null;
+  /** The control channel of the session that plays; one per session id. */
+  private control: ControlChannel | null = null;
+  private noticeId = 0;
 
   private readonly progress: ProgressReporter;
   private readonly stopSequence: StopSequence;
@@ -275,7 +292,8 @@ export class PlaybackController {
   }
 
   private fail(reason: SessionFailure, message?: string, code?: string): void {
-    // An errored session is not worth a heartbeat.
+    // An errored session is not worth a heartbeat, nor a control channel.
+    this.closeControl();
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
@@ -298,6 +316,7 @@ export class PlaybackController {
   private sessionGone(pausedTimeout: boolean): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.closeControl();
     if (pausedTimeout) {
       // The viewer may continue (`continueAt`): the old heartbeat must not run beside the new
       // session's, and a reconnect still waiting must not start a session behind the notice.
@@ -469,6 +488,7 @@ export class PlaybackController {
       previous.timeline.stream_origin_seconds !== plan.timeline.stream_origin_seconds;
     this.plan = plan;
     this.sessionId = sessionId;
+    this.syncControl();
     this.planAttemptId = uuidV4();
     if (!this.attemptedKeys.includes(plan.plan_attempt_key)) {
       this.attemptedKeys.push(plan.plan_attempt_key);
@@ -579,6 +599,7 @@ export class PlaybackController {
       };
     }
     // Nothing to stop on the server any more; the new session counts from its own start.
+    this.closeControl();
     this.sessionId = '';
     this.progress.reset();
     this.attemptedKeys = [];
@@ -777,6 +798,12 @@ export class PlaybackController {
   /** Ends the session on the server with the final position. Safe to call more than once. */
   stop(): Promise<void> {
     if (this.stopped) return Promise.resolve();
+    this.closeControl();
+    return this.endSession();
+  }
+
+  /** The stop sequence itself, which leaves the control channel as it is (see `endByServer`). */
+  private endSession(): Promise<void> {
     this.stopped = true;
     this.buffering.dispose();
     this.replanner.dropQueuedSeek();
@@ -790,6 +817,70 @@ export class PlaybackController {
     this.unload();
     if (!this.sessionId) return Promise.resolve();
     return this.stopSequence.send(this.sessionId, reading);
+  }
+
+  // --- Control channel -----------------------------------------------------------------------
+
+  /** One channel per session id: the id changed (a restart, a replan that moved), so a new one. */
+  private syncControl(): void {
+    if (this.control?.sessionId === this.sessionId) return;
+    this.closeControl();
+    const sessionId = this.sessionId;
+    const channel = new ControlChannel({
+      sessionId,
+      url: controlSocketUrl(this.deps.baseUrl, sessionId),
+      client: { name: CLIENT_NAME, version: __APP_VERSION__ },
+      mint: () => mintTicket(this.deps.client, sessionId, this.server.id),
+      createSocket: this.deps.controlSocket ?? ((url, protocols) => new WebSocket(url, protocols)),
+      run: (command) => runCommand(command, this.controlActions),
+      onPausedTimeout: () => this.sessionGone(true),
+    });
+    this.control = channel;
+    channel.start();
+  }
+
+  private closeControl(): void {
+    this.control?.close();
+    this.control = null;
+  }
+
+  private requireEngine(): PlayerEngine {
+    if (!this.engine) throw new CommandRejected('player_not_ready');
+    return this.engine;
+  }
+
+  /** What the server's commands do here: what the remote's keys do, through the same engine. */
+  private readonly controlActions: CommandActions = {
+    notice: (notice) => {
+      this.noticeId += 1;
+      this.deps.onNotice?.({ id: this.noticeId, ...notice });
+    },
+    pause: () => this.engine?.pause(),
+    unpause: async () => {
+      await this.requireEngine().play();
+    },
+    playPause: async () => {
+      const engine = this.requireEngine();
+      if (engine.paused) await engine.play();
+      else engine.pause();
+    },
+    seek: async (seconds) => {
+      this.requireEngine();
+      await this.seekTo(seconds);
+    },
+    end: (ending) => this.endByServer(ending),
+  };
+
+  /**
+   * The server's stop or terminate: the normal stop sequence, with what the viewer is to see shown
+   * at once (the video is unloaded by then). The channel stays up until the result is sent: the
+   * promise resolves when the stop request is through, and the channel closes after its answer.
+   */
+  private async endByServer(ending: ServerEnding): Promise<void> {
+    if (this.stopped) return;
+    const sent = this.endSession();
+    this.set({ kind: 'endedByServer', ...ending });
+    await sent;
   }
 
   /** The screen is gone: end the session, and one still being started when it arrives. */

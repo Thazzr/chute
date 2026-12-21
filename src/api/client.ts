@@ -19,6 +19,8 @@ export interface SiloClientOptions {
 }
 
 const SETTINGS_PATH_PREFIX = '/api/v2/settings/';
+/** What the app calls itself to the server; the playback control socket's hello says the same. */
+export const CLIENT_NAME = 'chute';
 /** This app is a TV client on every platform it runs on. */
 const CLIENT_FAMILY = 'tv';
 
@@ -42,7 +44,7 @@ function deviceMiddleware(options: SiloClientOptions): Middleware {
       request.headers.set('X-Silo-Device-Id', options.device.id);
       request.headers.set('X-Silo-Device-Name', headerSafe(options.device.name));
       request.headers.set('X-Silo-Device-Platform', getPlatform().siloPlatformId);
-      request.headers.set('X-Silo-Client', 'chute');
+      request.headers.set('X-Silo-Client', CLIENT_NAME);
       request.headers.set('X-Silo-Client-Version', version);
       // The settings contract resolves the like-client layer (profile_client values) from this
       // header. Only its own endpoints read it, so no other call carries it.
