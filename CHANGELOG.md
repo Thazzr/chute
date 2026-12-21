@@ -40,6 +40,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **app**: [**BREAKING**] The app is called Chute, with the app ID io.github.thazzr.chute
 - **storage**: The names of the device ID key and of the sealed record are pinned
 - **readme**: The mark stands without its tile
+- **roadmap**: The painted loading stroke is confirmed on the TV
 
 ### Fixed
 
