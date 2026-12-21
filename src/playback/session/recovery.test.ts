@@ -3,6 +3,7 @@ import {
   FirstFrameWatchdog,
   METADATA_TIMEOUT_MS,
   RECONNECT_BUDGET_MS,
+  RETURN_WINDOW_MS,
   Recovery,
   type RecoveryDeps,
   type WatchdogDeps,
@@ -196,6 +197,7 @@ interface Harness {
     loadId: ReturnType<typeof vi.fn>;
     hasPlayed: ReturnType<typeof vi.fn>;
     viewerPaused: ReturnType<typeof vi.fn>;
+    shownAt: ReturnType<typeof vi.fn>;
     startPosition: ReturnType<typeof vi.fn>;
     reading: ReturnType<typeof vi.fn>;
     plan: ReturnType<typeof vi.fn>;
@@ -221,6 +223,7 @@ function make(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}): Harness 
     loadId: vi.fn(() => 1),
     hasPlayed: vi.fn(() => false),
     viewerPaused: vi.fn(() => false),
+    shownAt: vi.fn((): number | null => null),
     startPosition: vi.fn(() => 11),
     reading: vi.fn((): PlayerReading | null => ({ position: 42, paused: false })),
     plan: vi.fn((): Plan | null => PLAN),
@@ -686,6 +689,190 @@ describe('Recovery reconnect', () => {
       h.rec.cancelWait();
       h.rec.cancelWait();
     }).not.toThrow();
+  });
+});
+
+describe('Recovery return from the background', () => {
+  const restoreFailed: MediaFailure = { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' };
+
+  /** A load that played, the page shown `ago` ms before the error. */
+  function returned(ago: number | null, over: Partial<Record<keyof RecoveryDeps, unknown>> = {}) {
+    return make({
+      hasPlayed: vi.fn(() => true),
+      shownAt: vi.fn(() => (ago === null ? null : Date.now() - ago)),
+      replan: result('applied'),
+      ...over,
+    });
+  }
+
+  it('reloads the same route at once at the saved position, playing on', async () => {
+    const h = returned(250);
+    await h.rec.onMediaError(restoreFailed);
+    // No timer was advanced: there is no first reconnect delay.
+    expect(replanCalls(h)).toEqual([
+      [
+        'track_change',
+        { position: 42, tracks: PLAN.selected_tracks, forceReload: true, autoplay: true },
+      ],
+    ]);
+    expect(h.deps.sendPausedProgress).toHaveBeenCalledTimes(1);
+    expect(h.rec.active).toBe(false);
+  });
+
+  it('stays paused when the viewer had paused', async () => {
+    const h = returned(250, { viewerPaused: vi.fn(() => true) });
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h)[0]![1].autoplay).toBe(false);
+  });
+
+  it('takes an error exactly at the end of the window, and not one millisecond after', async () => {
+    const inside = returned(RETURN_WINDOW_MS);
+    await inside.rec.onMediaError(restoreFailed);
+    expect(replanCalls(inside).map(([op]) => op)).toEqual(['track_change']);
+    const outside = returned(RETURN_WINDOW_MS + 1);
+    await outside.rec.onMediaError(restoreFailed);
+    expect(replanCalls(outside)[0]).toEqual([
+      'failure_recovery',
+      { failure: { classification: 'decoder_failure', message: restoreFailed.message } },
+    ]);
+  });
+
+  it('has no window for a page that was never hidden', async () => {
+    const h = returned(null);
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
+  });
+
+  it('takes the normal path for a load that never played', async () => {
+    const h = returned(250, { hasPlayed: vi.fn(() => false) });
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
+  });
+
+  it('takes the normal path when the caller names the classification', async () => {
+    const h = returned(250);
+    await h.rec.onMediaError(restoreFailed, 'decoder_failure');
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
+  });
+
+  it('does not reload a picked quality that has not played, but falls back first', async () => {
+    const pick: QualityLoad = { loadId: 1, previous: 'orig' } as unknown as QualityLoad;
+    const h = returned(250, {
+      hasPlayed: vi.fn(() => false),
+      takeQualityLoad: vi.fn(() => pick),
+      replan: result('applied'),
+    });
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['quality_change']);
+  });
+
+  it('reloads once per return: a failure of the reloaded stream replans for another route', async () => {
+    const shown = Date.now() - 250;
+    const h = returned(null, { shownAt: vi.fn(() => shown), loadId: vi.fn(() => 1) });
+    await h.rec.onMediaError(restoreFailed);
+    h.deps.loadId.mockReturnValue(2);
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'failure_recovery']);
+  });
+
+  it('has no window once the page is hidden again, even after a reloaded return', async () => {
+    const h = returned(250, { loadId: vi.fn(() => 1) });
+    await h.rec.onMediaError(restoreFailed);
+    h.deps.shownAt.mockReturnValue(null);
+    h.deps.loadId.mockReturnValue(2);
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'failure_recovery']);
+  });
+
+  it('reloads again after the next return', async () => {
+    const h = returned(250, { loadId: vi.fn(() => 1) });
+    await h.rec.onMediaError(restoreFailed);
+    vi.advanceTimersByTime(60_000);
+    h.deps.shownAt.mockReturnValue(Date.now() - 250);
+    h.deps.loadId.mockReturnValue(2);
+    await h.rec.onMediaError(restoreFailed);
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'track_change']);
+  });
+
+  it('treats code 3 like code 4', async () => {
+    const h = returned(250);
+    await h.rec.onMediaError({ code: 3, message: 'decode' });
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change']);
+  });
+
+  it('reloads a network error inside the window without the first delay', async () => {
+    const h = returned(250);
+    await h.rec.onMediaError({ code: 2, message: 'net' });
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change']);
+  });
+
+  it('keeps the delayed reconnect for a network error outside the window', async () => {
+    const h = returned(RETURN_WINDOW_MS + 1);
+    const run = h.rec.onMediaError({ code: 2, message: 'net' });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(h.deps.replan).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+    expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change']);
+  });
+
+  it('retries a transient answer after the first delay, not at once', async () => {
+    // A third call would mean the wait was skipped again; the stop bounds such a loop.
+    let calls = 0;
+    const replan = vi.fn(async (): Promise<ReplanResult> => {
+      calls += 1;
+      return { kind: 'transient' };
+    });
+    const h = returned(250, { replan, isStopped: vi.fn(() => calls >= 3) });
+    const run = h.rec.onMediaError(restoreFailed);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replan).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(replan).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(replan).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RECONNECT_BUDGET_MS);
+    await run;
+  });
+
+  it('gives up after the same real waits as a normal reconnect, the skipped round not counted', async () => {
+    const waits = async (h: Harness, first: Promise<void>) => {
+      await vi.advanceTimersByTimeAsync(RECONNECT_BUDGET_MS + 60_000);
+      await first;
+      return h.deps.replan.mock.calls.length;
+    };
+    // The stop after 40 replans bounds a reconnect that never waits.
+    const counted = () => {
+      let calls = 0;
+      return {
+        replan: vi.fn(async (): Promise<ReplanResult> => {
+          calls += 1;
+          return { kind: 'transient' };
+        }),
+        isStopped: vi.fn(() => calls >= 40),
+      };
+    };
+    const immediate = returned(250, counted());
+    const normal = make({ hasPlayed: vi.fn(() => true), ...counted() });
+    const a = await waits(immediate, immediate.rec.onMediaError(restoreFailed));
+    const b = await waits(normal, normal.rec.onMediaError({ code: 2, message: 'net' }));
+    // One replan more: the immediate one has no wait before it.
+    expect(a).toBe(b + 1);
+    expect(immediate.deps.fail).toHaveBeenCalledWith('failed');
+    expect(normal.deps.fail).toHaveBeenCalledWith('failed');
+  });
+
+  it('calls the session gone when the reload is answered with ended', async () => {
+    const h = returned(250, { replan: result('ended', { pausedTimeout: true }) });
+    await h.rec.onMediaError(restoreFailed);
+    expect(h.deps.sessionGone).toHaveBeenCalledWith(true);
+  });
+
+  it('fails on a terminal answer to the reload', async () => {
+    const h = returned(250, { replan: result('terminal', { message: 'm', reason: 'r' }) });
+    await h.rec.onMediaError(restoreFailed);
+    expect(h.deps.fail).toHaveBeenCalledWith('terminal', 'm', 'r');
   });
 });
 

@@ -546,6 +546,87 @@ describe('background', () => {
     expect(calls.progress).toHaveLength(0);
   });
 
+  describe('coming back', () => {
+    const restoreFailed = { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' };
+
+    async function back(options: { viewerPausedBefore?: boolean; hide?: boolean } = {}) {
+      const ctx = await playing();
+      ctx.engine.currentTime = 70;
+      if (options.viewerPausedBefore) {
+        ctx.engine.paused = true;
+        ctx.controller.onPause();
+      }
+      if (options.hide !== false) {
+        change('hidden');
+        change('visible');
+      }
+      return ctx;
+    }
+
+    it('reloads the same route after the restore failed, and plays on', async () => {
+      const { controller, states, calls } = await back();
+      // The TV's restore starts the element by itself, then fails.
+      controller.onPlaying();
+      void controller.onMediaError(restoreFailed);
+      await until(() => calls.replan.length === 1);
+      expect(calls.replan[0]?.body).toMatchObject({
+        operation: 'track_change',
+        position_seconds: 70,
+      });
+      expect(calls.replan[0]?.body).not.toHaveProperty('failure');
+      await until(() => states.at(-1)?.kind === 'ready' && states.length > 2);
+      expect(states.at(-1)).toMatchObject({ kind: 'ready', autoplay: true });
+    });
+
+    it('plays on although the app paused the element when it was hidden', async () => {
+      const { controller, states, calls } = await back();
+      // The element reported no play of its own: the app's pause is all the controller saw.
+      void controller.onMediaError(restoreFailed);
+      await until(() => calls.replan.length === 1);
+      await until(() => states.at(-1)?.kind === 'ready' && states.length > 2);
+      expect(states.at(-1)).toMatchObject({ kind: 'ready', autoplay: true });
+    });
+
+    it('stays paused when the viewer had paused before leaving', async () => {
+      const { controller, states, calls } = await back({ viewerPausedBefore: true });
+      void controller.onMediaError(restoreFailed);
+      await until(() => calls.replan.length === 1);
+      await until(() => states.at(-1)?.kind === 'ready' && states.length > 2);
+      expect(states.at(-1)).toMatchObject({ kind: 'ready', autoplay: false });
+    });
+
+    it('has no window for a page that was never hidden', async () => {
+      const { controller, calls } = await back({ hide: false });
+      void controller.onMediaError(restoreFailed);
+      await until(() => calls.replan.length === 1);
+      expect(calls.replan[0]?.body).toMatchObject({
+        operation: 'failure_recovery',
+        failure: { classification: 'decoder_failure' },
+      });
+    });
+
+    it('has no window once the page is hidden again', async () => {
+      const { controller, calls } = await back();
+      change('hidden');
+      void controller.onMediaError(restoreFailed);
+      await until(() => calls.replan.length === 1);
+      expect(calls.replan[0]?.body).toMatchObject({ operation: 'failure_recovery' });
+    });
+  });
+
+  it('leaves the engine of a stopped controller alone', async () => {
+    const { controller, engine, calls } = await playing();
+    await controller.stop();
+    // A late attach after the stop: the engine plays, but the session is over.
+    controller.attachEngine(engine);
+    engine.paused = false;
+    const reports = calls.progress.length;
+    change('hidden');
+    await sleep(40);
+    expect(engine.pause).not.toHaveBeenCalled();
+    expect(calls.progress).toHaveLength(reports);
+  });
+
   it('stops listening once disposed', async () => {
     const { controller, engine } = await playing();
     controller.dispose();

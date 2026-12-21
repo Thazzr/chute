@@ -24,6 +24,15 @@ const MAX_RESTARTS = 3;
 export const METADATA_TIMEOUT_MS = 20_000;
 /** A MediaError code: the media element could not reach its source. */
 const MEDIA_ERR_NETWORK = 2;
+/**
+ * After the viewer left the app and came back, webOS restores the media pipeline of a direct
+ * play by itself and that restore fails: the element errors (code 4, "Format error") 250 ms after
+ * the page was shown, although the source answers a fresh request. An error within this window of
+ * the page becoming visible is that failed restore, not a failed route. The window is 20 times
+ * the measured delay, so a slow TV still counts, and short enough that a real failure later in
+ * the playback takes the normal path.
+ */
+export const RETURN_WINDOW_MS = 5_000;
 
 // --- First-frame watchdog ------------------------------------------------------------------------
 
@@ -96,6 +105,8 @@ export interface RecoveryDeps {
   hasPlayed(): boolean;
   /** What the viewer wants: a reload after a lost connection follows it. */
   viewerPaused(): boolean;
+  /** When the page last became visible again after being hidden (epoch ms); null if never hidden. */
+  shownAt(): number | null;
   startPosition(): number;
   reading(): PlayerReading | null;
   plan(): Plan | null;
@@ -121,6 +132,8 @@ export class Recovery {
   private wake: (() => void) | null = null;
   /** The load whose failure was handled already: one failure is recovered once. */
   private failedLoad = -1;
+  /** The return (`shownAt`) whose failed restore was reloaded already: once per return. */
+  private reloadedReturn: number | null = null;
 
   constructor(private readonly deps: RecoveryDeps) {}
 
@@ -152,6 +165,21 @@ export class Recovery {
         fallback: true,
       });
       if (back.kind === 'applied' || deps.isStopped()) return;
+    }
+    // The TV's restore after the viewer came back failed, the route did not: load the same
+    // route again at the saved position, at once (there is no network to wait for). A second
+    // failure in the same return takes the normal path, so a title that cannot play does not loop.
+    const shown = deps.shownAt();
+    if (
+      shown !== null &&
+      Date.now() - shown <= RETURN_WINDOW_MS &&
+      shown !== this.reloadedReturn &&
+      deps.hasPlayed() &&
+      !classification
+    ) {
+      this.reloadedReturn = shown;
+      await this.reconnect(true);
+      return;
     }
     // A network error after the first frame is a lost connection, not a failed route (§6.2).
     // A caller that names the classification (the watchdog) has decided it is a route failure.
@@ -194,9 +222,10 @@ export class Recovery {
   /**
    * The route did not fail, the connection did: retry an unchanged track_change at the saved
    * position, 1 s doubling to 15 s, for about two minutes. A session the server no longer knows
-   * starts anew at that position. The budget running out is a failure as before.
+   * starts anew at that position. The budget running out is a failure as before. `immediate`
+   * skips the first wait (the failure was not a lost connection).
    */
-  private async reconnect(): Promise<void> {
+  private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
     const plan = deps.plan();
     if (this.reconnecting || !plan) return;
@@ -208,10 +237,15 @@ export class Recovery {
     try {
       let delay = RECONNECT_FIRST_DELAY_MS;
       let waited = 0;
+      let skipWait = immediate;
       for (;;) {
-        await this.wait(delay);
+        if (!skipWait) {
+          await this.wait(delay);
+          waited += delay;
+          delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
+        }
+        skipWait = false;
         if (deps.isStopped()) return;
-        waited += delay;
         const result = await deps.replan('track_change', {
           position: saved,
           tracks: plan.selected_tracks,
@@ -237,7 +271,6 @@ export class Recovery {
           deps.fail('failed');
           return;
         }
-        delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
       }
     } finally {
       this.reconnecting = false;

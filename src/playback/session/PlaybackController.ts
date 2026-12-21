@@ -127,6 +127,8 @@ export class PlaybackController {
   private hasPlayed = false;
   /** What the viewer wants: a reload after a lost connection or session follows it. */
   private viewerPaused = false;
+  /** When the page became visible again after being hidden; the recovery reads the return from it. */
+  private shownAt: number | null = null;
   /** The title's stored subtitle settings, and what they resolve to once the first start asks. */
   private subtitleWatch: SubtitleWatchFields = {};
   private subtitle: SubtitleSettings = subtitleSettings({});
@@ -222,6 +224,7 @@ export class PlaybackController {
       loadId: () => this.loadId,
       hasPlayed: () => this.hasPlayed,
       viewerPaused: () => this.viewerPaused,
+      shownAt: () => this.shownAt,
       startPosition: () => this.startPosition,
       reading: () => this.reading(),
       plan: () => this.plan,
@@ -693,11 +696,18 @@ export class PlaybackController {
     // The watchdog does not run while the page is hidden; it starts over when it is shown again.
     if (document.visibilityState === 'hidden') this.watchdog.clear();
     else this.watchdog.arm();
-    if (document.visibilityState !== 'hidden' || this.stopped) return;
+    if (document.visibilityState !== 'hidden') {
+      this.shownAt = Date.now();
+      return;
+    }
+    this.shownAt = null;
+    if (this.stopped) return;
     const engine = this.engine;
     if (!engine || engine.paused) return;
     engine.pause();
     this.onPause();
+    // The pause above is the app's, not the viewer's: coming back continues what was playing.
+    this.viewerPaused = false;
   };
 
   // --- Seeking and replans ----------------------------------------------------------------------
