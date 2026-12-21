@@ -7,11 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-21
 
 ### Added
 
 - **settings**: The settings screen shows its sections left and their rows right
+- **settings**: The Playback section offers quality, bitrate, skipping and the skip intervals
+- **playback**: The player holds Silo's control channel
 
 ### Changed
 
@@ -20,11 +22,15 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **api**: The specification is fetched again and pins the settings' operations
 - **e2e**: Every screen is walked with the arrow keys alone
 - The Home key, the reachability audit, half stars and the control channel's probe
+- **claude**: The full gate runs once per round, and what a TV in standby does
+- The roadmap says where the project stands, and the README lists the settings and the dashboard control
+- **release**: 0.6.0
 
 ### Fixed
 
 - **playback**: The same stream plays on after the Home key
 - **detail**: The star rating is saved in half stars, on the server's scale
+- **playback**: A playback that stands still without saying so is loaded again
 
 ## [0.5.0] - 2026-12-21
 
