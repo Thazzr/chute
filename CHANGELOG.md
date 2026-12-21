@@ -50,6 +50,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **player**: A playback paused too long ends with a notice and can be continued
 - **playback**: HDR follows the display query when the TV's HDR flag cannot be read
 - **library**: The library header leaves with the top bar in every view
+- **boot**: The loading stroke is painted first
 
 ### Security
 
