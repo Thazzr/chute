@@ -390,7 +390,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search people by name, with exact matches first and optional media scope. */
+        /** Search people by name, with exact matches first, then the most credited for a specific query, and optional media scope. */
         get: operations["listPeople"];
         put?: never;
         post?: never;
@@ -612,7 +612,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The library's Collections tab: curated collections, their groups, and the viewer's opted-in personal collections. */
+        /** The library's Collections tab: curated collections, their groups, and opted-in personal collections (the viewer's own, plus shared ones from other profiles on the same login). */
         get: operations["getLibraryCollections"];
         put?: never;
         post?: never;
@@ -691,6 +691,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/playback/bandwidth-probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download random bytes to measure throughput to this server. Clients time the transfer and send the result as bandwidth_estimate_kbps; the bytes count as transfer egress, not playback. A server runs at most 4 probes at once; an account may run two of them and draw up to 2,000,000,000 bytes per 10 minutes. Beyond any limit the request gets 429 with Retry-After. */
+        get: operations["getPlaybackBandwidthProbe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/playback/bandwidth-probe/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store the calling device's latest measured connection speed. */
+        post: operations["reportPlaybackBandwidthProbe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/playback/capabilities": {
         parameters: {
             query?: never;
@@ -703,6 +737,40 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/playback/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read or reset the calling device's learned connection limit. */
+        get: operations["getPlaybackConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/playback/connection/learned-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Read or reset the calling device's learned connection limit. */
+        delete: operations["resetPlaybackLearnedLimit"];
         options?: never;
         head?: never;
         patch?: never;
@@ -960,6 +1028,23 @@ export interface paths {
         };
         /** Get the server-wide card overlay defaults. */
         get: operations["getOverlayConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/settings/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the explicit values of several settings at one scope. */
+        get: operations["listSettingValues"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1534,8 +1619,27 @@ export interface components {
         };
         AudiobookRelatedItem: {
             content_id: string;
+            /**
+             * Format: int64
+             * @description Audiobooks only: total listening time, summed over the book's files the viewer can play, as the book's own total_duration_seconds is. Absent for ebooks and when no file reports a duration
+             * @example 41520
+             */
+            duration_seconds?: number;
+            /**
+             * @description The profile finished this book, by the rule a catalog card's user_state.played follows: an audiobook's visible progress or a visible completed history row, an ebook's reading progress. Absent when false and without a profile
+             * @example true
+             */
+            played?: boolean;
+            /** @description The poster's ThumbHash, for a blurred preview while poster_url loads */
+            poster_thumbhash?: string;
             /** Format: uri-reference */
             poster_url?: string;
+            /**
+             * Format: double
+             * @description How far the profile is into the book, 0-1: listening position over the progress row's duration for an audiobook, reading progress for an ebook. Present only while the book is started and not played
+             * @example 0.42
+             */
+            progress_ratio?: number;
             /** Format: int64 */
             series_index?: number;
             title: string;
@@ -1670,6 +1774,20 @@ export interface components {
             plex_guid?: string;
             tmdb_id?: string;
             tvdb_id?: string;
+        };
+        CatalogAvailability: {
+            /**
+             * Format: int64
+             * @description Complete seasons, or episodes in the library
+             * @example 2
+             */
+            have: number;
+            /**
+             * Format: int64
+             * @description Seasons that have aired, or known episodes
+             * @example 3
+             */
+            total: number;
         };
         CatalogBoxSet: {
             backdrop_thumbhash?: string;
@@ -1866,6 +1984,20 @@ export interface components {
              * @enum {string}
              */
             advisory_source?: "commonsense" | "mdblist";
+            /**
+             * Format: date
+             * @description An episode's air date, YYYY-MM-DD. An episode card carries it when episode_labels is air_date
+             */
+            air_date?: string;
+            /**
+             * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+             * @example [
+             *       "Frank Herbert"
+             *     ]
+             */
+            authors?: string[];
+            /** @description On a series, complete seasons out of seasons that have aired. On a season, episodes in the library out of the episodes the season lists. Sent only while the acting profile's poster badges are on and include the availability badge. Absent for other types, for specials, and when episode metadata is incomplete. */
+            availability?: components["schemas"]["CatalogAvailability"];
             /** @description Whether backdrop_url is an episode still. False for series artwork; absent when provenance is unavailable. */
             backdrop_is_episode_still?: boolean;
             backdrop_thumbhash?: string;
@@ -1883,8 +2015,17 @@ export interface components {
             content_id: string;
             /** @example R */
             content_rating?: string;
-            /** Format: double */
+            /**
+             * Format: double
+             * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
+             */
             duration_seconds?: number;
+            /**
+             * @description How to label the episodes of this series, or of the series an episode belongs to; a season's detail carries its series' value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode's air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers
+             * @example air_date
+             * @enum {string}
+             */
+            episode_labels?: "air_date";
             /** Format: int64 */
             episode_number?: number;
             /** @description Empty, never null */
@@ -1929,7 +2070,7 @@ export interface components {
             play_content_id?: string;
             /**
              * Format: double
-             * @description Resume position on a continue-watching card
+             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
              */
             position_seconds?: number;
             /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -2074,6 +2215,15 @@ export interface components {
             air_time?: string;
             air_timezone?: string;
             audiobook?: components["schemas"]["AudiobookDetailExtension"];
+            /**
+             * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+             * @example [
+             *       "Frank Herbert"
+             *     ]
+             */
+            authors?: string[];
+            /** @description On a series, complete seasons out of seasons that have aired. On a season, episodes in the library out of the episodes the season lists. Sent only while the acting profile's poster badges are on and include the availability badge. Absent for other types, for specials, and when episode metadata is incomplete. */
+            availability?: components["schemas"]["CatalogAvailability"];
             /** @description Whether backdrop_url is an episode still. False for series artwork; absent when provenance is unavailable. */
             backdrop_is_episode_still?: boolean;
             backdrop_thumbhash?: string;
@@ -2116,7 +2266,10 @@ export interface components {
              * @description Presigned, short-lived. Transparent disc art. Movies only
              */
             disc_url?: string;
-            /** Format: double */
+            /**
+             * Format: double
+             * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
+             */
             duration_seconds?: number;
             ebook?: components["schemas"]["EbookDetailExtension"];
             /** @description Whether forced subtitles show for this item under the viewer's preferences */
@@ -2132,6 +2285,12 @@ export interface components {
             effective_version_resolution?: string;
             /** Format: int64 */
             episode_count?: number;
+            /**
+             * @description How to label the episodes of this series, or of the series an episode belongs to; a season's detail carries its series' value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode's air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers
+             * @example air_date
+             * @enum {string}
+             */
+            episode_labels?: "air_date";
             /** Format: int64 */
             episode_number?: number;
             extras?: components["schemas"]["ItemExtraInfo"][];
@@ -2196,7 +2355,7 @@ export interface components {
             playback_variants?: components["schemas"]["PlaybackVariant"][];
             /**
              * Format: double
-             * @description Resume position on a continue-watching card
+             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
              */
             position_seconds?: number;
             /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -2312,7 +2471,10 @@ export interface components {
             type: string;
             upcoming_event?: components["schemas"]["CatalogItemUpcomingEvent"];
             user_data?: components["schemas"]["WatchRollup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated
+             */
             user_rating?: number;
             /** @description The viewer's flags; absent without a profile */
             user_state?: components["schemas"]["CatalogItemUserState"];
@@ -2600,6 +2762,8 @@ export interface components {
             extended_query_rules?: boolean;
             /** @description searchCatalogFacet accepts library_ids and answers values and values_has_more: ranked values with title counts that match word starts, and the most common values for an empty q */
             facet_value_search?: boolean;
+            /** @description listCatalogItemCollections answers the collections a title's page lists under "Also in" */
+            item_collections?: boolean;
             /** @description queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter's first title sits, for an alphabetical jump bar */
             letter_index?: boolean;
             /**
@@ -3218,6 +3382,62 @@ export interface components {
             /** @description Present and true when the server could not read the file (empty, corrupt, or truncated). Playback of it falls back to another version of the episode the viewer may play; if no such version is available, playback returns the terminal reason source_unreadable until the file is replaced and a scan reads it successfully. */
             unreadable?: boolean;
         };
+        ExplicitSettingValue: {
+            /**
+             * @description The client family of a profile_client scope
+             * @example tv
+             */
+            client_family?: string;
+            /**
+             * @description The device of a profile_device scope
+             * @example iphone-1
+             */
+            device_id?: string;
+            /**
+             * @description Whether a value is stored at this scope
+             * @example true
+             */
+            is_set: boolean;
+            /**
+             * @description The setting key
+             * @example ui.theme
+             */
+            key: string;
+            /**
+             * @description The library of a profile_library scope
+             * @example 3
+             */
+            library_id?: string;
+            /**
+             * @description The profile the scope belongs to; absent at account scope
+             * @example 1
+             */
+            profile_id?: string;
+            /**
+             * Format: int64
+             * @description The row's revision; absent when is_set is false
+             * @example 4
+             */
+            revision?: number;
+            /**
+             * @description The scope that was read
+             * @example profile
+             */
+            scope: string;
+            /**
+             * @description The series of a profile_series scope
+             * @example tv:12345
+             */
+            series_id?: string;
+            /**
+             * Format: date-time
+             * @description When the value was last written; absent when unset or unrecorded
+             * @example 2026-01-02T03:04:05.000Z
+             */
+            updated_at?: string;
+            /** @description The stored value; absent when is_set is false */
+            value?: unknown;
+        };
         FailureV3: {
             classification: string;
             decoder_name?: string;
@@ -3316,6 +3536,11 @@ export interface components {
         HomeCapabilities: {
             /** @description Whether the current principal may use the capability */
             allowed: boolean;
+            /**
+             * @description Sections may be rows of collections (section_type collection_posters): such a section answers its cards in collections instead of items, and the section recipe gallery offers the collection_posters recipe. A client that does not show collections leaves the row out, as it leaves out any section with no items. Absent when the home sections service is not configured, and on a server that predates rows of collections
+             * @example true
+             */
+            collection_rows?: boolean;
             /**
              * Format: int64
              * @description The largest include_items getHomeLayout accepts: the layout then also answers that many first sections with their cards in included_sections. Absent when the home sections service is not configured
@@ -3799,6 +4024,29 @@ export interface components {
              */
             state: "available" | "disabled" | "not_configured" | "unsupported";
         };
+        PlaybackConnection: {
+            /** Format: int64 */
+            auto_budget_kbps?: number;
+            connection: string;
+            /** @description The learned limit on this connection; null when there is none. */
+            learned_limit: {
+                /**
+                 * Format: date-time
+                 * @description RFC 3339 instant in UTC with millisecond precision
+                 */
+                expires_at: string;
+                /** Format: int64 */
+                kbps: number;
+                /**
+                 * Format: date-time
+                 * @description RFC 3339 instant in UTC with millisecond precision
+                 */
+                observed_at: string;
+            } | null;
+            /** @description The best recent playback throughput on this connection, a lower bound on its speed. A Test speed result clears it. */
+            playback_sample?: components["schemas"]["PlaybackSample"];
+            probe?: components["schemas"]["PlaybackProbe"];
+        };
         PlaybackDecision: {
             outcome: string;
             playback_plan?: components["schemas"]["PlaybackPlan"];
@@ -3841,6 +4089,11 @@ export interface components {
             effective_media_file_id: string;
             effective_recipe: components["schemas"]["EffectiveRecipeV3"];
             expires_at?: string;
+            /**
+             * @description The transport this plan's media uses. direct means the client carries the media requests it would send to its saved base URL through the direct path to the api host; regular means the saved base URL, or the local route.
+             * @enum {string}
+             */
+            media_transport: "regular" | "direct";
             plan_attempt_key: string;
             plan_id: string;
             /** Format: int64 */
@@ -3859,6 +4112,37 @@ export interface components {
             subtitle_fidelity_policy: string;
             timeline: components["schemas"]["TimelineV3"];
             transformations: components["schemas"]["TransformationV3"][];
+        };
+        PlaybackProbe: {
+            /** Format: int64 */
+            kbps: number;
+            /** @description The test proved only that the link carries at least kbps. */
+            lower_bound: boolean;
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant in UTC with millisecond precision
+             */
+            measured_at: string;
+            transport: string;
+        };
+        PlaybackProbeResultsInputBody: {
+            /** Format: int64 */
+            bytes: number;
+            /** @description The Silo-Connection-Receipt header value of the probe response this result measured. A device enrolled for direct connections must send it: without it the result is refused with 422 (code missing), and a receipt that is not the host's for this account and device is refused with 422 (code invalid). An expired receipt, or a direct receipt of a path that has since been replaced, is accepted and the result is not kept. */
+            connection_receipt?: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /**
+             * Format: int64
+             * @description The bounds of bandwidth_estimate_kbps, so a kept reading is one a start can send.
+             */
+            kbps: number;
+            /** @description The test proved only that the link carries at least kbps: a quick test that reached its target, or a rate above the bound. */
+            lower_bound?: boolean;
+            /** @description The viewer started this test with Test speed; never set for the automatic test. A manual result clears the connection's playback sample, so the reading becomes this result, and one above the device's learned limit on this connection also clears the limit, as a reset does. */
+            manual?: boolean;
+            /** @enum {string} */
+            transport: "wifi" | "ethernet" | "cellular" | "other";
         };
         PlaybackProgressBody: {
             /**
@@ -3898,6 +4182,11 @@ export interface components {
             /** @enum {string} */
             learned_limit?: "ignore" | "clear";
             local_mutations?: string[];
+            /**
+             * @description The transport the client asks the media to use. direct asks for the direct path to this server; send it only when the local route is not active, the device is enrolled and the engine is up. Omitted means regular.
+             * @enum {string}
+             */
+            media_transport?: "regular" | "direct";
             /**
              * @deprecated
              * @description Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead.
@@ -3960,6 +4249,15 @@ export interface components {
             event_id: string;
             /** @enum {string} */
             outcome: "accepted";
+        };
+        PlaybackSample: {
+            /** Format: int64 */
+            kbps: number;
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant in UTC with millisecond precision
+             */
+            measured_at: string;
         };
         PlaybackSource: {
             /** Format: int64 */
@@ -4031,6 +4329,11 @@ export interface components {
             installation_id: string;
             /** @enum {string} */
             learned_limit?: "ignore" | "clear";
+            /**
+             * @description The transport the client asks the media to use. direct asks for the direct path to this server; send it only when the local route is not active, the device is enrolled and the engine is up. Omitted means regular.
+             * @enum {string}
+             */
+            media_transport?: "regular" | "direct";
             /**
              * @deprecated
              * @description Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead.
@@ -4264,6 +4567,11 @@ export interface components {
              */
             quality_preference: string;
             /**
+             * @description Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager
+             * @example true
+             */
+            requests_allowed: boolean;
+            /**
              * @description Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age
              * @example false
              */
@@ -4308,6 +4616,11 @@ export interface components {
             max_profiles?: number;
             /** @description Cursor state; absent for bounded unpaginated collections */
             page?: components["schemas"]["PageInfo"];
+            /**
+             * @description Whether profiles accept requests_allowed and the server enforces it
+             * @example true
+             */
+            requests_allowed_supported: boolean;
             /**
              * @description Whether profiles accept require_advisory_age and the server enforces it
              * @example true
@@ -4385,6 +4698,11 @@ export interface components {
              * @example auto
              */
             quality_preference?: string;
+            /**
+             * @description Whether the profile may make and follow requests and use request discovery. False keeps it out of those even when the account may request; it can still list, read and cancel the requests it made before. The account's own requests switch still applies on top. Set by the household manager. Omitted means allowed
+             * @example false
+             */
+            requests_allowed?: boolean;
             /**
              * @description Hide titles with no advisory age as well, so the profile sees only titles an advisory service rated at or under max_advisory_age. Advisory ages are looked up over time, so on a large library a profile with this set starts with few titles. No effect without max_advisory_age
              * @example true
@@ -4491,8 +4809,8 @@ export interface components {
         RatingSet: {
             /**
              * Format: int64
-             * @description Stars, 1 to 5
-             * @example 4
+             * @description 1 to 10; clients show it as five stars with half stars (7 is 3.5 stars)
+             * @example 7
              */
             rating: number;
         };
@@ -4585,6 +4903,8 @@ export interface components {
              * @description Calendar date, YYYY-MM-DD
              */
             air_date?: string;
+            /** @description Episodes in the library out of the episodes this season lists. Sent only while the acting profile's poster badges are on and include the availability badge. Absent for specials and when episode metadata is incomplete. */
+            availability?: components["schemas"]["CatalogAvailability"];
             /** @example series:severance-S01 */
             content_id: string;
             /** Format: int64 */
@@ -4614,6 +4934,8 @@ export interface components {
             page?: components["schemas"]["PageInfo"];
         };
         Section: {
+            /** @description The cards of a row of collections (section_type collection_posters), in the row's order: the collections the viewer can see. Such a section has no items, total_count is the number of collections, and item_limit does not apply. Absent on every other section. See getHomeCapabilities collection_rows */
+            collections?: components["schemas"]["SectionCollectionCard"][];
             /** @example false */
             customized: boolean;
             /** @example false */
@@ -4662,6 +4984,48 @@ export interface components {
         SectionCollection: {
             /** @description Empty, never null */
             sections: components["schemas"]["Section"][];
+        };
+        SectionCollectionCard: {
+            backdrop_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived backdrop of a server collection that has one, for a hero backdrop while the card is focused: the page-width variant, or the card thumbnail when the backdrop is set to another artwork such as the collection's poster. Absent when none and on personal collections
+             */
+            backdrop_url?: string;
+            /** @description Present on a personal collection: the profile that made it */
+            creator_profile_id?: string;
+            /** @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q2 */
+            id: string;
+            /**
+             * Format: int64
+             * @description The titles the acting profile sees in the collection
+             * @example 12
+             */
+            item_count: number;
+            /**
+             * @description Present on a server collection: a library the viewer can open that holds it, for the collection's page link. On a library page, that library
+             * @example 1
+             */
+            library_id?: string;
+            /**
+             * @description poster_url is the acting profile's collage of the collection's first titles it can see, composed by the server because the collection has no uploaded, template or imported poster. False for an uploaded, template or imported poster and whenever poster_url is empty
+             * @example false
+             */
+            poster_is_collage: boolean;
+            poster_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived; empty when none
+             */
+            poster_url: string;
+            /**
+             * @description library for a server collection, user for a personal collection
+             * @example library
+             * @enum {string}
+             */
+            source: "library" | "user";
+            /** @example Marvel */
+            title: string;
         };
         SelectedTracksV3: {
             audio?: components["schemas"]["TrackIdentityV3"];
@@ -4763,6 +5127,18 @@ export interface components {
             updated_at?: string;
             /** @description The stored value, normalized to the key's value_schema */
             value: unknown;
+        };
+        SettingValueCollection: {
+            /** @description The page's items; empty, never null */
+            items: components["schemas"]["ExplicitSettingValue"][];
+            /** @description Cursor state; absent for bounded unpaginated collections */
+            page?: components["schemas"]["PageInfo"];
+            /**
+             * Format: int64
+             * @description The settings contract revision this server serves
+             * @example 8
+             */
+            revision: number;
         };
         SettingValueWrite: {
             /** @description The value to store; validated and normalized against the key's value_schema */
@@ -4977,6 +5353,8 @@ export interface components {
                 [key: string]: string;
             };
             mime_type?: string;
+            /** Format: uri-reference */
+            parallel_range_url?: string;
             protocol: string;
             /** Format: uri-reference */
             url: string;
@@ -5567,6 +5945,8 @@ export interface components {
             /** Format: int64 */
             dv_profile?: number;
             dv_rpu_present?: boolean;
+            /** @description Color range FFmpeg reported on the first decoded frame of a PQ track (tv, pc, or unknown when the frame carried none); absent when the frame was not read. Can differ from color_range, the container's tag */
+            frame_color_range?: string;
             frame_rate?: string;
             hdr10_plus?: boolean;
             /** Format: int64 */
@@ -5621,6 +6001,11 @@ export interface components {
             title: string;
         };
         WatchDetail: {
+            /**
+             * Format: date
+             * @description An episode's air date, YYYY-MM-DD; sent when episode_labels is air_date
+             */
+            air_date?: string;
             backdrop_thumbhash?: string;
             /**
              * Format: uri-reference
@@ -5641,6 +6026,12 @@ export interface components {
             effective_version_hdr?: boolean;
             /** @description The version resolution the profile last played */
             effective_version_resolution?: string;
+            /**
+             * @description The series' episode labels, as on CatalogItem: air_date means show air_date where the season and episode numbers would go; absent or unknown means show the numbers
+             * @example air_date
+             * @enum {string}
+             */
+            episode_labels?: "air_date";
             /** Format: int64 */
             episode_number?: number;
             intro?: components["schemas"]["WatchMarker"];
@@ -11190,6 +11581,234 @@ export interface operations {
             };
         };
     };
+    getPlaybackBandwidthProbe: {
+        parameters: {
+            query?: {
+                /** @description Number of bytes to send. A client may close the connection early once it has timed enough of the transfer. */
+                size?: number;
+                /** @description Use the client media egress route. */
+                media_path?: boolean;
+                /** @description The transport the client asks the probe to measure: regular or direct. Omitted means regular. */
+                media_transport?: "regular" | "direct";
+            };
+            header?: {
+                /** @description The client's stable device identifier. A device the server holds a direct enrollment for names itself here so the probe is measured, and receipted, on the path its media takes. Optional. */
+                "X-Silo-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Random bytes */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Length"?: number;
+                    /** @description Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result. */
+                    "Silo-Connection-Receipt"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Selected media proxy; follow the short-lived probe URL */
+            307: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reportPlaybackBandwidthProbe: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Silo-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackProbeResultsInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getPlaybackCapabilities: {
         parameters: {
             query?: never;
@@ -11274,6 +11893,211 @@ export interface operations {
                 headers: {
                     /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
                     ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPlaybackConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Silo-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackConnection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetPlaybackLearnedLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Silo-Device-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -13454,6 +14278,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverlayConfig"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSettingValues: {
+        parameters: {
+            query: {
+                /** @description The setting keys to read, one keys parameter per key */
+                keys: string[];
+                /** @description The scope the value is stored at */
+                scope: "account" | "profile" | "profile_client" | "profile_device" | "profile_library" | "profile_series";
+                /** @description Another profile on the account to act for; only the household parent may name one */
+                profile_id?: string;
+                /** @description Another registered device of the profile whose profile_device value to address; absent means the declared device */
+                device_id?: string;
+                /** @description The library a profile_library value belongs to */
+                library_id?: string;
+                /** @description The series a profile_series value belongs to */
+                series_id?: string;
+            };
+            header?: {
+                /** @description The client family a profile_client value belongs to */
+                "X-Silo-Client-Family"?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+                /** @description The client's stable device identifier; the profile_device scope stores against it when device_id is absent */
+                "X-Silo-Device-Id"?: string;
+                /** @description Optional display name recorded on the device registry */
+                "X-Silo-Device-Name"?: string;
+                /** @description Optional platform recorded on the device registry */
+                "X-Silo-Device-Platform"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingValueCollection"];
                 };
             };
             /** @description Bad Request */

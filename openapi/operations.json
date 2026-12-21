@@ -87,5 +87,10 @@
   { "path": "/api/v2/catalog/filters/search", "method": "get" },
   { "path": "/api/v2/progress", "method": "get" },
   { "path": "/api/v2/progress/capabilities", "method": "get" },
-  { "path": "/api/v2/sections/recipes", "method": "get" }
+  { "path": "/api/v2/sections/recipes", "method": "get" },
+  { "path": "/api/v2/settings/values", "method": "get" },
+  { "path": "/api/v2/playback/connection", "method": "get" },
+  { "path": "/api/v2/playback/connection/learned-limit", "method": "delete" },
+  { "path": "/api/v2/playback/bandwidth-probe", "method": "get" },
+  { "path": "/api/v2/playback/bandwidth-probe/results", "method": "post" }
 ]

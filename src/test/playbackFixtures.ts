@@ -82,6 +82,7 @@ export function playbackPlan(overrides: Partial<S['PlaybackPlan']> = {}): S['Pla
     delivery: 'original_http',
     effective_media_file_id: 'file-1',
     effective_recipe: { video_codec: 'h264', audio_codec: 'aac' },
+    media_transport: 'regular',
     plan_attempt_key: 'v3:key-1',
     plan_id: 'plan:1',
     protocol_version: 3,

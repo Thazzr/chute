@@ -85,6 +85,7 @@ export function profile(overrides: Partial<S['Profile']> = {}): S['Profile'] {
     preferred_metadata_language: 'en',
     quality_preference: 'auto',
     require_advisory_age: false,
+    requests_allowed: true,
     show_forced_subtitles: false,
     subtitle_language: 'en',
     subtitle_mode: 'auto',
@@ -99,6 +100,7 @@ export function profileCollection(items: S['Profile'][]): S['ProfileCollection']
     items,
     max_advisory_age_supported: true,
     require_advisory_age_supported: true,
+    requests_allowed_supported: true,
   };
 }
 
