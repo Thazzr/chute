@@ -209,8 +209,9 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
   - My Requests
   - request search for missing titles
 - ⬜ Profile settings, in the settings screen that Phase 3 opens with its section "This TV" (user decisions 2026-11-10 and 2026-11-11):
+  - ✅ the screen's two panes (2026-12-21, user decision of that day): sections on the left, the rows of the section in focus on the right, each row with a line that says whether it applies to the profile on all devices or to this TV. The rows that existed moved into Playback, Language & Subtitles and This TV; the rows below arrive section by section (plan: playback, language and subtitles, appearance, home and libraries, connection, this TV)
   - every setting Silo's web app offers a viewer that has a meaning on a TV is offered here too, read from the server and written back with the same key and scope; the app behaves as the web app does (rule in `CLAUDE.md`, TV UI rules)
-  - the profile sections go above "This TV", each with a note that it applies to the profile on all devices; a change on the TV is written for the whole profile
+  - a change to a profile setting on the TV is written for the whole profile, and its row says so
   - playback: preferred quality, maximum bitrate, lower quality when buffering, skip intros, auto-skip recaps and credits, start next at preview, the video skip intervals (auto-play next is already there, see the player redesign)
   - language and subtitles: audio and subtitle language, subtitle mode, show forced subtitles, subtitle appearance
   - the settings left out on 2026-11-10, decided again on 2026-11-11:

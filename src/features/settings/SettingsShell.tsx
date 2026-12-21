@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  FocusGroup,
+  FocusTrackerContext,
+  Focusable,
+  focusFromPointer,
+  isInside,
+  moveFocusTo,
+  setFocus,
+  useBackHandler,
+  type ArrowHandler,
+} from '../../app/nav';
+import { useT, type MessageKey } from '../../i18n';
+import { keepAtOrigin } from '../../ui/media/scroll';
+import { rowScrollOffset } from './rowScroll';
+
+/** One row of a section: the element to draw and the key where the focus enters it. */
+export interface SettingsRowData {
+  /** A pill row's group key or a single control's own key: setFocus on it lands on the row's control. */
+  focusKey: string;
+  element: ReactNode;
+}
+
+/** A section of the settings, as data: a section with no rows is not shown. */
+export interface SettingsSectionData {
+  id: string;
+  title: MessageKey;
+  rows: readonly SettingsRowData[];
+}
+
+const sectionKey = (id: string) => `settings-section-${id}`;
+
+/**
+ * The rows of the shown section, scrolled by a transform like Home and the detail pages (the
+ * pane is `data-transform-scrolled`, so focus never scrolls it natively). Mounted again for every
+ * section, so each starts at the top. Records the focused row for the section's focus memory.
+ */
+function SectionRows({
+  section,
+  onRowFocused,
+}: {
+  section: SettingsSectionData;
+  onRowFocused: (leafKey: string) => void;
+}) {
+  const t = useT();
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState(0);
+  const track = useCallback(
+    (leafKey: string) => {
+      onRowFocused(leafKey);
+      // Hover moves the focus where it is and scrolls nothing (nav/origin.ts).
+      if (focusFromPointer()) return;
+      const inner = innerRef.current;
+      const pane = inner?.parentElement;
+      const row = inner
+        ?.querySelector(`[data-focus-key="${leafKey}"]`)
+        ?.closest<HTMLElement>('.settings-row');
+      if (!inner || !pane || !row) return;
+      // The first row reaches up to the section's heading, so going back to it shows the heading.
+      const top = row === inner.querySelector('.settings-row') ? 0 : row.offsetTop;
+      setOffset((old) =>
+        rowScrollOffset(
+          old,
+          top,
+          row.offsetTop + row.offsetHeight,
+          pane.clientHeight,
+          inner.offsetHeight,
+        ),
+      );
+    },
+    [onRowFocused],
+  );
+  return (
+    <FocusTrackerContext.Provider value={track}>
+      <section
+        ref={innerRef}
+        className="settings-rows"
+        aria-labelledby={`settings-section-${section.id}-title`}
+        data-testid={`settings-pane-${section.id}`}
+        style={{ transform: `translateY(${-offset}px)` }}
+      >
+        <h2 id={`settings-section-${section.id}-title`} className="settings-section-title">
+          {t(section.title)}
+        </h2>
+        {section.rows.map((row) => (
+          <div key={row.focusKey} className="settings-row">
+            {row.element}
+          </div>
+        ))}
+      </section>
+    </FocusTrackerContext.Provider>
+  );
+}
+
+/**
+ * The two panes of the settings screen, like Silo's web app: the sections as a list on the left,
+ * the rows of the shown section on the right. The shown section is the one focused in the list and
+ * stays shown while the focus is in the rows. Right or OK enters the rows (on the row that last had
+ * the focus in this section), Left from a row's left edge and Back return to the list.
+ *
+ * The screen's frame gives the focus to the first entry that mounts and does not move it when a
+ * section appears later, so the shell sets no opening focus of its own.
+ */
+export function SettingsShell({ sections }: { sections: readonly SettingsSectionData[] }) {
+  const t = useT();
+  const visible = sections.filter((section) => section.rows.length > 0);
+  // A screen always has a section to show (the app language is always there).
+  const first = visible[0]!;
+  const [shownId, setShownId] = useState(first.id);
+  const missing = !visible.some((section) => section.id === shownId);
+  const shown = visible.find((section) => section.id === shownId) ?? first;
+  const memory = useRef(new Map<string, string>());
+  const [inRows, setInRows] = useState(false);
+
+  const toList = () => void setFocus(sectionKey(shown.id));
+  const enterShown = () => {
+    const remembered = memory.current.get(shown.id);
+    const row = shown.rows.find((candidate) => candidate.focusKey === remembered) ?? shown.rows[0];
+    if (row) moveFocusTo(row.focusKey);
+  };
+  useBackHandler(inRows ? toList : undefined);
+
+  // A click is an explicit choice: it shows the section, and its rows enter once they are mounted.
+  const pendingEnter = useRef<string | null>(null);
+  const choose = (id: string) => {
+    if (id === shown.id) {
+      enterShown();
+    } else {
+      pendingEnter.current = id;
+      setShownId(id);
+    }
+  };
+  useEffect(() => {
+    if (pendingEnter.current !== shown.id) return;
+    pendingEnter.current = null;
+    enterShown();
+    // Runs when the shown section changes; `enterShown` reads the current rows itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown.id]);
+
+  // The shown section vanished: the first one is shown (`shown` falls back to it). Focus on its
+  // list entry is restored by the navigation to a sibling; focus in its rows is moved to the first
+  // entry here (which shows its rows through `onFocused`). Focus outside the shell stays.
+  useLayoutEffect(() => {
+    if (!missing) return;
+    if (inRows) void setFocus(sectionKey(first.id));
+    // Only the moment a section goes missing matters, not every change of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing]);
+
+  const rememberRow = useCallback(
+    (leafKey: string) => {
+      const row = shown.rows.find(
+        (candidate) => leafKey === candidate.focusKey || isInside(leafKey, candidate.focusKey),
+      );
+      if (row) memory.current.set(shown.id, row.focusKey);
+    },
+    [shown],
+  );
+
+  const listArrow: ArrowHandler = (direction) => {
+    if (direction !== 'right') return false;
+    enterShown();
+    return true;
+  };
+  const rowArrow: ArrowHandler = (direction, fromKey) => {
+    // A pill row keeps Left and Right for its own pills; what reaches here is past its ends: Left
+    // leaves for the list, Right has nowhere to go.
+    if (direction === 'right') return true;
+    if (direction === 'left') {
+      toList();
+      return true;
+    }
+    const at = shown.rows.findIndex(
+      (row) => fromKey === row.focusKey || isInside(fromKey, row.focusKey),
+    );
+    const target = shown.rows[at + (direction === 'down' ? 1 : -1)];
+    // The first row's Up and the last row's Down stay: nothing lies beyond them in this pane.
+    if (target) moveFocusTo(target.focusKey);
+    return true;
+  };
+
+  return (
+    <div className="settings-shell">
+      <nav className="settings-nav" aria-label={t('settings.sections.label')}>
+        <FocusGroup focusKey="settings-sections" boundary onArrow={listArrow}>
+          {visible.map((section) => (
+            <Focusable
+              key={section.id}
+              focusKey={sectionKey(section.id)}
+              className={`btn settings-section-btn${section.id === shown.id ? ' selected' : ''}`}
+              aria-current={section.id === shown.id ? 'true' : undefined}
+              data-testid={`settings-nav-${section.id}`}
+              onFocused={() => setShownId(section.id)}
+              onClick={() => choose(section.id)}
+            >
+              {t(section.title)}
+            </Focusable>
+          ))}
+        </FocusGroup>
+      </nav>
+      <FocusGroup
+        focusKey="settings-rows"
+        boundary
+        onArrow={rowArrow}
+        onFocusWithin={setInRows}
+        className="settings-pane"
+        // Focus can scroll an overflow-hidden box on its own; the transform is the only scroll.
+        onScroll={keepAtOrigin}
+        data-transform-scrolled="page"
+      >
+        <SectionRows key={shown.id} section={shown} onRowFocused={rememberRow} />
+      </FocusGroup>
+    </div>
+  );
+}

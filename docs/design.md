@@ -95,6 +95,16 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
 - **Menus and the Info panel** are slightly translucent `--surface-raised`. An applied pick closes the menu with the focus back on its button.
 - **Paused too long:** when the server ends a session that stayed paused too long, a notice takes the player's place: one sentence in the normal text colour (it is not an error, so no error colour and no details line), "Fortsetzen bei {time}" with the focus, and "Zurück" below it. OK, Play and Play/Pause continue where the viewer paused; Back leaves the player (user decision 2026-12-20).
 
+## Settings
+
+Two panes inside the screen frame, like Silo's web app (user decision 2026-12-21): the sections as a list on the left (about 420 px), the rows of one section on the right.
+
+- **Sections:** Playback, Language & Subtitles, This TV, and later Appearance, Home & Libraries and Connection. A section is listed only when it has a row to show, so a server that knows none of a section's settings does not show the section.
+- **Which rows show:** those of the section that has the focus in the list. They stay while the focus is in the rows, and the list marks their section as selected.
+- **Keys:** the screen opens on the first section. Right or OK enters the rows, on the row that last had the focus in that section; Left from a row's left edge and Back return to the list; Back on the list leaves the screen. Up and Down stay inside a pane. Left and Right walk a row's pills in their order, also where a narrow window wraps them.
+- **Pointer:** moving over a section shows its rows, a click enters them. The rows scroll with the focus by a transform, never under the pointer.
+- **A row** is a title, a hint, a line that says what the setting applies to ("this profile on all devices" or "only this TV"), and its control: pills for a few choices, an entry that opens a dialog for more.
+
 ## Branding from the server
 
 `GET /api/v2/theme/branding` may provide a server name, a mark, a wordmark, a sign-in background, a sign-in subtitle and an accent colour. The app shows the mark in the server list and the top bar, the wordmark and background on the server and sign-in screens, and the accent only where it passes the contrast check above. Without branding it shows the server's name (or host) and a neutral initial badge. The app's own launcher icon is fixed in the package and never changes per server.

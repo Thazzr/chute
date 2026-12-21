@@ -214,10 +214,14 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
   await expect(page.getByRole('menuitem', { name: 'Einstellungen' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
-  // The screen opens on its first row (language); Down twice reaches the rewind row, which is
-  // entered on the saved pill (7 s). The arrows only move the highlight, OK selects.
-  await expect(page.getByRole('radio', { name: 'Automatisch (wie Fernseher)' })).toBeFocused();
+  // The screen opens on its first section (Language & Subtitles); Down shows This TV, Right enters
+  // its rows on the time display, Down reaches the rewind row on the saved pill (7 s). The arrows
+  // only move the highlight, OK selects.
+  await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: '7 s' })).toBeFocused();
   await expect(page.getByRole('radio', { name: '7 s' })).toHaveAttribute('aria-checked', 'true');
@@ -227,7 +231,10 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
   await expect(page.getByRole('radio', { name: '7 s' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('radio', { name: '15 s' })).toHaveAttribute('aria-checked', 'true');
-  // Back returns to the shell with the avatar focused; the next Back goes to the Home tab.
+  // Back leaves the rows for the section list; the next Back returns to the shell with the avatar
+  // focused, and the one after that goes to the Home tab.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('home')).toBeVisible();
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
@@ -272,12 +279,20 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
 
-  // The profile's playback section comes first: the auto-play row has the focus, the subtitle
-  // entry (with its one-line summary) is right below it.
+  // The screen opens on its first section, Playback; Right enters its auto-play row.
   // (The fake answers false for a setting it does not know, so the saved pill is Off.)
+  await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
   await expect(
     page.getByTestId('settings-autoplay').getByRole('radio', { name: 'Aus' }),
   ).toBeFocused();
+  // Back out of the rows, down to Language & Subtitles: the subtitle entry (with its one-line
+  // summary) is the row below the app language.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('settings-language').getByRole('radio').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   const opener = page.getByTestId('settings-subtitles');
   await expect(opener).toBeFocused();
@@ -2784,27 +2799,31 @@ test('a screen taller than the window scrolls the document to the focused elemen
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
-  // A window much shorter than the settings: moving the focus brings its pill into view.
+  // A window much shorter than the settings: moving the focus brings its row into the pane.
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: '7 s' })).toBeFocused();
-  await page.setViewportSize({ width: 1920, height: 300 });
-  const inWindow = () =>
+  await page.setViewportSize({ width: 1920, height: 620 });
+  const inPane = () =>
     page.evaluate(
-      `(() => { const box = document.activeElement.getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight; })()`,
+      `(() => { const box = document.activeElement.getBoundingClientRect(); const pane = document.querySelector('.settings-pane').getBoundingClientRect(); return box.top >= pane.top && box.bottom <= pane.bottom; })()`,
     );
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: '10 s' })).toBeFocused();
-  await expect.poll(inWindow).toBe(true);
-  expect(await page.evaluate<number>('window.scrollY')).toBeGreaterThan(0);
-  // Back at the top of the window the element is above the scrolled page: it scrolls up again.
-  await page.evaluate('window.scrollTo(0, 0)');
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('radio', { name: '7 s' })).toBeFocused();
-  await expect.poll(inWindow).toBe(true);
+  await expect.poll(inPane).toBe(true);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
+  await expect.poll(inPane).toBe(true);
+  // Back up to the first row: it is in the pane again.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('settings-time').locator(':focus')).toHaveCount(1);
+  await expect.poll(inPane).toBe(true);
 });
 
-test('Settings: scrolling back up shows the page title and the section headings above the focus, keyboard only', async ({
+test('Settings: the rows scroll with the focus and back up to the section heading, keyboard only', async ({
   page,
 }) => {
   const { origin } = await startFakeSilo({ rewatch: true, subtitles: true });
@@ -2820,29 +2839,76 @@ test('Settings: scrolling back up shows the page title and the section headings 
   await page.keyboard.press('Enter');
   const title = page.getByRole('heading', { level: 1, name: 'Einstellungen' });
   await expect(title).toBeVisible();
-  const scrollY = () => page.evaluate<number>('window.scrollY');
+  await page.setViewportSize({ width: 1920, height: 620 });
+  const rowsTop = () =>
+    page.evaluate<number>(`document.querySelector('.settings-rows').getBoundingClientRect().top`);
+  const paneTop = () =>
+    page.evaluate<number>(`document.querySelector('.settings-pane').getBoundingClientRect().top`);
 
-  // Down through auto-play, the subtitle entry, language and clock to the last row (rewind).
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
-  await expect(page.getByTestId('settings-rewind').locator(':focus')).toHaveCount(1);
-  expect(await scrollY()).toBeGreaterThan(0);
+  // Down to This TV and into its rows, down to the last one: the rows have moved up.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
+  await expect.poll(async () => (await rowsTop()) < (await paneTop())).toBe(true);
 
-  // Up to the section's first row: its heading shows again.
+  // Up to the first row: the section heading shows again, the rows are back at the pane's top.
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByTestId('settings-language').locator(':focus')).toHaveCount(1);
-  await expect(page.getByRole('heading', { level: 2, name: 'Dieser Fernseher' })).toBeInViewport({
-    ratio: 1,
-  });
+  await expect(page.getByTestId('settings-time').locator(':focus')).toHaveCount(1);
+  await expect.poll(async () => (await rowsTop()) === (await paneTop())).toBe(true);
+  // (Measured by boxes: the pane's top edge lies on a fraction of a pixel, which the viewport
+  // check would count as a cut.)
+  await expect(page.getByRole('heading', { level: 2, name: 'Dieser TV' })).toBeVisible();
+  expect(
+    await page.evaluate<number>(
+      `document.querySelector('.settings-section-title').getBoundingClientRect().top - document.querySelector('.settings-pane').getBoundingClientRect().top`,
+    ),
+  ).toBeGreaterThanOrEqual(0);
+  // Nothing scrolled natively: the page and the pane stay at their origin.
+  expect(await page.evaluate<number>('window.scrollY')).toBe(0);
+  expect(await page.evaluate<number>(`document.querySelector('.settings-pane').scrollTop`)).toBe(0);
+});
 
-  // Up to the very first control: the page is back at the top, the title fully in view.
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect(
-    page.getByTestId('settings-autoplay').getByRole('radio', { name: 'Aus' }),
-  ).toBeFocused();
-  await expect(title).toBeInViewport({ ratio: 1 });
-  expect(await scrollY()).toBe(0);
+test('Settings: Right on a section and the keys past the ends of the rows leave the focus where it should be, in a window where pills wrap', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
+
+  // Right on a section lands on its first row, and on no other element.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();
+  // Right to the last pill of the row (the row wraps in this window) and past it.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
+  // Down to the last row and past it.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: '20', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('radio', { name: '20', exact: true })).toBeFocused();
 });
 
 test('search: type with the on-screen keyboard, results with a box set, open a title and come back, clear again, keyboard only', async ({
@@ -3100,10 +3166,13 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+  // Down to This TV, into its rows and down to the last one (still watching).
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
-  await page.setViewportSize({ width: 1920, height: 300 });
+  await page.keyboard.press('ArrowDown');
+  await page.setViewportSize({ width: 1920, height: 620 });
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: '5', exact: true })).toBeFocused();
   await page.evaluate('window.scrollTo(0, 0)');
@@ -3114,6 +3183,7 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.mouse.wheel(0, 400);
   await expect(page.getByRole('radio', { name: '5', exact: true })).toBeFocused();
   expect(await page.evaluate<number>('window.scrollY')).toBe(0);
+  expect(await page.evaluate<number>(`document.querySelector('.settings-pane').scrollTop`)).toBe(0);
 });
 
 async function openSecondTitleDetail(page: Page, themeMusic: boolean) {

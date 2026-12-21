@@ -2268,11 +2268,47 @@ html {
 }
 
 /* Settings screen: choice pills in one row, the saved one marked like the password screen's choice. */
-.settings-section h2 {
-  margin-top: 24px;
+/* Two panes under the screen title: the section list on the left, the shown section's rows on the
+   right. The right pane clips and its rows scroll by transform (see SettingsShell). */
+.settings-shell {
+  display: flex;
+  gap: 64px;
+  height: calc(100vh - 300px);
+}
+
+.settings-nav {
+  flex: 0 0 420px;
+}
+
+.btn.settings-section-btn {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.btn.settings-section-btn.selected {
+  background: var(--chrome-selected);
+}
+
+.btn.settings-section-btn.selected:focus {
+  background: var(--focus-fill);
+}
+
+.settings-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.settings-rows {
+  position: relative;
+  will-change: transform;
+  transition: transform var(--scroll-transition);
 }
 
 .settings-section-title {
+  margin: 0 0 8px;
   font-size: var(--fs-small);
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -2280,20 +2316,25 @@ html {
   color: var(--text-secondary);
 }
 
-.settings-note {
-  margin: 4px 0 0;
+.settings-row {
+  padding-bottom: 24px;
+}
+
+.settings-scope {
+  margin: 0 0 16px;
+  font-size: var(--fs-small);
   color: var(--text-secondary);
 }
 
 .settings-name {
-  margin: 24px 0 4px;
+  margin: 12px 0 4px;
   font-size: var(--fs-row-title);
   font-weight: 600;
 }
 
 .settings-hint {
   max-width: 1200px;
-  margin: 0 0 16px;
+  margin: 0 0 4px;
   color: var(--text-secondary);
 }
 
@@ -2318,7 +2359,7 @@ html {
   box-sizing: border-box;
   width: 100%;
   max-width: 900px;
-  margin: 24px 0 32px;
+  margin: 12px 0 4px;
   text-align: left;
 }
 

@@ -144,15 +144,21 @@ describe('Home in the shell', () => {
       await pressKey(KEY.down);
       await pressKey(KEY.down);
       await pressKey(KEY.enter);
-      const opener = await screen.findByTestId('settings-subtitles');
-      // Auto-play next (the first row, as the server knows the setting), then the entry.
+      // The screen opens on its first section; Playback can arrive after the screen. Go to
+      // Language & Subtitles, enter its rows (the app language first), then down to the entry.
+      const language = await screen.findByRole('button', { name: 'Language & Subtitles' });
+      await screen.findByRole('button', { name: 'Playback' });
+      await waitFor(() => expect(document.activeElement?.closest('nav')).not.toBeNull());
+      if (document.activeElement !== language) await pressKey(KEY.down);
+      await waitFor(() => expect(language).toHaveFocus());
+      await pressKey(KEY.right);
       await pressKey(KEY.down);
+      const opener = await screen.findByTestId('settings-subtitles');
       expect(opener).toHaveFocus();
       await pressKey(KEY.enter);
       await screen.findByTestId('subtitle-dialog-size');
       await pressKey(KEY.right);
-      // The auto-play pill takes the focus on a fresh Settings screen; coming back must not touch
-      // it, nor the language row.
+      // Coming back must not touch the language row (the first row of the section), nor the list.
       const focused: (string | null)[] = [];
       const onFocusIn = (e: FocusEvent) => {
         focused.push((e.target as HTMLElement).getAttribute('data-focus-key'));
@@ -166,10 +172,17 @@ describe('Home in the shell', () => {
       document.removeEventListener('focusin', onFocusIn);
       expect(
         focused.filter(
-          (k) => k?.startsWith('settings-language') || k?.startsWith('settings-autoplay'),
+          (k) => k?.startsWith('settings-language') || k?.startsWith('settings-section-'),
         ),
       ).toEqual([]);
       expect(screen.getByTestId('settings-subtitles')).toHaveFocus();
+      // Back leaves the rows for the section list, the next Back leaves Settings.
+      await pressKey(KEY.back);
+      await waitFor(() => expect(language).toHaveFocus());
+      expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
+      await pressKey(KEY.back);
+      await screen.findByTestId('shell');
+      expect(screen.queryByTestId('settings-screen')).toBeNull();
     },
   );
 

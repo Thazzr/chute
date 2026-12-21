@@ -845,13 +845,21 @@ describe('FlowApp', () => {
     await screen.findByRole('button', { name: /Title of/ });
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Subtitle appearance/ }));
+    // The entry lives in the Language & Subtitles section: the pointer shows it, a click enters it.
+    const language = await screen.findByRole('button', { name: 'Language & Subtitles' });
+    fireEvent.mouseMove(language);
+    await waitFor(() => expect(language).toHaveAttribute('aria-current', 'true'));
+    const entry = await screen.findByRole('button', { name: /Subtitle appearance/ });
+    fireEvent.mouseMove(entry);
+    await waitFor(() => expect(entry).toHaveFocus());
+    fireEvent.click(entry);
     expect(await screen.findByRole('dialog', { name: 'Subtitle appearance' })).toBeInTheDocument();
     // The dialog is over the Settings screen, not a screen of its own.
     expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('subtitle-dialog')).toBeNull());
     expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
+    await waitFor(() => expect(entry).toHaveFocus());
   });
 
   it('drops the settings the old profile read when the profile is switched', async () => {

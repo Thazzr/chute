@@ -654,14 +654,24 @@ screenTest(
 const openSettings = async (page: Page) => {
   await activate(page, byKey(page, 'shell-avatar'));
   await activate(page, byKey(page, 'avatar-menu-settings'));
-  await expect(page.getByTestId('settings-subtitles')).toBeVisible();
+  await expect(page.getByTestId('settings-nav-language')).toBeVisible();
+};
+/** The settings screen with the focus entered in one section's rows (OK on its list entry). */
+const settingsSection = (section: string) => async (page: Page) => {
+  await openSettings(page);
+  await activate(page, page.getByTestId(`settings-nav-${section}`));
+  await expect(page.getByTestId(`settings-pane-${section}`).locator(':focus')).toHaveCount(1);
 };
 screenTest('settings', RICH, openSettings);
+screenTest('settings, playback section', RICH, settingsSection('playback'));
+screenTest('settings, language section', RICH, settingsSection('language'));
+screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
   'settings subtitle appearance dialog',
   RICH,
   async (page) => {
     await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-language'));
     await activate(page, page.getByTestId('settings-subtitles'));
     await expect(page.getByRole('dialog')).toBeVisible();
   },
