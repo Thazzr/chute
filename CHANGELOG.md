@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-21
 
 ### Added
 
@@ -15,6 +15,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **library**: One header row with a view switch, the number of titles, Sort and Filter
 - **brand**: The painted Chute icon on the launcher and the start screen
 - **boot**: The start screen's loading cue is a painted stroke
+- **tools**: Tv:times holds its medians against time budgets
 
 ### Changed
 
@@ -42,6 +43,8 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **readme**: The mark stands without its tile
 - **roadmap**: The painted loading stroke is confirmed on the TV
 - **e2e**: Two tests wait for the screen before they press a key
+- The README, the roadmap and the install guide for the first release as Chute
+- **release**: 0.5.0
 
 ### Fixed
 
@@ -51,6 +54,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **playback**: HDR follows the display query when the TV's HDR flag cannot be read
 - **library**: The library header leaves with the top bar in every view
 - **boot**: The loading stroke is painted first
+- **boot**: The start screen stays until the launch's first real screen
 
 ### Security
 
