@@ -43,7 +43,7 @@ You do this only once. Key Server is needed only while adding the TV; you can sw
 ## 4. Install Chute
 
 1. Open the [latest Chute release](https://github.com/Thazzr/chute/releases/latest).
-2. Download the file ending in `.ipk`, e.g. `io.github.thazzr.chute_0.4.0_all.ipk`.
+2. Download the file ending in `.ipk`, e.g. `io.github.thazzr.chute_0.5.0_all.ipk`.
 3. In Dev Manager, choose to install an app and select the downloaded `.ipk`.
 4. Chute appears among the TV's apps. Start it, enter your Silo server's address, and sign in: with the code the TV shows, confirmed on your phone, or with your password.
 
@@ -68,6 +68,8 @@ Good to know:
 ## Updating to a new version
 
 Download the new `.ipk` from the [releases](https://github.com/Thazzr/chute/releases) and install it the same way. It replaces the installed version. On our test TVs the sign-in survived updates.
+
+Coming from v0.4.0 or older: those releases were called `silo-tv` and have another app ID, so Chute installs beside the old app instead of replacing it, and asks for the server and the sign-in once more. Remove the old app afterwards, in Dev Manager or the way your TV removes any app.
 
 ## When something does not work
 

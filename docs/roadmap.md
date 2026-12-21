@@ -35,7 +35,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - ✅ Server branding from `GET /api/v2/theme/branding`: the server's name, its mark (icon) in the server list and top bar, its wordmark on the sign-in and server screens, its sign-in background and subtitle, and its accent colour for highlights (only when it stays readable on the dark UI; otherwise the default). The app's own launcher icon stays fixed, because webOS reads it from the package (TV 2026-11-11)
 - 🟨 Loading, empty and error states
 - ✅ German and English: following the TV's language (German when the TV is German, otherwise English), or chosen in the app's settings (Automatic, Deutsch, English; stored on the TV) (TV 2026-11-10)
-- 🟨 Start screen (user decision 2026-12-20): while the app loads, webOS shows `splash.png` (the mark and the name on black), and the app's own HTML shows the same picture with a stroke painted under the name again and again from its first paint until the first screen replaces it, so the screen is never blank in between. On the TV the hand-over from the picture to the moving cue and on to the first screen is seamless (user, 2026-12-20, webOS firmware 43.22.72, with the earlier bar), and the painted stroke looks right there (user, 2026-12-21). Since then the loop paints first instead of starting with the whole stroke (user finding on the TV, 2026-12-21); that order is still to be seen there. Still to check there: whether webOS draws the app icon over the picture
+- 🟨 Start screen (user decision 2026-12-20): while the app loads, webOS shows `splash.png` (the mark and the name on black), and the app's own HTML shows the same picture with a stroke painted under the name again and again from its first paint until the first screen replaces it, so the screen is never blank in between. On the TV the hand-over from the picture to the moving cue and on to the first screen is seamless (user, 2026-12-20, webOS firmware 43.22.72, with the earlier bar), and the painted stroke looks right there (user, 2026-12-21). Since then the loop paints first instead of starting with the whole stroke (user finding on the TV, 2026-12-21), and the stroke is painted cleanly there (user, 2026-12-21). With a stored sign-in the start screen stays until Home's shell is there, so the profile screen's loading rows no longer flash in between (user finding and check on the TV, 2026-12-21: "starts perfectly and as expected"). Still to check there: whether webOS draws the app icon over the picture
 
 ## Phase 2 – Browse (target v0.3.0)
 
@@ -171,6 +171,8 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
 
 Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparison with Hopper (`wjbeckett/hopper-webos`), another webOS client for Silo: what it had solved and this app had not, and what its notes report from a webOS 22 TV. Such a finding counts here once our own TV or a test confirms it, and no code is taken from Hopper (AGPL).
 
+v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under the name Chute (app ID `io.github.thazzr.chute`, the painted icon, the start screen), with the encrypted sign-in, the HDR fallback, the smoother navigation and the time budgets. An installed 0.4.0 has the old app ID and is not updated by it: 0.5.0 installs beside it and asks for the sign-in again. The open items below follow before Phase 4.
+
 - 🟨 HDR and Dolby Vision detection that survives `requiredACG`. The device profile claims nothing the TV did not confirm
   - 🟨 the fallback (2026-12-20): when the TV's HDR flag cannot be read, HDR10 and HLG follow the engine's display query (`dynamic-range: high`, which the test TV answers with yes), and the display record still counts as exact. A flag that could be read wins. Dolby Vision has no second source and is not claimed then. On the test TV the flag answers, so the fallback cannot be seen there
   - ⬜ open: which Luna calls a store build keeps. The test TV (firmware 43.22.72) does not enforce the field for a Developer Mode install (probe 2026-12-20: a freshly installed probe app with an empty list still got `getSystemInfo` and the config keys). LG's guide names `systemconfig.query` for `getSystemInfo` and `application.launcher` for launching another app, no group for the config service, and none for an app's own service. Hopper reports that webOS 26 refuses the config service to an app that declares the field. To settle on a TV that enforces the field, or through the Seller Lounge Q&A
@@ -182,11 +184,12 @@ Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparis
   - ✅ the navigation on Home: `npm run tv:measure` (2026-12-20, checked against a recording of the real remote)
   - ✅ launch, opening a title, the start of direct play and a seek: `npm run tv:times` (2026-12-20). On the TV (three passes, each after a fresh launch, the median with its range): the page's script is done after 2.7 [1.8–3.6] s, the first answer from the server is there after 3.9 [2.2–4.6] s and the first row's pictures after 5.3 [3.2–6.2] s; a title page is open 0.56 [0.42–1.2] s after OK; a resumed direct play shows its first frame 2.5 [1.9–2.5] s after the answer to the resume question; a 30 s skip lands after 1.1 [1.0–1.1] s and plays on after 3.0 [2.9–3.1] s. The launch varies most, and more than half of it passes before the app's script has run
   - ⬜ the start of HLS: the tool plays whatever the server plans, which is direct play on the test TV; a measured HLS start needs a title or a quality setting that makes the server transcode
-  - ⬜ the budgets, from the test TV's numbers
+  - ✅ the budgets (2026-12-21): `npm run tv:times` holds its medians against `scripts/tv-times-budgets.json`, the test TV's medians of 2026-12-20 plus 25 % (script done 3.4 s, first answer 4.9 s, first row's pictures 6.7 s, title page 0.7 s, first frame of a resumed direct play 3.2 s, a skip lands 1.4 s and plays on 3.8 s), and exits non-zero when one is exceeded. On the TV (2026-12-21, three cold launches) all seven were within budget: 2.1 s, 2.4 s, 3.4 s, 0.32 s, 2.1 s, 1.0 s, 2.5 s. Run it before each release
+  - ⬜ the launch itself: of the 1.7–1.9 s until the page's script is done, about 1.3 s are loading and running the one script (TV, 2026-12-21, two cold launches); hls.js is 35 % of it and core-js 12 % (source-map shares of the 1.67 MB bundle), and the first request waits about 0.1–0.2 s for the token refresh. To try: hls.js evaluated on first use inside the one bundle, a core-js entry limited to what Chromium 79 lacks, each measured on the TV
 - ⬜ To investigate: the TV's own HLS player once more. Our probe on webOS 26 found that it cannot read Silo's transcode playlists (`EXT-X-DEFINE`); Hopper plays Silo's HLS through it on webOS 22 and measured a start of 4.4–5.0 s there, against 7.2–11.8 s through hls.js. Our hls.js start is measured first
 - ⬜ To investigate: what happens when the Home key hides the app during playback. Today it pauses and reports; webOS may end a hidden app without notice, and a session left paused runs into the server's paused timeout
 
-## Phase 4 – Personal and discovery (target v0.5.0)
+## Phase 4 – Personal and discovery (target v0.6.0)
 
 - ⬜ "For You" with the server's recommendation rows
 - ⬜ Calendar: one week of releases and airings for followed, trending or all titles
@@ -213,7 +216,7 @@ Comes before Phase 4 (user decision 2026-12-20). The list grew out of a comparis
   - interface, home screen, metadata language, profile picker at launch
   - account and signed-in devices
 
-## Phase 5 – Extras (from v0.6.0)
+## Phase 5 – Extras (from v0.7.0)
 
 - ⬜ Watch Party: host and join rooms, host-pick and vote rooms, synchronized playback
 - ⬜ Edit home rows
