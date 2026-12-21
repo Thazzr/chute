@@ -198,6 +198,7 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
 - ⬜ Watchlist, favorites and history pages, each with removal (marking watched, favourites, ratings and the watchlist on the detail page come with the detail pages in Phase 2)
 - ⬜ Card actions on a held OK (user decision 2026-12-20): holding OK on a card opens its actions (mark watched, favourite, watchlist), the TV's stand-in for the web's hover buttons
 - ⬜ The time of day in the top bar, beside the avatar, in the profile's `ui.time_format` (user decision 2026-12-20; the web app has none)
+- ⬜ The player's control channel (user request 2026-12-21: messages sent from the web app's dashboard should show on the TV). While something plays, Silo's web player holds a WebSocket to the server for that playback session (`POST /playback/sessions/{session_id}/control/ws-ticket`, then `/control/ws`), says which commands it understands and acknowledges each one. Over it come an administrator's message for the screen (`display_message`), pause, resume, seek, stop and end of the session, the notice that the server restarts or shuts down, a plan that is no longer valid, and events such as new skip markers or a subtitle that became ready. The app has no such channel yet. First a probe on the TV: whether the server accepts a WebSocket from the packaged `file://` app (its origin is not a web origin); if not, the JS service carries it. Then the message on screen, then the other commands
 - ⬜ Requests, when the server offers them:
   - Discover rows
   - request, cancel, notify me
