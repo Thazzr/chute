@@ -251,6 +251,8 @@ describe('first-frame watchdog', () => {
     controller.attachEngine(engine);
     // The controller counts the session as having played (the case that would reconnect).
     controller.onPlaying();
+    // The position advances, so the freeze watchdog has nothing to say.
+    engine.autoAdvance = true;
     await vi.advanceTimersByTimeAsync(METADATA_TIMEOUT_MS);
     expect(of('replan')).toHaveLength(2);
     expect(of('replan')[1]?.body).toMatchObject({

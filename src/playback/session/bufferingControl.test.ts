@@ -159,6 +159,8 @@ async function setup(options: Options = {}) {
     onEnded: () => undefined,
   });
   const engine = new FakeEngine();
+  // A playing element advances; a stood-still position would be a frozen pipeline.
+  engine.autoAdvance = true;
   await controller.begin();
   controller.attachEngine(engine);
   // The metadata arrived: the first-frame watchdog has nothing to say.
@@ -183,7 +185,9 @@ async function setup(options: Options = {}) {
     /** The player waits for `ms` of media, then a frame plays. */
     async stall(ms: number) {
       controller.onWaiting();
+      engine.waiting = true;
       await vi.advanceTimersByTimeAsync(ms);
+      engine.waiting = false;
       controller.onPlaying();
       await vi.advanceTimersByTimeAsync(1);
     },
@@ -815,6 +819,7 @@ describe('a renderer wait', () => {
     ctx.engine.currentTime = 100;
     ctx.engine.buffered = [{ start: 0, end: 103 }];
     ctx.controller.onWaiting();
+    ctx.engine.waiting = true;
     await ctx.wait(LONG_STALL_MS * 2);
     expect(ctx.log.replan).toHaveLength(0);
     ctx.engine.buffered = [{ start: 0, end: 100.5 }];
@@ -853,6 +858,7 @@ describe('a growing buffered end is media data', () => {
     let end = 100;
     ctx.engine.buffered = [{ start: 0, end }];
     ctx.controller.onWaiting();
+    ctx.engine.waiting = true;
     const timer = setInterval(() => {
       end += grow;
       ctx.engine.buffered = [{ start: 0, end }];
@@ -972,6 +978,9 @@ describe('a Restore that meets a replan in flight', () => {
   it('waits for the seek that is owed to the load the replan started, then sends after it', async () => {
     const { ctx, release, change } = await pressed();
     ctx.engine.duration = 5400;
+    // The seek target is the container origin plus the start: a position that drifts would move it.
+    ctx.engine.autoAdvance = false;
+    ctx.engine.currentTime = 0;
     await ctx.controller.seekTo(1234);
     release();
     await change;

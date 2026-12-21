@@ -1230,3 +1230,177 @@ describe('a seek that waits for a replan, then the session starts over or stops'
     },
   );
 });
+
+describe('frozen playback', () => {
+  const okStatus = (status = 200) => new Response(null, { status });
+  const applied = () =>
+    Promise.resolve({
+      data: playableDecision(
+        playbackPlan({ plan_id: 'plan:2', plan_attempt_key: 'v3:key-2', session_id: SESSION_ID }),
+        SESSION_ID,
+      ),
+      response: okStatus(),
+    });
+  const terminal = () =>
+    Promise.resolve({
+      data: {
+        outcome: 'adaptation_unavailable',
+        protocol_version: 3,
+        server_features: [],
+        terminal: { message: 'No route.', reason: 'adaptation_exhausted', retryable: false },
+      },
+      response: okStatus(),
+    });
+
+  // The element reports no waiting and no error; only the position stands still.
+  it('reloads the same route at the frozen position once the position stood for 5 s', async () => {
+    const { log, engine, ready } = await playingFor(12);
+    const before = ready().loadId;
+    engine.currentTime = 90;
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(log.replan).toHaveLength(1);
+    expect(log.replan[0]!.body).toMatchObject({
+      operation: 'track_change',
+      position_seconds: 90,
+    });
+    expect(ready().loadId).toBeGreaterThan(before);
+  });
+
+  it('does not reload a paused player', async () => {
+    const { log, engine } = await playingFor(12);
+    engine.paused = true;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(log.replan).toHaveLength(0);
+  });
+
+  it('counts the 5 s afresh after a seek', async () => {
+    const { log, controller, engine } = await playingFor(12);
+    engine.currentTime = 90;
+    await vi.advanceTimersByTimeAsync(4_000);
+    controller.onSeeking();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(log.replan).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log.replan).toHaveLength(1);
+  });
+
+  it('takes the failure path, not a second reload, when the reloaded load freezes after a few seconds', async () => {
+    const { log, controller, engine } = await playingFor(12);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(log.replan.map((c) => c.body.operation)).toEqual(['track_change']);
+    // The reload loads and plays for 3 s, then freezes again.
+    engine.currentTime = 0;
+    controller.onLoadedMetadata();
+    controller.onPlaying();
+    for (let i = 0; i < 4; i++) {
+      engine.currentTime += 1;
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(log.replan.map((c) => c.body.operation)).toEqual(['track_change', 'failure_recovery']);
+    expect(log.replan[1]!.body).toMatchObject({ failure: { classification: 'decoder_failure' } });
+  });
+
+  it('takes the failure path for a load that froze after a few seconds of play', async () => {
+    const { log } = await playingFor(4);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(log.replan).toHaveLength(1);
+    expect(log.replan[0]!.body).toMatchObject({
+      operation: 'failure_recovery',
+      failure: { classification: 'decoder_failure' },
+    });
+  });
+
+  it('is not used up by a standing position during a replan that brings no new load', async () => {
+    let release = () => {};
+    const { log, controller } = await playingFor(12, (call) =>
+      call === 1 ? new Promise((r) => (release = () => r(applied()))) : applied(),
+    );
+    const change = controller.replan('track_change', {});
+    await vi.advanceTimersByTimeAsync(8_000);
+    release();
+    await change;
+    expect(log.replan).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(log.replan.map((c) => c.body.operation)).toEqual(['track_change', 'track_change']);
+  });
+
+  it('does not reload after the session failed for good', async () => {
+    const { log, controller, states } = await playingFor(12, terminal);
+    void controller.onMediaError({ code: 2, message: 'network' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(states.at(-1)).toMatchObject({ kind: 'error', reason: 'terminal' });
+    expect(log.replan).toHaveLength(1);
+  });
+
+  it('leaves no timer behind after stop', async () => {
+    const { controller } = await playingFor(12);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    void controller.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves no timer behind when the engine is detached', async () => {
+    const { controller, engine } = await begun();
+    controller.attachEngine(engine);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    controller.attachEngine(null);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('starts no timer for an engine attached after stop', async () => {
+    const { controller, engine } = await begun();
+    void controller.stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.attachEngine(engine);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  /** A controller that began and has not attached an engine. */
+  async function begun(answer: (call: number) => Promise<unknown> = applied) {
+    vi.useFakeTimers();
+    const log = { replan: [] as { body: Json }[] };
+    const client = {
+      GET: vi.fn((path: string) =>
+        Promise.resolve(
+          path.includes('capabilities')
+            ? { data: playbackCapabilities(), response: okStatus() }
+            : { data: watchDetail(), response: okStatus() },
+        ),
+      ),
+      POST: vi.fn((path: string, init: { body: Json }) => {
+        if (path.endsWith('/start')) {
+          return Promise.resolve({
+            data: playableDecision(playbackPlan({ session_id: SESSION_ID }), SESSION_ID),
+            response: okStatus(201),
+          });
+        }
+        if (path.endsWith('/replan')) {
+          log.replan.push({ body: init.body });
+          return answer(log.replan.length);
+        }
+        return Promise.resolve({ response: okStatus() });
+      }),
+      DELETE: vi.fn(() => Promise.resolve({ response: okStatus(204) })),
+    } as unknown as SiloClient;
+    const ctx = build(client, signedIn());
+    await ctx.controller.begin();
+    return { log, ...ctx };
+  }
+
+  /** Playing for `seconds` of real advance, then the position stands. */
+  async function playingFor(seconds: number, answer?: (call: number) => Promise<unknown>) {
+    const ctx = await begun(answer);
+    ctx.controller.attachEngine(ctx.engine);
+    ctx.engine.paused = false;
+    ctx.controller.onLoadedMetadata();
+    ctx.controller.onPlaying();
+    // The first check only takes the position, so the first step is not counted.
+    for (let i = 0; i < seconds + 1; i++) {
+      ctx.engine.currentTime += 1;
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    return ctx;
+  }
+});

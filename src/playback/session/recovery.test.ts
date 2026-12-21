@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  FREEZE_AFTER_MS,
+  FREEZE_CHECK_MS,
+  FREEZE_PLAYED_S,
   FirstFrameWatchdog,
+  FreezeWatchdog,
+  type FreezeDeps,
   METADATA_TIMEOUT_MS,
   RECONNECT_BUDGET_MS,
   RETURN_WINDOW_MS,
@@ -184,6 +189,224 @@ describe('FirstFrameWatchdog', () => {
   });
 });
 
+// --- Freeze watchdog -----------------------------------------------------------------------------
+
+interface FakeFreezeEngine {
+  currentTime: number;
+  paused: boolean;
+  ended: boolean;
+  waiting: boolean;
+}
+
+function makeFreeze(over: Partial<Record<keyof FreezeDeps, unknown>> = {}) {
+  const engine: FakeFreezeEngine = {
+    currentTime: 100,
+    paused: false,
+    ended: false,
+    waiting: false,
+  };
+  const deps = {
+    isReplanning: vi.fn(() => false),
+    loadId: vi.fn(() => 1),
+    hasPlayed: vi.fn(() => true),
+    engine: vi.fn((): FakeFreezeEngine | null => engine),
+    onFreeze: vi.fn(),
+    ...over,
+  } as unknown as FreezeDeps & { onFreeze: ReturnType<typeof vi.fn> } & Record<
+      'isReplanning' | 'loadId' | 'hasPlayed' | 'engine',
+      ReturnType<typeof vi.fn>
+    >;
+  return { engine, deps, dog: new FreezeWatchdog(deps) };
+}
+
+const sec = (n: number) => vi.advanceTimersByTime(n * 1_000);
+
+describe('FreezeWatchdog', () => {
+  it('fires after 5 s of an unchanged position, not at 4 s', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    // The first check only takes the position; the count runs from it.
+    sec(4);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+    expect(FREEZE_AFTER_MS / FREEZE_CHECK_MS).toBe(5);
+  });
+
+  it('fires once while the position keeps standing', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    sec(30);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['forward', 1],
+    ['backward', -1],
+  ])('starts over when the position changes %s', (_name, step) => {
+    const { engine, deps, dog } = makeFreeze();
+    dog.start();
+    sec(4);
+    engine.currentTime += step;
+    sec(1);
+    sec(4);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it('never fires while the position advances', () => {
+    const { engine, deps, dog } = makeFreeze();
+    dog.start();
+    for (let i = 0; i < 30; i++) {
+      engine.currentTime += 1;
+      sec(1);
+    }
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+  });
+
+  const conditions: [string, (h: ReturnType<typeof makeFreeze>, on: boolean) => void][] = [
+    ['paused', (h, on) => (h.engine.paused = on)],
+    ['ended', (h, on) => (h.engine.ended = on)],
+    ['waiting', (h, on) => (h.engine.waiting = on)],
+    ['hidden', (_h, on) => setVisibility(on ? 'hidden' : 'visible')],
+    ['replanning', (h, on) => h.deps.isReplanning.mockReturnValue(on)],
+    ['before the load played', (h, on) => h.deps.hasPlayed.mockReturnValue(!on)],
+    ['at an implausible time', (h, on) => (h.engine.currentTime = on ? 9.2e18 : 100)],
+    ['without an engine', (h, on) => h.deps.engine.mockReturnValue(on ? null : h.engine)],
+  ];
+
+  it.each(conditions)('does not fire while %s, and counts 5 s afresh afterwards', (_n, set) => {
+    const h = makeFreeze();
+    set(h, true);
+    h.dog.start();
+    sec(30);
+    expect(h.deps.onFreeze).not.toHaveBeenCalled();
+    set(h, false);
+    sec(5);
+    expect(h.deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(h.deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a count that was interrupted by a condition', () => {
+    const h = makeFreeze();
+    h.dog.start();
+    sec(4);
+    h.engine.paused = true;
+    sec(1);
+    h.engine.paused = false;
+    sec(5);
+    expect(h.deps.onFreeze).not.toHaveBeenCalled();
+  });
+
+  it('counts 5 s afresh when it is started again at the same position', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    sec(4);
+    dog.start();
+    sec(5);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts from 0 when the load changes while the position stands', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    sec(3);
+    deps.loadId.mockReturnValue(2);
+    sec(5);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a step of exactly 2 s as play and a larger one as a seek', () => {
+    const { engine, dog } = makeFreeze();
+    dog.start();
+    sec(1);
+    engine.currentTime += 2;
+    sec(1);
+    expect(dog.playedSeconds).toBe(2);
+    engine.currentTime += 2.5;
+    sec(1);
+    expect(dog.playedSeconds).toBe(2);
+  });
+
+  it('starts over after reset (a seek)', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    sec(4);
+    dog.reset();
+    sec(5);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+    sec(1);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it('watches a new load again after the old one fired', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    sec(10);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(1);
+    deps.loadId.mockReturnValue(2);
+    sec(10);
+    expect(deps.onFreeze).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the seconds the position advanced by itself, and not a seek jump', () => {
+    const { engine, dog } = makeFreeze();
+    dog.start();
+    for (let i = 0; i < 4; i++) {
+      engine.currentTime += 1;
+      sec(1);
+    }
+    // The first check only takes the position, so three steps are counted.
+    expect(dog.playedSeconds).toBe(3);
+    engine.currentTime += 60;
+    sec(1);
+    expect(dog.playedSeconds).toBe(3);
+    engine.currentTime -= 30;
+    sec(1);
+    expect(dog.playedSeconds).toBe(3);
+    engine.currentTime += 1;
+    sec(1);
+    expect(dog.playedSeconds).toBe(4);
+  });
+
+  it('counts the played seconds anew for a new load', () => {
+    const { engine, deps, dog } = makeFreeze();
+    dog.start();
+    for (let i = 0; i < 4; i++) {
+      engine.currentTime += 1;
+      sec(1);
+    }
+    deps.loadId.mockReturnValue(2);
+    sec(1);
+    expect(dog.playedSeconds).toBe(0);
+  });
+
+  it('clear stops the timer', () => {
+    const { deps, dog } = makeFreeze();
+    dog.start();
+    expect(vi.getTimerCount()).toBe(1);
+    dog.clear();
+    expect(vi.getTimerCount()).toBe(0);
+    sec(30);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
+  });
+
+  it('start twice leaves one timer', () => {
+    const { dog } = makeFreeze();
+    dog.start();
+    dog.start();
+    expect(vi.getTimerCount()).toBe(1);
+  });
+});
+
 // --- Recovery ------------------------------------------------------------------------------------
 
 const PLAN = { selected_tracks: { audio_index: 1 } } as unknown as Plan;
@@ -196,6 +419,7 @@ interface Harness {
     ready: ReturnType<typeof vi.fn>;
     loadId: ReturnType<typeof vi.fn>;
     hasPlayed: ReturnType<typeof vi.fn>;
+    playedSeconds: ReturnType<typeof vi.fn>;
     viewerPaused: ReturnType<typeof vi.fn>;
     shownAt: ReturnType<typeof vi.fn>;
     startPosition: ReturnType<typeof vi.fn>;
@@ -222,6 +446,7 @@ function make(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}): Harness 
     ready: vi.fn(() => true),
     loadId: vi.fn(() => 1),
     hasPlayed: vi.fn(() => false),
+    playedSeconds: vi.fn(() => 0),
     viewerPaused: vi.fn(() => false),
     shownAt: vi.fn((): number | null => null),
     startPosition: vi.fn(() => 11),
@@ -928,5 +1153,127 @@ describe('Recovery restartAt', () => {
     expect(h.rec.active).toBe(false);
     await h.rec.restartAt(2);
     expect(h.deps.start).toHaveBeenLastCalledWith(2);
+  });
+});
+
+describe('Recovery onFreeze', () => {
+  it('reloads a load that played for a while, at the frozen position and at once', async () => {
+    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S) });
+    await h.rec.onFreeze();
+    expect(replanCalls(h)).toEqual([
+      [
+        'track_change',
+        {
+          position: 42,
+          tracks: PLAN.selected_tracks,
+          forceReload: true,
+          autoplay: true,
+        },
+      ],
+    ]);
+    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.sendPausedProgress).toHaveBeenCalledTimes(1);
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+  });
+
+  it('does not wait before the reload', async () => {
+    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S) });
+    const done = h.rec.onFreeze();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h.deps.replan).toHaveBeenCalledTimes(1);
+    await done;
+  });
+
+  it('reloads at 10 s of play and takes the failure path at 9 s', async () => {
+    const ten = make({ playedSeconds: vi.fn(() => 10) });
+    await ten.rec.onFreeze();
+    expect(replanCalls(ten).map((c) => c[0])).toEqual(['track_change']);
+    const nine = make({ playedSeconds: vi.fn(() => 9) });
+    await nine.rec.onFreeze();
+    expect(replanCalls(nine).map((c) => c[0])).toEqual(['failure_recovery']);
+  });
+
+  it('sends the failure path for a load that froze before it played enough', async () => {
+    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S - 0.5) });
+    await h.rec.onFreeze();
+    expect(h.deps.reportFailure).toHaveBeenCalledWith({
+      code: 0,
+      message: 'playback froze with data buffered',
+    });
+    expect(replanCalls(h)).toEqual([
+      [
+        'failure_recovery',
+        {
+          failure: {
+            classification: 'decoder_failure',
+            message: 'playback froze with data buffered',
+          },
+        },
+      ],
+    ]);
+    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the failure path for a load that was seeked far ahead and froze', async () => {
+    // The watchdog does not count a jump, so only the few seconds played after it are reported.
+    const h = make({ playedSeconds: vi.fn(() => 3), hasPlayed: vi.fn(() => true) });
+    await h.rec.onFreeze();
+    expect(replanCalls(h).map((c) => c[0])).toEqual(['failure_recovery']);
+  });
+
+  it('does not take the return-window reconnect for a freeze', async () => {
+    const h = make({
+      shownAt: vi.fn(() => Date.now()),
+      hasPlayed: vi.fn(() => true),
+      playedSeconds: vi.fn(() => 1),
+    });
+    await h.rec.onFreeze();
+    expect(replanCalls(h).map((c) => c[0])).toEqual(['failure_recovery']);
+  });
+
+  it('recovers one frozen load once', async () => {
+    const h = make({ playedSeconds: vi.fn(() => 1) });
+    await h.rec.onFreeze();
+    await h.rec.onFreeze();
+    expect(h.deps.replan).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['stopped', { isStopped: vi.fn(() => true) }],
+    ['replanning', { isReplanning: vi.fn(() => true) }],
+    ['not ready', { ready: vi.fn(() => false) }],
+  ])('does nothing when the session is %s', async (_name, over) => {
+    const h = make({ playedSeconds: vi.fn(() => 60), ...over });
+    await h.rec.onFreeze();
+    expect(h.deps.markNotPlaying).not.toHaveBeenCalled();
+    expect(h.deps.replan).not.toHaveBeenCalled();
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while a reconnect runs', async () => {
+    const h = make({ hasPlayed: vi.fn(() => true), replan: result('transient') });
+    const running = h.rec.onMediaError({ code: 2, message: 'net' });
+    h.deps.replan.mockClear();
+    h.deps.playedSeconds.mockReturnValue(60);
+    await h.rec.onFreeze();
+    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.replan).not.toHaveBeenCalled();
+    h.rec.cancelWait();
+    h.deps.isStopped.mockReturnValue(true);
+    await running;
+  });
+
+  it('does nothing while a restart runs', async () => {
+    let release = () => {};
+    const h = make({
+      playedSeconds: vi.fn(() => 60),
+      start: vi.fn(() => new Promise<void>((r) => (release = r))),
+    });
+    const restart = h.rec.restartAt(5);
+    await h.rec.onFreeze();
+    expect(h.deps.replan).not.toHaveBeenCalled();
+    release();
+    await restart;
   });
 });

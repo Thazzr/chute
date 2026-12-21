@@ -10,7 +10,13 @@ import type {
 } from '../playback/engine/PlayerEngine';
 
 export class FakeEngine implements PlayerEngine {
-  currentTime = 0;
+  /**
+   * Plays along with the clock while it is not paused, waiting or ended, like a real element. Off
+   * by default: most tests want a position that stays where they put it.
+   */
+  autoAdvance = false;
+  private time = 0;
+  private readTime = Date.now();
   duration = Number.NaN;
   seekable: TimeRange[] = [];
   buffered: TimeRange[] = [];
@@ -39,6 +45,20 @@ export class FakeEngine implements PlayerEngine {
   sourceIsHls = false;
   /** The options of the last setSource call. */
   sourceOptions: SourceOptions = { hls: false };
+
+  get currentTime(): number {
+    const now = Date.now();
+    if (this.autoAdvance && !this.paused && !this.waiting && !this.ended) {
+      this.time += ((now - this.readTime) / 1000) * this.playbackRate;
+    }
+    this.readTime = now;
+    return this.time;
+  }
+
+  set currentTime(seconds: number) {
+    this.time = seconds;
+    this.readTime = Date.now();
+  }
 
   setSource(url: string, options: SourceOptions = { hls: false }): void {
     this.source = url;

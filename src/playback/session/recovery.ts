@@ -9,6 +9,7 @@ import type {
   ReplanOptions,
   ReplanResult,
 } from './types';
+import { plausible } from './facts';
 import type { QualityLoad } from './replan';
 
 /** Lost connection (§6.2): retry after 1 s, doubling to a 15 s cap, for about two minutes. */
@@ -33,6 +34,18 @@ const MEDIA_ERR_NETWORK = 2;
  * the playback takes the normal path.
  */
 export const RETURN_WINDOW_MS = 5_000;
+/** The freeze watchdog looks at the position this often. */
+export const FREEZE_CHECK_MS = 1_000;
+/**
+ * A position that has not moved for this long, with nothing to explain it, is a frozen pipeline
+ * (TV 2026-12-21: the element kept `paused === false` and `readyState 4`, and fired no `waiting`
+ * and no `error`, while the data was buffered).
+ */
+export const FREEZE_AFTER_MS = 5_000;
+/** A load that played this many seconds proved the route works; a freeze after it is reloaded. */
+export const FREEZE_PLAYED_S = 10;
+/** A step of the position larger than this is a seek, not play (the check runs once per second). */
+const FREEZE_MAX_STEP_S = 2;
 
 // --- First-frame watchdog ------------------------------------------------------------------------
 
@@ -94,6 +107,96 @@ export class FirstFrameWatchdog {
   };
 }
 
+// --- Freeze watchdog -----------------------------------------------------------------------------
+
+export interface FreezeDeps {
+  isReplanning(): boolean;
+  loadId(): number;
+  /** The load showed a frame: before that the first-frame watchdog owns it. */
+  hasPlayed(): boolean;
+  engine(): Pick<PlayerEngine, 'currentTime' | 'paused' | 'ended' | 'waiting'> | null;
+  /** The position stood although the player should be advancing. */
+  onFreeze(): void;
+}
+
+/**
+ * Notices a playback that should advance but does not, and says nothing about it (the element
+ * reports no `waiting` and no error). Buffering stalls are the buffering controller's business, so
+ * the count runs only while the engine claims to play.
+ */
+export class FreezeWatchdog {
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private load = -1;
+  private fired = false;
+  /** The position at the last check; null until a check has seen the current stretch of play. */
+  private last: number | null = null;
+  private stoodMs = 0;
+  private played = 0;
+
+  constructor(private readonly deps: FreezeDeps) {}
+
+  /** Seconds of media this load advanced by itself; a seek is no advance. */
+  get playedSeconds(): number {
+    return this.played;
+  }
+
+  /** A new engine is attached: checks every second from now. */
+  start(): void {
+    this.clear();
+    this.reset();
+    this.timer = setInterval(this.check, FREEZE_CHECK_MS);
+  }
+
+  /** Stops checking for good (until the next `start`). */
+  clear(): void {
+    clearInterval(this.timer);
+  }
+
+  /** The position moved on purpose, or the page was away: the count starts over. */
+  reset(): void {
+    this.last = null;
+  }
+
+  private readonly check = (): void => {
+    const deps = this.deps;
+    const loadId = deps.loadId();
+    if (loadId !== this.load) {
+      this.load = loadId;
+      this.fired = false;
+      this.played = 0;
+      this.reset();
+    }
+    const engine = deps.engine();
+    if (
+      !engine ||
+      document.visibilityState === 'hidden' ||
+      engine.paused ||
+      engine.ended ||
+      engine.waiting ||
+      // A freeze counted during a replan would be dropped by the recovery and burn the load's one
+      // firing; the replan may end without a new load.
+      deps.isReplanning() ||
+      !deps.hasPlayed() ||
+      // An unknown time (webOS reports INT64_MAX) says nothing about whether the player moves.
+      !plausible(engine.currentTime)
+    ) {
+      this.reset();
+      return;
+    }
+    const time = engine.currentTime;
+    if (this.last !== null) {
+      const step = time - this.last;
+      if (step > 0 && step <= FREEZE_MAX_STEP_S) this.played += step;
+    }
+    this.stoodMs = time === this.last ? this.stoodMs + FREEZE_CHECK_MS : 0;
+    this.last = time;
+    if (this.stoodMs >= FREEZE_AFTER_MS && !this.fired) {
+      this.fired = true;
+      deps.onFreeze();
+    }
+  };
+}
+
 // --- Recovery ------------------------------------------------------------------------------------
 
 export interface RecoveryDeps {
@@ -103,6 +206,8 @@ export interface RecoveryDeps {
   ready(): boolean;
   loadId(): number;
   hasPlayed(): boolean;
+  /** Seconds this load advanced by itself (the freeze watchdog counts them). */
+  playedSeconds(): number;
   /** What the viewer wants: a reload after a lost connection follows it. */
   viewerPaused(): boolean;
   /** When the page last became visible again after being hidden (epoch ms); null if never hidden. */
@@ -217,6 +322,26 @@ export class Recovery {
       default:
         deps.fail('failed');
     }
+  }
+
+  /**
+   * The position stood although the player claimed to play. A load that played for a while is
+   * reloaded at once at that position (the TV's pipeline hung, the route is fine). One that froze
+   * before, which includes the reload after a freeze, takes the failure path, so nothing loops.
+   */
+  async onFreeze(): Promise<void> {
+    const deps = this.deps;
+    if (deps.isStopped() || deps.isReplanning() || this.reconnecting || this.restarting) return;
+    if (!deps.ready()) return;
+    if (deps.playedSeconds() >= FREEZE_PLAYED_S) {
+      deps.markNotPlaying();
+      await this.reconnect(true);
+      return;
+    }
+    await this.onMediaError(
+      { code: 0, message: 'playback froze with data buffered' },
+      'decoder_failure',
+    );
   }
 
   /**

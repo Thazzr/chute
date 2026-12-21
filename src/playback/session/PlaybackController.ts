@@ -26,7 +26,7 @@ import type { BufferingMode } from './bufferingQuality';
 import { BufferingManager, type BufferingAnswer, type BufferingView } from './BufferingManager';
 import { mediaFacts, plausible, previewFacts, type Item, type Tracks, type Version } from './facts';
 import { ProgressReporter } from './ProgressReporter';
-import { FirstFrameWatchdog, Recovery } from './recovery';
+import { FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
 import { Replanner } from './replan';
 import { StopSequence } from './StopSequence';
 import {
@@ -144,6 +144,7 @@ export class PlaybackController {
   private readonly progress: ProgressReporter;
   private readonly stopSequence: StopSequence;
   private readonly watchdog: FirstFrameWatchdog;
+  private readonly freeze: FreezeWatchdog;
   private readonly replanner: Replanner;
   private readonly recovery: Recovery;
   private readonly buffering: BufferingManager;
@@ -175,6 +176,13 @@ export class PlaybackController {
       engine: () => this.engine,
       onStall: (failure, classification) =>
         void this.recovery.onMediaError(failure, classification),
+    });
+    this.freeze = new FreezeWatchdog({
+      isReplanning: () => this.replanner.isReplanning,
+      loadId: () => this.loadId,
+      hasPlayed: () => this.hasPlayed,
+      engine: () => this.engine,
+      onFreeze: () => void this.recovery.onFreeze(),
     });
     this.replanner = new Replanner({
       client: deps.client,
@@ -223,6 +231,7 @@ export class PlaybackController {
       ready: () => Boolean(this.plan && this.capabilities && this.context),
       loadId: () => this.loadId,
       hasPlayed: () => this.hasPlayed,
+      playedSeconds: () => this.freeze.playedSeconds,
       viewerPaused: () => this.viewerPaused,
       shownAt: () => this.shownAt,
       startPosition: () => this.startPosition,
@@ -269,6 +278,7 @@ export class PlaybackController {
     // An errored session is not worth a heartbeat.
     this.progress.clearTimer();
     this.watchdog.disarm();
+    this.freeze.clear();
     this.set({
       kind: 'error',
       reason,
@@ -591,6 +601,8 @@ export class PlaybackController {
     this.engine = engine;
     this.buffering.attach(engine);
     this.watchdog.expect(engine !== null && !this.stopped);
+    if (engine && !this.stopped) this.freeze.start();
+    else this.freeze.clear();
   }
 
   /** Unloads the video: the decoder is freed and the element has no source. Safe to repeat. */
@@ -665,6 +677,7 @@ export class PlaybackController {
   /** The player seeks: the buffering that follows belongs to the seek. */
   onSeeking(): void {
     this.buffering.seeking();
+    this.freeze.reset();
   }
 
   onPause(): void {
@@ -771,6 +784,7 @@ export class PlaybackController {
     this.progress.dropPending();
     this.recovery.cancelWait();
     this.watchdog.disarm();
+    this.freeze.clear();
     // The final reading first, then the unload, then (later) the stop: see STOP_AFTER_UNLOAD_MS.
     const reading = this.sessionId ? this.reading() : null;
     this.unload();
