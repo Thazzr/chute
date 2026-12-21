@@ -9,6 +9,10 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 
 ## [Unreleased]
 
+### Added
+
+- **settings**: The settings screen shows its sections left and their rows right
+
 ### Changed
 
 - **roadmap**: A faster launch is not needed
