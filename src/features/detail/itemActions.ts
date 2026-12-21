@@ -112,7 +112,7 @@ export function useSetUserFlag(itemId: string) {
   });
 }
 
-/** Sets the star rating (1 to 5) of the title, or clears it with `null`; shown at once, taken back on failure. */
+/** Sets the rating of the title, the server's score from 1 to 10 (two per star), or clears it with `null`; shown at once, taken back on failure. */
 export function useSetRating(itemId: string) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();

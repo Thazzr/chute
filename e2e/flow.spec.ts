@@ -3740,7 +3740,8 @@ test('detail page: the action row shows a selection effect on the primary button
       not_interested: false,
       played: false,
     };
-    item.user_rating = 3;
+    // 7 of 10: three full stars, a half star and an empty one.
+    item.user_rating = 7;
     await route.fulfill({ response, json: item });
   });
   const { origin } = await startFakeSilo({});
@@ -3759,10 +3760,14 @@ test('detail page: the action row shows a selection effect on the primary button
     'color',
     'rgb(248, 113, 113)',
   );
-  await expect(page.locator('.detail-star[data-filled="true"]').first()).toHaveCSS(
-    'color',
-    'rgb(250, 204, 21)',
-  );
+  const fillOf = (fill: string) =>
+    page.locator(`.detail-star[data-fill="${fill}"] > .detail-star-fill`);
+  await expect(fillOf('full').first()).toHaveCSS('color', 'rgb(250, 204, 21)');
+  await expect(fillOf('full').first()).toHaveCSS('display', 'block');
+  // A half star is its filled copy cut to the left half; an empty star shows no filled copy.
+  await expect(fillOf('half')).toHaveCSS('display', 'block');
+  await expect(fillOf('half')).toHaveCSS('clip-path', 'inset(0px 50% 0px 0px)');
+  await expect(fillOf('empty')).toHaveCSS('display', 'none');
   // The stars take the same kind of effect when they have the focus.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
   const stars = page.locator('.detail-stars');

@@ -7,7 +7,7 @@ import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
 import { SiloProvider } from '../../app/SiloContext';
-import { I18nProvider } from '../../i18n';
+import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import {
   episodeOf,
@@ -47,7 +47,7 @@ type Screen = { name: 'detail'; target: DetailTarget } | { name: 'player'; reque
 function setup(
   target: DetailTarget = { itemId: 'm1' },
   queryClient?: QueryClient,
-  options: { stay?: boolean } = {},
+  options: { stay?: boolean; lang?: Language } = {},
 ) {
   const client =
     queryClient ??
@@ -86,7 +86,7 @@ function setup(
     );
   const view = render(
     <QueryClientProvider client={client}>
-      <I18nProvider lang="en">
+      <I18nProvider lang={options.lang ?? 'en'}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <CardPrefsProvider>
             <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
@@ -529,111 +529,154 @@ describe('the favourite heart', () => {
 });
 
 describe('the star rating', () => {
-  const stars = () => screen.getByRole('button', { name: /^(Rating|\d stars?)$/ });
-  const lit = () =>
-    Array.from(stars().querySelectorAll('.detail-star')).filter(
-      (el) => el.getAttribute('data-filled') === 'true',
-    ).length;
+  const stars = () => screen.getByRole('button', { name: /^(Rating|[\d.,]+ stars?)$/ });
+  // The five stars' fill, as 'f' (full), 'h' (left half) or 'e' (empty).
+  const fills = () =>
+    Array.from(stars().querySelectorAll('.detail-star'))
+      .map((el) => el.getAttribute('data-fill')![0])
+      .join('');
   const toRating = async () => {
     await focusKeyIs('detail-play');
     // Play, watched, heart, then the stars.
     for (let i = 0; i < 3; i += 1) await pressKey(KEY.right);
     await focusKeyIs('detail-rating');
   };
+  const star = (n: number) => stars().querySelectorAll('.detail-star')[n - 1]!;
 
-  it('draws the saved rating', async () => {
-    serveDetail(server, movieServe({ user_rating: 4 }));
+  it.each([
+    [7, 'fffhe', '3.5 stars'],
+    [8, 'ffffe', '4 stars'],
+    [1, 'heeee', '0.5 stars'],
+    [2, 'feeee', '1 star'],
+    [10, 'fffff', '5 stars'],
+  ])('draws a saved score of %i as %s', async (score, drawn, label) => {
+    serveDetail(server, movieServe({ user_rating: score }));
     setup();
     await ready();
-    expect(stars()).toHaveAccessibleName('4 stars');
-    expect(lit()).toBe(4);
+    expect(fills()).toBe(drawn);
+    expect(stars()).toHaveAccessibleName(label);
   });
 
-  it('starts picking on OK, lights the stars as Left and Right pick, and saves on OK', async () => {
+  it('draws no star and names the group "Rating" without a rating', async () => {
     serveDetail(server, movieServe());
+    setup();
+    await ready();
+    expect(fills()).toBe('eeeee');
+    expect(stars()).toHaveAccessibleName('Rating');
+  });
+
+  it('draws a score above 10 as five full stars', async () => {
+    serveDetail(server, movieServe({ user_rating: 12 }));
+    setup();
+    await ready();
+    expect(fills()).toBe('fffff');
+    expect(stars()).toHaveAccessibleName('5 stars');
+  });
+
+  it("writes the label with the UI language's decimal mark", async () => {
+    serveDetail(server, movieServe({ user_rating: 7 }));
+    setup(undefined, undefined, { lang: 'de' });
+    await ready();
+    expect(screen.getByRole('button', { name: '3,5 Sterne' })).toBeInTheDocument();
+    cleanup();
+    serveDetail(server, movieServe({ user_rating: 1 }));
+    setup(undefined, undefined, { lang: 'de' });
+    await ready();
+    expect(screen.getByRole('button', { name: '0,5 Sterne' })).toBeInTheDocument();
+    cleanup();
+    serveDetail(server, movieServe({ user_rating: 2 }));
+    setup(undefined, undefined, { lang: 'de' });
+    await ready();
+    expect(screen.getByRole('button', { name: '1 Stern' })).toBeInTheDocument();
+  });
+
+  it('picks by half stars: from a saved 6, OK, Right, Right, OK saves 8', async () => {
+    serveDetail(server, movieServe({ user_rating: 6 }));
     const writes = serveUserActions(server);
     setup();
     await ready();
     await toRating();
-    expect(lit()).toBe(0);
     await pressKey(KEY.enter);
     expect(stars()).toHaveAttribute('data-picking', 'true');
-    expect(lit()).toBe(1);
+    expect(fills()).toBe('fffee');
     await pressKey(KEY.right);
-    await pressKey(KEY.right);
-    expect(lit()).toBe(3);
+    expect(fills()).toBe('fffhe');
     // The focus stayed on the stars: Right picked, it did not walk the row.
     expect(getCurrentFocusKey()).toBe('detail-rating');
+    await pressKey(KEY.right);
+    expect(fills()).toBe('ffffe');
     await pressKey(KEY.left);
-    expect(lit()).toBe(2);
+    expect(fills()).toBe('fffhe');
     await pressKey(KEY.right);
-    await pressKey(KEY.right);
-    await pressKey(KEY.right);
-    await pressKey(KEY.right);
-    expect(lit()).toBe(5);
-    await pressKey(KEY.left);
     await pressKey(KEY.enter);
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]).toEqual({ method: 'PUT', group: 'ratings', id: 'm1', body: { rating: 4 } });
+    expect(writes[0]).toEqual({ method: 'PUT', group: 'ratings', id: 'm1', body: { rating: 8 } });
     expect(stars()).toHaveAttribute('data-picking', 'false');
-    expect(stars()).toHaveAccessibleName('4 stars');
+    await waitFor(() => expect(stars()).toHaveAccessibleName('4 stars'));
   });
 
-  it('never picks below one star', async () => {
-    serveDetail(server, movieServe());
+  it('names the picked score while picking and the saved one again after Back', async () => {
+    serveDetail(server, movieServe({ user_rating: 6 }));
     setup();
     await ready();
     await toRating();
     await pressKey(KEY.enter);
-    await pressKey(KEY.left);
-    await pressKey(KEY.left);
-    expect(lit()).toBe(1);
+    expect(stars()).toHaveAccessibleName('3 stars');
+    await pressKey(KEY.right);
+    expect(fills()).toBe('fffhe');
+    expect(stars()).toHaveAccessibleName('3.5 stars');
+    await pressKey(KEY.back);
+    expect(stars()).toHaveAccessibleName('3 stars');
   });
 
-  it('clears the rating when the star that is already set is confirmed', async () => {
-    serveDetail(server, movieServe({ user_rating: 3 }));
+  it('starts picking at one whole star without a rating, and Left stops at a half star', async () => {
+    serveDetail(server, movieServe());
     const writes = serveUserActions(server);
     setup();
     await ready();
     await toRating();
     await pressKey(KEY.enter);
-    expect(lit()).toBe(3);
+    expect(fills()).toBe('feeee');
+    await pressKey(KEY.left);
+    expect(fills()).toBe('heeee');
+    await pressKey(KEY.left);
+    expect(fills()).toBe('heeee');
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ method: 'PUT', body: { rating: 1 } });
+  });
+
+  it('stops Right at five full stars', async () => {
+    serveDetail(server, movieServe({ user_rating: 9 }));
+    const writes = serveUserActions(server);
+    setup();
+    await ready();
+    await toRating();
+    await pressKey(KEY.enter);
+    await pressKey(KEY.right);
+    expect(fills()).toBe('fffff');
+    await pressKey(KEY.right);
+    await pressKey(KEY.right);
+    expect(fills()).toBe('fffff');
+    expect(getCurrentFocusKey()).toBe('detail-rating');
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ method: 'PUT', body: { rating: 10 } });
+  });
+
+  it('clears the rating when the score that is already set is confirmed', async () => {
+    serveDetail(server, movieServe({ user_rating: 7 }));
+    const writes = serveUserActions(server);
+    setup();
+    await ready();
+    await toRating();
+    await pressKey(KEY.enter);
+    expect(fills()).toBe('fffhe');
     await pressKey(KEY.enter);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ method: 'DELETE', group: 'ratings', id: 'm1' });
     await waitFor(() => expect(stars()).toHaveAccessibleName('Rating'));
-    expect(lit()).toBe(0);
-  });
-
-  it('cancels on Back and restores the shown value', async () => {
-    serveDetail(server, movieServe({ user_rating: 2 }));
-    const writes = serveUserActions(server);
-    setup();
-    await ready();
-    await toRating();
-    await pressKey(KEY.enter);
-    await pressKey(KEY.right);
-    await pressKey(KEY.right);
-    expect(lit()).toBe(4);
-    await pressKey(KEY.back);
-    expect(stars()).toHaveAttribute('data-picking', 'false');
-    expect(lit()).toBe(2);
-    expect(writes).toEqual([]);
-    // Back only cancelled the picking: the page is still here.
-    expect(screen.getByTestId('detail-hero')).toBeInTheDocument();
-  });
-
-  it('cancels when Down leaves the stars', async () => {
-    serveDetail(server, movieServe({ user_rating: 2 }));
-    setup();
-    await ready();
-    await toRating();
-    await pressKey(KEY.enter);
-    await pressKey(KEY.right);
-    expect(lit()).toBe(3);
-    await pressKey(KEY.up);
-    expect(lit()).toBe(2);
-    expect(stars()).toHaveAttribute('data-picking', 'false');
+    expect(fills()).toBe('eeeee');
   });
 
   it('walks the row with Left and Right outside picking', async () => {
@@ -649,27 +692,71 @@ describe('the star rating', () => {
     await focusKeyIs('detail-favorite');
   });
 
-  it('saves the star the pointer clicks', async () => {
-    serveDetail(server, movieServe());
+  it.each([
+    [undefined, 8],
+    [7, 8],
+  ])('saves the whole star the pointer clicks (saved %s: star 4 sends %i)', async (saved, sent) => {
+    serveDetail(server, movieServe(saved === undefined ? {} : { user_rating: saved }));
     const writes = serveUserActions(server);
     setup();
     await ready();
-    fireEvent.click(stars().querySelectorAll('.detail-star')[3]!);
+    fireEvent.click(star(4));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]).toMatchObject({ method: 'PUT', group: 'ratings', body: { rating: 4 } });
+    expect(writes[0]).toMatchObject({ method: 'PUT', group: 'ratings', body: { rating: sent } });
+  });
+
+  it('clears the rating when the pointer clicks the star that the saved score ends on', async () => {
+    serveDetail(server, movieServe({ user_rating: 8 }));
+    const writes = serveUserActions(server);
+    setup();
+    await ready();
+    fireEvent.click(star(4));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ method: 'DELETE', group: 'ratings', id: 'm1' });
   });
 
   it('takes the stars back and says so when the request fails', async () => {
-    serveDetail(server, movieServe({ user_rating: 2 }));
+    serveDetail(server, movieServe({ user_rating: 4 }));
     const writes = serveUserActions(server, { fail: () => true });
     setup();
     await ready();
-    fireEvent.click(stars().querySelectorAll('.detail-star')[4]!);
+    fireEvent.click(star(5));
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() =>
       expect(screen.getByTestId('detail-notice')).toHaveTextContent('Failed to update rating'),
     );
-    expect(lit()).toBe(2);
+    expect(fills()).toBe('ffeee');
+  });
+
+  it('cancels on Back and restores the shown value', async () => {
+    serveDetail(server, movieServe({ user_rating: 3 }));
+    const writes = serveUserActions(server);
+    setup();
+    await ready();
+    await toRating();
+    await pressKey(KEY.enter);
+    await pressKey(KEY.right);
+    await pressKey(KEY.right);
+    expect(fills()).toBe('ffhee');
+    await pressKey(KEY.back);
+    expect(stars()).toHaveAttribute('data-picking', 'false');
+    expect(fills()).toBe('fheee');
+    expect(writes).toEqual([]);
+    // Back only cancelled the picking: the page is still here.
+    expect(screen.getByTestId('detail-hero')).toBeInTheDocument();
+  });
+
+  it('cancels when Down leaves the stars', async () => {
+    serveDetail(server, movieServe({ user_rating: 2 }));
+    setup();
+    await ready();
+    await toRating();
+    await pressKey(KEY.enter);
+    await pressKey(KEY.right);
+    expect(fills()).toBe('fheee');
+    await pressKey(KEY.up);
+    expect(fills()).toBe('feeee');
+    expect(stars()).toHaveAttribute('data-picking', 'false');
   });
 });
 
@@ -842,11 +929,11 @@ describe('the More menu', () => {
 
 describe('round 2: what the first tests left open', () => {
   const heart = () => button(/^(Favorite|Unfavorite)$/);
-  const stars = () => screen.getByRole('button', { name: /^(Rating|\d stars?)$/ });
-  const lit = () =>
-    Array.from(stars().querySelectorAll('.detail-star')).filter(
-      (el) => el.getAttribute('data-filled') === 'true',
-    ).length;
+  const stars = () => screen.getByRole('button', { name: /^(Rating|[\d.,]+ stars?)$/ });
+  const fills = () =>
+    Array.from(stars().querySelectorAll('.detail-star'))
+      .map((el) => el.getAttribute('data-fill')![0])
+      .join('');
   const itemUrl = `${BASE_URL}/api/v2/catalog/items/:id`;
 
   it('keeps the watched toggle disabled until the re-read of the item has answered', async () => {
@@ -997,7 +1084,7 @@ describe('round 2: what the first tests left open', () => {
   });
 
   it('cancels the pick on Back: the page stays, the stars come back, onBack is not called', async () => {
-    serveDetail(server, movieServe({ user_rating: 2 }));
+    serveDetail(server, movieServe({ user_rating: 4 }));
     const { onBack } = setup();
     await ready();
     await focusKeyIs('detail-play');
@@ -1005,9 +1092,9 @@ describe('round 2: what the first tests left open', () => {
     await focusKeyIs('detail-rating');
     await pressKey(KEY.enter);
     await pressKey(KEY.right);
-    expect(lit()).toBe(3);
+    expect(fills()).toBe('ffhee');
     await pressKey(KEY.back);
-    expect(lit()).toBe(2);
+    expect(fills()).toBe('ffeee');
     expect(onBack).not.toHaveBeenCalled();
     // Without the handler Back would ask to exit and take the focus away.
     expect(screen.queryByTestId('exit-dialog')).toBeNull();
@@ -1015,7 +1102,8 @@ describe('round 2: what the first tests left open', () => {
   });
 
   it('shows the saved stars again when the focus leaves the stars while picking', async () => {
-    serveDetail(server, movieServe({ user_rating: 2 }));
+    serveDetail(server, movieServe({ user_rating: 4 }));
+    const writes = serveUserActions(server);
     setup();
     await ready();
     await focusKeyIs('detail-play');
@@ -1024,24 +1112,13 @@ describe('round 2: what the first tests left open', () => {
     await pressKey(KEY.enter);
     await pressKey(KEY.right);
     await pressKey(KEY.right);
-    expect(lit()).toBe(4);
+    expect(fills()).toBe('fffee');
     // The pointer moves the focus to the heart.
     fireEvent.mouseMove(heart());
     await focusKeyIs('detail-favorite');
     expect(stars()).toHaveAttribute('data-picking', 'false');
-    expect(lit()).toBe(2);
-  });
-
-  it('words the star group in the singular for 1 and the plural for 2', async () => {
-    serveDetail(server, movieServe({ user_rating: 1 }));
-    setup();
-    await ready();
-    expect(stars()).toHaveAccessibleName('1 star');
-    cleanup();
-    serveDetail(server, movieServe({ user_rating: 2 }));
-    setup();
-    await ready();
-    expect(stars()).toHaveAccessibleName('2 stars');
+    expect(fills()).toBe('ffeee');
+    expect(writes).toEqual([]);
   });
 
   it('holds on More when there is no translate pill', async () => {

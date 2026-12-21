@@ -1,14 +1,23 @@
 import { Star } from 'lucide-react';
 import { Button } from '../../app/ui';
-import { useT } from '../../i18n';
+import { useLanguage, useT } from '../../i18n';
 
 export const RATING_KEY = 'detail-rating';
 export const MAX_STARS = 5;
+/** The server's scale: two points per star, so an odd score ends in a half star. */
+export const MAX_SCORE = MAX_STARS * 2;
+
+/** How much of star `index` (0-based) a score fills: all, its left half, or none. */
+function starFill(score: number, index: number): 'full' | 'half' | 'empty' {
+  const points = score - index * 2;
+  return points >= 2 ? 'full' : points === 1 ? 'half' : 'empty';
+}
 
 /**
- * The star rating of a title: five whole stars in one button, so the group is the focus target.
- * OK starts picking (the action row's arrow handler then steps `picking` with Left and Right and
- * the stars light up as it goes); the pointer saves the star it clicks.
+ * The star rating of a title: five stars in one button, so the group is the focus target. The
+ * value is the server's score, 1 to 10, two points per star; an odd score ends in a half star.
+ * OK starts picking (the action row's arrow handler then steps `picking` by one point, half a
+ * star, with Left and Right and the stars follow); the pointer saves the whole star it clicks.
  */
 export function StarRating({
   value,
@@ -18,9 +27,9 @@ export function StarRating({
   onPickStar,
   onBlur,
 }: {
-  /** The saved rating, 1 to 5, or null for none. */
+  /** The saved score, 1 to 10, or null for none. */
   value: number | null;
-  /** The star being picked (0 to 5), or null outside picking: then `value` is drawn. */
+  /** The score being picked (1 to 10), or null outside picking: then `value` is drawn. */
   picking: number | null;
   onFocused: () => void;
   /** OK (or any click that is not on a star). */
@@ -31,13 +40,20 @@ export function StarRating({
   onBlur: () => void;
 }) {
   const t = useT();
-  const shown = picking ?? value ?? 0;
+  const lang = useLanguage();
+  const current = picking ?? value;
+  const shown = current ?? 0;
+  // The label says what the stars show, so each pick step is announced and OK saves what was heard.
+  // A score above 10 should not come from the server; the stars cap themselves, the label is clamped.
+  const stars = Math.min(MAX_SCORE, shown) / 2;
   const label =
-    value === null
+    current === null
       ? t('detail.rating')
-      : value === 1
+      : stars === 1
         ? t('detail.ratingOne')
-        : t('detail.ratingMany', { n: value });
+        : t('detail.ratingMany', {
+            n: new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(stars),
+          });
   return (
     <Button
       focusKey={RATING_KEY}
@@ -54,15 +70,17 @@ export function StarRating({
       }}
     >
       {Array.from({ length: MAX_STARS }, (_, index) => (
-        <Star
+        // The outline stays put; a filled copy lies over it, cut to its left half for a half star.
+        <span
           key={index}
-          size={36}
-          strokeWidth={1.5}
           aria-hidden="true"
           data-star={index + 1}
-          data-filled={index < shown}
+          data-fill={starFill(shown, index)}
           className="detail-star"
-        />
+        >
+          <Star size={36} strokeWidth={1.5} className="detail-star-outline" />
+          <Star size={36} strokeWidth={1.5} className="detail-star-fill" />
+        </span>
       ))}
     </Button>
   );

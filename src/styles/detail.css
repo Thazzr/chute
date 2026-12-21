@@ -509,17 +509,36 @@
   transition: transform var(--transition);
 }
 
-.detail-stars > svg {
-  margin-right: 0;
+.detail-star {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 36px;
 }
 
-.detail-star {
+.detail-star > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.detail-star-outline {
   color: rgba(237, 237, 237, 0.5);
 }
 
-.detail-star[data-filled='true'] {
+/* The filled copy: whole for a full star, cut to its left half for a half star, absent for none. */
+.detail-star-fill {
+  display: none;
   color: #facc15;
   fill: #facc15;
+}
+
+.detail-star:not([data-fill='empty']) > .detail-star-fill {
+  display: block;
+}
+
+.detail-star[data-fill='half'] > .detail-star-fill {
+  clip-path: inset(0 50% 0 0);
 }
 
 .detail-pill.detail-stars:focus,

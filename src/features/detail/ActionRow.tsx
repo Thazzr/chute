@@ -21,7 +21,7 @@ import type { DetailKind, ItemDetail } from './info';
 import { useSetRating, useSetUserFlag, useSetWatched, type UserFlag } from './itemActions';
 import { PillDialog } from './PillDialogs';
 import { PillsRow, type PillKind } from './PillsRow';
-import { MAX_STARS, RATING_KEY, StarRating } from './StarRating';
+import { MAX_SCORE, RATING_KEY, StarRating } from './StarRating';
 import type { Pills } from './usePicks';
 
 export const PLAY_KEY = 'detail-play';
@@ -79,7 +79,7 @@ export function ActionRow({
   const [dialog, setDialog] = useState<'resume' | 'menu' | PillKind | null>(null);
   const closeDialog = () => setDialog(null);
   const resumeAt = resumeSeconds ?? 0;
-  // The star being picked (1 to 5), or null while no rating is being picked.
+  // The score being picked (1 to 10, half a star per point), or null while no rating is being picked.
   const [picking, setPicking] = useState<number | null>(null);
 
   const action = primaryAction({ detail, kind, playable, resumeSeconds, totalSeconds });
@@ -119,10 +119,10 @@ export function ActionRow({
       t('detail.watchlistFailed'),
     );
   const toggleNotInterested = () => flag('not_interested', !notInterested, null, null);
-  const commitRating = (stars: number) => {
+  const commitRating = (score: number) => {
     setPicking(null);
-    // The star that is already set clears the rating, like on the web.
-    setRating.mutate(stars === rating ? null : stars, {
+    // The score that is already set clears the rating, like on the web.
+    setRating.mutate(score === rating ? null : score, {
       onError: () => onNotice(t('detail.ratingFailed')),
     });
   };
@@ -204,7 +204,7 @@ export function ActionRow({
   const onArrow: ArrowHandler = (direction, fromKey) => {
     if (picking !== null) {
       if (direction === 'left') setPicking(Math.max(1, picking - 1));
-      else if (direction === 'right') setPicking(Math.min(MAX_STARS, picking + 1));
+      else if (direction === 'right') setPicking(Math.min(MAX_SCORE, picking + 1));
       else {
         // Up and Down leave the stars: picking ends and the press goes on.
         setPicking(null);
@@ -283,8 +283,9 @@ export function ActionRow({
               value={rating}
               picking={picking}
               onFocused={onFocused}
-              onPress={() => (picking === null ? setPicking(rating ?? 1) : commitRating(picking))}
-              onPickStar={commitRating}
+              onPress={() => (picking === null ? setPicking(rating ?? 2) : commitRating(picking))}
+              // The pointer sets whole stars: two points each.
+              onPickStar={(star) => commitRating(star * 2)}
               onBlur={() => setPicking(null)}
             />
           </>
