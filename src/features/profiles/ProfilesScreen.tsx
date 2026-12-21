@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { holdBootView, releaseBootView } from '../../app/bootView';
 import { useSilo } from '../../app/SiloContext';
 import { ErrorState, ListSkeleton, Screen, Button } from '../../app/ui';
 import { useT } from '../../i18n';
@@ -119,6 +120,14 @@ export function ProfilesScreen({
     toList(profile.id);
   };
 
+  // Only on its way to Home (nothing to choose, nothing to read): the launch keeps its boot view.
+  // These are the branches below that draw a skeleton, in their order: the error wins over the two
+  // that wait on an effect, and those two need the list view, as the PIN and form views follow them.
+  const waiting =
+    profiles.isPending ||
+    (!profiles.isError &&
+      view.kind === 'list' &&
+      (resuming || (autoSelect && only !== undefined && !only.has_pin)));
   let body;
   if (profiles.isPending) {
     body = <ListSkeleton label={t('profiles.loading')} rows={3} />;
@@ -189,6 +198,12 @@ export function ProfilesScreen({
       </ul>
     );
   }
+
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    holdBootView();
+    return releaseBootView;
+  }, [waiting]);
 
   const title =
     view.kind === 'pin'

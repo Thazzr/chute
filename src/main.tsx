@@ -25,12 +25,15 @@ initNavigation();
 
 const queryClient = createQueryClient();
 
-// The sign-ins sit in an encrypted store that opens asynchronously; the boot view in #root is
-// static markup, so the short wait before the first render shows nothing different.
+// The sign-ins sit in an encrypted store that opens asynchronously; the boot view (#boot, beside
+// #root and over it) is static markup, so the short wait before the first render shows nothing
+// different. React never replaces it: src/app/bootView.ts removes it at the first commit, or
+// later when the profile screen is only on its way to Home.
 void getPlatform()
   .openSecretStore()
   .then((secrets) => {
-    // flushSync: the first screen and its key handlers exist together, as with a render at load.
+    // flushSync: the first screen and its key handlers exist together, as with a render at load,
+    // and the boot view's fate is settled in that same commit.
     flushSync(() => {
       createRoot(document.getElementById('root')!).render(
         <StrictMode>

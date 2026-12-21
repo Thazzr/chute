@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chute</title>
-    <!-- The boot view (inside #root) needs neither the bundle nor the stylesheet, so it paints at
+    <!-- The boot view (beside #root, over the app; src/app/bootView.ts removes it) needs neither the bundle nor the stylesheet, so it paints at
          once; the picture is the webOS splash (mark and name), and over it the loading stroke is
          painted again and again: a black cover slides to the right and unveils the stroke, which
          stands, fades out, and returns under the cover. All lengths are the 1920x1080 design scaled
@@ -14,6 +14,8 @@
       #boot {
         --u: calc(100vw / 1920);
         position: fixed;
+        /* Above everything the app draws; it takes the pointer while it stands. */
+        z-index: 2147483647;
         left: 0;
         top: 0;
         right: 0;
@@ -81,12 +83,11 @@
     </style>
   </head>
   <body>
-    <div id="root">
-      <div id="boot" aria-hidden="true">
-        <img src="/splash.png" alt="" decoding="sync" />
-        <img class="stroke" src="/boot-stroke.png" alt="" decoding="sync" />
-        <img class="cover" src="/boot-cover.png" alt="" decoding="sync" />
-      </div>
+    <div id="root"></div>
+    <div id="boot" aria-hidden="true">
+      <img src="/splash.png" alt="" decoding="sync" />
+      <img class="stroke" src="/boot-stroke.png" alt="" decoding="sync" />
+      <img class="cover" src="/boot-cover.png" alt="" decoding="sync" />
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

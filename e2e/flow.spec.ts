@@ -7050,3 +7050,58 @@ test('library header: the sort list and the filter panel open over the header ro
   expect(await topmost(1840 - 60, row.y + 37)).toBe('dialog-backdrop');
   expect(await topmost(200, row.y + 37)).toBe('dialog-backdrop');
 });
+
+test('boot: with a stored sign-in the start screen runs on, as the same node, until the profile is opened', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Verbinden' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+
+  // The next start: the profiles answer is held back for 1.5 s.
+  let asked!: () => void;
+  const profilesAsked = new Promise<void>((resolve) => (asked = resolve));
+  await page.route(`${origin}/api/v2/profiles`, async (route) => {
+    asked();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.goto(distIndexUrl);
+  await profilesAsked;
+  await page.waitForTimeout(600);
+
+  // One node and one running animation since the first paint: the cover's clock is that of the page.
+  const during = (await page.evaluate(`(() => {
+    const boot = document.getElementById('boot');
+    const animation = boot.querySelector('.cover').getAnimations()[0];
+    window.__bootNode = boot;
+    return {
+      beside: boot.parentElement === document.body,
+      time: animation.currentTime,
+      now: performance.now(),
+      running: animation.playState,
+    };
+  })()`)) as { beside: boolean; time: number; now: number; running: string };
+  expect(during.beside).toBe(true);
+  expect(during.running).toBe('running');
+  expect(during.time).toBeGreaterThan(during.now - 800);
+
+  // The profile screen is mounted under it, and nothing of it can be seen or reached.
+  const covered = await page.evaluate(`(() => {
+    const points = [];
+    for (let x = 40; x < 1920; x += 240) for (let y = 40; y < 1080; y += 200) points.push([x, y]);
+    return points.every(([x, y]) => document.elementFromPoint(x, y)?.closest('#boot') !== null);
+  })()`);
+  expect(covered).toBe(true);
+  await expect(page.getByRole('button', { name: /Second Title/ })).toHaveCount(0);
+
+  // The answer comes: the single profile opens, and the boot view goes for good, still the one node.
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('#boot')).toHaveCount(0);
+  const same = await page.evaluate(`window.__bootNode.isConnected === false`);
+  expect(same).toBe(true);
+});

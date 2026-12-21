@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { setTransportMode } from '../api/transport';
 import { ProbeScreen } from '../probe/ProbeScreen';
 import type { ProbeReport } from '../probe/runProbe';
+import { settleBootView } from './bootView';
 import { FlowApp, type FlowAppProps } from './FlowApp';
 import { parseLaunch, type Launch } from './launch';
 
@@ -19,6 +20,8 @@ export function AppRoot({ launch: params, probe, ...flow }: AppRootProps) {
     if (parsed.transport) setTransportMode(parsed.transport);
     return parsed;
   });
+  // After the children's layout effects: the profile screen has had its say on holding the boot view.
+  useLayoutEffect(settleBootView, []);
   if (launch.probe) return <ProbeScreen probe={probe} />;
   return <FlowApp launch={launch} {...flow} />;
 }

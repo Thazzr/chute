@@ -39,6 +39,7 @@ import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
 import { memoryStorage, renderApp, testDevice } from '../test/renderFlow';
+import { AppRoot } from './AppRoot';
 import { FlowApp } from './FlowApp';
 import { ServerRegistry } from './servers';
 
@@ -1677,5 +1678,203 @@ describe('FlowApp profile at launch', () => {
     await waitFor(() => expect(registry.get(OTHER)).toBeNull());
     expect(storage.get('chute.profileLaunch.v1.' + OTHER)).toBeNull();
     expect(storage.get('chute.profileLaunch.v1.' + BASE_URL)).not.toBeNull();
+  });
+});
+
+describe('FlowApp boot view', () => {
+  const alex = profile({ id: 'p1', name: 'Alex' });
+  const sam = profile({ id: 'p2', name: 'Sam', has_pin: true, is_primary: false });
+  const mia = profile({ id: 'p3', name: 'Mia', is_primary: false });
+  let boot: HTMLElement;
+
+  // The page's static boot view, beside the app root as in index.html.
+  beforeEach(() => {
+    boot = document.createElement('div');
+    boot.id = 'boot';
+    document.body.append(boot);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    boot.remove();
+  });
+
+  /** Through the app root: it settles the boot view once the first screen is committed. */
+  const bootFlow = () =>
+    renderApp(<AppRoot launch={{}} registry={registry} device={testDevice} storage={storage} />);
+
+  /** The session's profile at each moment the boot view is taken out of the document. */
+  function watchRemoval() {
+    const seen: (string | undefined)[] = [];
+    const remove = Element.prototype.remove;
+    vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+      if (this.id === 'boot') seen.push(registry.session(BASE_URL).get()?.profileId);
+      remove.call(this);
+    });
+    return seen;
+  }
+
+  const bootNow = () => document.getElementById('boot');
+
+  /** Answers the profiles request only when the returned function is called. */
+  function holdProfiles(items: ReturnType<typeof profile>[]) {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    server.use(
+      http.get(`${BASE_URL}/api/v2/profiles`, async () => {
+        await gate;
+        return HttpResponse.json(profileCollection(items));
+      }),
+    );
+    return open;
+  }
+
+  it('stays, as the same node, while the remembered profile is awaited and opened, and goes with the shell', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn(BASE_URL, 'p1');
+    const open = holdProfiles([alex, mia]);
+    bootFlow();
+    expect(await screen.findByText('Loading profiles …')).toBeInTheDocument();
+    expect(bootNow()).toBe(boot);
+    open();
+    expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+  });
+
+  it('is still up in the commit that renders the resume cue, and goes only when the screen is left', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn(BASE_URL, 'p1');
+    // Home waits, so the shell's own skeletons are all there is to see once the profile is open.
+    server.use(http.get(`${BASE_URL}/api/v2/home/sections`, () => new Promise(() => {})));
+    const profileAtRemoval = watchRemoval();
+    bootFlow();
+    await waitFor(() => expect(bootNow()).toBeNull());
+    // Removed once the profile was opened, not in the commit that showed the resume skeleton.
+    expect(profileAtRemoval).toEqual(['p1']);
+  });
+
+  it('stays while the only profile is selected by itself, and goes with the shell', async () => {
+    serveData(BASE_URL, [alex]);
+    signedIn();
+    const profileAtRemoval = watchRemoval();
+    const open = holdProfiles([alex]);
+    bootFlow();
+    expect(await screen.findByText('Loading profiles …')).toBeInTheDocument();
+    expect(bootNow()).toBe(boot);
+    open();
+    expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+    // Taken out once the profile was selected, not in the commit that showed the cue.
+    expect(profileAtRemoval).toEqual(['p1']);
+  });
+
+  it('goes at once when the profiles cannot be read: the error and Try again are seen', async () => {
+    serveData(BASE_URL, [alex]);
+    signedIn();
+    server.use(
+      http.get(`${BASE_URL}/api/v2/profiles`, () =>
+        HttpResponse.json(problem('internal', 500), { status: 500 }),
+      ),
+    );
+    bootFlow();
+    expect(await screen.findByTestId('error-state')).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+  });
+
+  it('goes when the remembered profile has a PIN: the list shows, and a PIN entry after it', async () => {
+    serveData(BASE_URL, [sam, alex]);
+    signedIn(BASE_URL, 'p2');
+    bootFlow();
+    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Sam/ }));
+    expect(await screen.findByTestId('pin-entry')).toBeInTheDocument();
+  });
+
+  it('goes when several profiles and no remembered one show the list', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn();
+    bootFlow();
+    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+  });
+
+  it('goes when the account has no profile', async () => {
+    serveData(BASE_URL, []);
+    signedIn();
+    bootFlow();
+    expect(await screen.findByText('This account has no profile.')).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+  });
+
+  it('goes with the first render when a screen other than the profiles opens first', async () => {
+    registry.add(BASE_URL);
+    bootFlow();
+    await screen.findByTestId('signin-screen');
+    expect(bootNow()).toBeNull();
+  });
+
+  it('goes with the first render on the add-server screen', async () => {
+    bootFlow();
+    await screen.findByTestId('server-screen');
+    expect(bootNow()).toBeNull();
+  });
+
+  it('does not come back: a later profile screen shows without it', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn();
+    bootFlow();
+    fireEvent.click(await screen.findByRole('button', { name: /Alex/ }));
+    await screen.findByRole('button', { name: /Title of/ });
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
+    expect(bootNow()).toBeNull();
+  });
+
+  it('any key during the wait removes it first, so the key acts in plain sight', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn(BASE_URL, 'p1');
+    const open = holdProfiles([alex, mia]);
+    bootFlow();
+    expect(await screen.findByText('Loading profiles …')).toBeInTheDocument();
+    expect(bootNow()).toBe(boot);
+    // Back on the root asks to exit; the question must not open out of sight.
+    const seen: (HTMLElement | null)[] = [];
+    window.addEventListener('keydown', () => seen.push(bootNow()));
+    fireEvent.keyDown(window, { keyCode: 461 });
+    expect(seen).toEqual([null]);
+    expect(await screen.findByTestId('exit-dialog')).toBeInTheDocument();
+    open();
+  });
+
+  it('removes it before a key reaches the screen, whatever bubbles from the focused element', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn(BASE_URL, 'p1');
+    const open = holdProfiles([alex, mia]);
+    bootFlow();
+    expect(await screen.findByText('Loading profiles …')).toBeInTheDocument();
+    // A bubbling listener below the window stands for the screen's own key handling.
+    const seen: (HTMLElement | null)[] = [];
+    const onKey = () => seen.push(bootNow());
+    document.addEventListener('keydown', onKey);
+    fireEvent.keyDown(document.body, { keyCode: 39 });
+    document.removeEventListener('keydown', onKey);
+    expect(seen).toEqual([null]);
+    open();
+  });
+
+  it('leaves no key listener behind once it is gone', async () => {
+    serveData(BASE_URL, [alex, mia]);
+    signedIn(BASE_URL, 'p1');
+    const open = holdProfiles([alex, mia]);
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    bootFlow();
+    expect(await screen.findByText('Loading profiles …')).toBeInTheDocument();
+    const keyCalls = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'keydown');
+    const listener = keyCalls(added).find(([, , capture]) => capture === true)![1];
+    fireEvent.keyDown(window, { keyCode: 39 });
+    expect(removed.mock.calls).toContainEqual(['keydown', listener, true]);
+    open();
   });
 });
