@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chute</title>
     <!-- The boot view (inside #root) needs neither the bundle nor the stylesheet, so it paints at
-         once; the picture is the webOS splash, and over the stroke's place sits a black box with the
-         same stroke, painted again and again: a black cover slides away to the right and unveils it,
-         then the stroke fades out. All lengths are the 1920x1080 design scaled by the viewport width
-         (u = 1/1920 of it). The pictures are decoded synchronously (decoding="sync") so they are in
-         the very frame that replaces the webOS splash. -->
+         once; the picture is the webOS splash (mark and name), and over it the loading stroke is
+         painted again and again: a black cover slides to the right and unveils the stroke, which
+         stands, fades out, and returns under the cover. All lengths are the 1920x1080 design scaled
+         by the viewport width (u = 1/1920 of it). The pictures are decoded synchronously
+         (decoding="sync") so they are in the very frame that replaces the webOS splash. -->
     <style>
       #boot {
         --u: calc(100vw / 1920);
@@ -28,67 +28,54 @@
         width: calc(1920 * var(--u));
         height: calc(1080 * var(--u));
       }
-      /* Opaque black over the stroke baked into the splash picture; it also holds the cover's
-         travel (779 to 1486) and stays clear of the name above (its line ends at y 635). */
-      #boot .paint {
-        position: absolute;
-        left: calc(779 * var(--u));
-        top: calc(50vh - 540 * var(--u) + 680 * var(--u));
-        width: calc(707 * var(--u));
-        height: calc(37 * var(--u));
-        background: #000000;
-        overflow: hidden;
-      }
-      /* Natural size at 1920 px width (331x29 at (795, 684)); the box starts at (779, 680). */
-      #boot .stroke {
-        position: absolute;
-        left: calc(16 * var(--u));
-        top: calc(4 * var(--u));
+      /* Natural size at 1920 px width: 331x29 at (795, 684). */
+      #boot > .stroke {
+        left: calc(795 * var(--u));
+        top: calc(50vh - 540 * var(--u) + 684 * var(--u));
         width: calc(331 * var(--u));
         height: calc(29 * var(--u));
         will-change: opacity;
         animation: boot-fade 2.8s linear infinite;
       }
-      #boot .cover {
-        position: absolute;
-        left: 0;
-        top: 0;
+      /* Black over black except where it hides the stroke: 360x37 at (779, 680) plus its translation,
+         clear of the name above (its line ends at y 635). */
+      #boot > .cover {
+        left: calc(779 * var(--u));
+        top: calc(50vh - 540 * var(--u) + 680 * var(--u));
         width: calc(360 * var(--u));
         height: calc(37 * var(--u));
         will-change: transform;
         animation: boot-pull 2.8s linear infinite;
       }
-      /* Both loops last the same time and start in the still picture's state (whole stroke seen).
-         The stroke fades out, the cover jumps back over the empty place, the stroke returns under
-         the cover, and the cover pulls to the right: the stroke is painted. */
+      /* Both loops last the same time and start in the still picture's state (no stroke seen). The
+         cover pulls to the right and paints the stroke, which stands and fades out; the cover then
+         jumps back while nothing is seen, and the stroke returns under it. */
       @keyframes boot-fade {
         0%,
-        10% {
+        76% {
           opacity: 1;
         }
-        24%,
-        30% {
+        90%,
+        96% {
           opacity: 0;
         }
-        30.01%,
+        96.01%,
         100% {
           opacity: 1;
         }
       }
       @keyframes boot-pull {
-        0%,
-        27% {
-          transform: translateX(calc(347 * var(--u)));
-        }
-        27.01%,
-        32% {
+        0% {
           transform: translateX(0);
-          /* The pull starts at 32 %; from 27.01 % the value stays 0 either way. */
           animation-timing-function: ease-in-out;
         }
-        86%,
-        100% {
+        54%,
+        94% {
           transform: translateX(calc(347 * var(--u)));
+        }
+        94.01%,
+        100% {
+          transform: translateX(0);
         }
       }
     </style>
@@ -97,10 +84,8 @@
     <div id="root">
       <div id="boot" aria-hidden="true">
         <img src="/splash.png" alt="" decoding="sync" />
-        <div class="paint">
-          <img class="stroke" src="/boot-stroke.png" alt="" decoding="sync" />
-          <img class="cover" src="/boot-cover.png" alt="" decoding="sync" />
-        </div>
+        <img class="stroke" src="/boot-stroke.png" alt="" decoding="sync" />
+        <img class="cover" src="/boot-cover.png" alt="" decoding="sync" />
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

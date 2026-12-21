@@ -120,7 +120,32 @@ function differingIn(
   return differing;
 }
 
-test('the boot view equals the splash picture pixel for pixel', async ({ browser }) => {
+const black = () => [0, 0, 0, 255];
+
+/** The whole stroke composited over black at its place (795, 684), as a reference for the region. */
+async function wholeStroke(browser: Browser) {
+  const stroke = await decode(browser, readFileSync(publicStrokePath));
+  return (x: number, y: number) => {
+    const column = x - 795;
+    const row = y - 684;
+    if (column < 0 || column >= 331 || row < 0 || row >= 29) return [0, 0, 0, 255];
+    const from = (row * 331 + column) * 4;
+    const alpha = stroke.pixels[from + 3]!;
+    return [0, 1, 2].map((c) => Math.round((stroke.pixels[from + c]! * alpha) / 255)).concat(255);
+  };
+}
+
+/** Samples the real animations at a time of the 2.8 s loop. */
+async function sampled(browser: Browser, seconds: number) {
+  return (await shotOf(browser, seek(seconds))).pixels;
+}
+
+// Times of the loop: 0.756 s is 27 % (half way through the pull, ease-in-out at one half: the
+// cover at 173.5), 1.6 s and 2.0 s stand between the pull (54 %) and the fade (76 % to 90 %), 2.3 s
+// is 82.1 % (mid-fade), 2.58 s 92.1 %, 2.66 s 95 % and 2.74 s 97.9 %.
+test('at the start the boot view equals the splash pixel for pixel and shows no stroke', async ({
+  browser,
+}) => {
   const shown = await shotOf(browser, atStart);
   const splash = await decode(browser, readFileSync(distSplashPath));
   const differing: string[] = [];
@@ -132,59 +157,43 @@ test('the boot view equals the splash picture pixel for pixel', async ({ browser
   }
   expect(differing.slice(0, 10)).toEqual([]);
   expect(differing).toHaveLength(0);
+  expect(differingIn(shown.pixels, black)).toEqual([]);
 });
 
-test('the splash holds the stroke at its natural size over black', async ({ browser }) => {
-  const stroke = await decode(browser, readFileSync(publicStrokePath));
+test('the splash picture has no stroke: its stroke region is pure black', async ({ browser }) => {
   const splash = await decode(browser, readFileSync(publicSplashPath));
-  const width = 331;
-  const height = 29;
-  expect(stroke.pixels).toHaveLength(width * height * 4);
-  const differing: string[] = [];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const from = (y * width + x) * 4;
-      const at = ((684 + y) * 1920 + 795 + x) * 4;
-      const alpha = stroke.pixels[from + 3]!;
-      for (let c = 0; c < 3; c++) {
-        const over = Math.round((stroke.pixels[from + c]! * alpha) / 255);
-        if (splash.pixels[at + c] !== over) differing.push(`${x},${y}`);
-      }
-    }
-  }
-  expect(differing.slice(0, 10)).toEqual([]);
+  expect(differingIn(splash.pixels, black)).toEqual([]);
 });
 
-const black = () => [0, 0, 0, 255];
-
-/** Samples the real animations at a time of the loop and returns the region helpers. */
-async function sampled(browser: Browser, seconds: number) {
-  const shown = await shotOf(browser, seek(seconds));
-  const splash = await decode(browser, readFileSync(distSplashPath));
-  const same = (x: number, y: number) => [
-    ...splash.pixels.subarray((y * 1920 + x) * 4, (y * 1920 + x) * 4 + 4),
-  ];
-  return { shown: shown.pixels, splash: splash.pixels, same };
-}
-
-// Times of the 2.8 s loop: 0.50 s is 17.9 % (mid-fade), 0.72 s 25.7 %, 0.80 s 28.6 %, 0.87 s 31.1 %,
-// 1.652 s 59 % (the pull's half way, ease-in-out at one half) and 2.5 s 89.3 %.
-test('mid-fade: the stroke is dimmer than the splash but not gone, the cover still away', async ({
+test('half way through the pull the stroke is seen left of the cover and hidden right of it', async ({
   browser,
 }) => {
-  const { shown, splash } = await sampled(browser, 0.5);
+  const shown = await sampled(browser, 0.756);
+  const whole = await wholeStroke(browser);
+  // The cover's edge is at 779 + 173.5 = 952.5 and ragged within 16 px; between 930 and 980 nothing is asserted.
+  expect(differingIn(shown, whole, 795, 931)).toEqual([]);
+  expect(differingIn(shown, black, 980, 1126)).toEqual([]);
+});
+
+for (const seconds of [1.6, 2.0]) {
+  test(`at ${seconds} s the whole stroke stands`, async ({ browser }) => {
+    const shown = await sampled(browser, seconds);
+    expect(differingIn(shown, await wholeStroke(browser))).toEqual([]);
+  });
+}
+
+test('mid-fade: the stroke is dimmer than the whole stroke but not gone', async ({ browser }) => {
+  const shown = await sampled(browser, 2.3);
+  const whole = await wholeStroke(browser);
   let shownSum = 0;
-  let splashSum = 0;
   const notDarker: string[] = [];
   for (let y = 680; y < 717; y++) {
     for (let x = 779; x < 1486; x++) {
       const i = (y * 1920 + x) * 4;
+      const full = whole(x, y);
       for (let c = 0; c < 3; c++) {
         shownSum += shown[i + c]!;
-        splashSum += splash[i + c]!;
-        if (
-          splash[i + c]! > 40 ? shown[i + c]! >= splash[i + c]! : shown[i + c]! > splash[i + c]!
-        ) {
+        if (full[c]! > 40 ? shown[i + c]! >= full[c]! : shown[i + c]! > full[c]!) {
           notDarker.push(`${x},${y}`);
         }
       }
@@ -192,29 +201,23 @@ test('mid-fade: the stroke is dimmer than the splash but not gone, the cover sti
   }
   expect(notDarker.slice(0, 10)).toEqual([]);
   expect(shownSum).toBeGreaterThan(0);
-  expect(shownSum).toBeLessThan(splashSum);
 });
 
-test('after the fade the region is black, cover away', async ({ browser }) => {
-  const { shown } = await sampled(browser, 0.72);
-  expect(differingIn(shown, black)).toEqual([]);
+test('after the fade the region is black, cover still away', async ({ browser }) => {
+  expect(differingIn(await sampled(browser, 2.58), black)).toEqual([]);
 });
 
-test('with the cover back and the stroke still invisible the region is black', async ({
-  browser,
-}) => {
-  const { shown } = await sampled(browser, 0.8);
-  expect(differingIn(shown, black)).toEqual([]);
+test('with the cover back and the stroke still faded the region is black', async ({ browser }) => {
+  expect(differingIn(await sampled(browser, 2.66), black)).toEqual([]);
 });
 
 test('the stroke is back under the cover alone: opaque stroke, cover at 0, region black', async ({
   browser,
 }) => {
-  const { shown } = await sampled(browser, 0.87);
-  expect(differingIn(shown, black)).toEqual([]);
+  expect(differingIn(await sampled(browser, 2.74), black)).toEqual([]);
   const html = readFileSync(distIndexPath, 'utf-8')
     .replace(/<script\b[^>]*><\/script>/g, '')
-    .replace('</head>', `<style>${seek(0.87)}</style></head>`);
+    .replace('</head>', `<style>${seek(2.74)}</style></head>`);
   const page = await browser.newPage();
   await page.setContent(html);
   const computed = await page.evaluate(`(() => ({
@@ -226,20 +229,6 @@ test('the stroke is back under the cover alone: opaque stroke, cover at 0, regio
     opacity: '1',
     transform: expect.stringMatching(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/),
   });
-});
-
-test('half way through the pull the stroke is seen left of the cover and hidden right of it', async ({
-  browser,
-}) => {
-  const { shown, same } = await sampled(browser, 1.652);
-  // The cover's edge is at 779 + 173.5 = 952.5 and ragged within 16 px; between 930 and 980 nothing is asserted.
-  expect(differingIn(shown, same, 795, 931)).toEqual([]);
-  expect(differingIn(shown, black, 980, 1126)).toEqual([]);
-});
-
-test('after the pull the whole stroke is seen again', async ({ browser }) => {
-  const { shown, same } = await sampled(browser, 2.5);
-  expect(differingIn(shown, same)).toEqual([]);
 });
 
 test('only transform and opacity are animated, both loops last 2.8 s and repeat', async ({
@@ -285,20 +274,17 @@ test('the boot view scales with a 1280x720 viewport', async ({ browser }) => {
   const { page, context } = await openBootView(browser, 1280, 720, atStart);
   const boot = await page.locator('#boot').boundingBox();
   const boxes = {
-    paint: await box(page, '#boot .paint'),
     stroke: await box(page, '#boot .stroke'),
     cover: await box(page, '#boot .cover'),
   };
   await context.close();
   expect(boot).toEqual({ x: 0, y: 0, width: 1280, height: 720 });
   const scale = 2 / 3;
-  // The cover starts 347 px to the right of the box's left edge.
   const design = {
-    paint: [779, 680, 707, 37],
     stroke: [795, 684, 331, 29],
-    cover: [779 + 347, 680, 360, 37],
+    cover: [779, 680, 360, 37],
   };
-  for (const name of ['paint', 'stroke', 'cover'] as const) {
+  for (const name of ['stroke', 'cover'] as const) {
     design[name].forEach((value, i) => {
       expect(Math.abs(boxes[name][i]! - value * scale)).toBeLessThan(0.5);
     });
@@ -356,9 +342,7 @@ test('the generator page has the designed values', async ({ browser }) => {
       nameStyle: style('.name', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'color', 'textAlign'),
       family: getComputedStyle(document.querySelector('.name')).fontFamily,
       nameBox: box('.name'),
-      strokeBox: box('.stroke'),
-      strokeNatural: [document.querySelector('.stroke').naturalWidth, document.querySelector('.stroke').naturalHeight],
-      barElements: document.querySelectorAll('.track, .fill').length,
+      barElements: document.querySelectorAll('.stroke, .track, .fill').length,
       body: [...box('body'), getComputedStyle(document.body).backgroundColor],
       fontLoaded: document.fonts.check('500 64px Inter'),
     };
@@ -371,8 +355,6 @@ test('the generator page has the designed values', async ({ browser }) => {
     nameStyle: ['64px', '500', '64px', '0.64px', 'rgb(237, 237, 237)', 'center'],
     family: expect.stringMatching(/^Inter\b/),
     nameBox: [0, 571, 1920, 64],
-    strokeBox: [795, 684, 331, 29],
-    strokeNatural: [331, 29],
     barElements: 0,
     body: [0, 0, 1920, 1080, 'rgb(0, 0, 0)'],
     fontLoaded: true,
