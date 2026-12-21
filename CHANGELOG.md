@@ -41,6 +41,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **storage**: The names of the device ID key and of the sealed record are pinned
 - **readme**: The mark stands without its tile
 - **roadmap**: The painted loading stroke is confirmed on the TV
+- **e2e**: Two tests wait for the screen before they press a key
 
 ### Fixed
 
