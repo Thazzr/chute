@@ -3823,6 +3823,8 @@ test('detail page: a mouse resting on a card the page scrolls under never takes 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
+  // Down from Play has nothing to land on while the seasons' skeleton stands in: the row comes first.
+  await expect(page.getByTestId('season-rail')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -4956,6 +4958,18 @@ test('rows do not wait for the home capabilities: Home and the Series tab show t
   await expect(page.getByTestId('row-skeleton')).toHaveCount(0, { timeout: 5000 });
 });
 
+/**
+ * Tells the player's video that its first frame is there, and waits until the player shows it.
+ * Before the first frame only Back works, so a key pressed too early is rightly ignored. The label
+ * of Play/Pause is no sign of the frame (it reads Pause from the start, as the player autoplays);
+ * the loading cue is: it shows while no frame is in and leaves in the render that takes it in.
+ */
+async function announceFirstFrame(page: Page) {
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+}
+
 test('player controls: a key opens the overlay on the scrubber, Up reaches Exit, the gear menu opens and closes, Exit and Back leave, keyboard only', async ({
   page,
 }) => {
@@ -4981,9 +4995,7 @@ test('player controls: a key opens the overlay on the scrubber, Up reaches Exit,
   await page.keyboard.press('ArrowUp');
   await expect(osd).toHaveAttribute('data-visible', 'false');
   // Media never plays in this test; the engine is told the first frame is there.
-  await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
-  // The player has taken the frame in (Play/Pause now offers Pause) before keys count.
-  await expect(page.getByRole('button', { name: 'Pause', includeHidden: true })).toHaveCount(1);
+  await announceFirstFrame(page);
 
   // The first key only opens the overlay, with the focus on the scrubber.
   await page.keyboard.press('ArrowUp');
@@ -5140,8 +5152,7 @@ test('player: Next episode stops the session, opens the next episode in its plac
   await pressPlayKey(page);
   await expect(page.getByTestId('player')).toBeVisible();
   await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
-  await expect(page.getByRole('button', { name: 'Pause', includeHidden: true })).toHaveCount(1);
+  await announceFirstFrame(page);
   // The first episode has no Previous (a spacer) and a Next once the season reads are in.
   await expect(
     page.getByRole('button', { name: 'Nächste Folge', includeHidden: true }),
