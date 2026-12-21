@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [Unreleased]
+
+### Changed
+
+- **roadmap**: A faster launch is not needed
+- **roadmap**: The player's control channel joins Phase 4
+- **api**: The specification is fetched again and pins the settings' operations
+- **e2e**: Every screen is walked with the arrow keys alone
+- The Home key, the reachability audit, half stars and the control channel's probe
+
+### Fixed
+
+- **playback**: The same stream plays on after the Home key
+- **detail**: The star rating is saved in half stars, on the server's scale
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
