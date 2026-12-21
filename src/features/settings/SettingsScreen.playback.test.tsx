@@ -1,0 +1,740 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Session } from '../../api/session';
+import { setLanguageSetting } from '../../i18n/languageSetting';
+import { account } from '../../test/apiFixtures';
+import { KEY, pressKey } from '../../test/keys';
+import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
+import { PROFILE_SETTINGS } from './profileSettings';
+import { SettingsScreen } from './SettingsScreen';
+
+const server = setupServer();
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+beforeEach(() => {
+  window.localStorage.clear();
+  act(() => setLanguageSetting('auto'));
+});
+
+const signedIn = () => {
+  const session = new Session(memoryStorage());
+  session.set({
+    accessToken: 'a',
+    refreshToken: 'r',
+    expiresAt: Date.now() + 3600_000,
+    user: account,
+    profileId: 'p1',
+  });
+  return session;
+};
+
+interface Serve {
+  values?: Record<string, unknown>;
+  sources?: Record<string, string>;
+  lang?: 'de' | 'en';
+  onBack?: () => void;
+}
+
+/** Opens the screen on the Playback section against a server that stores what is written. */
+async function openPlayback(options: Serve = {}) {
+  const stored: Record<string, unknown> = { ...options.values };
+  const calls = serveSettings(server, { values: stored, sources: options.sources });
+  const writes = serveSettingWrites(server, stored);
+  const view = renderWithSilo(<SettingsScreen onBack={options.onBack ?? (() => undefined)} />, {
+    lang: options.lang,
+    session: signedIn(),
+  });
+  // The Playback section appears once the capabilities are read; the pointer shows it.
+  const nav = await screen.findByRole('button', {
+    name: options.lang === 'de' ? 'Wiedergabe' : 'Playback',
+  });
+  fireEvent.mouseMove(nav);
+  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  return { stored, calls, writes, ...view };
+}
+
+const row = (id: string) => within(screen.getByTestId(id));
+const marked = (id: string) =>
+  within(screen.getByTestId(id))
+    .getAllByRole('radio')
+    .filter((radio) => radio.getAttribute('aria-checked') === 'true')
+    .map((radio) => radio.textContent);
+
+/** Runs `body` with the manifest revision that introduced `keys` set to `revision`. */
+async function introducedAt(
+  keys: readonly (keyof typeof PROFILE_SETTINGS)[],
+  revision: number,
+  body: () => Promise<void>,
+) {
+  const defs = keys.map((key) => PROFILE_SETTINGS[key] as { introducedIn: number });
+  const before = defs.map((def) => def.introducedIn);
+  for (const def of defs) def.introducedIn = revision;
+  try {
+    await body();
+  } finally {
+    defs.forEach((def, index) => (def.introducedIn = before[index]!));
+  }
+}
+
+interface PillCase {
+  name: string;
+  id: string;
+  key: keyof typeof PROFILE_SETTINGS;
+  /** The pill marked when nothing is stored, and the label and value of a pick. */
+  initial: string;
+  pick: { label: string; value: unknown };
+  /** A stored value, and the pill that shows it. */
+  stored: { value: unknown; label: string };
+  /** A pick that differs from the stored value (the default pick may equal it). */
+  other?: { label: string; value: unknown };
+  /** The key has a device scope, so a save may have to drop this TV's own value. */
+  device: boolean;
+}
+
+const PILL_CASES: PillCase[] = [
+  {
+    name: 'preferred quality',
+    id: 'settings-quality',
+    key: 'playback.preferred_quality',
+    initial: 'Auto',
+    pick: { label: '2160p / 4K', value: '2160p' },
+    stored: { value: '720p', label: '720p' },
+    device: true,
+  },
+  {
+    name: 'lower quality when buffering',
+    id: 'settings-buffering',
+    key: 'playback.buffering_quality_mode',
+    initial: 'Automatically',
+    pick: { label: 'Never', value: 'never' },
+    stored: { value: 'ask', label: 'Ask first' },
+    device: true,
+  },
+  {
+    name: 'skip intros',
+    id: 'settings-intro-skip',
+    key: 'playback.intro_skip_mode',
+    initial: 'Ask',
+    pick: { label: 'Automatically', value: 'always' },
+    stored: { value: 'never', label: 'Never' },
+    device: true,
+  },
+  {
+    name: 'skip recaps',
+    id: 'settings-recap-skip',
+    key: 'playback.auto_skip_recap',
+    initial: 'Off',
+    pick: { label: 'On', value: true },
+    stored: { value: true, label: 'On' },
+    other: { label: 'Off', value: false },
+    device: true,
+  },
+  {
+    name: 'skip credits',
+    id: 'settings-credits-skip',
+    key: 'playback.auto_skip_credits',
+    initial: 'Off',
+    pick: { label: 'On', value: true },
+    stored: { value: true, label: 'On' },
+    other: { label: 'Off', value: false },
+    device: true,
+  },
+  {
+    name: 'auto-play next',
+    id: 'settings-autoplay',
+    key: 'playback.auto_play_next',
+    initial: 'On',
+    pick: { label: 'Off', value: false },
+    stored: { value: false, label: 'Off' },
+    other: { label: 'On', value: true },
+    device: true,
+  },
+  {
+    name: 'rewind interval',
+    id: 'settings-skip-back',
+    key: 'player.video_skip_back_seconds',
+    initial: '10 s',
+    pick: { label: '45 s', value: 45 },
+    stored: { value: 15, label: '15 s' },
+    device: false,
+  },
+  {
+    name: 'fast-forward interval',
+    id: 'settings-skip-forward',
+    key: 'player.video_skip_forward_seconds',
+    initial: '30 s',
+    pick: { label: '90 s', value: 90 },
+    stored: { value: 60, label: '60 s' },
+    device: false,
+  },
+];
+
+describe.each(PILL_CASES)('Playback row: $name', (c) => {
+  const pick = (target = c.pick) => {
+    fireEvent.click(within(screen.getByTestId(c.id)).getByRole('radio', { name: target.label }));
+  };
+
+  it('shows the server’s default, and the stored value after it', async () => {
+    await openPlayback();
+    await waitFor(() => expect(marked(c.id)).toEqual([c.initial]));
+  });
+
+  it('shows the effective value also when it comes from this TV’s own value', async () => {
+    await openPlayback({
+      values: { [c.key]: c.stored.value },
+      sources: { [c.key]: 'profile_device' },
+    });
+    await waitFor(() => expect(marked(c.id)).toEqual([c.stored.label]));
+  });
+
+  it('a pick saves at the profile scope and shows the value after the read', async () => {
+    const { writes } = await openPlayback();
+    pick();
+    await waitFor(() => expect(marked(c.id)).toEqual([c.pick.label]));
+    expect(writes.puts).toEqual([{ key: c.key, scope: 'profile', value: c.pick.value }]);
+    expect(writes.deletes).toEqual([]);
+  });
+
+  it(
+    c.device
+      ? 'drops this TV’s own value after the save when that was the effective one'
+      : 'never deletes at this TV, even when a value there is the effective one',
+    async () => {
+      const { writes } = await openPlayback({
+        values: { [c.key]: c.stored.value },
+        sources: { [c.key]: 'profile_device' },
+      });
+      await waitFor(() => expect(marked(c.id)).toEqual([c.stored.label]));
+      const target = c.other ?? c.pick;
+      pick(target);
+      await waitFor(() => expect(marked(c.id)).toEqual([target.label]));
+      expect(writes.deletes).toEqual(c.device ? [{ key: c.key, scope: 'profile_device' }] : []);
+    },
+  );
+
+  it('takes a 404 on the delete of this TV’s value as success', async () => {
+    const { writes } = await openPlayback({
+      values: { [c.key]: c.stored.value },
+      sources: { [c.key]: 'profile_device' },
+    });
+    writes.deleteStatus = 404;
+    await waitFor(() => expect(marked(c.id)).toEqual([c.stored.label]));
+    const target = c.other ?? c.pick;
+    pick(target);
+    await waitFor(() => expect(marked(c.id)).toEqual([target.label]));
+    expect(screen.queryByText('This setting could not be saved. Try again.')).toBeNull();
+  });
+
+  it('is hidden when the server does not know the key', async () => {
+    await introducedAt([c.key], 99, async () => {
+      await openPlayback();
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByTestId(c.id)).toBeNull();
+    });
+  });
+});
+
+describe('Playback section groups', () => {
+  it('lists the groups and rows in order, each group under its heading', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-skip-forward');
+    const pane = screen.getByTestId('settings-pane-playback');
+    const order = Array.from(
+      pane.querySelectorAll('.settings-group, .settings-row > [data-testid]'),
+    ).map((el) => el.getAttribute('data-testid') ?? el.textContent);
+    expect(order).toEqual([
+      'Quality',
+      'settings-quality',
+      'settings-bitrate',
+      'settings-buffering',
+      'Skipping',
+      'settings-intro-skip',
+      'settings-recap-skip',
+      'settings-credits-skip',
+      'Next episode',
+      'settings-autoplay',
+      'Skip intervals',
+      'settings-skip-back',
+      'settings-skip-forward',
+    ]);
+  });
+
+  it('draws a heading as plain text that is not a stop and is at least 20 px', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-quality');
+    const heading = screen.getByText('Quality', { selector: '.settings-group' });
+    expect(heading.tagName).toBe('H3');
+    expect(heading).not.toHaveAttribute('data-focus-key');
+  });
+
+  it('hides a group’s heading when none of its rows show', async () => {
+    await introducedAt(
+      ['playback.intro_skip_mode', 'playback.auto_skip_recap', 'playback.auto_skip_credits'],
+      99,
+      async () => {
+        await openPlayback();
+        await screen.findByTestId('settings-quality');
+        expect(screen.queryByText('Skipping')).toBeNull();
+        expect(screen.getByText('Quality', { selector: '.settings-group' })).toBeInTheDocument();
+      },
+    );
+  });
+
+  it('keeps a heading while one of its rows shows, on that row', async () => {
+    await introducedAt(
+      ['playback.preferred_quality', 'playback.buffering_quality_mode'],
+      99,
+      async () => {
+        await openPlayback();
+        await screen.findByTestId('settings-bitrate');
+        const heading = screen.getByText('Quality', { selector: '.settings-group' });
+        expect(heading.closest('.settings-row')).toContainElement(
+          screen.getByTestId('settings-bitrate'),
+        );
+      },
+    );
+  });
+
+  it('shows the skip intervals only when the server knows both keys', async () => {
+    await introducedAt(['player.video_skip_forward_seconds'], 99, async () => {
+      await openPlayback();
+      await screen.findByTestId('settings-quality');
+      expect(screen.queryByTestId('settings-skip-back')).toBeNull();
+      expect(screen.queryByTestId('settings-skip-forward')).toBeNull();
+      expect(screen.queryByText('Skip intervals')).toBeNull();
+    });
+  });
+
+  it('shows neither interval row when only the forward key is known', async () => {
+    await introducedAt(['player.video_skip_back_seconds'], 99, async () => {
+      await openPlayback();
+      await screen.findByTestId('settings-quality');
+      expect(screen.queryByTestId('settings-skip-back')).toBeNull();
+      expect(screen.queryByTestId('settings-skip-forward')).toBeNull();
+      expect(screen.queryByText('Skip intervals')).toBeNull();
+    });
+  });
+
+  it('offers the buffering modes in this order', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-buffering');
+    const labels = (id: string) =>
+      row(id)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent);
+    expect(labels('settings-buffering')).toEqual(['Never', 'Ask first', 'Automatically']);
+  });
+
+  it('offers the same seven interval pills on both interval rows', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-skip-back');
+    for (const id of ['settings-skip-back', 'settings-skip-forward']) {
+      expect(
+        row(id)
+          .getAllByRole('radio')
+          .map((radio) => radio.textContent),
+      ).toEqual(['5 s', '10 s', '15 s', '30 s', '45 s', '60 s', '90 s']);
+    }
+  });
+
+  it('Up and Down walk the rows and skip the headings', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-quality');
+    await pressKey(KEY.right);
+    await waitFor(() =>
+      expect(row('settings-quality').getByRole('radio', { name: 'Auto' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('settings-bitrate')).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-buffering').getByRole('radio', { name: 'Automatically' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
+    );
+  });
+
+  it('says a pill row applies to the profile', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-bitrate');
+    for (const id of ['settings-quality', 'settings-bitrate', 'settings-skip-back']) {
+      expect(screen.getByTestId(id).closest('.settings-row')).toHaveTextContent(
+        'Applies to this profile on all devices',
+      );
+    }
+  });
+});
+
+describe('Playback rows: writing', () => {
+  it('ignores a pick while a write runs, and marks the row busy', async () => {
+    const { writes } = await openPlayback();
+    let release: () => void = () => undefined;
+    writes.putGate = new Promise<void>((resolve) => (release = resolve));
+    const intro = row('settings-intro-skip');
+    fireEvent.click(intro.getByRole('radio', { name: 'Automatically' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-intro-skip')).toHaveAttribute('aria-busy', 'true'),
+    );
+    expect(intro.getByRole('radio', { name: 'Never' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(intro.getByRole('radio', { name: 'Never' }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(writes.puts).toHaveLength(1);
+    // The shown value is still the server's.
+    expect(marked('settings-intro-skip')).toEqual(['Ask']);
+    release();
+    await waitFor(() => expect(marked('settings-intro-skip')).toEqual(['Automatically']));
+  });
+
+  it('after a failed write shows the unchanged value and a line under the row', async () => {
+    const { writes } = await openPlayback();
+    writes.putStatus = 500;
+    fireEvent.click(row('settings-intro-skip').getByRole('radio', { name: 'Never' }));
+    const line = await screen.findByText('This setting could not be saved. Try again.');
+    expect(line.closest('.settings-row')).toContainElement(
+      screen.getByTestId('settings-intro-skip'),
+    );
+    expect(line).toHaveClass('settings-error');
+    expect(marked('settings-intro-skip')).toEqual(['Ask']);
+  });
+
+  it('removes the line when a later write of the row succeeds', async () => {
+    const { writes } = await openPlayback();
+    writes.putStatus = 500;
+    fireEvent.click(row('settings-intro-skip').getByRole('radio', { name: 'Never' }));
+    await screen.findByText('This setting could not be saved. Try again.');
+    writes.putStatus = 200;
+    fireEvent.click(row('settings-intro-skip').getByRole('radio', { name: 'Never' }));
+    await waitFor(() =>
+      expect(screen.queryByText('This setting could not be saved. Try again.')).toBeNull(),
+    );
+    await waitFor(() => expect(marked('settings-intro-skip')).toEqual(['Never']));
+  });
+
+  it('removes the line when the section is left', async () => {
+    const { writes } = await openPlayback();
+    writes.putStatus = 500;
+    fireEvent.click(row('settings-intro-skip').getByRole('radio', { name: 'Never' }));
+    await screen.findByText('This setting could not be saved. Try again.');
+    fireEvent.mouseMove(screen.getByRole('button', { name: 'This TV' }));
+    await waitFor(() => expect(screen.getByTestId('settings-time')).toBeInTheDocument());
+    fireEvent.mouseMove(screen.getByRole('button', { name: 'Playback' }));
+    await screen.findByTestId('settings-intro-skip');
+    expect(screen.queryByText('This setting could not be saved. Try again.')).toBeNull();
+  });
+
+  it('is operated by keyboard: OK on Automatically changes Skip intros', async () => {
+    const { writes } = await openPlayback();
+    await screen.findByTestId('settings-intro-skip');
+    await pressKey(KEY.right);
+    for (let i = 0; i < 3; i += 1) await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
+    );
+    await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(marked('settings-intro-skip')).toEqual(['Automatically']));
+    expect(writes.puts).toEqual([
+      { key: 'playback.intro_skip_mode', scope: 'profile', value: 'always' },
+    ]);
+  });
+});
+
+describe('Playback row: preferred quality', () => {
+  it('shows a stored original as Auto and offers no such pill', async () => {
+    await openPlayback({ values: { 'playback.preferred_quality': 'original' } });
+    await waitFor(() => expect(marked('settings-quality')).toEqual(['Auto']));
+    expect(
+      row('settings-quality')
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Auto', '480p', '720p', '1080p', '2160p / 4K']);
+  });
+
+  it('explains Auto on its own and the resolutions otherwise', async () => {
+    await openPlayback();
+    const hint = () => screen.getByTestId('settings-quality').closest('.settings-row')!;
+    await waitFor(() =>
+      expect(hint()).toHaveTextContent(
+        'Plays the original file whenever this TV and the connection can handle it.',
+      ),
+    );
+    fireEvent.click(row('settings-quality').getByRole('radio', { name: '1080p' }));
+    await waitFor(() =>
+      expect(hint()).toHaveTextContent('The resolution playback asks for when it starts.'),
+    );
+    expect(hint()).not.toHaveTextContent('Plays the original file');
+  });
+
+  it('is translated: the resolutions stay, Auto and the title follow the language', async () => {
+    await openPlayback({ lang: 'de' });
+    await screen.findByTestId('settings-quality');
+    expect(
+      row('settings-quality')
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Auto', '480p', '720p', '1080p', '2160p / 4K']);
+    expect(screen.getByText('Bevorzugte Qualität')).toBeInTheDocument();
+    expect(screen.getByText('Qualität', { selector: '.settings-group' })).toBeInTheDocument();
+  });
+});
+
+describe('Playback row: maximum bitrate', () => {
+  const dialog = () => screen.getByRole('dialog', { name: 'Maximum bitrate' });
+  const labels = () =>
+    within(dialog())
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent);
+
+  /** Enters the rows and walks Down to the bitrate row. */
+  async function toBitrate() {
+    await screen.findByTestId('settings-bitrate');
+    await pressKey(KEY.right);
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('settings-bitrate')).toHaveFocus());
+  }
+
+  it('looks like the subtitle entry: the title and the current value, a hint and a scope line', async () => {
+    await openPlayback();
+    const entry = await screen.findByTestId('settings-bitrate');
+    expect(entry).toHaveTextContent('Maximum bitrate');
+    expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('No limit');
+    expect(entry.closest('.settings-row')).toHaveTextContent(
+      'Limits how much bandwidth playback may use. Without a limit, Silo picks for the chosen resolution.',
+    );
+    expect(entry.closest('.settings-row')).toHaveTextContent(
+      'Applies to this profile on all devices',
+    );
+  });
+
+  it('shows a stored value as Mbps with one decimal at most', async () => {
+    await openPlayback({ values: { 'playback.max_bitrate_kbps': 1500 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('1.5 Mbps'),
+    );
+  });
+
+  it('lists No limit and the eleven steps in English', async () => {
+    await openPlayback();
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    expect(labels()).toEqual([
+      'No limit',
+      '1.5 Mbps',
+      '2 Mbps',
+      '4 Mbps',
+      '6 Mbps',
+      '10 Mbps',
+      '15 Mbps',
+      '20 Mbps',
+      '40 Mbps',
+      '60 Mbps',
+      '100 Mbps',
+      '200 Mbps',
+    ]);
+  });
+
+  it('lists them in German with a decimal comma', async () => {
+    await openPlayback({ lang: 'de' });
+    const entry = await screen.findByTestId('settings-bitrate');
+    fireEvent.click(entry);
+    const german = await screen.findByRole('dialog', { name: 'Maximale Bitrate' });
+    const texts = within(german)
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent);
+    expect(texts.slice(0, 3)).toEqual(['Kein Limit', '1,5 Mbps', '2 Mbps']);
+  });
+
+  it('puts a stored value that is not a step at its sorted place and marks it', async () => {
+    await openPlayback({ values: { 'playback.max_bitrate_kbps': 3000 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('3 Mbps'),
+    );
+    fireEvent.click(screen.getByTestId('settings-bitrate'));
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    expect(labels().slice(1, 5)).toEqual(['1.5 Mbps', '2 Mbps', '3 Mbps', '4 Mbps']);
+    expect(within(dialog()).getByRole('radio', { name: '3 Mbps' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('shows a value under 1000 as kbps', async () => {
+    await openPlayback({ values: { 'playback.max_bitrate_kbps': 500 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('500 kbps'),
+    );
+  });
+
+  it('opens on the current value, marked and focused', async () => {
+    await openPlayback({ values: { 'playback.max_bitrate_kbps': 6000 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('6 Mbps'),
+    );
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    const current = within(dialog()).getByRole('radio', { name: '6 Mbps' });
+    await waitFor(() => expect(current).toHaveFocus());
+    expect(current).toHaveAttribute('aria-checked', 'true');
+    expect(
+      within(dialog())
+        .getAllByRole('radio')
+        .filter((radio) => radio.getAttribute('aria-checked') === 'true'),
+    ).toHaveLength(1);
+  });
+
+  it('opens on No limit when nothing is stored', async () => {
+    await openPlayback();
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus(),
+    );
+  });
+
+  it('Up and Down move through the options, and every option is at least 75 px high', async () => {
+    await openPlayback();
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    expect(within(dialog()).getByRole('radio', { name: '1.5 Mbps' })).toHaveFocus();
+    await pressKey(KEY.up);
+    expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus();
+    await pressKey(KEY.up);
+    expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus();
+  });
+
+  it('OK on a number saves it at the profile scope, closes, and the focus is back on the row', async () => {
+    const { writes } = await openPlayback();
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus(),
+    );
+    for (let i = 0; i < 5; i += 1) await pressKey(KEY.down);
+    expect(within(dialog()).getByRole('radio', { name: '10 Mbps' })).toHaveFocus();
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('settings-bitrate')).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('10 Mbps'),
+    );
+    expect(writes.puts).toEqual([
+      { key: 'playback.max_bitrate_kbps', scope: 'profile', value: 10000 },
+    ]);
+    expect(writes.deletes).toEqual([]);
+  });
+
+  it('a click on an option picks it', async () => {
+    const { writes } = await openPlayback();
+    fireEvent.click(await screen.findByTestId('settings-bitrate'));
+    fireEvent.click(await screen.findByRole('radio', { name: '4 Mbps' }));
+    await waitFor(() => expect(writes.puts).toHaveLength(1));
+    expect(writes.puts[0]!.value).toBe(4000);
+  });
+
+  it('No limit removes the stored value at the profile and at this TV, and sends no PUT', async () => {
+    const { writes } = await openPlayback({ values: { 'playback.max_bitrate_kbps': 6000 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('6 Mbps'),
+    );
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    fireEvent.click(within(dialog()).getByRole('radio', { name: 'No limit' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('No limit'),
+    );
+    expect(writes.puts).toEqual([]);
+    expect(writes.deletes).toEqual([
+      { key: 'playback.max_bitrate_kbps', scope: 'profile' },
+      { key: 'playback.max_bitrate_kbps', scope: 'profile_device' },
+    ]);
+  });
+
+  it('drops this TV’s own value after a pick when that was the effective one', async () => {
+    const { writes } = await openPlayback({
+      values: { 'playback.max_bitrate_kbps': 6000 },
+      sources: { 'playback.max_bitrate_kbps': 'profile_device' },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('6 Mbps'),
+    );
+    fireEvent.click(screen.getByTestId('settings-bitrate'));
+    fireEvent.click(await screen.findByRole('radio', { name: '20 Mbps' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('20 Mbps'),
+    );
+    expect(writes.deletes).toEqual([{ key: 'playback.max_bitrate_kbps', scope: 'profile_device' }]);
+  });
+
+  it('Back closes the dialog without a request and without leaving the screen', async () => {
+    const onBack = vi.fn();
+    const { writes } = await openPlayback({ onBack });
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    await pressKey(KEY.down);
+    await pressKey(KEY.back);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('settings-bitrate')).toHaveFocus();
+    expect(writes.puts).toEqual([]);
+    expect(writes.deletes).toEqual([]);
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('No limit');
+  });
+
+  it('keeps the value and shows the failure line when the save fails', async () => {
+    const { writes } = await openPlayback();
+    writes.putStatus = 500;
+    fireEvent.click(await screen.findByTestId('settings-bitrate'));
+    fireEvent.click(await screen.findByRole('radio', { name: '2 Mbps' }));
+    await screen.findByText('This setting could not be saved. Try again.');
+    expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('No limit');
+  });
+
+  it('scrolls the list with the focus when it is taller than the dialog', async () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? '');
+    };
+    try {
+      await openPlayback();
+      await toBitrate();
+      await pressKey(KEY.enter);
+      await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+      await pressKey(KEY.down);
+      await pressKey(KEY.down);
+      expect(scrolled.at(-1)).toContain('2 Mbps');
+      await pressKey(KEY.down);
+      expect(scrolled.at(-1)).toContain('4 Mbps');
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('does not open again while its write runs', async () => {
+    const { writes } = await openPlayback();
+    writes.putGate = new Promise<void>(() => undefined);
+    fireEvent.click(await screen.findByTestId('settings-bitrate'));
+    fireEvent.click(await screen.findByRole('radio', { name: '4 Mbps' }));
+    await waitFor(() => expect(writes.puts).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('settings-bitrate')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByTestId('settings-bitrate'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

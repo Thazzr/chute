@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FocusGroup, Focusable, moveFocusTo, type ArrowHandler } from '../../app/nav';
+import { Button } from '../../app/ui';
+import { useLanguage, useT } from '../../i18n';
+import { ChoiceDialog } from '../detail/ChoiceDialog';
+import { bitrateOptions, formatBitrate } from './bitrate';
+import { useProfileSettingWriter } from './profileSettingWriter';
+import type { ProfileSettingKey, SettingValues } from './profileSettings';
+
+/** What a setting applies to: the profile on every device, or this TV only. */
+export type Scope = 'profile' | 'device';
+
+/** The short line under a row that says what it applies to. */
+export function ScopeLine({ scope }: { scope: Scope }) {
+  const t = useT();
+  return <p className="settings-scope">{t(`settings.scope.${scope}`)}</p>;
+}
+
+/** The line under a row whose write failed. */
+function SaveFailed() {
+  const t = useT();
+  return (
+    <p className="settings-error" role="alert">
+      {t('settings.saveFailed')}
+    </p>
+  );
+}
+
+export interface Choice<V> {
+  value: V;
+  label: string;
+}
+
+/**
+ * One setting as a row of pills. Like the tabs, focus and hover only move the highlight; OK or a
+ * click selects and saves at once. A selected value that is not a choice marks no pill; focus then
+ * starts on the first. The focus stays on the pill that was pressed. While `busy` (a write runs) a
+ * press does nothing; `failed` adds the line that says the last write did not go through.
+ */
+export function PillRow<V extends string | number | boolean>({
+  id,
+  title,
+  hint,
+  scope,
+  choices,
+  selected,
+  onPick,
+  busy = false,
+  failed = false,
+}: {
+  id: string;
+  title: string;
+  hint: string;
+  scope: Scope;
+  choices: readonly Choice<V>[];
+  selected: V;
+  onPick(value: V): void;
+  busy?: boolean;
+  failed?: boolean;
+}) {
+  const pillKey = (value: V) => `${id}-${String(value)}`;
+  const marked = choices.find((choice) => choice.value === selected);
+  const start = marked ?? choices[0]!;
+  // Left and Right walk the pills by index, so a row that wraps in a narrow window still has them
+  // in order. From the first pill Left goes on to the shell (back to the section list).
+  const walk: ArrowHandler = (direction, fromKey) => {
+    if (direction !== 'left' && direction !== 'right') return false;
+    const at = choices.findIndex((choice) => pillKey(choice.value) === fromKey);
+    const target = choices[at + (direction === 'right' ? 1 : -1)];
+    return target ? moveFocusTo(pillKey(target.value)) : false;
+  };
+  return (
+    <>
+      <p className="settings-name" id={`${id}-label`}>
+        {title}
+      </p>
+      <p className="settings-hint">{hint}</p>
+      <ScopeLine scope={scope} />
+      <FocusGroup
+        focusKey={id}
+        enterable
+        saveLastFocusedChild={false}
+        preferredChildFocusKey={pillKey(start.value)}
+        onArrow={walk}
+        className="settings-choices"
+        role="radiogroup"
+        aria-labelledby={`${id}-label`}
+        aria-busy={busy}
+        data-testid={id}
+      >
+        {choices.map((choice) => (
+          <Focusable
+            key={String(choice.value)}
+            focusKey={pillKey(choice.value)}
+            className={`btn choice settings-pill${choice === marked ? ' selected' : ''}`}
+            role="radio"
+            aria-checked={choice === marked}
+            aria-disabled={busy}
+            onClick={() => onPick(choice.value)}
+          >
+            {choice.label}
+          </Focusable>
+        ))}
+      </FocusGroup>
+      {failed ? <SaveFailed /> : null}
+    </>
+  );
+}
+
+/** The settings whose value is a plain string, number or boolean: the ones a pill can stand for. */
+type PillSettingKey = {
+  [K in ProfileSettingKey]: SettingValues[K] extends string | number | boolean ? K : never;
+}[ProfileSettingKey];
+
+/**
+ * A pill row for one profile setting: it shows the server's effective value and writes a pick at
+ * the profile (see `useProfileSettingWriter`). The row is mounted with its section, so a failure
+ * line goes when the section is left.
+ */
+export function ProfilePillRow<K extends PillSettingKey>({
+  id,
+  settingKey,
+  title,
+  hint,
+  choices,
+}: {
+  id: string;
+  settingKey: K;
+  title: string;
+  /** A fixed text, or one that follows the shown value. */
+  hint: string | ((value: SettingValues[K]) => string);
+  choices: readonly Choice<SettingValues[K]>[];
+}) {
+  const writer = useProfileSettingWriter(settingKey);
+  return (
+    <PillRow
+      id={id}
+      title={title}
+      hint={typeof hint === 'function' ? hint(writer.value) : hint}
+      scope="profile"
+      choices={choices}
+      selected={writer.value}
+      onPick={(value) => void writer.save(value)}
+      busy={writer.saving}
+      failed={writer.failed}
+    />
+  );
+}
+
+const BITRATE_KEY = 'settings-bitrate';
+
+/**
+ * The maximum bitrate: a row like the subtitle appearance entry that opens a list of the steps.
+ * "No limit" removes the stored value (the setting stores no null).
+ */
+export function BitrateRow() {
+  const t = useT();
+  const lang = useLanguage();
+  const writer = useProfileSettingWriter('playback.max_bitrate_kbps');
+  const [open, setOpen] = useState(false);
+  const label = (kbps: number | null) =>
+    kbps === null ? t('settings.bitrate.none') : formatBitrate(kbps, lang, t);
+  const keyOf = (kbps: number | null) => `settings-bitrate-${kbps ?? 'none'}`;
+  const options = [null, ...bitrateOptions(writer.value)];
+  const pick = (kbps: number | null) => {
+    setOpen(false);
+    void (kbps === null ? writer.reset() : writer.save(kbps));
+  };
+  return (
+    <>
+      <Button
+        focusKey={BITRATE_KEY}
+        className="settings-link"
+        data-testid={BITRATE_KEY}
+        aria-haspopup="dialog"
+        aria-disabled={writer.saving}
+        onClick={() => {
+          if (!writer.saving) setOpen(true);
+        }}
+      >
+        <span>{t('settings.bitrate.title')}</span>
+        <span className="settings-link-value" data-testid="settings-bitrate-value">
+          {label(writer.value)}
+        </span>
+      </Button>
+      <p className="settings-hint">{t('settings.bitrate.hint')}</p>
+      <ScopeLine scope="profile" />
+      {writer.failed ? <SaveFailed /> : null}
+      {open
+        ? createPortal(
+            // Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it.
+            <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
+              <ChoiceDialog
+                testId="settings-bitrate-dialog"
+                label={t('settings.bitrate.title')}
+                title={t('settings.bitrate.title')}
+                choices={options.map((kbps) => ({
+                  key: keyOf(kbps),
+                  label: label(kbps),
+                  checked: kbps === writer.value,
+                  onSelect: () => pick(kbps),
+                }))}
+                initialKey={keyOf(writer.value)}
+                onClose={() => setOpen(false)}
+              />
+            </FocusGroup>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}

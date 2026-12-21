@@ -104,6 +104,10 @@ Two panes inside the screen frame, like Silo's web app (user decision 2026-12-21
 - **Keys:** the screen opens on the first section. Right or OK enters the rows, on the row that last had the focus in that section; Left from a row's left edge and Back return to the list; Back on the list leaves the screen. Up and Down stay inside a pane. Left and Right walk a row's pills in their order, also where a narrow window wraps them.
 - **Pointer:** moving over a section shows its rows, a click enters them. The rows scroll with the focus by a transform, never under the pointer.
 - **A row** is a title, a hint, a line that says what the setting applies to ("this profile on all devices" or "only this TV"), and its control: pills for a few choices, an entry that opens a dialog for more.
+- **Groups:** a section with many rows names its groups with a small heading above the first row of each (Playback: Quality, Skipping, Next episode, Skip intervals). A heading takes no focus, and one whose rows the server does not know is not drawn.
+- **A long list of choices** (the maximum bitrate) opens in the dialog the detail page uses for its choices: it opens on the current value, which carries the check mark; OK picks and closes, Back closes without a change, and the focus returns to the row.
+- **Saving:** a pick is sent at once and the row shows what the server answered, not what was pressed. While the answer is awaited the row takes no second pick; when the write fails, the row keeps its value and a line under it says that it was not saved, until the next write succeeds or the section is left.
+- **Height:** both panes reach down to the bottom safe-area margin.
 
 ## Branding from the server
 

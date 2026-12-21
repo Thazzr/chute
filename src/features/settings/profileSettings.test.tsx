@@ -145,7 +145,7 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(16)).toContain('ui.title_art');
     expect(keysKnownAt(16)).not.toContain('catalog.hide_unwatched_episode_images');
     expect(keysKnownAt(17)).toContain('catalog.hide_unwatched_episode_images');
-    expect(keysKnownAt(40)).toHaveLength(24);
+    expect(keysKnownAt(40)).toHaveLength(23);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -180,7 +180,6 @@ describe('keysKnownAt', () => {
       'playback.auto_skip_credits': false,
       'playback.auto_play_next': true,
       'playback.next_up_prompt_seconds': 30,
-      'playback.auto_play_next_preview': false,
       'playback.preferred_quality': 'auto',
       'playback.max_bitrate_kbps': null,
       'playback.buffering_quality_mode': 'always',
@@ -380,10 +379,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(24);
+    expect(url.searchParams.getAll('keys')).toHaveLength(23);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(24);
+    expect(url.search.match(/keys=/g)).toHaveLength(23);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {

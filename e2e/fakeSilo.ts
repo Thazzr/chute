@@ -364,6 +364,8 @@ export async function startFakeSilo(
         },
       ],
     }));
+  // The values written for the profile through the settings contract; the effective read answers them.
+  const writtenSettings = new Map<string, unknown>();
   const settingsUnknown =
     options.titleArt === undefined &&
     options.spoilers === undefined &&
@@ -472,7 +474,7 @@ export async function startFakeSilo(
           (url.pathname.endsWith('/playback') && url.pathname.includes('/themes/')) ||
           url.pathname.endsWith('/translate-description') ||
           url.pathname.startsWith('/api/v2/audio-prefs/') ||
-          url.pathname === '/api/v2/settings/values/playback.subtitle_appearance'
+          url.pathname.startsWith('/api/v2/settings/values/')
             ? requestBody
             : '',
       });
@@ -1061,6 +1063,19 @@ export async function startFakeSilo(
           status: 403,
         });
       }
+      const settingWrite = /^\/api\/v2\/settings\/values\/([^/]+)$/.exec(url.pathname);
+      if (settingWrite && (req.method === 'PUT' || req.method === 'DELETE')) {
+        const key = decodeURIComponent(settingWrite[1]!);
+        const atProfile = url.searchParams.get('scope') === 'profile';
+        if (req.method === 'DELETE') {
+          if (atProfile) writtenSettings.delete(key);
+          res.writeHead(204, cors);
+          return res.end();
+        }
+        const { value } = JSON.parse(requestBody) as { value: unknown };
+        if (atProfile) writtenSettings.set(key, value);
+        return send(200, { key, scope: 'profile', value, revision: 1 });
+      }
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /api/v2/system/info':
           return send(200, { api_major: 2, server_version: 'fake' });
@@ -1083,8 +1098,9 @@ export async function startFakeSilo(
           return send(200, {
             items: url.searchParams.getAll('keys').map((key) => ({
               key,
-              value:
-                key === 'ui.title_art'
+              value: writtenSettings.has(key)
+                ? writtenSettings.get(key)
+                : key === 'ui.title_art'
                   ? (options.titleArt ?? true)
                   : key.startsWith('catalog.hide_unwatched')
                     ? (options.spoilers ?? false)
@@ -1097,7 +1113,7 @@ export async function startFakeSilo(
                           : key.startsWith('ui.card_overlays')
                             ? null
                             : false,
-              source: 'profile',
+              source: writtenSettings.has(key) ? 'profile' : 'default',
               definition_revision: 1,
             })),
             revision: 40,
@@ -1113,16 +1129,6 @@ export async function startFakeSilo(
             quick_actions_default: 'both',
             quick_actions_enabled: false,
           });
-        case 'PUT /api/v2/settings/values/playback.subtitle_appearance':
-          return send(200, {
-            key: 'playback.subtitle_appearance',
-            scope: 'profile',
-            value: JSON.parse(requestBody).value,
-            revision: 1,
-          });
-        case 'DELETE /api/v2/settings/values/playback.subtitle_appearance':
-          res.writeHead(204, cors);
-          return res.end();
         case 'GET /api/v2/catalog/themes/capabilities':
           return send(200, {
             state: 'available',

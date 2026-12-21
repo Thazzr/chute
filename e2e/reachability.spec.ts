@@ -664,6 +664,17 @@ const settingsSection = (section: string) => async (page: Page) => {
 };
 screenTest('settings', RICH, openSettings);
 screenTest('settings, playback section', RICH, settingsSection('playback'));
+screenTest(
+  'settings bitrate dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-playback'));
+    await activate(page, page.getByTestId('settings-bitrate'));
+    await expect(page.getByRole('dialog', { name: 'Maximale Bitrate' })).toBeVisible();
+  },
+  DIALOG,
+);
 screenTest('settings, language section', RICH, settingsSection('language'));
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(

@@ -2273,7 +2273,9 @@ html {
 .settings-shell {
   display: flex;
   gap: 64px;
-  height: calc(100vh - 300px);
+  /* Down to the bottom safe margin: the screen's top padding, its title and the gap under it
+     (164.4 px) lie above the shell. */
+  height: calc(100vh - 164.4px - var(--safe-y));
 }
 
 .settings-nav {
@@ -2318,6 +2320,21 @@ html {
 
 .settings-row {
   padding-bottom: 24px;
+}
+
+/* A caption over the first row of a group of rows. */
+.settings-group {
+  margin: 24px 0 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* The line under a row whose write failed. */
+.settings-error {
+  margin: 8px 0 0;
+  font-size: var(--fs-small);
+  color: var(--error);
 }
 
 .settings-scope {

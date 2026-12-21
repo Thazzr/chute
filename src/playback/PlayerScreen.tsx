@@ -564,13 +564,8 @@ function PlayingView({
   // The credits card takes the corner from the skip pill, as the web's does, and the end screen
   // takes everything.
   const region = useMemo(
-    () =>
-      autoplayRegion(
-        previews.segments,
-        duration,
-        settings.values['playback.auto_play_next_preview'],
-      ),
-    [previews.segments, duration, settings.values],
+    () => autoplayRegion(previews.segments, duration),
+    [previews.segments, duration],
   );
   const card = useUpNextCard({
     enabled: started && !postRoll && !popoverOpen,

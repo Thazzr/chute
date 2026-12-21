@@ -599,6 +599,19 @@ describe('SettingsScreen language row', () => {
   });
 });
 
+/** Every key a row of the Playback section edits. */
+const PLAYBACK_KEYS = [
+  'playback.preferred_quality',
+  'playback.max_bitrate_kbps',
+  'playback.buffering_quality_mode',
+  'playback.intro_skip_mode',
+  'playback.auto_skip_recap',
+  'playback.auto_skip_credits',
+  'playback.auto_play_next',
+  'player.video_skip_back_seconds',
+  'player.video_skip_forward_seconds',
+] as const;
+
 describe('SettingsScreen subtitle appearance row', () => {
   const server = setupServer();
   beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -706,22 +719,22 @@ describe('SettingsScreen subtitle appearance row', () => {
 
   /** Runs `body` with the manifest revision that introduced `key` set to `revision`. */
   async function introducedAt(
-    key: 'playback.subtitle_appearance' | 'playback.auto_play_next',
+    keys: readonly (keyof typeof PROFILE_SETTINGS)[],
     revision: number,
     body: () => Promise<void>,
   ) {
-    const def = PROFILE_SETTINGS[key] as { introducedIn: number };
-    const before = def.introducedIn;
-    def.introducedIn = revision;
+    const defs = keys.map((key) => PROFILE_SETTINGS[key] as { introducedIn: number });
+    const before = defs.map((def) => def.introducedIn);
+    for (const def of defs) def.introducedIn = revision;
     try {
       await body();
     } finally {
-      def.introducedIn = before;
+      defs.forEach((def, index) => (def.introducedIn = before[index]!));
     }
   }
 
   it('is hidden when the server knows auto-play next but not the subtitle appearance', async () => {
-    await introducedAt('playback.subtitle_appearance', 30, async () => {
+    await introducedAt(['playback.subtitle_appearance'], 30, async () => {
       serveSettings(server, { manifestRevision: 10 });
       open();
       await showSection('Playback');
@@ -734,7 +747,7 @@ describe('SettingsScreen subtitle appearance row', () => {
   });
 
   it('shows no Playback section for a server that knows only the subtitle appearance, and the first section has the focus', async () => {
-    await introducedAt('playback.auto_play_next', 30, async () => {
+    await introducedAt(PLAYBACK_KEYS, 30, async () => {
       serveSettings(server, { manifestRevision: 10 });
       // The screen mounts once the profile's settings are read, as when it opens from Home.
       function AfterSettings() {
@@ -845,9 +858,11 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     const section = within(screen.getByTestId('settings-pane-playback'));
     expect(section.getByRole('heading', { level: 2, name: 'Playback' })).toBeInTheDocument();
     expect(section.getByText('Auto-play next episode')).toBeInTheDocument();
-    // The profile's setting says so, and only this row is in the section.
-    expect(section.getByText('Applies to this profile on all devices')).toBeInTheDocument();
-    expect(section.getAllByRole('radiogroup')).toHaveLength(1);
+    // Every row of the section is the profile's, and says so.
+    expect(section.getAllByText('Applies to this profile on all devices').length).toBeGreaterThan(
+      1,
+    );
+    expect(section.queryByText('Applies only to this TV')).toBeNull();
   });
 
   it('shows a server that knows both profile settings: auto-play, and the subtitle entry next to the language', async () => {
@@ -890,7 +905,11 @@ describe('SettingsScreen playback section (auto-play next)', () => {
 
   it("writes the key at the profile scope on a click, then drops this TV's own value", async () => {
     // The server stores the write, so the effective read after the delete answers what it wrote.
-    const calls = serveSettings(server, { values: stored });
+    const calls = serveSettings(server, {
+      values: stored,
+      sources: { 'playback.auto_play_next': 'profile_device' },
+    });
+    stored['playback.auto_play_next'] = true;
     effectiveReads = calls.effective;
     open();
     await showSection('Playback');
@@ -912,19 +931,19 @@ describe('SettingsScreen playback section (auto-play next)', () => {
   });
 
   it("opens on the row's selected pill when the server's capability is already known", async () => {
-    serveSettings(server, { values: { 'playback.auto_play_next': false } });
+    serveSettings(server, { values: { 'playback.preferred_quality': '1080p' } });
     // The screen mounts once the profile's settings are read, as when it opens from Home.
     function AfterSettings() {
-      const knows = useServerKnowsSetting('playback.auto_play_next');
+      const knows = useServerKnowsSetting('playback.preferred_quality');
       const { known } = useProfileSettings();
       return knows && known ? <SettingsScreen onBack={() => undefined} /> : null;
     }
     renderWithSilo(<AfterSettings />, { lang: undefined, session: signedIn() });
-    const row = within(await screen.findByTestId('settings-autoplay'));
-    // Playback is the first section, so the screen opens on it; Right enters its row on the saved pill.
+    const row = within(await screen.findByTestId('settings-quality'));
+    // Playback is the first section, so the screen opens on it; Right enters its first row on the saved pill.
     await waitFor(() => expect(sectionButton('Playback')).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(row.getByRole('radio', { name: 'Off' })).toHaveFocus());
+    await waitFor(() => expect(row.getByRole('radio', { name: '1080p' })).toHaveFocus());
   });
 
   it('does not take the focus when the Playback section appears after the screen opened', async () => {
@@ -966,7 +985,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     await screen.findByTestId('settings-autoplay');
     if (enterRows) {
       await pressKey(KEY.right);
-      await waitFor(() => expect(pill('On')).toHaveFocus());
+      await waitFor(() => expect(pill('Auto')).toHaveFocus());
     }
     serveSettings(server, { manifestRevision: 0 });
     await act(() => queryClient.invalidateQueries());
@@ -987,13 +1006,19 @@ describe('SettingsScreen playback section (auto-play next)', () => {
   });
 
   it('is operated by keyboard: OK on a focused pill saves it', async () => {
-    serveSettings(server);
+    serveSettings(server, {
+      values: { 'playback.auto_play_next': true },
+      sources: { 'playback.auto_play_next': 'profile_device' },
+    });
     open();
     await showSection('Playback');
     await screen.findByTestId('settings-autoplay');
-    // Right enters the row on its selected pill: Right again moves to Off, OK saves.
+    // Right enters the first row; Down six times reaches the auto-play row, on its selected pill.
     await pressKey(KEY.right);
-    await waitFor(() => expect(pill('On')).toHaveFocus());
+    for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(group('settings-autoplay').getByRole('radio', { name: 'On' })).toHaveFocus(),
+    );
     await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await waitFor(() => expect(puts).toHaveLength(1));

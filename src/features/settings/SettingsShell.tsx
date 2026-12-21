@@ -19,6 +19,8 @@ export interface SettingsRowData {
   /** A pill row's group key or a single control's own key: setFocus on it lands on the row's control. */
   focusKey: string;
   element: ReactNode;
+  /** A caption drawn above the row, for the first row of a group; plain text, not a stop. */
+  heading?: string;
 }
 
 /** A section of the settings, as data: a section with no rows is not shown. */
@@ -84,6 +86,7 @@ function SectionRows({
         </h2>
         {section.rows.map((row) => (
           <div key={row.focusKey} className="settings-row">
+            {row.heading ? <h3 className="settings-group">{row.heading}</h3> : null}
             {row.element}
           </div>
         ))}

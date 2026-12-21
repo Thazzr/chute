@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { getPlatform } from '../../platform';
 import { useSilo } from '../../app/SiloContext';
@@ -157,8 +157,9 @@ export const SUBTITLE_SYNC_MAX_MS = 10_000;
 /** The manifest revision that added the `profile` scope for `player.subtitle_sync_ms`. */
 export const SUBTITLE_SYNC_PROFILE_SCOPE_REVISION = 19;
 
-const SKIP_SECONDS = [5, 10, 15, 30, 45, 60, 90] as const;
-const QUALITIES = ['auto', '480p', '720p', '1080p', '2160p', 'original'] as const;
+export const SKIP_SECONDS = [5, 10, 15, 30, 45, 60, 90] as const;
+// The deprecated `original` is not listed: it parses as absent, so it reads as the default, Auto.
+const QUALITIES = ['auto', '480p', '720p', '1080p', '2160p'] as const;
 
 /**
  * The settings the app reads from the active profile's effective values (settings contract v1),
@@ -183,7 +184,6 @@ export const PROFILE_SETTINGS = {
   'playback.auto_skip_credits': bool(1, false),
   'playback.auto_play_next': bool(1, true),
   'playback.next_up_prompt_seconds': integer(1, 30, 0, 120),
-  'playback.auto_play_next_preview': bool(1, false),
   'playback.preferred_quality': oneOf(1, QUALITIES, 'auto'),
   'playback.subtitle_appearance': appearance(1),
   // Which subtitle a playback starts with (see ../../playback/subtitleAuto.ts); the watch data
@@ -257,6 +257,21 @@ export function settingValuesFrom(items: readonly { key: string; value?: unknown
 
 const DEFAULTS = defaultSettings();
 
+/** The scope each answered key's effective value was stored at (`default` when nothing is). */
+type SettingSources = Record<string, string>;
+
+const sourcesFrom = (items: readonly { key: string; source: string }[]): SettingSources =>
+  Object.fromEntries(items.map((item) => [item.key, item.source]));
+
+const NO_SOURCES: SettingSources = {};
+
+const sourcesKey = (baseUrl: string, profileId: string) => [
+  'settings',
+  'sources',
+  baseUrl,
+  profileId,
+];
+
 const THIRTY_MINUTES = 30 * 60 * 1000;
 const ONE_MINUTE = 60 * 1000;
 
@@ -301,8 +316,14 @@ export function useServerKnowsSetting(key: ProfileSettingKey): boolean {
  * server without the contract, an unusable answer or a failed read leaves the defaults, so the
  * screens never wait on a failing server.
  */
-export function useProfileSettings(): { values: SettingValues; known: boolean } {
+export function useProfileSettings(): {
+  values: SettingValues;
+  known: boolean;
+  /** The scope each value comes from (`profile`, `profile_device`, `default`); see `useHoldsDeviceValue`. */
+  sources: SettingSources;
+} {
   const { client, baseUrl, session } = useSilo();
+  const queryClient = useQueryClient();
   const profileId = session.get()?.profileId ?? '';
   const capabilities = useManifestRevision(profileId);
   const revision = capabilities.data ?? null;
@@ -318,16 +339,34 @@ export function useProfileSettings(): { values: SettingValues; known: boolean } 
         params: { query: { keys } },
       });
       if (!data) throw toApiError(error, response);
+      // Where each value comes from is kept beside the values (see `useHoldsDeviceValue`).
+      queryClient.setQueryData(sourcesKey(baseUrl, profileId), sourcesFrom(data.items));
       return settingValuesFrom(data.items);
     },
   });
+
+  // Filled by the effective read, never fetched on its own; observed here so it lives as long as
+  // the values do.
+  const sources = useQuery<SettingSources>({
+    queryKey: sourcesKey(baseUrl, profileId),
+    queryFn: skipToken,
+    staleTime: Infinity,
+  }).data;
 
   const values = effective.data ?? DEFAULTS;
   // Without a profile there is nothing to ask. Otherwise the capabilities settle first; the
   // values are awaited only when the server has something to say about them.
   const known =
     profileId === '' || (!capabilities.isPending && (keys.length === 0 || !effective.isPending));
-  return { values, known };
+  return { values, known, sources: sources ?? NO_SOURCES };
+}
+
+/**
+ * Whether this TV holds its own value of `key` and it is the effective one (it outranks the
+ * profile's). It comes with the effective read.
+ */
+export function useHoldsDeviceValue(key: ProfileSettingKey): boolean {
+  return useProfileSettings().sources[key] === 'profile_device';
 }
 
 /** One setting of the active profile; `known` is false until the server has answered (or failed). */
@@ -339,29 +378,42 @@ export function useProfileSetting<K extends ProfileSettingKey>(
 }
 
 /** The keys the contract lets a device override (`profile_device` among their allowed scopes). */
-export type DeviceSettingKey =
-  | 'playback.intro_skip_mode'
-  | 'playback.auto_skip_recap'
-  | 'playback.auto_skip_credits'
-  | 'playback.auto_play_next'
-  | 'playback.next_up_prompt_seconds'
-  | 'playback.auto_play_next_preview'
-  | 'playback.preferred_quality'
-  | 'playback.subtitle_appearance'
-  | 'playback.max_bitrate_kbps'
-  | 'playback.buffering_quality_mode'
-  | 'player.subtitle_sync_ms';
+const DEVICE_SETTING_KEYS = [
+  'playback.intro_skip_mode',
+  'playback.auto_skip_recap',
+  'playback.auto_skip_credits',
+  'playback.auto_play_next',
+  'playback.next_up_prompt_seconds',
+  'playback.preferred_quality',
+  'playback.subtitle_appearance',
+  'playback.max_bitrate_kbps',
+  'playback.buffering_quality_mode',
+  'player.subtitle_sync_ms',
+] as const satisfies readonly ProfileSettingKey[];
+
+export type DeviceSettingKey = (typeof DEVICE_SETTING_KEYS)[number];
+
+/** Whether this TV may hold its own value of the key, which would outrank the profile's. */
+export function hasDeviceScope(key: ProfileSettingKey): key is DeviceSettingKey {
+  return (DEVICE_SETTING_KEYS as readonly string[]).includes(key);
+}
+
+type SettingScope = 'profile' | 'profile_device';
+/** The keys that can be written at a scope: any at the profile, only the device-scoped ones at a device. */
+type KeyAt<S extends SettingScope> = S extends 'profile_device'
+  ? DeviceSettingKey
+  : ProfileSettingKey;
 
 /**
  * Writes one setting of the active profile at `scope` and puts the stored value into the shared
  * effective-values cache, so every consumer follows at once. Rejects when the write fails; the
  * caller decides whether that is worth telling the viewer.
  */
-export function useSetProfileSettingAt(scope: 'profile' | 'profile_device') {
+export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
   return useCallback(
-    async <K extends DeviceSettingKey>(key: K, value: SettingValues[K]): Promise<void> => {
+    async <K extends KeyAt<S>>(key: K, value: SettingValues[K]): Promise<void> => {
       const profileId = session.get()?.profileId ?? '';
       if (profileId === '') throw new Error('No profile is open');
       const { data, error, response } = await client.PUT('/api/v2/settings/values/{key}', {
@@ -384,21 +436,21 @@ export function useSetProfileSettingAt(scope: 'profile' | 'profile_device') {
 }
 
 /**
- * Removes this TV's own value of one setting, so the profile's value (or the default) applies
- * again, and reads the effective values anew. A 404 (there was no device value) counts as done.
- * Rejects when the delete fails.
+ * Removes the stored value of one setting at `scope`, so what lies under it (the profile's value,
+ * or the default) applies again, and reads the effective values anew. A 404 (nothing was stored
+ * there) counts as done. Rejects when the delete fails.
  */
-export function useResetProfileDeviceSetting() {
+export function useResetProfileSettingAt<S extends SettingScope>(scope: S) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
   return useCallback(
-    async (key: DeviceSettingKey): Promise<void> => {
+    async (key: KeyAt<S>): Promise<void> => {
       const profileId = session.get()?.profileId ?? '';
       if (profileId === '') throw new Error('No profile is open');
       const { error, response } = await client.DELETE('/api/v2/settings/values/{key}', {
         params: {
           path: { key },
-          query: { scope: 'profile_device' },
+          query: { scope },
         },
       });
       if (!response.ok && response.status !== 404) throw toApiError(error, response);
@@ -407,8 +459,13 @@ export function useResetProfileDeviceSetting() {
         queryKey: ['settings', 'effective', baseUrl, profileId],
       });
     },
-    [client, baseUrl, session, queryClient],
+    [client, baseUrl, session, queryClient, scope],
   );
+}
+
+/** Removes this TV's own value of one setting, so the profile's value (or the default) applies. */
+export function useResetProfileDeviceSetting() {
+  return useResetProfileSettingAt('profile_device');
 }
 
 /**

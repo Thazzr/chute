@@ -23,7 +23,6 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'playback.auto_skip_credits': false,
   'playback.auto_play_next': true,
   'playback.next_up_prompt_seconds': 30,
-  'playback.auto_play_next_preview': false,
   'playback.preferred_quality': 'auto',
   'playback.max_bitrate_kbps': null,
   'playback.buffering_quality_mode': 'always',
@@ -56,6 +55,8 @@ export interface SettingsServe {
   capabilities?: Partial<S['SettingsContractCapabilities']> | 'fail';
   /** The stored values of the profile (any key; the rest answer the contract default). */
   values?: Record<string, unknown>;
+  /** The scope a stored key's value comes from (`profile` for a stored key without an entry here). */
+  sources?: Record<string, string>;
   /** `fail` answers the effective read with a 500. */
   effective?: 'fail';
   /** The reads wait for this before answering, to look at the state while they are in flight. */
@@ -87,7 +88,6 @@ const INTRODUCED_IN: Record<string, number> = {
   'playback.auto_skip_credits': 1,
   'playback.auto_play_next': 1,
   'playback.next_up_prompt_seconds': 1,
-  'playback.auto_play_next_preview': 1,
   'playback.preferred_quality': 1,
   'playback.max_bitrate_kbps': 1,
   'playback.buffering_quality_mode': 23,
@@ -162,7 +162,7 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
           return {
             key,
             value: stored ? options.values![key] : SERVER_DEFAULTS[key],
-            source: stored ? 'profile' : 'default',
+            source: stored ? (options.sources?.[key] ?? 'profile') : 'default',
             definition_revision: 1,
           };
         }),
@@ -172,4 +172,52 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
     }),
   );
   return calls;
+}
+
+export interface SettingWrites {
+  puts: { key: string; scope: string | null; value: unknown }[];
+  deletes: { key: string; scope: string | null }[];
+  /** The status the writes answer with (a PUT answers its stored value on 200). */
+  putStatus: number;
+  deleteStatus: number;
+  /** A write waits for this before it answers, to look at the state while it runs. */
+  putGate?: Promise<void>;
+}
+
+/**
+ * Registers the settings writes and records them. A successful PUT at the profile scope lands in
+ * `stored` (the object given to `serveSettings`), so the read after it answers what a server would;
+ * a delete removes the key from it.
+ */
+export function serveSettingWrites(
+  server: SetupServer,
+  stored: Record<string, unknown>,
+): SettingWrites {
+  const writes: SettingWrites = { puts: [], deletes: [], putStatus: 200, deleteStatus: 204 };
+  server.use(
+    http.put(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) => {
+      const body = (await request.json()) as { value: unknown };
+      const scope = new URL(request.url).searchParams.get('scope');
+      writes.puts.push({ key: String(params.key), scope, value: body.value });
+      await writes.putGate;
+      if (writes.putStatus !== 200) return new HttpResponse(null, { status: writes.putStatus });
+      if (scope === 'profile') stored[String(params.key)] = body.value;
+      const answer: S['SettingValue'] = {
+        key: String(params.key),
+        scope: 'profile',
+        value: body.value,
+        revision: 1,
+      };
+      return HttpResponse.json(answer);
+    }),
+    http.delete(`${BASE_URL}/api/v2/settings/values/:key`, ({ request, params }) => {
+      writes.deletes.push({
+        key: String(params.key),
+        scope: new URL(request.url).searchParams.get('scope'),
+      });
+      if (writes.deleteStatus === 204) delete stored[String(params.key)];
+      return new HttpResponse(null, { status: writes.deleteStatus });
+    }),
+  );
+  return writes;
 }

@@ -1,5 +1,4 @@
 import { useState, useSyncExternalStore } from 'react';
-import { FocusGroup, Focusable, moveFocusTo, type ArrowHandler } from '../../app/nav';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
 import {
@@ -16,93 +15,11 @@ import {
   getStillWatchingThreshold,
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
-import { useAutoPlayNext } from './autoPlayNext';
-import { useProfileSettings, useServerKnowsSetting } from './profileSettings';
-import { SettingsShell, type SettingsSectionData } from './SettingsShell';
+import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
+import { BitrateRow, PillRow, ProfilePillRow, ScopeLine, type Choice } from './settingsRows';
+import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
-
-/** What a setting applies to: the profile on every device, or this TV only. */
-type Scope = 'profile' | 'device';
-
-/** The short line under a row that says what it applies to. */
-function ScopeLine({ scope }: { scope: Scope }) {
-  const t = useT();
-  return <p className="settings-scope">{t(`settings.scope.${scope}`)}</p>;
-}
-
-interface Choice<V> {
-  value: V;
-  label: string;
-}
-
-/**
- * One setting as a row of pills. Like the tabs, focus and hover only move the highlight; OK or a
- * click selects and saves at once. A selected value that is not a choice marks no pill; focus then
- * starts on the first. The focus stays on the pill that was pressed.
- */
-function PillRow<V extends string | number>({
-  id,
-  title,
-  hint,
-  scope,
-  choices,
-  selected,
-  onPick,
-}: {
-  id: string;
-  title: string;
-  hint: string;
-  scope: Scope;
-  choices: readonly Choice<V>[];
-  selected: V;
-  onPick(value: V): void;
-}) {
-  const pillKey = (value: V) => `${id}-${value}`;
-  const marked = choices.find((choice) => choice.value === selected);
-  const start = marked ?? choices[0]!;
-  // Left and Right walk the pills by index, so a row that wraps in a narrow window still has them
-  // in order. From the first pill Left goes on to the shell (back to the section list).
-  const walk: ArrowHandler = (direction, fromKey) => {
-    if (direction !== 'left' && direction !== 'right') return false;
-    const at = choices.findIndex((choice) => pillKey(choice.value) === fromKey);
-    const target = choices[at + (direction === 'right' ? 1 : -1)];
-    return target ? moveFocusTo(pillKey(target.value)) : false;
-  };
-  return (
-    <>
-      <p className="settings-name" id={`${id}-label`}>
-        {title}
-      </p>
-      <p className="settings-hint">{hint}</p>
-      <ScopeLine scope={scope} />
-      <FocusGroup
-        focusKey={id}
-        enterable
-        saveLastFocusedChild={false}
-        preferredChildFocusKey={pillKey(start.value)}
-        onArrow={walk}
-        className="settings-choices"
-        role="radiogroup"
-        aria-labelledby={`${id}-label`}
-        data-testid={id}
-      >
-        {choices.map((choice) => (
-          <Focusable
-            key={choice.value}
-            focusKey={pillKey(choice.value)}
-            className={`btn choice settings-pill${choice === marked ? ' selected' : ''}`}
-            role="radio"
-            aria-checked={choice === marked}
-            onClick={() => onPick(choice.value)}
-          >
-            {choice.label}
-          </Focusable>
-        ))}
-      </FocusGroup>
-    </>
-  );
-}
 
 const TIME_TEXT: Record<TimeMode, MessageKey> = {
   combined: 'settings.time.combined',
@@ -128,7 +45,33 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const t = useT();
   // The row only exists where the server knows the setting it edits.
   const knowsSubtitles = useServerKnowsSetting('playback.subtitle_appearance');
-  const { known: knowsAutoPlay, enabled: autoPlay, set: setAutoPlay } = useAutoPlayNext();
+  const known = {
+    quality: useServerKnowsSetting('playback.preferred_quality'),
+    bitrate: useServerKnowsSetting('playback.max_bitrate_kbps'),
+    buffering: useServerKnowsSetting('playback.buffering_quality_mode'),
+    intro: useServerKnowsSetting('playback.intro_skip_mode'),
+    recap: useServerKnowsSetting('playback.auto_skip_recap'),
+    credits: useServerKnowsSetting('playback.auto_skip_credits'),
+    autoPlay: useServerKnowsSetting('playback.auto_play_next'),
+    skipBack: useServerKnowsSetting('player.video_skip_back_seconds'),
+    skipForward: useServerKnowsSetting('player.video_skip_forward_seconds'),
+  };
+  const onOff: Choice<boolean>[] = [
+    { value: true, label: t('settings.on') },
+    { value: false, label: t('settings.off') },
+  ];
+  const seconds: Choice<5 | 10 | 15 | 30 | 45 | 60 | 90>[] = SKIP_SECONDS.map((n) => ({
+    value: n,
+    label: t('settings.rewind.seconds', { seconds: n }),
+  }));
+  /** The rows of a group that has any, the first one carrying the group's heading. */
+  const group = (
+    heading: MessageKey,
+    rows: readonly (SettingsRowData | false)[],
+  ): SettingsRowData[] => {
+    const shown = rows.filter((row): row is SettingsRowData => row !== false);
+    return shown.map((row, index) => (index === 0 ? { ...row, heading: t(heading) } : row));
+  };
   const { values } = useProfileSettings();
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
@@ -136,23 +79,6 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const language = useSyncExternalStore(subscribeLanguageSetting, getLanguageSetting);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
-  const autoPlayRow = {
-    focusKey: 'settings-autoplay',
-    element: (
-      <PillRow
-        id="settings-autoplay"
-        title={t('settings.autoPlay.title')}
-        hint={t('settings.autoPlay.hint')}
-        scope="profile"
-        choices={[
-          { value: 'on', label: t('settings.autoPlay.on') },
-          { value: 'off', label: t('settings.autoPlay.off') },
-        ]}
-        selected={autoPlay ? 'on' : 'off'}
-        onPick={(value) => void setAutoPlay(value === 'on')}
-      />
-    ),
-  };
   const languageRow = {
     focusKey: 'settings-language',
     element: (
@@ -248,11 +174,138 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ),
   };
 
+  const playbackRows = [
+    ...group('settings.group.quality', [
+      known.quality && {
+        focusKey: 'settings-quality',
+        element: (
+          <ProfilePillRow
+            id="settings-quality"
+            settingKey="playback.preferred_quality"
+            title={t('settings.quality.title')}
+            hint={(quality) =>
+              t(quality === 'auto' ? 'settings.quality.hintAuto' : 'settings.quality.hint')
+            }
+            choices={[
+              { value: 'auto', label: t('settings.quality.auto') },
+              { value: '480p', label: '480p' },
+              { value: '720p', label: '720p' },
+              { value: '1080p', label: '1080p' },
+              { value: '2160p', label: '2160p / 4K' },
+            ]}
+          />
+        ),
+      },
+      known.bitrate && { focusKey: 'settings-bitrate', element: <BitrateRow /> },
+      known.buffering && {
+        focusKey: 'settings-buffering',
+        element: (
+          <ProfilePillRow
+            id="settings-buffering"
+            settingKey="playback.buffering_quality_mode"
+            title={t('settings.buffering.title')}
+            hint={t('settings.buffering.hint')}
+            choices={[
+              { value: 'never', label: t('settings.buffering.never') },
+              { value: 'ask', label: t('settings.buffering.ask') },
+              { value: 'always', label: t('settings.buffering.always') },
+            ]}
+          />
+        ),
+      },
+    ]),
+    ...group('settings.group.skipping', [
+      known.intro && {
+        focusKey: 'settings-intro-skip',
+        element: (
+          <ProfilePillRow
+            id="settings-intro-skip"
+            settingKey="playback.intro_skip_mode"
+            title={t('settings.introSkip.title')}
+            hint={t('settings.introSkip.hint')}
+            choices={[
+              { value: 'never', label: t('settings.introSkip.never') },
+              { value: 'ask', label: t('settings.introSkip.ask') },
+              { value: 'always', label: t('settings.introSkip.always') },
+            ]}
+          />
+        ),
+      },
+      known.recap && {
+        focusKey: 'settings-recap-skip',
+        element: (
+          <ProfilePillRow
+            id="settings-recap-skip"
+            settingKey="playback.auto_skip_recap"
+            title={t('settings.recapSkip.title')}
+            hint={t('settings.recapSkip.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+      known.credits && {
+        focusKey: 'settings-credits-skip',
+        element: (
+          <ProfilePillRow
+            id="settings-credits-skip"
+            settingKey="playback.auto_skip_credits"
+            title={t('settings.creditsSkip.title')}
+            hint={t('settings.creditsSkip.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+    ]),
+    ...group('settings.group.next', [
+      known.autoPlay && {
+        focusKey: 'settings-autoplay',
+        element: (
+          <ProfilePillRow
+            id="settings-autoplay"
+            settingKey="playback.auto_play_next"
+            title={t('settings.autoPlay.title')}
+            hint={t('settings.autoPlay.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+    ]),
+    // Both keys or neither: one jump is no use without the other.
+    ...group('settings.group.intervals', [
+      known.skipBack &&
+        known.skipForward && {
+          focusKey: 'settings-skip-back',
+          element: (
+            <ProfilePillRow
+              id="settings-skip-back"
+              settingKey="player.video_skip_back_seconds"
+              title={t('settings.skipBack.title')}
+              hint={t('settings.skipBack.hint')}
+              choices={seconds}
+            />
+          ),
+        },
+      known.skipBack &&
+        known.skipForward && {
+          focusKey: 'settings-skip-forward',
+          element: (
+            <ProfilePillRow
+              id="settings-skip-forward"
+              settingKey="player.video_skip_forward_seconds"
+              title={t('settings.skipForward.title')}
+              hint={t('settings.skipForward.hint')}
+              choices={seconds}
+            />
+          ),
+        },
+    ]),
+  ];
+
   const sections: SettingsSectionData[] = [
     {
       id: 'playback',
       title: 'settings.section.playback',
-      rows: knowsAutoPlay ? [autoPlayRow] : [],
+      rows: playbackRows,
     },
     {
       id: 'language',

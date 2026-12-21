@@ -259,6 +259,67 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
     .toBe(585);
 });
 
+test('Settings: the Playback section changes Skip intros and the maximum bitrate, each written for the profile', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+
+  // Playback is shown first, with its group headings; Right enters the rows.
+  await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
+  await expect(page.getByText('Qualität', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  const quality = page.getByTestId('settings-quality');
+  await expect(quality.getByRole('radio', { name: 'Auto', exact: true })).toBeFocused();
+
+  // Down over the bitrate and buffering rows to Skip intros: Ask is marked, Right and OK pick
+  // Automatically; the pill is marked once the server's answer has been read again.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  const intro = page.getByTestId('settings-intro-skip');
+  await expect(intro.getByRole('radio', { name: 'Fragen' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(intro.getByRole('radio', { name: 'Automatisch' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(
+    seen.filter(
+      (e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/playback.intro_skip_mode',
+    ),
+  ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 'always' }) }]);
+
+  // Up to the bitrate row: OK opens its list on No limit, five Downs and OK pick 10 Mbps.
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowUp');
+  const bitrate = page.getByTestId('settings-bitrate');
+  await expect(bitrate).toBeFocused();
+  await expect(bitrate).toContainText('Kein Limit');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Maximale Bitrate' });
+  await expect(dialog.getByRole('radio', { name: 'Kein Limit' })).toBeFocused();
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('radio', { name: '10 Mbps' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(bitrate).toBeFocused();
+  await expect(bitrate).toContainText('10 Mbps');
+  expect(
+    seen.filter(
+      (e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/playback.max_bitrate_kbps',
+    ),
+  ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 10000 }) }]);
+});
+
 test('Settings: subtitle appearance dialog from the avatar menu, change the size, Back lands on its entry and the change was written for the profile', async ({
   page,
 }) => {
@@ -279,12 +340,11 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
 
-  // The screen opens on its first section, Playback; Right enters its auto-play row.
-  // (The fake answers false for a setting it does not know, so the saved pill is Off.)
+  // The screen opens on its first section, Playback; Right enters its first row, Preferred quality.
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(
-    page.getByTestId('settings-autoplay').getByRole('radio', { name: 'Aus' }),
+    page.getByTestId('settings-quality').getByRole('radio', { name: 'Auto', exact: true }),
   ).toBeFocused();
   // Back out of the rows, down to Language & Subtitles: the subtitle entry (with its one-line
   // summary) is the row below the app language.

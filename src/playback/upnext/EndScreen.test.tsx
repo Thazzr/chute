@@ -62,6 +62,8 @@ interface Options {
   ended?: boolean;
   /** Stored settings of the profile. */
   values?: Record<string, unknown>;
+  /** The scope each stored value comes from (`profile` by default). */
+  sources?: Record<string, string>;
   seriesTitle?: string;
   onDeck?: OnDeckEntry[];
   /** The progress list fails, or waits for this. */
@@ -82,6 +84,7 @@ function setup(options: Options = {}) {
   const stored: Record<string, unknown> = { ...options.values };
   const settings = serveSettings(server, {
     values: stored,
+    sources: options.sources,
     ...(options.noSettings ? { capabilities: 'fail' as const } : {}),
   });
   serveOnDeck(server, { entries: options.onDeck, list: options.onDeckList });
@@ -339,7 +342,10 @@ describe('the auto-play switch', () => {
   });
 
   it('OK writes the setting at the profile and clears this TV’s own value', async () => {
-    const { writes } = setup();
+    const { writes } = setup({
+      values: { 'playback.auto_play_next': true },
+      sources: { 'playback.auto_play_next': 'profile_device' },
+    });
     await ready();
     await pressKey(KEY.down);
     await waitFor(() => expect(screen.getByTestId('player-end-autoplay')).toHaveFocus());
@@ -352,6 +358,19 @@ describe('the auto-play switch', () => {
     await waitFor(() =>
       expect(screen.getByTestId('player-end-autoplay')).toHaveAttribute('aria-checked', 'false'),
     );
+  });
+
+  it('OK leaves this TV alone when it holds no value of its own', async () => {
+    const { writes } = setup({ values: { 'playback.auto_play_next': true } });
+    await ready();
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('player-end-autoplay')).toHaveFocus());
+    await pressKey(KEY.enter);
+    await waitFor(() =>
+      expect(screen.getByTestId('player-end-autoplay')).toHaveAttribute('aria-checked', 'false'),
+    );
+    expect(writes.put).toHaveLength(1);
+    expect(writes.del).toEqual([]);
   });
 
   it('is not offered when the server does not know the setting', async () => {

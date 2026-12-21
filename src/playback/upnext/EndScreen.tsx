@@ -30,7 +30,7 @@ import {
   type CardContext,
 } from '../../ui/media';
 import { episodeMetaLine } from '../../features/detail/info';
-import { useAutoPlayNext } from '../../features/settings/autoPlayNext';
+import { useProfileSettingWriter } from '../../features/settings/profileSettingWriter';
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import type { EpisodeNeighbours } from '../episodes/useEpisodeNeighbours';
 import { episodeLine } from './episodeLine';
@@ -98,7 +98,7 @@ export function EndScreen(props: Props) {
   const t = useT();
   const lang = useLanguage();
   const url = useMediaUrl();
-  const autoPlay = useAutoPlayNext();
+  const autoPlay = useProfileSettingWriter('playback.auto_play_next');
   const { values } = useProfileSettings();
   const onDeck = useOnDeck(seriesId);
   const { next, nextEntry, settled } = neighbours;
@@ -106,7 +106,7 @@ export function EndScreen(props: Props) {
   useBackHandler(onClose);
 
   // Past the still-watching limit the screen stays up without a countdown.
-  const armed = autoPlay.enabled && !isStillWatchingGated();
+  const armed = autoPlay.value && !isStillWatchingGated();
   const counting = ended && armed && next !== null;
   const seconds = useCountdown(counting, UP_NEXT_SECONDS, () => onPlayNext(true));
 
@@ -304,9 +304,9 @@ export function EndScreen(props: Props) {
                     focusKey={END_AUTOPLAY_KEY}
                     className="player-end-switch"
                     role="switch"
-                    aria-checked={autoPlay.enabled}
+                    aria-checked={autoPlay.value}
                     data-testid="player-end-autoplay"
-                    onClick={() => void autoPlay.set(!autoPlay.enabled)}
+                    onClick={() => void autoPlay.save(!autoPlay.value)}
                   >
                     {t('player.upNext.autoplay')}
                     <span className="player-end-switch-track" aria-hidden="true">

@@ -305,19 +305,10 @@ describe('the credits card', () => {
     expect(card()).toBeNull();
   });
 
-  it('starts at the preview when the profile allows it', async () => {
+  it('does not start at a preview segment', async () => {
     const { at } = await mount({
       watch: episodeWatch(1, 1, { preview: PREVIEW }),
-      values: { 'playback.auto_play_next_preview': true },
     });
-    at(5299);
-    expect(card()).toBeNull();
-    at(5300);
-    expect(card()).not.toBeNull();
-  });
-
-  it('ignores the preview when the profile does not allow it', async () => {
-    const { at } = await mount({ watch: episodeWatch(1, 1, { preview: PREVIEW }) });
     at(5350);
     expect(card()).toBeNull();
   });
