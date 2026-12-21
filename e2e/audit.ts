@@ -1,0 +1,507 @@
+// The reachability audit: explores a screen with the arrow keys only and reports every interactive
+// element the keys never reached. Used by reachability.spec.ts.
+//
+// The exploration is a depth-first walk over "focus states". A node is the element that holds the
+// focus; an edge is "this arrow key moves the focus from A to B". From each node every arrow key is
+// pressed once. To press the next key on a node the walk has left, it first goes back to it:
+// along a known key path from where it stands, else by hovering it with the mouse (the app's
+// pointer path sets the focus without scrolling), else by reloading the screen and replaying the
+// shortest known key path from its start. OK is never pressed here: sub-screens are opened by the
+// screen's own `open` and audited as screens of their own.
+//
+// What counts as reached: an element the focus ARRIVED at by an arrow key. The element that holds
+// the focus when the screen opens is not reached by that alone (a screen whose only way in is the
+// focus it grabs would pass); it has to be reached again from somewhere else, unless it is the
+// only interactive element of the screen. A hover back to a known node (or a reload) only positions
+// the walk and never counts.
+//
+// Alongside, a report-only direction check (it never fails a test): dead directions next to an
+// element, skipped nearer neighbours and moves whose reverse does not return.
+//
+// Cards of a row or grid are a uniform list: a row counts as reached when any of its cards is. The
+// walk therefore expands only a few cards per row, plus one run along the row and one down the grid
+// so that the controls at their ends (Explore all, the alphabet rail) are found.
+import type { Page } from '@playwright/test';
+
+export type Arrow = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
+const ARROWS: readonly Arrow[] = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'];
+
+/** How many cards of one row or grid are expanded in every direction. */
+const CARDS_EXPANDED = 4;
+/** A run along a row or down a grid stops here even when the cards go on. */
+const RUN_LIMIT = 60;
+/** The audit of one screen fails when it needs more key presses than this (a runaway walk). */
+const PRESS_LIMIT = 900;
+/** The longest known key path the walk takes from where it stands before it hovers or reloads. */
+const PATH_LIMIT = 6;
+
+const OPPOSITE: Record<Arrow, Arrow> = {
+  ArrowUp: 'ArrowDown',
+  ArrowDown: 'ArrowUp',
+  ArrowLeft: 'ArrowRight',
+  ArrowRight: 'ArrowLeft',
+};
+
+type Box = AuditItem['box'];
+
+/**
+ * The distance along the key's axis from `from` to the near edge (`gap`) and the far edge (`end`)
+ * of `other`, when it lies ahead of it and overlaps its row (Left/Right) or column (Up/Down)
+ * band; otherwise both are null.
+ */
+function bandGap(
+  from: Box,
+  other: Box,
+  key: Arrow,
+): { gap: number; end: number } | { gap: null; end: null } {
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const [start, size, crossStart, crossSize] = horizontal
+    ? (['x', 'width', 'y', 'height'] as const)
+    : (['y', 'height', 'x', 'width'] as const);
+  const overlap =
+    Math.min(from[crossStart] + from[crossSize], other[crossStart] + other[crossSize]) -
+    Math.max(from[crossStart], other[crossStart]);
+  if (overlap <= 4) return { gap: null, end: null };
+  const forward = key === 'ArrowRight' || key === 'ArrowDown';
+  const gap = forward
+    ? other[start] - (from[start] + from[size])
+    : from[start] - (other[start] + other[size]);
+  return gap >= -2
+    ? { gap: Math.max(gap, 0), end: Math.max(gap, 0) + other[size] }
+    : { gap: null, end: null };
+}
+
+export interface AuditItem {
+  id: string;
+  name: string;
+  role: string;
+  testId: string;
+  box: { x: number; y: number; width: number; height: number };
+  /** The row or grid a card belongs to; null for every other control. */
+  card: string | null;
+}
+
+/** One finding of the report-only direction check. */
+export interface DirectionFinding {
+  kind: 'dead direction' | 'skipped neighbour' | 'reverse differs';
+  from: string;
+  key: Arrow;
+  detail: string;
+}
+
+interface Observation {
+  /** The focused interactive element, null when nothing (or the page body) has the focus. */
+  focus: AuditItem | null;
+  /** Nothing at all has the focus (it is on the page body): the keys have nothing to start from. */
+  nothingFocused: boolean;
+  items: AuditItem[];
+}
+
+// Runs in the page. An element is interactive when it is visible, enabled and either marked by the
+// app's `Focusable` (a `data-focus-key`) or one a pointer could activate: a control, a link, an
+// ARIA widget role. Elements inside the window must also be hit-testable (not covered by a dialog).
+const OBSERVE = `(async (args) => {
+  await new Promise((done) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, args.settleMs))),
+  );
+  const SELECTOR = [
+    'button', 'a[href]', 'input', 'select', 'textarea', '[data-focus-key]',
+    '[role=button]', '[role=link]', '[role=tab]', '[role=menuitem]', '[role=menuitemradio]',
+    '[role=menuitemcheckbox]', '[role=option]', '[role=checkbox]', '[role=switch]', '[role=radio]',
+    '[role=slider]',
+  ].join(',');
+  const IMPLICIT = { button: 'button', a: 'link', select: 'combobox', textarea: 'textbox' };
+  const roleOf = (el) =>
+    el.getAttribute('role') ||
+    (el.tagName === 'INPUT' ? (el.type === 'checkbox' ? 'checkbox' : 'textbox') : '') ||
+    IMPLICIT[el.tagName.toLowerCase()] ||
+    'generic';
+  const text = (el) => (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+  const nameOf = (el) => {
+    const label = el.getAttribute('aria-label');
+    if (label) return label;
+    const by = el.getAttribute('aria-labelledby');
+    if (by) {
+      const joined = by.split(' ').map((id) => text(document.getElementById(id) || el)).join(' ').trim();
+      if (joined) return joined;
+    }
+    if (el.labels && el.labels.length) return text(el.labels[0]);
+    return text(el) || el.getAttribute('title') || el.getAttribute('placeholder') || '';
+  };
+  const cardGroup = (el) => {
+    if (!el.classList.contains('card')) return null;
+    const key = el.getAttribute('data-focus-key') || '';
+    if (key.endsWith(':explore')) return null;
+    const parts = key.split(':');
+    return parts[0] === 'card' && parts[1] ? parts[1] : parts.slice(0, -1).join(':') || 'cards';
+  };
+  const root = args.scope ? document.querySelector(args.scope) : document;
+  const found = new Set(root ? root.querySelectorAll(SELECTOR) : []);
+  // Elements that only look clickable (a pointer cursor over a plain element) count too.
+  if (root) {
+    for (const el of root.querySelectorAll('*')) {
+      if (getComputedStyle(el).cursor !== 'pointer') continue;
+      if (el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer') continue;
+      found.add(el);
+    }
+  }
+  const active = document.activeElement;
+  const activeUsable = active && active !== document.body && root && root.contains(active);
+  if (activeUsable) found.add(active);
+  const seen = new Map();
+  const items = [];
+  const byElement = new Map();
+  for (const el of found) {
+    const rect = el.getBoundingClientRect();
+    const marked = el.hasAttribute('data-focus-key');
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    if (rect.width === 0 || rect.height === 0) continue;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    // A control inside another one (the chips of a settings row) is a part of it, not a stop of its own.
+    if (el.parentElement && el.parentElement.closest(SELECTOR)) continue;
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, window.innerWidth);
+    const bottom = Math.min(rect.bottom, window.innerHeight);
+    const inView = right > left && bottom > top;
+    if (inView && !marked && el !== active) {
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (!hit || !el.contains(hit)) continue;
+    }
+    const role = roleOf(el);
+    const name = nameOf(el);
+    const key = el.getAttribute('data-focus-key');
+    let id;
+    if (key) id = 'k:' + key;
+    else {
+      const signature = 'e:' + el.tagName.toLowerCase() + '|' + role + '|' + name;
+      const n = (seen.get(signature) || 0) + 1;
+      seen.set(signature, n);
+      id = signature + '#' + n;
+    }
+    const item = {
+      id, name, role,
+      testId: el.getAttribute('data-testid') || '',
+      box: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+      card: cardGroup(el),
+    };
+    items.push(item);
+    byElement.set(el, item);
+  }
+  return {
+    focus: (activeUsable && byElement.get(active)) || null,
+    nothingFocused: !active || active === document.body,
+    items,
+  };
+})`;
+
+// Runs in the page: the centre of the element with this id, when a pointer could hit it.
+const LOCATE = `(async (args) => {
+  const el = document.querySelector('[data-focus-key="' + args.key + '"]');
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const left = Math.max(rect.left, 0);
+  const top = Math.max(rect.top, 0);
+  const right = Math.min(rect.right, window.innerWidth);
+  const bottom = Math.min(rect.bottom, window.innerHeight);
+  if (right <= left || bottom <= top) return null;
+  const x = (left + right) / 2;
+  const y = (top + bottom) / 2;
+  const hit = document.elementFromPoint(x, y);
+  return hit && el.contains(hit) ? { x, y } : null;
+})`;
+
+export interface Screen {
+  name: string;
+  /** Selector of the dialog or panel the screen is; elements outside it are not part of it. */
+  scope?: string;
+  /** Lands on the screen from a fresh page load, and returns once it has settled. */
+  open(page: Page): Promise<void>;
+}
+
+export interface AuditResult {
+  /** Every interactive element seen on the screen at any point of the walk. */
+  seen: AuditItem[];
+  reached: ReadonlySet<string>;
+  /** Interactive elements no arrow key reached (a row or grid counts once, as its first card). */
+  unreached: AuditItem[];
+  presses: number;
+  /** Key presses that left nothing in the screen focused. */
+  lost: string[];
+  /** Report-only: where the keys do not do what the layout suggests. */
+  directions: DirectionFinding[];
+}
+
+interface Node {
+  item: AuditItem;
+  /** The keys that lead here from the screen's start. */
+  path: Arrow[];
+  tried: Set<Arrow>;
+  /** A node the walk failed to come back to twice: its remaining keys are dropped. */
+  failures: number;
+}
+
+export async function auditScreen(page: Page, screen: Screen): Promise<AuditResult> {
+  const settleMs = 30;
+  const observe = async (): Promise<Observation> =>
+    (await page.evaluate(
+      `(${OBSERVE})(${JSON.stringify({ scope: screen.scope ?? null, settleMs })})`,
+    )) as Observation;
+
+  const seen = new Map<string, AuditItem>();
+  const reached = new Set<string>();
+  const nodes = new Map<string, Node>();
+  const edges = new Map<string, Map<Arrow, string>>();
+  const groups = new Map<string, { expanded: number; runRight: boolean; runDown: boolean }>();
+  const stack: Node[] = [];
+  let presses = 0;
+  const lost: string[] = [];
+  let current: string | null = null;
+
+  const directions: DirectionFinding[] = [];
+  let last: Observation | null = null;
+  /** `arrived`: the focus got there by an arrow key (a hover, a reload or the first look do not count). */
+  const record = (obs: Observation, arrived: boolean) => {
+    last = obs;
+    for (const item of obs.items) seen.set(item.id, item);
+    if (obs.focus) {
+      seen.set(obs.focus.id, obs.focus);
+      if (arrived) reached.add(obs.focus.id);
+    }
+    return obs.focus?.id ?? null;
+  };
+  const label = (item: AuditItem) => `${item.role} "${item.name}"`;
+  /** The direction check of one key press, from what the screen showed just before it. */
+  const checkMove = (before: Observation, key: Arrow, after: Observation) => {
+    const from = before.focus!;
+    const to = after.focus;
+    const ahead = before.items
+      .filter((item) => item.id !== from.id)
+      .map((item) => ({ item, ...bandGap(from.box, item.box, key) }))
+      .filter((entry): entry is { item: AuditItem; gap: number; end: number } => entry.gap !== null)
+      .sort((a, b) => a.gap - b.gap);
+    const nearest = ahead[0];
+    if (!nearest) return;
+    if (!to || to.id === from.id) {
+      directions.push({
+        kind: 'dead direction',
+        from: label(from),
+        key,
+        detail: `${label(nearest.item)} lies ${Math.round(nearest.gap)} px ahead in its band`,
+      });
+      return;
+    }
+    const target = before.items.find((item) => item.id === to.id);
+    if (!target) return;
+    const gap = bandGap(from.box, target.box, key).gap ?? Infinity;
+    // Skipped only when the nearer element lies wholly before the target (not in the same row).
+    if (nearest.end <= gap + 2 && nearest.item.id !== to.id) {
+      directions.push({
+        kind: 'skipped neighbour',
+        from: label(from),
+        key,
+        detail: `went to ${label(to)}, past ${label(nearest.item)}`,
+      });
+    }
+  };
+  const press = async (key: Arrow) => {
+    presses += 1;
+    if (presses > PRESS_LIMIT)
+      throw new Error(`audit of "${screen.name}" needs over ${PRESS_LIMIT} key presses`);
+    const before = current;
+    const beforeObs: Observation | null = last;
+    await page.keyboard.press(key);
+    const obs = await observe();
+    // A press that leaves the focus where it was arrives nowhere.
+    current = record(obs, obs.focus?.id !== before);
+    if (beforeObs?.focus) checkMove(beforeObs, key, obs);
+    // An arrow key that leaves nothing focused strands the viewer, unless the next key brings the
+    // focus back (the player's overlay hides after a while, and a key shows it again).
+    if (before !== null && obs.nothingFocused) {
+      const from = seen.get(before);
+      await page.keyboard.press(key === 'ArrowDown' ? 'ArrowUp' : 'ArrowDown');
+      presses += 1;
+      const again = await observe();
+      current = record(again, again.focus?.id !== before);
+      if (again.nothingFocused) {
+        lost.push(`${key} from ${from ? `${from.role} "${from.name}"` : before}`);
+      }
+    }
+    return current;
+  };
+  const discover = (id: string, from: Node | null, key: Arrow | null) => {
+    if (from && key) {
+      const map = edges.get(from.item.id) ?? new Map<Arrow, string>();
+      map.set(key, id);
+      edges.set(from.item.id, map);
+    }
+    if (nodes.has(id)) return nodes.get(id)!;
+    const item = seen.get(id)!;
+    const node: Node = {
+      item,
+      path: from && key ? [...from.path, key] : [],
+      tried: new Set(),
+      failures: 0,
+    };
+    nodes.set(id, node);
+    stack.push(node);
+    return node;
+  };
+
+  const start = async () => {
+    await screen.open(page);
+    if (screen.scope && (await page.locator(screen.scope).count()) === 0) {
+      throw new Error(`audit of "${screen.name}": its scope "${screen.scope}" matches nothing`);
+    }
+    current = record(await observe(), false);
+  };
+
+  /** Known edges from `from` to `to`, shortest first, at most PATH_LIMIT keys. */
+  const knownPath = (from: string, to: string): Arrow[] | null => {
+    const queue: { id: string; keys: Arrow[] }[] = [{ id: from, keys: [] }];
+    const visited = new Set([from]);
+    while (queue.length) {
+      const { id, keys } = queue.shift()!;
+      if (id === to) return keys;
+      if (keys.length >= PATH_LIMIT) continue;
+      for (const [key, next] of edges.get(id) ?? []) {
+        if (visited.has(next)) continue;
+        visited.add(next);
+        queue.push({ id: next, keys: [...keys, key] });
+      }
+    }
+    return null;
+  };
+
+  const goTo = async (node: Node): Promise<boolean> => {
+    const id = node.item.id;
+    if (current === id) return true;
+    const keys = current === null ? null : knownPath(current, id);
+    if (keys) {
+      for (const key of keys) await press(key);
+      if (current === id) return true;
+    }
+    if (id.startsWith('k:')) {
+      const point = (await page.evaluate(
+        `(${LOCATE})(${JSON.stringify({ key: id.slice(2) })})`,
+      )) as { x: number; y: number } | null;
+      if (point) {
+        await page.mouse.move(point.x - 2, point.y);
+        await page.mouse.move(point.x, point.y);
+        current = record(await observe(), false);
+        if (current === id) return true;
+      }
+    }
+    await start();
+    for (const key of node.path) await press(key);
+    return current === id;
+  };
+
+  /** Presses `key` again and again while the focus lands on another card of the same row or grid. */
+  const run = async (from: Node, key: Arrow) => {
+    const group = from.item.card;
+    let last = from;
+    for (let step = 0; step < RUN_LIMIT; step += 1) {
+      const id = await press(key);
+      if (id === null || id === last.item.id) return;
+      const node = discover(id, last, key);
+      if (node.item.card !== group) return;
+      last = node;
+    }
+  };
+
+  const next = (node: Node): Arrow | undefined => ARROWS.find((key) => !node.tried.has(key));
+  const expandable = (node: Node): boolean => node.failures < 2 && next(node) !== undefined;
+
+  await start();
+  const first = current === null ? undefined : seen.get(current);
+  // A screen that lands with nothing focused is a gap in itself: no key has anywhere to start.
+  if (!first) throw new Error(`audit of "${screen.name}": nothing has the focus after it opened`);
+  discover(first.id, null, null);
+
+  while (stack.length) {
+    let node = current === null ? undefined : nodes.get(current);
+    if (!node || !expandable(node)) {
+      while (stack.length && !expandable(stack[stack.length - 1]!)) stack.pop();
+      node = stack[stack.length - 1];
+      if (!node) break;
+    }
+    const key = next(node)!;
+    const group = node.item.card;
+    const state =
+      group === null
+        ? null
+        : (groups.get(group) ?? { expanded: 0, runRight: false, runDown: false });
+    if (group !== null && state) groups.set(group, state);
+    const runs =
+      state !== null &&
+      ((key === 'ArrowRight' && !state.runRight) || (key === 'ArrowDown' && !state.runDown));
+    if (state && !runs && node.tried.size === 0) {
+      // A card beyond the first few of its row is not expanded: its row is reached anyway.
+      if (state.expanded >= CARDS_EXPANDED) {
+        ARROWS.forEach((k) => node.tried.add(k));
+        continue;
+      }
+      state.expanded += 1;
+    }
+    node.tried.add(key);
+    if (!(await goTo(node))) {
+      node.failures += 1;
+      node.tried.delete(key);
+      continue;
+    }
+    if (state && runs) {
+      if (key === 'ArrowRight') state.runRight = true;
+      else state.runDown = true;
+      await run(node, key);
+      continue;
+    }
+    const before = node.item.id;
+    const id = await press(key);
+    if (id === null || id === before) continue;
+    discover(id, node, key);
+  }
+
+  // A screen with one interactive element has nowhere to arrive from.
+  if (seen.size === 1) for (const id of seen.keys()) reached.add(id);
+
+  // A move whose reverse key does not lead back.
+  for (const [fromId, keys] of edges) {
+    for (const [key, toId] of keys) {
+      const back = edges.get(toId)?.get(OPPOSITE[key]);
+      if (back !== undefined && back !== fromId) {
+        const from = seen.get(fromId)!;
+        const to = seen.get(toId)!;
+        const returned = seen.get(back)!;
+        directions.push({
+          kind: 'reverse differs',
+          from: label(from),
+          key,
+          detail: `${label(to)}, and ${OPPOSITE[key]} from there goes to ${label(returned)}`,
+        });
+      }
+    }
+  }
+
+  // A card counts through its row: unreached cards of a row that was reached are fine.
+  const reachedGroups = new Set<string>();
+  for (const item of seen.values())
+    if (item.card && reached.has(item.id)) reachedGroups.add(item.card);
+  const reportedGroups = new Set<string>();
+  const unreached = [...seen.values()].filter((item) => {
+    if (reached.has(item.id)) return false;
+    if (item.card) {
+      if (reachedGroups.has(item.card) || reportedGroups.has(item.card)) return false;
+      reportedGroups.add(item.card);
+    }
+    return true;
+  });
+  return {
+    seen: [...seen.values()],
+    reached,
+    unreached,
+    presses,
+    lost: [...new Set(lost)],
+    directions,
+  };
+}
