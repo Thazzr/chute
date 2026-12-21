@@ -61,10 +61,11 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - **Review before committing.** The main session
   1. reads the diff (`git diff`) against the package and the house rules;
   2. has the subagent `mutation-checker` (Sonnet, `.claude/agents/mutation-checker.md`) check the new tests with targeted counter-tests;
-  3. runs `tools/verify.ps1`;
+  3. runs the quick checks for the package: `npm run typecheck`, `npm run lint`, all unit tests (`npx vitest run`) and the e2e tests the package touches;
   4. looks at visible changes: in the browser at 1920×1080 with keyboard navigation, and at the end of a phase on the TV.
 
-  Findings go back to the `implementer` as a new package. Commit only when diff, counter-tests and gate agree.
+  Findings go back to the `implementer` as a new package. Commit only when diff, counter-tests and quick checks agree.
+- **The full gate runs once per round** (user decision 2026-12-21; it ran before every commit until then, nine minutes each time): `tools/verify.ps1` runs when all packages of a round are committed, and always before a push and before a tag. A step that fails then is traced to its package and fixed in a commit of its own.
 - **Subagents** do not commit, tag or push. They start no other subagents and report in the fixed schema of their definition, in English. A report is material, not proof: the main session verifies what it claims.
 
 ### After EVERY phase (mandatory, in this order)
@@ -124,6 +125,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 - **Device facts** (first test TV, 2026-11-08): webOS 24, Chrome 120, window 1920×1080 at device pixel ratio 2 on a 3840×2160 panel. The JS service runs on Node v16.20.2 there, and `message.sender` is exactly the app ID. The codec matrix and HDR flags are stored in the project memory; the device profile must read them on each TV, never assume them.
   - **The same TV after a firmware update** (probe 2026-11-17: firmware 43.22.72, `sdkVersion` 11.2.0): Chrome 132, window 1920×1080 at device pixel ratio **1**, JS service on Node v20.12.2. Codec matrix and CORS verdict unchanged.
   - A firmware update can change the device pixel ratio, so the panel's resolution comes from the webOS device info (`screenWidth`/`screenHeight`), not from CSS pixels × ratio.
+  - **In standby the TV still runs apps, but its media player does not** (2026-12-21): with the screen dark the TV installs and launches apps, answers the inspector and the API, and starts a playback, which then stands still once the player's read-ahead is full (after 50 to 115 s; `paused` stays false, no `waiting`, no error). Nothing the app can read tells the two states apart (`visibilityState` is `visible`, frames are drawn, the power-state Luna call is denied, and a screenshot of the app never holds the video picture). A playback measurement counts only when someone has confirmed that the screen is on.
 - **Device identifiers are private:** `com.webos.service.config/getConfigs` with wildcards returns the TV's serial number among ~300 keys. The probe may show it on screen for diagnostics, but app code queries only named keys (e.g. `tv.model.supportHDR`, `tv.config.supportDolbyHDRContents`, `tv.config.supportDolbyTVATMOS`) and never sends device identifiers anywhere.
   - Since the 2026-11-17 firmware, `getConfigs` refuses wildcards and some named keys (`errorCode` -6, e.g. `tv.model.supportDolbyVisionHDR`), and one refused key fails the whole call. App code therefore asks for each key in a call of its own.
 - **JS service code** (if needed) runs on the TV's own Node.js, which is old on older TVs: plain CommonJS JavaScript, ES2019 at most, no optional chaining.
@@ -240,4 +242,4 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 
 A failing step stops nothing, except that a failed `build` skips the three steps that need it. At the end it prints a table with each step's time and result, and it exits non-zero as soon as a result is neither `ok` nor `skipped`. `-Only "<step>"` runs single steps; an unknown name exits 2 before anything runs.
 
-Quick checks per change: `npm run typecheck`, `npm run lint`, `npx vitest run <paths>`.
+Quick checks per package: `npm run typecheck`, `npm run lint`, `npx vitest run`, and `npx playwright test -g "<pattern>"` for the e2e tests it touches (after `npm run build`). The full gate runs once per round and before every push and tag (see *Workflow*).
