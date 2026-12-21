@@ -1,0 +1,11 @@
+{
+  "device": "LG test TV, webOS 26, firmware 43.22.72",
+  "measured": "2026-12-20",
+  "scriptMs": 3400,
+  "dataMs": 4900,
+  "homeMs": 6700,
+  "openMs": 700,
+  "playMs": 3200,
+  "seekedMs": 1400,
+  "resumedMs": 3800
+}

@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOME_READY_EXPRESSION } from './tv-measure-lib.mjs';
 import {
   BACK_EXPRESSION,
+  BUDGET_KEYS,
+  EXIT_OVER_BUDGET,
   FOCUS_CARD_EXPRESSION,
   OPEN_EXPRESSION,
   READ_LAUNCH_EXPRESSION,
@@ -10,13 +14,18 @@ import {
   TIMES_HELPER_SOURCE,
   TIMES_HELPER_VERSION,
   buildTimesResult,
+  checkBudgets,
   closeArgs,
   describeFailure,
+  exitCodeOf,
+  formatBudgetTable,
   formatPass,
   formatSummary,
   formatTimesComparison,
   installTimesHelper,
   launchArgs,
+  loadBudgets,
+  parseBudgetsFile,
   parseTimesArgs,
   parseTimesResultFile,
   playExpression,
@@ -45,6 +54,8 @@ describe('parseTimesArgs', () => {
       out: 'perf-results/tv-times-base.json',
       device: 'tv',
       waitSec: 60,
+      checkBudgets: true,
+      budgets: null,
     });
     expect(() => parseTimesArgs([], {})).toThrow('--label is required');
   });
@@ -65,6 +76,8 @@ describe('parseTimesArgs', () => {
         'other',
         '--wait',
         '12.5',
+        '--budgets',
+        'b.json',
       ],
       { WEBOS_DEVICE: 'ignored' },
     );
@@ -76,7 +89,24 @@ describe('parseTimesArgs', () => {
       out: 'x/out.json',
       device: 'other',
       waitSec: 12.5,
+      checkBudgets: true,
+      budgets: 'b.json',
     });
+  });
+
+  it('skips the budgets with --no-budgets', () => {
+    const args = parseTimesArgs(['--label', 'a', '--no-budgets'], {});
+    expect(args.checkBudgets).toBe(false);
+    expect(args.budgets).toBeNull();
+  });
+
+  it('refuses --budgets together with --no-budgets, in either order', () => {
+    expect(() =>
+      parseTimesArgs(['--label', 'a', '--budgets', 'b.json', '--no-budgets'], {}),
+    ).toThrow('exclude each other');
+    expect(() =>
+      parseTimesArgs(['--label', 'a', '--no-budgets', '--budgets', 'b.json'], {}),
+    ).toThrow('exclude each other');
   });
 
   it('takes the device from WEBOS_DEVICE', () => {
@@ -94,6 +124,7 @@ describe('parseTimesArgs', () => {
     [['--label', 'a', 'stray'], 'Unexpected argument "stray"'],
     [['--label'], '--label needs a value'],
     [['--label', 'a', '--out'], '--out needs a value'],
+    [['--label', 'a', '--budgets'], '--budgets needs a value'],
   ])('refuses %j', (argv, message) => {
     expect(() => parseTimesArgs(argv, {})).toThrow(message);
   });
@@ -1186,6 +1217,7 @@ describe('the result file', () => {
       info: { ...info, ...over },
       args,
       passes,
+      checks: null,
     });
 
   it('holds the label, date, page info, options and every pass', () => {
@@ -1242,5 +1274,323 @@ describe('the result file', () => {
 
   it('accepts a result without a bundle name', () => {
     expect(() => serializeTimesResult(build([pass()], { bundle: null }))).not.toThrow();
+  });
+});
+
+// ---- Budgets ----
+
+const BUDGET_FILE = JSON.stringify({
+  device: 'test TV',
+  measured: '2026-12-20',
+  scriptMs: 3400,
+  dataMs: 4900,
+  homeMs: 6700,
+  openMs: 700,
+  playMs: 3200,
+  seekedMs: 1400,
+  resumedMs: 3800,
+});
+const budgetsOf = () => parseBudgetsFile(BUDGET_FILE, 'b.json').budgets;
+const withBudgetFile = (change: (data: Record<string, unknown>) => void) => {
+  const data = JSON.parse(BUDGET_FILE) as Record<string, unknown>;
+  change(data);
+  return JSON.stringify(data);
+};
+// A pass that is within every budget and counts for the first-frame budget.
+const goodPass = (over: Record<string, unknown> = {}) =>
+  pass({
+    launch: { scriptMs: 3000, dataMs: 4000, homeMs: 6000 },
+    open: { openMs: 600 },
+    play: { ...pass().play, playMs: 3000, delivery: 'direct', resumed: true },
+    seek: { seekedMs: 1000, resumedMs: 3000, reloaded: false },
+    ...over,
+  });
+const verdictOf = (checks: ReturnType<typeof checkBudgets>, name: string) =>
+  checks.find((c: { name: string }) => c.name === name)!;
+
+describe('parseBudgetsFile', () => {
+  it('reads the device, the date and the seven budgets', () => {
+    expect(parseBudgetsFile(BUDGET_FILE, 'b.json')).toEqual({
+      device: 'test TV',
+      measured: '2026-12-20',
+      budgets: {
+        scriptMs: 3400,
+        dataMs: 4900,
+        homeMs: 6700,
+        openMs: 700,
+        playMs: 3200,
+        seekedMs: 1400,
+        resumedMs: 3800,
+      },
+    });
+  });
+
+  it('accepts a budget of 0', () => {
+    const text = withBudgetFile((d) => (d.openMs = 0));
+    expect(parseBudgetsFile(text, 'b.json').budgets.openMs).toBe(0);
+  });
+
+  it.each([
+    ['malformed JSON', '{ nope', 'not valid JSON'],
+    ['null', 'null', 'not a JSON object'],
+    ['an array', '[]', 'not a JSON object'],
+    ['a text budget', withBudgetFile((d) => (d.openMs = '700')), '"openMs" must be a number'],
+    ['a null budget', withBudgetFile((d) => (d.openMs = null)), '"openMs" must be a number'],
+    ['a negative budget', withBudgetFile((d) => (d.openMs = -1)), '"openMs" must be a number'],
+    [
+      'an infinite budget',
+      withBudgetFile(() => undefined).replace('"openMs":700', '"openMs":1e999'),
+      '"openMs" must be a number',
+    ],
+    ['an unknown key', withBudgetFile((d) => (d.openMss = 5)), 'unknown key "openMss"'],
+    ['a value without budget', withBudgetFile((d) => (d.sourceMs = 5)), 'unknown key "sourceMs"'],
+    ['a missing budget', withBudgetFile((d) => delete d.seekedMs), 'missing key "seekedMs"'],
+    ['a missing device', withBudgetFile((d) => delete d.device), 'missing key "device"'],
+    ['a device that is no text', withBudgetFile((d) => (d.device = 5)), '"device" must be a text'],
+    [
+      'a date that is no text',
+      withBudgetFile((d) => (d.measured = 5)),
+      '"measured" must be a text',
+    ],
+  ])('refuses %s and names the file', (_name, text, problem) => {
+    expect(() => parseBudgetsFile(text, 'my-budgets.json')).toThrow(
+      `Budgets file my-budgets.json: ${problem}`,
+    );
+  });
+});
+
+describe('loadBudgets', () => {
+  it('reads the file through the reader it is given', () => {
+    const read = vi.fn(() => BUDGET_FILE);
+    expect(loadBudgets('x/b.json', read).budgets.scriptMs).toBe(3400);
+    expect(read).toHaveBeenCalledWith('x/b.json');
+  });
+
+  it('names the file and the reason when it cannot be read', () => {
+    const read = () => {
+      throw Object.assign(new Error('long text'), { code: 'ENOENT' });
+    };
+    expect(() => loadBudgets('x/missing.json', read)).toThrow(
+      'Budgets file x/missing.json: cannot be read (ENOENT)',
+    );
+  });
+
+  it('falls back to the error message when it has no code', () => {
+    const read = () => {
+      throw new Error('boom');
+    };
+    expect(() => loadBudgets('x/b.json', read)).toThrow('cannot be read (boom)');
+  });
+
+  it('parses what it read', () => {
+    expect(() => loadBudgets('x/b.json', () => '{')).toThrow('Budgets file x/b.json: not valid');
+  });
+});
+
+describe('the shipped budgets file', () => {
+  it('parses and holds exactly the seven budgets', () => {
+    const text = readFileSync(resolve(__dirname, 'tv-times-budgets.json'), 'utf-8');
+    expect(parseBudgetsFile(text, 'tv-times-budgets.json')).toEqual({
+      device: 'LG test TV, webOS 26, firmware 43.22.72',
+      measured: '2026-12-20',
+      budgets: {
+        scriptMs: 3400,
+        dataMs: 4900,
+        homeMs: 6700,
+        openMs: 700,
+        playMs: 3200,
+        seekedMs: 1400,
+        resumedMs: 3800,
+      },
+    });
+    expect(BUDGET_KEYS).toHaveLength(7);
+  });
+});
+
+describe('checkBudgets', () => {
+  it('says ok under the budget and exactly at it', () => {
+    const checks = checkBudgets(
+      [goodPass({ open: { openMs: 700 }, launch: { scriptMs: 3399, dataMs: 1, homeMs: 1 } })],
+      budgetsOf(),
+    );
+    expect(verdictOf(checks, 'openMs')).toMatchObject({ verdict: 'ok', median: 700, overMs: null });
+    expect(verdictOf(checks, 'scriptMs')).toMatchObject({ verdict: 'ok', median: 3399 });
+    expect(checks.map((c: { name: string }) => c.name)).toEqual(BUDGET_KEYS);
+  });
+
+  it('says over by the excess, rounded up, once the median passes the budget', () => {
+    const checks = checkBudgets(
+      [
+        goodPass({ open: { openMs: 701 } }),
+        goodPass({ launch: { scriptMs: 3500.5, dataMs: 1, homeMs: 1 } }),
+      ],
+      budgetsOf(),
+    );
+    expect(verdictOf(checks, 'openMs')).toMatchObject({
+      verdict: 'ok',
+      median: 650.5,
+    });
+    const over = checkBudgets(
+      [goodPass({ open: { openMs: 900 } }), goodPass({ open: { openMs: 901 } })],
+      budgetsOf(),
+    );
+    expect(verdictOf(over, 'openMs')).toMatchObject({
+      verdict: 'over',
+      median: 900.5,
+      budgetMs: 700,
+      overMs: 201,
+    });
+  });
+
+  it.each([
+    [0.4, 700.2, 700.6],
+    [0.5, 700, 701],
+  ])('rounds an excess of %s ms up to 1, in the check and in the table', (_excess, a, b) => {
+    const checks = checkBudgets(
+      [goodPass({ open: { openMs: a } }), goodPass({ open: { openMs: b } })],
+      budgetsOf(),
+    );
+    expect(verdictOf(checks, 'openMs').overMs).toBe(1);
+    const table = formatBudgetTable(checks, { device: 'd', measured: 'm' });
+    expect(table).toMatch(/openMs\s+700\.[45]\s+700\s+over by 1 ms/);
+  });
+
+  it('holds the median, not a single pass, against the budget', () => {
+    const checks = checkBudgets(
+      [
+        goodPass({ open: { openMs: 5000 } }),
+        goodPass({ open: { openMs: 500 } }),
+        goodPass({ open: { openMs: 600 } }),
+      ],
+      budgetsOf(),
+    );
+    expect(verdictOf(checks, 'openMs')).toMatchObject({ verdict: 'ok', median: 600 });
+  });
+
+  it('reports a value that no pass measured as not measured, never over', () => {
+    const checks = checkBudgets(
+      [goodPass({ open: { openMs: null }, seek: null, seekReason: SEEK_REASON })],
+      budgetsOf(),
+    );
+    expect(verdictOf(checks, 'openMs')).toMatchObject({
+      verdict: 'not measured',
+      median: null,
+      overMs: null,
+    });
+    expect(verdictOf(checks, 'seekedMs').verdict).toBe('not measured');
+    expect(verdictOf(checks, 'resumedMs').verdict).toBe('not measured');
+  });
+
+  it('counts the first frame only for a resumed direct play', () => {
+    const slow = { ...goodPass().play, playMs: 9000 };
+    const hls = checkBudgets([goodPass({ play: { ...slow, delivery: 'hls' } })], budgetsOf());
+    expect(verdictOf(hls, 'playMs').verdict).toBe('not measured');
+    const fresh = checkBudgets([goodPass({ play: { ...slow, resumed: false } })], budgetsOf());
+    expect(verdictOf(fresh, 'playMs').verdict).toBe('not measured');
+    const counted = checkBudgets(
+      [goodPass({ play: { ...slow, delivery: 'hls' } }), goodPass({ play: slow })],
+      budgetsOf(),
+    );
+    expect(verdictOf(counted, 'playMs')).toMatchObject({ verdict: 'over', median: 9000 });
+  });
+
+  it('reads a pass without a play step as not measured', () => {
+    const checks = checkBudgets([goodPass({ play: null })], budgetsOf());
+    expect(verdictOf(checks, 'playMs').verdict).toBe('not measured');
+  });
+});
+
+describe('formatBudgetTable', () => {
+  const meta = { device: 'test TV', measured: '2026-12-20' };
+
+  it('shows value, median, budget and the verdict, and the device and date', () => {
+    const checks = checkBudgets(
+      [goodPass({ open: { openMs: 900 }, seek: null, seekReason: SEEK_REASON })],
+      budgetsOf(),
+    );
+    const lines = formatBudgetTable(checks, meta).split('\n');
+    expect(lines[0]).toBe('Budgets (ms; test TV, measured 2026-12-20)');
+    expect(lines[1]!.split(/\s+/)).toEqual(['value', 'median', 'budget', 'verdict']);
+    const row = (name: string) => lines.find((l) => l.startsWith(name))!.split(/\s+/);
+    expect(row('scriptMs')).toEqual(['scriptMs', '3000', '3400', 'ok']);
+    expect(row('openMs').join(' ')).toBe('openMs 900 700 over by 200 ms');
+    expect(row('seekedMs').join(' ')).toBe('seekedMs - 1400 not measured');
+    expect(lines).toHaveLength(2 + BUDGET_KEYS.length);
+  });
+});
+
+describe('exitCodeOf', () => {
+  const over = () => checkBudgets([goodPass({ open: { openMs: 9000 } })], budgetsOf());
+  const fine = () => checkBudgets([goodPass()], budgetsOf());
+
+  it('is 0 when every median is within its budget', () => {
+    expect(exitCodeOf({ failed: false, checks: fine() })).toBe(0);
+  });
+
+  it('is 3, different from the failure codes, when one median is over', () => {
+    expect(EXIT_OVER_BUDGET).toBe(3);
+    expect(exitCodeOf({ failed: false, checks: over() })).toBe(3);
+  });
+
+  it('is not triggered by a value that was not measured', () => {
+    const checks = checkBudgets([goodPass({ open: { openMs: null } })], budgetsOf());
+    expect(exitCodeOf({ failed: false, checks })).toBe(0);
+  });
+
+  it('is 1 for a failed run, over budget or not', () => {
+    expect(exitCodeOf({ failed: true, checks: over() })).toBe(1);
+    expect(exitCodeOf({ failed: true, checks: null })).toBe(1);
+  });
+
+  it('is 0 when the budgets are not checked', () => {
+    expect(exitCodeOf({ failed: false, checks: null })).toBe(0);
+  });
+});
+
+describe('the result file with budgets', () => {
+  const info = {
+    bundle: 'index-abc.js',
+    chrome: 120,
+    window: { width: 1920, height: 1080, dpr: 1 },
+  };
+  const args = parseTimesArgs(['--label', 'x'], {});
+  const build = (checks: ReturnType<typeof checkBudgets> | null, passes = [goodPass()]) =>
+    buildTimesResult({ label: 'x', date: 'd', info, args, passes, checks });
+
+  it('records per value the budget and whether the median was within it', () => {
+    const passes = [goodPass({ open: { openMs: 900 }, seek: null, seekReason: SEEK_REASON })];
+    const parsed = JSON.parse(
+      serializeTimesResult(build(checkBudgets(passes, budgetsOf()), passes)),
+    );
+    expect(parsed.budgets.openMs).toEqual({ budgetMs: 700, withinBudget: false });
+    expect(parsed.budgets.scriptMs).toEqual({ budgetMs: 3400, withinBudget: true });
+    expect(parsed.budgets.seekedMs).toEqual({ budgetMs: 1400, withinBudget: null });
+    expect(Object.keys(parsed.budgets)).toEqual(BUDGET_KEYS);
+  });
+
+  it('has no budgets field when the budgets were not checked', () => {
+    expect(JSON.parse(serializeTimesResult(build(null)))).not.toHaveProperty('budgets');
+    const without = buildTimesResult({
+      label: 'x',
+      date: 'd',
+      info,
+      args,
+      passes: [goodPass()],
+      checks: null,
+    });
+    expect(without).not.toHaveProperty('budgets');
+  });
+
+  it('is still read, and compared, when it comes from before the budgets', () => {
+    const old = JSON.parse(
+      serializeTimesResult(
+        buildTimesResult({ label: 'old', date: 'd', info, args, passes: [pass()], checks: null }),
+      ),
+    );
+    const parsed = parseTimesResultFile(JSON.stringify(old));
+    expect(parsed.budgets).toBeUndefined();
+    const fresh = JSON.parse(serializeTimesResult(build(checkBudgets([goodPass()], budgetsOf()))));
+    expect(formatTimesComparison(parsed, fresh)).toContain('scriptMs:');
+    expect(formatTimesComparison(fresh, parsed)).toContain('scriptMs:');
   });
 });
