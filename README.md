@@ -78,7 +78,7 @@ What each check does, and how to run it yourself: [Tests and quality checks](doc
 
 ## Status
 
-Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/releases) can be installed in Developer Mode, and things may still change between them. v0.5.0 was the first release under the name Chute; the earlier ones carried the working title `silo-tv`. v0.6.0 adds the settings for playback and the player's control channel: a message an administrator sends from Silo's dashboard shows on the TV, and the dashboard can pause, resume and stop the playback. The goal is a listing in the LG Content Store.
+Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/releases) can be installed in Developer Mode, and things may still change between them. v0.5.0 was the first release under the name Chute; the earlier ones carried the working title `silo-tv`. v0.6.1 adds the settings for playback and the player's control channel: a message an administrator sends from Silo's dashboard shows on the TV, and the dashboard can pause, resume and stop the playback. The goal is a listing in the LG Content Store.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -87,7 +87,7 @@ Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/re
 | 2 · Browse | home, libraries, detail pages, search, person pages, extras | 🟨 mostly on the TV; the detail pages after Silo's web app and the featured hero are built and partly checked there; AI translation still to check |
 | 3 · Player | playback, the overlay after Silo's web player, skips, quality, audio and subtitles, Up Next and the end screen | 🟨 released in v0.4.0; on the TV (2026-11-13): direct play with seeking, HLS, auto-play and the end screen; HDR titles still to check |
 | Hardening | an encrypted sign-in, HDR detection that does not hang on one TV service, measured start times | 🟨 mostly released in v0.5.0: the sign-in is encrypted, the HDR fallback is built, and launch, opening a title, the start of playback and seeking are measured on the TV and held against budgets; the start of HLS and the store permissions are open |
-| 4 · Personal | profile settings, the player's control channel, For You, calendar, watchlist, requests, shuffle, subtitle search, card actions on a held OK | 🟨 in progress; in v0.6.0: the settings screen in two panes with the playback settings, and the control channel (on the TV, 2026-12-21); the other settings and the pages are planned |
+| 4 · Personal | profile settings, the player's control channel, For You, calendar, watchlist, requests, shuffle, subtitle search, card actions on a held OK | 🟨 in progress; in v0.6.1: the settings screen in two panes with the playback settings, and the control channel (on the TV, 2026-12-21); the other settings and the pages are planned |
 | 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics, the phone app as a remote | ⬜ planned |
 | 6 · Samsung Tizen | the same app for Samsung TVs | ⬜ after the LG release |
 
