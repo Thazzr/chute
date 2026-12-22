@@ -25,7 +25,7 @@ jobs:
   build:
     name: Build and verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     permissions:
       contents: read
     env:
