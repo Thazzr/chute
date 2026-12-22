@@ -77,7 +77,7 @@ const KNOWN_GAPS: KnownGap[] = [
 ];
 
 // A walk replays its way back now and then, which takes a while on the big screens.
-test.describe.configure({ mode: 'parallel', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 test.afterAll(stopFakeServers);
 
 const describe = (item: AuditItem) => `${item.role} "${item.name}"`;

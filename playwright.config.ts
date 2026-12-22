@@ -7,6 +7,10 @@ const ci = Boolean(process.env.CI);
 // No webServer on purpose: the tests open dist/index.html over file://, the way the TV loads the app.
 export default defineConfig({
   testDir: 'e2e',
+  // Tests run in parallel within a file too: every test starts its own fake Silo and its own page,
+  // and nothing is shared between tests. The number of workers stays Playwright's default (half
+  // the cores).
+  fullyParallel: true,
   globalSetup: './e2e/global-setup.ts',
   forbidOnly: true,
   retries: 0,
