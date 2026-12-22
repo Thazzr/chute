@@ -431,12 +431,11 @@
 }
 
 /* The primary button is a near-white pill like the web's, so focus cannot be a change of fill
-   alone: it also gets a ring and grows a little (transform only). The progress fill sits inside. */
+   alone: it also gets a ring and grows a little (transform only). The progress line sits inside. */
 .detail-play {
   position: relative;
   gap: 16px;
   min-width: 340px;
-  overflow: hidden;
   color: #141417;
   background: #e8e8ec;
   border-color: #e8e8ec;
@@ -452,7 +451,7 @@
   background: #ffffff;
   border-color: #ffffff;
   box-shadow: 0 0 0 4px var(--focus-ring);
-  transform: scale(1.06);
+  transform: scale(1.02);
   /* It grows to the right: nothing of the column may reach under the poster. */
   transform-origin: 0 50%;
 }
@@ -463,23 +462,32 @@
   border-color: var(--chrome-border);
 }
 
-.detail-play > svg,
-.detail-play-label {
-  position: relative;
-}
-
 .detail-play > svg {
   flex: none;
   margin-right: 0;
 }
 
-/* The played share of the title: primary-foreground at 20 %, scaled from the left. */
-.detail-play-fill {
+/* The played share is the web's thin line near the bottom of the pill (3 px in its 44 px pill,
+   scaled to our 76 px): a track 28 px inside both outer edges, 10 px above the bottom one. The
+   pill's border is 2 px, and an absolute box is placed from the padding edge, so the insets
+   below are the outer numbers less the border. */
+.detail-play-track {
   position: absolute;
-  inset: 0;
+  right: 26px;
+  bottom: 8px;
+  left: 26px;
+  height: 5px;
   pointer-events: none;
-  background: rgba(20, 20, 23, 0.2);
-  transform-origin: 0 50%;
+  background: rgba(20, 20, 23, 0.1);
+  border-radius: 999px;
+}
+
+.detail-play-fill {
+  display: block;
+  height: 100%;
+  min-width: 7px;
+  background: #141417;
+  border-radius: 999px;
 }
 
 .detail-pill > svg {

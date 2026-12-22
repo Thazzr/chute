@@ -123,6 +123,7 @@ describe('the primary button of a movie', () => {
     await ready();
     expect(primary()).toHaveTextContent('Play');
     expect(screen.queryByTestId('detail-play-fill')).toBeNull();
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
   });
 
   it('draws the played share inside the button when it has progress', async () => {
@@ -133,7 +134,10 @@ describe('the primary button of a movie', () => {
     setup();
     await ready();
     expect(primary()).toHaveTextContent('Play');
-    expect(screen.getByTestId('detail-play-fill')).toHaveStyle({ transform: 'scaleX(0.25)' });
+    expect(screen.getByTestId('detail-play-fill')).toHaveStyle({ width: '25%' });
+    expect(screen.getByTestId('detail-play-track')).toContainElement(
+      screen.getByTestId('detail-play-fill'),
+    );
   });
 
   it('says Resume with several versions, and resumes at once', async () => {

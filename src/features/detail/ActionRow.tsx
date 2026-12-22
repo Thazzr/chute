@@ -239,12 +239,13 @@ export function ActionRow({
           data-testid="detail-primary"
         >
           {action.fill !== null ? (
-            <span
-              className="detail-play-fill"
-              data-testid="detail-play-fill"
-              style={{ transform: `scaleX(${action.fill})` }}
-              aria-hidden="true"
-            />
+            <span className="detail-play-track" data-testid="detail-play-track" aria-hidden="true">
+              <span
+                className="detail-play-fill"
+                data-testid="detail-play-fill"
+                style={{ width: `${action.fill * 100}%` }}
+              />
+            </span>
           ) : null}
           <Play size={28} fill="currentColor" aria-hidden="true" />
           <span className="detail-play-label">{t(action.label)}</span>

@@ -611,6 +611,7 @@ describe('DetailScreen: the actions of an episode page', () => {
     await ready();
     expect(primary()).toHaveTextContent('Play Episode');
     expect(screen.queryByTestId('detail-play-fill')).toBeNull();
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
     fireEvent.click(primary());
     expect(onPlay).toHaveBeenCalledWith({
       contentId: 'e2',
@@ -631,7 +632,10 @@ describe('DetailScreen: the actions of an episode page', () => {
     const { onPlay } = setup({ itemId: 'e2' });
     await ready();
     expect(primary()).toHaveTextContent(/^Play$/);
-    expect(screen.getByTestId('detail-play-fill')).toHaveStyle({ transform: 'scaleX(0.25)' });
+    expect(screen.getByTestId('detail-play-fill')).toHaveStyle({ width: '25%' });
+    expect(screen.getByTestId('detail-play-track')).toContainElement(
+      screen.getByTestId('detail-play-fill'),
+    );
     fireEvent.click(primary());
     const dialog = await screen.findByTestId('resume-dialog');
     expect(dialog).toHaveTextContent("You're 14:30 in, about 25% through.");
@@ -678,10 +682,14 @@ describe('DetailScreen: the actions of an episode page', () => {
   });
 
   it('is disabled for an episode without a file, and the watched toggle takes the focus', async () => {
-    serveEpisode({ versions: [] });
+    serveEpisode({
+      versions: [],
+      user_data: rollup({ position_seconds: 870, duration_seconds: 3480 }),
+    });
     setup({ itemId: 'e2' });
     await ready();
     expect(primary()).toBeDisabled();
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
     expect(primary()).toHaveTextContent('Play Episode');
     await focusKeyIs('detail-watched');
   });

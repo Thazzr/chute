@@ -3998,6 +3998,92 @@ async function openSecondTitle(page: Page, origin: string) {
   await expect(page.getByTestId('detail-title')).toHaveText('Second Title');
 }
 
+/** Opens "Second Title" with a resume point of `position` of its 5400 s, and returns the pill's boxes. */
+async function openWithPlayed(page: Page, position: number) {
+  await page.route('**/api/v2/catalog/items/m2*', async (route) => {
+    const response = await route.fetch();
+    const item = await response.json();
+    item.user_data = { ...item.user_data, position_seconds: position };
+    await route.fulfill({ response, json: item });
+  });
+  const { origin } = await startFakeSilo({});
+  await openSecondTitle(page, origin);
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await expect(page.getByTestId('detail-play-fill')).toBeVisible();
+}
+
+const boxOf = async (page: Page, testId: string) => {
+  const box = await page.getByTestId(testId).boundingBox();
+  if (box === null) throw new Error(`${testId} has no box`);
+  return box;
+};
+
+test('detail page: the played share is a thin line near the bottom of an evenly coloured Play pill', async ({
+  page,
+}) => {
+  // 1800 of 5400 s: a third.
+  await openWithPlayed(page, 1800);
+  // Take the focus off Play, so the pill is not scaled by 1.02 and the boxes are the CSS ones.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('detail-primary')).not.toBeFocused();
+  await page.waitForTimeout(400);
+  const pill = await boxOf(page, 'detail-primary');
+  const track = await boxOf(page, 'detail-play-track');
+  const fill = await boxOf(page, 'detail-play-fill');
+  expect(track.height).toBeCloseTo(5, 1);
+  expect(track.x - pill.x).toBeCloseTo(28, 1);
+  expect(pill.x + pill.width - (track.x + track.width)).toBeCloseTo(28, 1);
+  expect(pill.y + pill.height - (track.y + track.height)).toBeCloseTo(10, 1);
+  expect(fill.x).toBeCloseTo(track.x, 1);
+  expect(fill.height).toBeCloseTo(track.height, 1);
+  expect(Math.abs(fill.width - track.width / 3)).toBeLessThanOrEqual(0.5);
+  await expect(page.getByTestId('detail-play-fill')).toHaveCSS(
+    'background-color',
+    'rgb(20, 20, 23)',
+  );
+  await expect(page.getByTestId('detail-play-track')).toHaveCSS(
+    'background-color',
+    'rgba(20, 20, 23, 0.1)',
+  );
+  // Nothing covers the pill: it holds the track, the icon and the label, and no other element.
+  type Node = { tagName: string; getAttribute(name: string): string | null };
+  const children = await page
+    .getByTestId('detail-primary')
+    .evaluate((el) =>
+      (Array.from((el as unknown as { children: Node[] }).children) as Node[]).map(
+        (child) => `${child.tagName}.${child.getAttribute('class') ?? ''}`,
+      ),
+    );
+  expect(children.map((name) => name.split('.')[0])).toEqual(['SPAN', 'svg', 'SPAN']);
+  expect(children[0]).toBe('SPAN.detail-play-track');
+  expect(children[2]).toBe('SPAN.detail-play-label');
+});
+
+test('detail page: the focused Play pill grows but does not reach over the next button', async ({
+  page,
+}) => {
+  // Resume is the longest label the fake offers for the primary button: the pill is at its widest.
+  await openWithPlayed(page, 1800);
+  const primary = page.getByTestId('detail-primary');
+  await expect(primary).toBeFocused();
+  await page.waitForTimeout(400);
+  const play = await boxOf(page, 'detail-primary');
+  const next = await page.locator('.detail-play + *').boundingBox();
+  if (next === null) throw new Error('the button after Play has no box');
+  const layoutWidth = await primary.evaluate((el) => (el as HTMLElement).offsetWidth);
+  // Still grown, so the scale is not simply gone.
+  expect(play.width).toBeGreaterThan(layoutWidth + 1);
+  // The 4 px ring stays clear of the neighbour.
+  expect(play.x + play.width + 4).toBeLessThanOrEqual(next.x);
+});
+
+test('detail page: a share too small to see still shows a 7 px fill', async ({ page }) => {
+  // 54 of 5400 s: one per cent of a track about 250 px wide.
+  await openWithPlayed(page, 54);
+  const fill = await boxOf(page, 'detail-play-fill');
+  expect(fill.width).toBeGreaterThanOrEqual(6.5);
+});
+
 test('detail page: AI translation in auto mode shows the running state, then the translated text marked as AI', async ({
   page,
 }) => {
@@ -4573,13 +4659,9 @@ test('detail page: the action row shows a selection effect on the primary button
   const primary = page.getByTestId('detail-primary');
   await expect(primary).toBeFocused();
   // LG's checklist wants a selection effect on every object: a ring and a slight growth.
-  await expect(primary).toHaveCSS('transform', 'matrix(1.06, 0, 0, 1.06, 0, 0)');
+  await expect(primary).toHaveCSS('transform', 'matrix(1.02, 0, 0, 1.02, 0, 0)');
   await expect(primary).toHaveCSS('box-shadow', /0px 0px 0px 4px/);
-  // The played share inside the button, the red heart and the yellow stars.
-  await expect(page.getByTestId('detail-play-fill')).toHaveCSS(
-    'background-color',
-    'rgba(20, 20, 23, 0.2)',
-  );
+  // The red heart and the yellow stars.
   await expect(page.locator('.detail-heart[data-filled="true"]')).toHaveCSS(
     'color',
     'rgb(248, 113, 113)',

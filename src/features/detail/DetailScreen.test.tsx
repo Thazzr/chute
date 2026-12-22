@@ -229,6 +229,7 @@ describe('DetailScreen: a movie', () => {
     const { onPlay } = setup({ itemId: 'm1' });
     await ready();
     expect(screen.queryByTestId('detail-play-fill')).toBeNull();
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
     fireEvent.click(button('Play'));
     expect(screen.queryByTestId('resume-dialog')).toBeNull();
     expect(onPlay).toHaveBeenCalledWith({
@@ -248,6 +249,7 @@ describe('DetailScreen: a movie', () => {
     await ready();
     expect(button('Play')).toBeInTheDocument();
     expect(screen.queryByTestId('detail-play-fill')).toBeNull();
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
   });
 
   it('cuts a long synopsis and opens the full text from More; Back closes it onto More', async () => {
@@ -1005,6 +1007,7 @@ describe('DetailScreen: loading and errors', () => {
     position = 0;
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('detail-play-fill')).toBeNull());
+    expect(screen.queryByTestId('detail-play-track')).toBeNull();
     expect(button('Play')).toBeInTheDocument();
     expect(calls.items).toHaveLength(2);
     // The button the viewer used has the focus again.
