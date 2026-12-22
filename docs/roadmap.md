@@ -207,7 +207,7 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
   - ⬜ Back from an episode's page to its season's page lands on the episode's card, but the page stays at its hero: the focused card is cut off by the screen's bottom edge until the next arrow press. (Back from a person's page to a cast row, and from a title to the library grid, come back rolled to the card.)
   - ⬜ Back from an episode's page whose focus was on a crew card lands on a crew card of the season's page, not on the episode's card: the same person's card exists on both pages, and its focus key outlives the page change.
   - ⬜ OK on a box-set card in the search results opens nothing: the flow hands the box-set handler to the detail page only.
-  - ⬜ to compare with the web app: the search for "mar" lists a box set and people, but no title, although the library holds titles with that word.
+  - ✅ compared with the web app (2026-12-22): the search for "mar" lists a box set and people but no title there too ("nothing in your library matches"); the titles the web lists below that are its request search, which comes with requests. The web's German calls a box set "Filmreihe"; the app's German follows with the fixes above.
 
 ## Phase 4 – Personal and discovery (from v0.6.0)
 
