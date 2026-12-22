@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.6.1] - 2026-12-22
+
+### Changed
+
+- **ci**: The gate gets 45 minutes on CI and 55 in the release run
+- V0.6.0 was never published, and what v0.6.1 fixes in the settings screen
+- **release**: 0.6.1
+
+### Fixed
+
+- **settings**: Back from a row returns to the section list and OK enters a section's rows on a slow machine too
+
 ## [0.6.0] - 2026-12-21
 
 ### Added
