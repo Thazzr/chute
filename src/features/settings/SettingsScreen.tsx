@@ -17,7 +17,14 @@ import {
 } from '../../playback/upnext/stillWatching';
 import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
-import { BitrateRow, PillRow, ProfilePillRow, ScopeLine, type Choice } from './settingsRows';
+import {
+  BitrateRow,
+  NextUpRow,
+  PillRow,
+  ProfilePillRow,
+  ScopeLine,
+  type Choice,
+} from './settingsRows';
 import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
@@ -55,6 +62,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     markers: useServerKnowsSetting('playback.show_marker_confidence'),
     credits: useServerKnowsSetting('playback.auto_skip_credits'),
     autoPlay: useServerKnowsSetting('playback.auto_play_next'),
+    nextUp: useServerKnowsSetting('playback.next_up_prompt_seconds'),
     skipBack: useServerKnowsSetting('player.video_skip_back_seconds'),
     skipForward: useServerKnowsSetting('player.video_skip_forward_seconds'),
   };
@@ -292,6 +300,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       },
     ]),
     ...group('settings.group.next', [
+      known.nextUp && { focusKey: 'settings-next-up', element: <NextUpRow /> },
       known.autoPlay && {
         focusKey: 'settings-autoplay',
         element: (

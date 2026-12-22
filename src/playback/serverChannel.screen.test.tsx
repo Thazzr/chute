@@ -1,6 +1,7 @@
 // The control channel on the real PlayerScreen: a server message over the picture (also over a
 // paused player and the end screen, without taking the focus) and the screens an administrator's
 // stop leads to.
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -81,16 +82,25 @@ async function mount(options: { episode?: boolean; lang?: 'en' | 'de' } = {}) {
     profileId: 'p1',
   });
   const onExit = vi.fn();
-  const view = renderWithSilo(
-    <PlayerScreen
-      contentId={watch.content_id}
-      title={watch.title}
-      intent={{ kind: 'beginning', quality: '720p' }}
-      onExit={onExit}
-      onEpisode={vi.fn()}
-    />,
-    { session, cardPrefs: false, lang: options.lang },
-  );
+  // A host that renders again hands the player a new `onExit` each time.
+  function Host() {
+    const [generation, render] = useState(0);
+    useEffect(() => {
+      const again = () => render((n) => n + 1);
+      window.addEventListener('host-render', again);
+      return () => window.removeEventListener('host-render', again);
+    }, []);
+    return (
+      <PlayerScreen
+        contentId={watch.content_id}
+        title={watch.title}
+        intent={{ kind: 'beginning', quality: '720p' }}
+        onExit={() => onExit(generation)}
+        onEpisode={vi.fn()}
+      />
+    );
+  }
+  const view = renderWithSilo(<Host />, { session, cardPrefs: false, lang: options.lang });
   await screen.findByTestId('player');
   const video = view.container.querySelector('video')!;
   const state = fakeVideo(video);
@@ -261,6 +271,19 @@ describe('the screen after a server stop', () => {
     await waitFor(() => expect(ctx.onExit).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('player-server-ended')).toBeNull();
     expect(ctx.state.pause).not.toHaveBeenCalled();
+  });
+
+  it('leaves once through the latest onExit, also when the host renders again around the end', async () => {
+    const ctx = await mount();
+    act(() => void window.dispatchEvent(new Event('host-render')));
+    send(ctx, 'stop');
+    await waitFor(() => expect(ctx.onExit).toHaveBeenCalledTimes(1));
+    expect(ctx.onExit).toHaveBeenCalledWith(1);
+    act(() => void window.dispatchEvent(new Event('host-render')));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(ctx.onExit).toHaveBeenCalledTimes(1);
   });
 
   it('a payload title without a message and without an administrator still leaves silently', async () => {

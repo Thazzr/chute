@@ -11,6 +11,7 @@ import { serveSettings } from '../../test/settingsFixtures';
 import {
   DEFAULT_SUBTITLE_APPEARANCE,
   defaultSettings,
+  hasDeviceScope,
   keysKnownAt,
   PROFILE_SETTINGS,
   ProfileSettingsSync,
@@ -156,7 +157,7 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
     expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
     expect(keysKnownAt(24)).toContain('playback.show_marker_source');
-    expect(keysKnownAt(40)).toHaveLength(25);
+    expect(keysKnownAt(40)).toHaveLength(26);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -170,6 +171,14 @@ describe('keysKnownAt', () => {
     expect(at7).not.toContain('playback.auto_skip_intro');
     expect(keysKnownAt(8)).not.toContain('player.video_skip_forward_seconds');
     expect(keysKnownAt(9)).toContain('player.video_skip_forward_seconds');
+  });
+
+  it('knows the Show Next Up switch from revision 33 on, as a per-device key that defaults to on', () => {
+    expect(keysKnownAt(32)).not.toContain('playback.next_up_enabled');
+    expect(keysKnownAt(33)).toContain('playback.next_up_enabled');
+    expect(keysKnownAt(1)).toContain('playback.next_up_prompt_seconds');
+    expect(defaultSettings()['playback.next_up_enabled']).toBe(true);
+    expect(hasDeviceScope('playback.next_up_enabled')).toBe(true);
   });
 
   it('knows the buffering-quality mode from revision 23 on', () => {
@@ -190,6 +199,7 @@ describe('keysKnownAt', () => {
       'playback.auto_skip_recap': false,
       'playback.auto_skip_credits': false,
       'playback.auto_play_next': true,
+      'playback.next_up_enabled': true,
       'playback.next_up_prompt_seconds': 30,
       'playback.preferred_quality': 'auto',
       'playback.max_bitrate_kbps': null,
@@ -390,10 +400,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(25);
+    expect(url.searchParams.getAll('keys')).toHaveLength(26);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(25);
+    expect(url.search.match(/keys=/g)).toHaveLength(26);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {

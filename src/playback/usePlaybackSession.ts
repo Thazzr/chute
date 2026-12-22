@@ -71,7 +71,7 @@ export interface PlaybackSession {
 
 /**
  * `onEnded` runs when the stream played to its end and the session is stopped; the screen decides
- * what follows (leave, later the Up Next card).
+ * what follows (leave, or the end screen of an episode).
  */
 export function usePlaybackSession(
   contentId: string,

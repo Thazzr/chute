@@ -54,7 +54,7 @@ interface Args {
     /**
      * Identity of a skip pill that takes the focus when it appears; it changes with every new
      * pill, also from one segment's pill straight to the next. Null for a pill that does not
-     * (the buffering prompt, the undo pill and the Up Next card time their focus themselves).
+     * (the buffering prompt and the undo pill time their focus themselves).
      */
     appeared?: string | null;
     activate(): void;

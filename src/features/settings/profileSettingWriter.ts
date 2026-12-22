@@ -25,10 +25,13 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
   value: SettingValues[K];
   saving: boolean;
   failed: boolean;
-  /** Stores the value for the profile; this TV's own value, which would outrank it, is dropped. */
-  save(value: SettingValues[K]): Promise<void>;
+  /**
+   * Stores the value for the profile; this TV's own value, which would outrank it, is dropped.
+   * Resolves to whether the write went through (false: it failed, or another write was running).
+   */
+  save(value: SettingValues[K]): Promise<boolean>;
   /** Removes the stored value (and this TV's own), so the server's default applies. */
-  reset(): Promise<void>;
+  reset(): Promise<boolean>;
 } {
   const known = useServerKnowsSetting(key);
   const { value } = useProfileSetting(key);
@@ -41,15 +44,17 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
   // Set at once, where `saving` only shows after the next render: two presses in a row are one write.
   const running = useRef(false);
 
-  const run = useCallback(async (write: () => Promise<void>) => {
-    if (running.current) return;
+  const run = useCallback(async (write: () => Promise<void>): Promise<boolean> => {
+    if (running.current) return false;
     running.current = true;
     setSaving(true);
     try {
       await write();
       setFailed(false);
+      return true;
     } catch {
       setFailed(true);
+      return false;
     } finally {
       running.current = false;
       setSaving(false);

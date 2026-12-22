@@ -36,8 +36,10 @@ import type { EpisodeNeighbours } from '../episodes/useEpisodeNeighbours';
 import { episodeLine } from './episodeLine';
 import { isStillWatchingGated } from './stillWatching';
 import { useCountdown } from './useCountdown';
-import { UP_NEXT_SECONDS } from './useUpNextCard';
 import { useOnDeck } from './useOnDeck';
+
+/** Seconds the end screen counts down, once the stream has ended, before the next episode starts. */
+const UP_NEXT_SECONDS = 10;
 
 export const END_CLOSE_KEY = 'player-end-close';
 export const END_PLAY_KEY = 'player-end-play';
@@ -85,11 +87,12 @@ interface Props {
 }
 
 /**
- * The post-roll screen, like the web's "Up next" page on a wide screen: from 30 s before the end, a
- * column with the next episode, Play now with its countdown, the auto-play switch and the On Deck
- * row, and beside it the finishing episode in a mini player (the picture itself, which the player
- * shrinks; this screen only frames it and takes its focus). The countdown runs only after the
- * stream has ended, and only with auto-play on and the still-watching gate open; moving the focus
+ * The post-roll screen, like the web's "Up next" page on a wide screen: from the moment the
+ * profile's "Show Next Up" names (or the end of the stream), a column with the next episode, Play
+ * now with its countdown, the auto-play switch and the On Deck row, and beside it the finishing
+ * episode in a mini player (the picture itself, which the player shrinks; this screen only frames
+ * it and takes its focus). The countdown runs only after the stream has ended, and only with
+ * auto-play on and the still-watching gate open; moving the focus
  * does not stop it.
  */
 export function EndScreen(props: Props) {

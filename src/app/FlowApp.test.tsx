@@ -668,7 +668,7 @@ describe('FlowApp', () => {
     }
   });
 
-  it('counts an episode that started by itself towards the still-watching gate: the next player shows no credits card', async () => {
+  it('counts an episode that started by itself towards the still-watching gate: the next end screen counts nothing down', async () => {
     // One automatic advance is allowed; the next episode then waits for the viewer.
     window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
     resetStillWatchingStreak();
@@ -698,7 +698,7 @@ describe('FlowApp', () => {
             season_number: 1,
             episode_number: 2,
             title: 'Episode 1.2',
-            versions: [watchVersion({ credits: { start_seconds: 5100, end_seconds: 5400 } })],
+            versions: [watchVersion()],
           }),
         ),
       ),
@@ -717,25 +717,28 @@ describe('FlowApp', () => {
       await pressKey(KEY.down);
       fireEvent.keyDown(document.activeElement!, { keyCode: 415 });
       await screen.findByTestId('player');
-      const enterCredits = async () => {
+      const endEpisode = async () => {
         const video = document.querySelector('video')!;
         fakeVideo(video).duration = 5400;
         fireEvent.playing(video);
         await waitFor(() =>
           expect(document.querySelector('[data-focus-key="nextEpisode"]')).not.toBeNull(),
         );
-        fakeVideo(video).currentTime = 5100;
+        fakeVideo(video).currentTime = 5399;
         fireEvent.timeUpdate(video);
+        fakeVideo(video).ended = true;
+        fireEvent.ended(video);
       };
-      await enterCredits();
-      // The first card runs out: an automatic start opens the next episode in its place.
-      expect(await screen.findByTestId('player-upnext')).toBeInTheDocument();
+      await endEpisode();
+      // The first end screen's countdown runs out: an automatic start opens the next episode.
+      expect(await screen.findByTestId('player-end-startsin')).toBeInTheDocument();
       await waitFor(() => expect(calls.start).toHaveLength(2), { timeout: 15_000 });
-      await waitFor(() => expect(screen.queryByTestId('player-upnext')).toBeNull());
-      // That was the one automatic advance: the new player's credits show no card.
-      await enterCredits();
+      await waitFor(() => expect(screen.queryByTestId('player-end')).toBeNull());
+      // That was the one automatic advance: the new player's end screen waits for the viewer.
+      await endEpisode();
+      expect(await screen.findByTestId('player-end-play')).toBeInTheDocument();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(screen.queryByTestId('player-upnext')).toBeNull();
+      expect(screen.queryByTestId('player-end-countdown')).toBeNull();
     } finally {
       restoreMedia();
     }

@@ -681,6 +681,17 @@ screenTest(
   },
   DIALOG,
 );
+screenTest(
+  'settings Show Next Up dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-playback'));
+    await activate(page, page.getByTestId('settings-next-up'));
+    await expect(page.getByRole('dialog', { name: 'Als Nächstes anzeigen' })).toBeVisible();
+  },
+  DIALOG,
+);
 // The learned-limit row sits under the buffering row only when the server offers one.
 screenTest(
   'settings, playback section with a learned limit',
@@ -850,7 +861,7 @@ screenTest('player info', RICH, async (page) => {
 const NEXT_EPISODE: FakeOptions = {
   rewatch: true,
   seasons: 1,
-  upNext: { credits: true, autoPlay: false },
+  upNext: { autoPlay: false },
 };
 async function playRewatch(page: Page) {
   // The rewatch is the second card of Continue Watching.
@@ -866,11 +877,6 @@ async function playRewatch(page: Page) {
   await expect(page.getByTestId('player-cue')).toHaveCount(0);
 }
 
-screenTest('player credits card', NEXT_EPISODE, async (page) => {
-  await playRewatch(page);
-  await page.evaluate('window.__moveTo(2400)');
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-});
 screenTest('player end screen', NEXT_EPISODE, async (page) => {
   await playRewatch(page);
   await page.evaluate('window.__endVideo()');

@@ -5033,157 +5033,13 @@ async function playRewatchFromHome(page: Page, origin: string) {
   await expect(page.getByTestId('player')).toBeVisible();
 }
 
-test('player: the credits card counts down in the credits and starts the next episode, and Abbrechen keeps the credits playing, keyboard only', async ({
+test('player: the end screen comes 30 s before the end, counts down after it and plays the next episode, and the last episode shows the finished state, keyboard only', async ({
   page,
 }) => {
   const { origin, seen } = await startFakeSilo({
     rewatch: true,
     seasons: 1,
-    upNext: { credits: true },
-  });
-  const starts = () =>
-    seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
-  await playRewatchFromHome(page, origin);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await armVideo(page);
-
-  // Before the credits: no card. At their start it shows, bottom right in the safe area, with the
-  // focus on Jetzt abspielen.
-  await moveTo(page, 2399);
-  await expect(page.getByTestId('player-upnext')).toHaveCount(0);
-  await moveTo(page, 2400);
-  const card = page.getByTestId('player-upnext');
-  await expect(card).toBeVisible();
-  await expect(page.getByTestId('player-upnext-in')).toContainText('Als Nächstes in');
-  await expect(page.getByTestId('player-upnext-episode')).toHaveText('S1:F2 — Episode 1.2');
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
-  await expect(page.getByTestId('player-skip')).toHaveCount(0);
-  const box = (await card.boundingBox())!;
-  expect(box.x + box.width).toBeLessThanOrEqual(1920 - 96 + 1);
-  expect(box.y + box.height).toBeLessThanOrEqual(1080 - 54 + 1);
-  expect(box.x).toBeGreaterThan(960);
-  expect(box.y).toBeGreaterThan(540);
-
-  // Left alone, it runs out after 10 s and the next episode plays in its place.
-  await expect.poll(() => starts().length, { timeout: 20_000 }).toBe(2);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.2');
-  expect(seen.some((e) => e.path === '/api/v2/watch/e12')).toBe(true);
-
-  // Back leaves to Home; the rewatch again: Right moves to Abbrechen and OK hides the card, and the
-  // credits play on without the next episode starting.
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('home')).toBeVisible();
-  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
-  await pressPlayKey(page);
-  await expect(page.getByTestId('player')).toBeVisible();
-  await expect.poll(() => starts().length).toBe(3);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await armVideo(page);
-  await moveTo(page, 2400);
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-  // The card takes the focus a moment after it shows; arrow keys before that miss it.
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('player-upnext')).toHaveCount(0);
-  await expect(page.getByTestId('player-skip')).toBeVisible();
-  await page.waitForTimeout(11_000);
-  expect(starts()).toHaveLength(3);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-});
-
-test('player: with auto-play off the credits card shows without a countdown and nothing starts by itself, keyboard only', async ({
-  page,
-}) => {
-  const { origin, seen } = await startFakeSilo({
-    rewatch: true,
-    seasons: 1,
-    upNext: { credits: true, autoPlay: false },
-  });
-  const starts = () =>
-    seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
-  await playRewatchFromHome(page, origin);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await armVideo(page);
-
-  await moveTo(page, 2400);
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-  await expect(page.getByTestId('player-upnext-in')).toHaveText('Als Nächstes');
-  await expect(page.locator('.player-upnext-line')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
-
-  // Past the 10 s of a countdown the episode plays on and the card stays.
-  await page.waitForTimeout(11_000);
-  expect(starts()).toHaveLength(1);
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-
-  // OK on Jetzt abspielen is the viewer's start.
-  await page.keyboard.press('Enter');
-  await expect.poll(() => starts().length).toBe(2);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.2');
-});
-
-test('player: the credits card keeps the screen when the last 30 s begin under it, and the end screen comes only at the end, keyboard only', async ({
-  page,
-}) => {
-  const { origin, seen } = await startFakeSilo({
-    rewatch: true,
-    seasons: 1,
-    upNext: { credits: true },
-  });
-  const starts = () =>
-    seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
-  await playRewatchFromHome(page, origin);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await armVideo(page);
-
-  // The credits run into the last 30 s: the card stays up and no end screen covers it, until its
-  // countdown starts the next episode.
-  await moveTo(page, 2400);
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-  await moveTo(page, 2675);
-  await expect(page.getByTestId('player-upnext')).toBeVisible();
-  await expect(page.getByTestId('player-end')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
-  await expect.poll(() => starts().length, { timeout: 20_000 }).toBe(2);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.2');
-  await expect(page.getByTestId('player-end')).toHaveCount(0);
-
-  // A second run cancels inside the last 30 s: the clock brings no end screen, the end of the
-  // stream does.
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('home')).toBeVisible();
-  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
-  await pressPlayKey(page);
-  await expect(page.getByTestId('player')).toBeVisible();
-  await expect.poll(() => starts().length).toBe(3);
-  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
-  await armVideo(page);
-  await moveTo(page, 2400);
-  await moveTo(page, 2675);
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('player-upnext')).toHaveCount(0);
-  await moveTo(page, 2690);
-  await page.waitForTimeout(500);
-  await expect(page.getByTestId('player-end')).toHaveCount(0);
-  await page.evaluate('window.__endVideo()');
-  await expect(page.getByTestId('player-end')).toBeVisible();
-  await expect(page.locator('.player')).toHaveAttribute('data-end', 'ended');
-});
-
-test('player: without a credits marker the end screen comes 30 s before the end, counts down after it and plays the next episode, and the last episode shows the finished state, keyboard only', async ({
-  page,
-}) => {
-  const { origin, seen } = await startFakeSilo({
-    rewatch: true,
-    seasons: 1,
-    upNext: { credits: false },
+    upNext: {},
   });
   const starts = () =>
     seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
@@ -5326,13 +5182,133 @@ test('player: without a credits marker the end screen comes 30 s before the end,
   await expect(page.getByTestId('home')).toBeVisible();
 });
 
+/** Signs in, opens Settings from the avatar menu and the Show Next Up dialog of the Playback section. */
+async function openShowNextUp(page: Page, origin: string) {
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+  // Right enters the rows; Down over quality, bitrate, buffering, intro skip, the two marker rows,
+  // recap and credits skip reaches the Next episode group's first row.
+  await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
+  const row = page.getByTestId('settings-next-up');
+  await expect(row).toBeFocused();
+  await expect(row).toContainText('30 Sekunden vor dem Ende');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Als Nächstes anzeigen' });
+  await expect(dialog.getByRole('radio', { name: '30 Sekunden vor dem Ende' })).toBeFocused();
+  return { row, dialog };
+}
+
+const settingPuts = (seen: { method: string; path: string; body?: string }[]) =>
+  seen
+    .filter((e) => e.method === 'PUT' && e.path.startsWith('/api/v2/settings/values/'))
+    .map((e) => [e.path.replace('/api/v2/settings/values/', ''), e.body]);
+
+test('Settings: Show Next Up "10 seconds before the end" writes the seconds and then the switch, and the end screen then comes at 10 s, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, seasons: 1, upNext: {} });
+  const { row, dialog } = await openShowNextUp(page, origin);
+  await expect(dialog.getByRole('radio')).toHaveText([
+    'Aus',
+    'Am Ende',
+    '10 Sekunden vor dem Ende',
+    '30 Sekunden vor dem Ende',
+    '1 Minute vor dem Ende',
+    '2 Minuten vor dem Ende',
+  ]);
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.getByRole('radio', { name: '10 Sekunden vor dem Ende' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await expect(row).toContainText('10 Sekunden vor dem Ende');
+  expect(settingPuts(seen)).toEqual([
+    ['playback.next_up_prompt_seconds', JSON.stringify({ value: 10 })],
+    ['playback.next_up_enabled', JSON.stringify({ value: true })],
+  ]);
+
+  // The server keeps the values: a fresh start of the app plays the rewatch with them.
+  await playRewatchFromHome(page, origin);
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
+  await armVideo(page);
+  await moveTo(page, 2669);
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await moveTo(page, 2689);
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await moveTo(page, 2690);
+  await expect(page.getByTestId('player-end')).toBeVisible();
+});
+
+test('Settings: Show Next Up "Aus" writes the switch only, and the end of an episode then leads to its page and starts nothing, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, seasons: 1, upNext: {} });
+  const { row, dialog } = await openShowNextUp(page, origin);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await expect(dialog.getByRole('radio', { name: 'Aus' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toContainText('Aus');
+  expect(settingPuts(seen)).toEqual([
+    ['playback.next_up_enabled', JSON.stringify({ value: false })],
+  ]);
+
+  // Home to the episode's page by the rewatch card, and Play from there.
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
+  await armVideo(page);
+  await moveTo(page, 2690);
+  await moveTo(page, 2699);
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await page.evaluate('window.__endVideo()');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  expect(
+    seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start'),
+  ).toHaveLength(1);
+});
+
 test('player: Back on the end screen stops playback and leads to the episode page', async ({
   page,
 }) => {
   const { origin, seen } = await startFakeSilo({
     rewatch: true,
     seasons: 1,
-    upNext: { credits: false },
+    upNext: {},
   });
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();

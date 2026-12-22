@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { setLanguageSetting } from '../../i18n/languageSetting';
-import { account } from '../../test/apiFixtures';
+import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
@@ -35,13 +36,19 @@ interface Serve {
   values?: Record<string, unknown>;
   sources?: Record<string, string>;
   lang?: 'de' | 'en';
+  /** The server's manifest revision (the default knows every key). */
+  manifestRevision?: number;
   onBack?: () => void;
 }
 
 /** Opens the screen on the Playback section against a server that stores what is written. */
 async function openPlayback(options: Serve = {}) {
   const stored: Record<string, unknown> = { ...options.values };
-  const calls = serveSettings(server, { values: stored, sources: options.sources });
+  const calls = serveSettings(server, {
+    values: stored,
+    sources: options.sources,
+    manifestRevision: options.manifestRevision,
+  });
   const writes = serveSettingWrites(server, stored);
   const view = renderWithSilo(<SettingsScreen onBack={options.onBack ?? (() => undefined)} />, {
     lang: options.lang,
@@ -234,6 +241,10 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
       await waitFor(() => expect(marked(c.id)).toEqual([c.stored.label]));
       const target = c.other ?? c.pick;
       pick(target);
+      // The row follows the PUT's answer, before the delete of this TV's value is sent: wait for
+      // the requests themselves, not for the row.
+      await waitFor(() => expect(writes.puts).toHaveLength(1));
+      if (c.device) await waitFor(() => expect(writes.deletes).toHaveLength(1));
       await waitFor(() => expect(marked(c.id)).toEqual([target.label]));
       expect(writes.deletes).toEqual(c.device ? [{ key: c.key, scope: 'profile_device' }] : []);
     },
@@ -281,6 +292,7 @@ describe('Playback section groups', () => {
       'settings-recap-skip',
       'settings-credits-skip',
       'Next episode',
+      'settings-next-up',
       'settings-autoplay',
       'Skip intervals',
       'settings-skip-back',
@@ -811,5 +823,344 @@ describe('Playback row: maximum bitrate', () => {
     expect(screen.getByTestId('settings-bitrate')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByTestId('settings-bitrate'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Playback row: Show Next Up', () => {
+  const KEY_ID = 'settings-next-up';
+  const dialog = () => screen.getByRole('dialog', { name: 'Show Next Up' });
+  const labels = () =>
+    within(dialog())
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent);
+  const value = () => screen.getByTestId('settings-next-up-value');
+  const option = (name: string) => within(dialog()).getByRole('radio', { name });
+  const TEN = '10 seconds before the end';
+  const PUT_ENABLED = { key: 'playback.next_up_enabled', scope: 'profile' };
+  const PUT_SECONDS = { key: 'playback.next_up_prompt_seconds', scope: 'profile' };
+
+  /** Enters the rows and walks Down to the row. */
+  async function toNextUp() {
+    await screen.findByTestId(KEY_ID);
+    await pressKey(KEY.right);
+    for (let i = 0; i < 20 && document.activeElement !== screen.getByTestId(KEY_ID); i += 1) {
+      await pressKey(KEY.down);
+    }
+    await waitFor(() => expect(screen.getByTestId(KEY_ID)).toHaveFocus());
+  }
+
+  async function openDialog() {
+    fireEvent.click(await screen.findByTestId(KEY_ID));
+    await screen.findByRole('dialog', { name: 'Show Next Up' });
+  }
+
+  it('looks like the bitrate entry: title, current choice, hint and scope line', async () => {
+    await openPlayback();
+    const entry = await screen.findByTestId(KEY_ID);
+    expect(entry).toHaveTextContent('Show Next Up');
+    expect(value()).toHaveTextContent('30 seconds before the end');
+    expect(entry.closest('.settings-row')).toHaveTextContent(
+      'When the screen with the next episode appears.',
+    );
+    expect(entry.closest('.settings-row')).toHaveTextContent(
+      'Applies to this profile on all devices',
+    );
+  });
+
+  it('lists Off, At the end and the four times when the server knows the switch', async () => {
+    await openPlayback();
+    await openDialog();
+    expect(labels()).toEqual([
+      'Off',
+      'At the end',
+      '10 seconds before the end',
+      '30 seconds before the end',
+      '1 minute before the end',
+      '2 minutes before the end',
+    ]);
+  });
+
+  it('leaves Off out when the server does not know the switch', async () => {
+    await openPlayback({ manifestRevision: 32 });
+    await openDialog();
+    expect(labels()).toEqual([
+      'At the end',
+      '10 seconds before the end',
+      '30 seconds before the end',
+      '1 minute before the end',
+      '2 minutes before the end',
+    ]);
+  });
+
+  it.each([
+    [false, 30, 'Off'],
+    [true, 0, 'At the end'],
+    [true, 10, '10 seconds before the end'],
+    [true, 60, '1 minute before the end'],
+    [true, 120, '2 minutes before the end'],
+    [true, 45, '45 seconds before the end'],
+  ])('shows (enabled %s, %i s) as %s', async (enabled, seconds, text) => {
+    await openPlayback({
+      values: { 'playback.next_up_enabled': enabled, 'playback.next_up_prompt_seconds': seconds },
+    });
+    await waitFor(() => expect(value()).toHaveTextContent(text));
+  });
+
+  it('opens on the current choice, marked and focused', async () => {
+    await openPlayback({ values: { 'playback.next_up_prompt_seconds': 60 } });
+    await waitFor(() => expect(value()).toHaveTextContent('1 minute before the end'));
+    await openDialog();
+    const current = option('1 minute before the end');
+    await waitFor(() => expect(current).toHaveFocus());
+    expect(current).toHaveAttribute('aria-checked', 'true');
+    expect(
+      within(dialog())
+        .getAllByRole('radio')
+        .filter((radio) => radio.getAttribute('aria-checked') === 'true'),
+    ).toHaveLength(1);
+  });
+
+  it('opens on Off when the switch is off', async () => {
+    await openPlayback({ values: { 'playback.next_up_enabled': false } });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    await openDialog();
+    await waitFor(() => expect(option('Off')).toHaveFocus());
+    expect(option('Off')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows a stored time the list does not offer, adds nothing, and opens on the first option', async () => {
+    await openPlayback({ values: { 'playback.next_up_prompt_seconds': 45 } });
+    await waitFor(() => expect(value()).toHaveTextContent('45 seconds before the end'));
+    await openDialog();
+    expect(labels()).not.toContain('45 seconds before the end');
+    await waitFor(() => expect(option('Off')).toHaveFocus());
+    expect(
+      within(dialog())
+        .getAllByRole('radio')
+        .filter((radio) => radio.getAttribute('aria-checked') === 'true'),
+    ).toHaveLength(0);
+  });
+
+  it('Off writes the switch only and leaves the seconds', async () => {
+    const { writes } = await openPlayback({ values: { 'playback.next_up_prompt_seconds': 60 } });
+    await waitFor(() => expect(value()).toHaveTextContent('1 minute before the end'));
+    await openDialog();
+    fireEvent.click(option('Off'));
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    expect(writes.puts).toEqual([{ ...PUT_ENABLED, value: false }]);
+    expect(writes.deletes).toEqual([]);
+  });
+
+  it('a time writes the seconds first and then turns the switch on', async () => {
+    const { writes } = await openPlayback({ values: { 'playback.next_up_enabled': false } });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await waitFor(() => expect(value()).toHaveTextContent(TEN));
+    expect(writes.puts).toEqual([
+      { ...PUT_SECONDS, value: 10 },
+      { ...PUT_ENABLED, value: true },
+    ]);
+  });
+
+  it('a time on a server without the switch is one write', async () => {
+    const { writes } = await openPlayback({ manifestRevision: 32 });
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await waitFor(() => expect(value()).toHaveTextContent(TEN));
+    expect(writes.puts).toEqual([{ ...PUT_SECONDS, value: 10 }]);
+  });
+
+  it('At the end writes 0 seconds and turns the switch on', async () => {
+    const { writes } = await openPlayback();
+    await openDialog();
+    fireEvent.click(option('At the end'));
+    await waitFor(() => expect(value()).toHaveTextContent('At the end'));
+    expect(writes.puts).toEqual([
+      { ...PUT_SECONDS, value: 0 },
+      { ...PUT_ENABLED, value: true },
+    ]);
+  });
+
+  it('sends no second write when the first fails, shows the failure and what the server holds', async () => {
+    const { writes } = await openPlayback({ values: { 'playback.next_up_enabled': false } });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    writes.putStatus = 500;
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await screen.findByText('This setting could not be saved. Try again.');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(writes.puts).toEqual([{ ...PUT_SECONDS, value: 10 }]);
+    expect(value()).toHaveTextContent('Off');
+  });
+
+  it('shows the failure when the second write fails, with what the server then holds', async () => {
+    const { writes } = await openPlayback({ values: { 'playback.next_up_enabled': false } });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    // The switch's write is refused; every other write falls through to the recording handler.
+    server.use(
+      http.put(`${BASE_URL}/api/v2/settings/values/playback.next_up_enabled`, () =>
+        HttpResponse.json({ type: 'about:blank', title: 'Error', status: 500 }, { status: 500 }),
+      ),
+    );
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await screen.findByText('This setting could not be saved. Try again.');
+    expect(writes.puts).toEqual([{ ...PUT_SECONDS, value: 10 }]);
+    expect(value()).toHaveTextContent('Off');
+  });
+
+  it('clears the failure line with the next successful choice', async () => {
+    const { writes } = await openPlayback();
+    writes.putStatus = 500;
+    await openDialog();
+    fireEvent.click(option('Off'));
+    await screen.findByText('This setting could not be saved. Try again.');
+    writes.putStatus = 200;
+    await openDialog();
+    fireEvent.click(option('Off'));
+    await waitFor(() =>
+      expect(screen.queryByText('This setting could not be saved. Try again.')).toBeNull(),
+    );
+  });
+
+  it('drops this TV’s own values only where this TV held the effective one', async () => {
+    const { writes } = await openPlayback({
+      values: { 'playback.next_up_enabled': false, 'playback.next_up_prompt_seconds': 60 },
+      sources: { 'playback.next_up_enabled': 'profile_device' },
+    });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await waitFor(() => expect(value()).toHaveTextContent(TEN));
+    expect(writes.puts).toEqual([
+      { ...PUT_SECONDS, value: 10 },
+      { ...PUT_ENABLED, value: true },
+    ]);
+    // Only the switch was this TV's own; the seconds were the profile's.
+    expect(writes.deletes).toEqual([{ key: 'playback.next_up_enabled', scope: 'profile_device' }]);
+  });
+
+  it('drops this TV’s own seconds after the write when they were the effective ones', async () => {
+    const { writes } = await openPlayback({
+      values: { 'playback.next_up_prompt_seconds': 60 },
+      sources: { 'playback.next_up_prompt_seconds': 'profile_device' },
+    });
+    await waitFor(() => expect(value()).toHaveTextContent('1 minute before the end'));
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await waitFor(() => expect(value()).toHaveTextContent(TEN));
+    await waitFor(() =>
+      expect(writes.deletes).toEqual([
+        { key: 'playback.next_up_prompt_seconds', scope: 'profile_device' },
+      ]),
+    );
+  });
+
+  it('is busy while the writes run: no second choice, and it opens again afterwards', async () => {
+    let release: () => void = () => undefined;
+    const { writes } = await openPlayback();
+    writes.putGate = new Promise<void>((resolve) => (release = resolve));
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    await waitFor(() => expect(writes.puts).toHaveLength(1));
+    expect(screen.getByTestId(KEY_ID)).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByTestId(KEY_ID));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release();
+    await waitFor(() => expect(value()).toHaveTextContent(TEN));
+    await waitFor(() =>
+      expect(screen.getByTestId(KEY_ID)).toHaveAttribute('aria-disabled', 'false'),
+    );
+    expect(writes.puts).toHaveLength(2);
+    await openDialog();
+  });
+
+  it('stays busy between the two writes', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { writes } = await openPlayback({ values: { 'playback.next_up_enabled': false } });
+    await waitFor(() => expect(value()).toHaveTextContent('Off'));
+    // The switch's write waits at the gate, then falls through to the recording handler.
+    server.use(
+      http.put(`${BASE_URL}/api/v2/settings/values/playback.next_up_enabled`, async () => {
+        await gate;
+      }),
+    );
+    await openDialog();
+    fireEvent.click(option('10 seconds before the end'));
+    // The seconds are written; the row is still busy, with the switch's write pending.
+    await waitFor(() => expect(writes.puts).toHaveLength(1));
+    expect(writes.puts).toEqual([{ ...PUT_SECONDS, value: 10 }]);
+    expect(screen.getByTestId(KEY_ID)).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByTestId(KEY_ID));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release();
+    await waitFor(() =>
+      expect(screen.getByTestId(KEY_ID)).toHaveAttribute('aria-disabled', 'false'),
+    );
+    expect(writes.puts).toHaveLength(2);
+  });
+
+  it('OK opens the dialog on the current choice, Back closes it, and the focus is on the row again', async () => {
+    const onBack = vi.fn();
+    const { writes } = await openPlayback({ onBack });
+    await toNextUp();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Show Next Up' });
+    await waitFor(() => expect(option('30 seconds before the end')).toHaveFocus());
+    await pressKey(KEY.down);
+    await pressKey(KEY.back);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId(KEY_ID)).toHaveFocus();
+    expect(writes.puts).toEqual([]);
+    expect(onBack).not.toHaveBeenCalled();
+    expect(value()).toHaveTextContent('30 seconds before the end');
+  });
+
+  it('OK on an option saves it, closes, and the focus is back on the row', async () => {
+    const { writes } = await openPlayback();
+    await toNextUp();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Show Next Up' });
+    await waitFor(() => expect(option('30 seconds before the end')).toHaveFocus());
+    await pressKey(KEY.up);
+    await pressKey(KEY.up);
+    await waitFor(() => expect(option('At the end')).toHaveFocus());
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId(KEY_ID)).toHaveFocus();
+    await waitFor(() => expect(value()).toHaveTextContent('At the end'));
+    expect(writes.puts).toHaveLength(2);
+  });
+
+  it('is in German with the minute and the seconds forms', async () => {
+    await openPlayback({ lang: 'de', values: { 'playback.next_up_prompt_seconds': 60 } });
+    const entry = await screen.findByTestId(KEY_ID);
+    expect(entry).toHaveTextContent('Als Nächstes anzeigen');
+    await waitFor(() => expect(value()).toHaveTextContent('1 Minute vor dem Ende'));
+    fireEvent.click(entry);
+    const german = await screen.findByRole('dialog', { name: 'Als Nächstes anzeigen' });
+    expect(
+      within(german)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual([
+      'Aus',
+      'Am Ende',
+      '10 Sekunden vor dem Ende',
+      '30 Sekunden vor dem Ende',
+      '1 Minute vor dem Ende',
+      '2 Minuten vor dem Ende',
+    ]);
+  });
+
+  it('is hidden when the server does not know the seconds', async () => {
+    await introducedAt(['playback.next_up_prompt_seconds'], 99, async () => {
+      await openPlayback();
+      await screen.findByTestId('settings-quality');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByTestId(KEY_ID)).toBeNull();
+    });
   });
 });

@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
 import { account } from '../../test/apiFixtures';
+import { firstEpisodeWatch, serveEndScreenReads } from '../../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import {
   ACCESS_TOKEN,
@@ -88,6 +89,8 @@ interface Options {
   revision?: number;
   quality?: string;
   segments?: S['MarkerOccurrence'][];
+  /** An episode of a series with a next one, so its end screen can come up. */
+  episode?: boolean;
 }
 
 async function mount(options: Options = {}) {
@@ -95,9 +98,10 @@ async function mount(options: Options = {}) {
     capabilities: playbackCapabilities({
       features: ['playback_plan_v3', 'sequenced_progress_v1', 'marker_segments_v1'],
     }),
-    watch: watchDetail({
+    watch: {
+      ...(options.episode ? firstEpisodeWatch() : watchDetail()),
       versions: [watchVersion({ marker_segments: options.segments ?? [] })],
-    }),
+    },
     start: [playableDecision(planOn(1, 'kbps' in options ? options.kbps : 10_000))],
     replan: [playableDecision(planOn(2, 5000))],
   });
@@ -109,6 +113,7 @@ async function mount(options: Options = {}) {
       'player.video_skip_back_seconds': 15,
     },
   });
+  if (options.episode) serveEndScreenReads(server);
   const session = new Session(memoryStorage());
   session.set({
     accessToken: ACCESS_TOKEN,
@@ -581,5 +586,25 @@ describe('the pill in the full screen, round 5', () => {
     advance(20_000);
     twoStalls();
     expect(prompt()).toBeInTheDocument();
+  });
+});
+
+describe('the end screen of an episode', () => {
+  it('takes the corner: the prompt is not drawn over it', async () => {
+    const { twoStalls, at } = await mount({ episode: true });
+    twoStalls();
+    expect(prompt()).toBeInTheDocument();
+    at(5380);
+    expect(screen.getByTestId('player-end')).toBeInTheDocument();
+    expect(prompt()).toBeNull();
+  });
+
+  it('is not drawn over by the buffering notice', async () => {
+    const { twoStalls, at } = await mount({ episode: true, mode: 'always', kbps: undefined });
+    twoStalls();
+    expect(screen.getByTestId('player-buffering-notice')).toBeInTheDocument();
+    at(5380);
+    expect(screen.getByTestId('player-end')).toBeInTheDocument();
+    expect(screen.queryByTestId('player-buffering-notice')).toBeNull();
   });
 });

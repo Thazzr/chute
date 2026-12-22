@@ -172,10 +172,9 @@ export interface FakeOptions {
   /**
    * The Continue Watching rewatch (e9, the first of two episodes; use it with `rewatch`) is 2700 s
    * long, as its plan says, and the server speaks the settings contract with auto-play on. With
-   * `credits` its file has a credits marker from 2400 s to the end; the second episode has none.
-   * With `autoPlay: false` the profile's auto-play is off.
+   * `autoPlay: false` the profile's auto-play is off.
    */
-  upNext?: { credits: boolean; autoPlay?: boolean };
+  upNext?: { autoPlay?: boolean };
   /** Requests to these exact paths are answered with 500 (the error screens and their Retry buttons). */
   failing?: string[];
   /** The device-code sign-in is never approved: the code screen stays (for the reachability audit). */
@@ -977,9 +976,6 @@ export async function startFakeSilo(
                 file_size: 1000,
                 hdr: false,
                 marker_segments: [],
-                ...(options.upNext?.credits
-                  ? { credits: { start_seconds: 2400, end_seconds: 2700 } }
-                  : {}),
                 resolution: '1080p',
                 trickplay_available: false,
               },
@@ -1118,13 +1114,17 @@ export async function startFakeSilo(
                     ? (options.spoilers ?? false)
                     : key === 'playback.auto_play_next'
                       ? options.upNext !== undefined && options.upNext.autoPlay !== false
-                      : key === 'ui.theme_music_enabled'
-                        ? (options.themeMusic ?? false)
-                        : key === 'playback.buffering_quality_mode'
-                          ? (options.buffering ?? 'always')
-                          : key.startsWith('ui.card_overlays')
-                            ? null
-                            : false,
+                      : key === 'playback.next_up_enabled'
+                        ? true
+                        : key === 'playback.next_up_prompt_seconds'
+                          ? 30
+                          : key === 'ui.theme_music_enabled'
+                            ? (options.themeMusic ?? false)
+                            : key === 'playback.buffering_quality_mode'
+                              ? (options.buffering ?? 'always')
+                              : key.startsWith('ui.card_overlays')
+                                ? null
+                                : false,
               source: writtenSettings.has(key) ? 'profile' : 'default',
               definition_revision: 1,
             })),

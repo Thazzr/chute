@@ -25,6 +25,7 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'playback.auto_play_next': true,
   'playback.show_marker_confidence': false,
   'playback.show_marker_source': false,
+  'playback.next_up_enabled': true,
   'playback.next_up_prompt_seconds': 30,
   'playback.preferred_quality': 'auto',
   'playback.max_bitrate_kbps': null,
@@ -92,6 +93,7 @@ const INTRODUCED_IN: Record<string, number> = {
   'playback.auto_play_next': 1,
   'playback.show_marker_confidence': 24,
   'playback.show_marker_source': 24,
+  'playback.next_up_enabled': 33,
   'playback.next_up_prompt_seconds': 1,
   'playback.preferred_quality': 1,
   'playback.max_bitrate_kbps': 1,
@@ -216,11 +218,10 @@ export function serveSettingWrites(
       return HttpResponse.json(answer);
     }),
     http.delete(`${BASE_URL}/api/v2/settings/values/:key`, ({ request, params }) => {
-      writes.deletes.push({
-        key: String(params.key),
-        scope: new URL(request.url).searchParams.get('scope'),
-      });
-      if (writes.deleteStatus === 204) delete stored[String(params.key)];
+      const scope = new URL(request.url).searchParams.get('scope');
+      writes.deletes.push({ key: String(params.key), scope });
+      // Only the profile's own value is `stored`: a delete at this TV's scope leaves it standing.
+      if (writes.deleteStatus === 204 && scope === 'profile') delete stored[String(params.key)];
       return new HttpResponse(null, { status: writes.deleteStatus });
     }),
   );

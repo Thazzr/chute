@@ -1,6 +1,7 @@
-// The credits card and the end screen on the real PlayerScreen: the markers of the watch data, the
+// The end screen, and when it comes, on the real PlayerScreen: the markers of the watch data, the
 // position the video reports, the profile's settings, the keys. The session loads with real timers
 // (MSW needs them); the intervals of the countdowns are faked afterwards.
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -21,6 +22,7 @@ import {
   servePlayback,
   until,
   watchDetail,
+  watchUserData,
   watchVersion,
 } from '../../test/playbackFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
@@ -58,9 +60,6 @@ const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 /** 5400 s long, the credits run to the end. */
 const CREDITS = { start_seconds: 5100, end_seconds: 5400 } as const;
-/** Credits that stop short of the last 30 s: the end screen, not the card, owns them. */
-const SHORT_CREDITS = { start_seconds: 5100, end_seconds: 5300 } as const;
-const PREVIEW = { start_seconds: 5300, end_seconds: 5400 } as const;
 
 const episodeWatch = (
   season: number,
@@ -83,6 +82,8 @@ interface Options {
   /** The episodes of season 1; the second one is the next. */
   episodes?: S['Episode'][];
   values?: Record<string, unknown>;
+  /** Further settings-server options (the manifest revision, a failing read). */
+  settings?: Omit<Parameters<typeof serveSettings>[1] & object, 'values'>;
   onDeck?: OnDeckEntry[];
   /** The season's episode list is not found: there are no neighbours to read. */
   noEpisodes?: boolean;
@@ -94,6 +95,10 @@ interface Options {
   threshold?: string;
   /** The playback plan of the episode. */
   plan?: S['PlaybackPlan'];
+  /** The title resumes here: the player starts there with no prompt. */
+  resumeAt?: number;
+  /** The first frame has not played when the mount returns (its metadata and data are in). */
+  beforeFirstFrame?: boolean;
   /** The button an OK keydown presses before the player's own key handling sees that keydown. */
   pressedOn?: string;
 }
@@ -104,7 +109,14 @@ const STILLS = [
 ];
 
 async function mount(options: Options = {}) {
-  const watch = options.watch ?? episodeWatch(1, 1, { credits: CREDITS });
+  const base = options.watch ?? episodeWatch(1, 1);
+  const watch =
+    options.resumeAt === undefined
+      ? base
+      : {
+          ...base,
+          user_data: watchUserData({ position_seconds: options.resumeAt, duration_seconds: 5400 }),
+        };
   const calls = servePlayback(server, {
     start: [playableDecision(options.plan ?? playbackPlan())],
     watch,
@@ -112,7 +124,7 @@ async function mount(options: Options = {}) {
       features: ['playback_plan_v3', 'sequenced_progress_v1'],
     }),
   });
-  serveSettings(server, { values: options.values });
+  serveSettings(server, { ...options.settings, values: options.values });
   const deck = serveOnDeck(server, { entries: options.onDeck });
   server.use(
     http.get(`${BASE_URL}/api/v2/catalog/series/*`, ({ request }) => {
@@ -140,16 +152,26 @@ async function mount(options: Options = {}) {
   });
   const onExit = vi.fn();
   const onEpisode = vi.fn();
-  const view = renderWithSilo(
-    <PlayerScreen
-      contentId={watch.content_id}
-      title={watch.title}
-      onExit={onExit}
-      onEpisode={onEpisode}
-      automatic={options.automatic}
-    />,
-    { session, cardPrefs: false },
-  );
+  // A host that renders again hands the player a new `onExit` each time.
+  function Host() {
+    const [generation, render] = useState(0);
+    useEffect(() => {
+      const again = () => render((n) => n + 1);
+      window.addEventListener('host-render', again);
+      return () => window.removeEventListener('host-render', again);
+    }, []);
+    return (
+      <PlayerScreen
+        contentId={watch.content_id}
+        title={watch.title}
+        intent={options.resumeAt === undefined ? undefined : { kind: 'resume' }}
+        onExit={() => onExit(generation)}
+        onEpisode={onEpisode}
+        automatic={options.automatic}
+      />
+    );
+  }
+  const view = renderWithSilo(<Host />, { session, cardPrefs: false });
   if (options.pressedOn) {
     // Registered before the player's own key listener: the end screen's button acts on the
     // keydown and React renders it (effects included) before the next listener gets the same
@@ -166,7 +188,12 @@ async function mount(options: Options = {}) {
   const video = view.container.querySelector('video')!;
   const state = fakeVideo(video);
   state.duration = 5400;
-  fireEvent.playing(video);
+  if (options.beforeFirstFrame) {
+    fireEvent.loadedMetadata(video);
+    fireEvent.loadedData(video);
+  } else {
+    fireEvent.playing(video);
+  }
   await screen.findByLabelText('10 seconds back');
   // The neighbours are in once an episode has the button of its neighbour: Next for the first
   // episode of the two, Previous for the last.
@@ -182,190 +209,11 @@ async function mount(options: Options = {}) {
   return { calls, deck, video, state, onExit, onEpisode, at, view };
 }
 
-/** An episode without markers, so no credits card stands in the way of the end screen. */
-const mountPlain = (options: Options = {}) => mount({ watch: episodeWatch(1, 1), ...options });
-const card = () => screen.queryByTestId('player-upnext');
 const endScreen = () => screen.queryByTestId('player-end');
-
-describe('the credits card', () => {
-  it('shows from the start of the credits with the countdown, the next episode and Play now focused', async () => {
-    const { at } = await mount();
-    at(5099);
-    expect(card()).toBeNull();
-    at(5100);
-    expect(card()).not.toBeNull();
-    expect(screen.getByTestId('player-upnext-in')).toHaveTextContent('Up next in 10s');
-    expect(screen.getByTestId('player-upnext-episode')).toHaveTextContent('S1:E2 — Episode 1.2');
-    expect(screen.getByTestId('player-upnext-play')).toHaveFocus();
-    expect(screen.getByTestId('player-upnext-still').querySelector('img')).toHaveAttribute(
-      'src',
-      expect.stringContaining('/img/still-12.png'),
-    );
-    // The skip pill gives way, as the web's does.
-    expect(screen.queryByTestId('player-skip')).toBeNull();
-  });
-
-  it('OK is Play now: the viewer’s start, the session stopped, and no play or pause', async () => {
-    const { at, state, onEpisode, calls } = await mount();
-    at(5100);
-    key(KEY.enter);
-    expect(onEpisode).toHaveBeenCalledTimes(1);
-    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
-    expect(state.play).not.toHaveBeenCalled();
-    expect(state.pause).not.toHaveBeenCalled();
-    vi.useRealTimers();
-    await until(() => calls.stop.length === 1);
-  });
-
-  it('runs out after 10 s into an automatic start', async () => {
-    const { at, onEpisode } = await mount();
-    at(5100);
-    advance(9000);
-    expect(screen.getByTestId('player-upnext-in')).toHaveTextContent('Up next in 1s');
-    expect(onEpisode).not.toHaveBeenCalled();
-    advance(1000);
-    expect(onEpisode).toHaveBeenCalledTimes(1);
-    expect(onEpisode).toHaveBeenCalledWith({
-      contentId: 'e12',
-      title: 'Episode 1.2',
-      automatic: true,
-    });
-  });
-
-  it('Right to Cancel and OK hides it for the rest of the episode, and the skip pill returns', async () => {
-    const { at, onEpisode } = await mount();
-    at(5100);
-    key(KEY.right);
-    expect(screen.getByTestId('player-upnext-cancel')).toHaveAttribute('data-focused', 'true');
-    key(KEY.enter);
-    expect(card()).toBeNull();
-    expect(screen.getByTestId('player-skip')).toHaveTextContent('Skip credits');
-    advance(20_000);
-    expect(onEpisode).not.toHaveBeenCalled();
-    // Out of the credits and back in: cancelled for this episode, so it stays away.
-    at(100);
-    at(5200);
-    expect(card()).toBeNull();
-  });
-
-  it('Back cancels it, and then works as usual', async () => {
-    const { at, onEpisode, onExit } = await mount();
-    at(5100);
-    key(461);
-    expect(card()).toBeNull();
-    advance(20_000);
-    expect(onEpisode).not.toHaveBeenCalled();
-    expect(onExit).not.toHaveBeenCalled();
-  });
-
-  it('OK on Cancel is not a play or pause either', async () => {
-    const { at, state } = await mount();
-    at(5100);
-    key(KEY.right);
-    key(KEY.enter);
-    expect(state.pause).not.toHaveBeenCalled();
-    expect(state.play).not.toHaveBeenCalled();
-  });
-
-  it('a click on the card outside its buttons is not a click on the picture', async () => {
-    const { at, state } = await mount();
-    at(5100);
-    fireEvent.click(screen.getByTestId('player-upnext-in'));
-    fireEvent.click(screen.getByTestId('player-upnext'));
-    expect(state.pause).not.toHaveBeenCalled();
-    expect(state.play).not.toHaveBeenCalled();
-  });
-
-  it('a click on Play now is the viewer’s start', async () => {
-    const { at, onEpisode } = await mount();
-    at(5100);
-    fireEvent.click(screen.getByTestId('player-upnext-play'));
-    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
-  });
-
-  it('does not show without a credits marker', async () => {
-    const plain = await mount({ watch: episodeWatch(1, 1) });
-    plain.at(5200);
-    expect(card()).toBeNull();
-  });
-
-  it('does not show when the credits stop short of the end', async () => {
-    const { at } = await mount({
-      watch: episodeWatch(1, 1, { credits: { start_seconds: 5100, end_seconds: 5300 } }),
-    });
-    at(5200);
-    expect(card()).toBeNull();
-  });
-
-  it('does not show on the last episode, which has no next', async () => {
-    const { at } = await mount({
-      watch: episodeWatch(1, 2, { credits: CREDITS }),
-    });
-    at(5200);
-    expect(card()).toBeNull();
-  });
-
-  it('does not start at a preview segment', async () => {
-    const { at } = await mount({
-      watch: episodeWatch(1, 1, { preview: PREVIEW }),
-    });
-    at(5350);
-    expect(card()).toBeNull();
-  });
-
-  it('with auto-play off it shows without a countdown, and nothing starts by itself', async () => {
-    const { at, onEpisode } = await mount({ values: { 'playback.auto_play_next': false } });
-    at(5100);
-    expect(card()).not.toBeNull();
-    expect(screen.getByTestId('player-upnext-in')).toHaveTextContent(/^Up next$/);
-    expect(screen.getByTestId('player-upnext-play')).toBeInTheDocument();
-    expect(screen.getByTestId('player-upnext-cancel')).toBeInTheDocument();
-    advance(20_000);
-    expect(card()).not.toBeNull();
-    expect(onEpisode).not.toHaveBeenCalled();
-    key(KEY.enter);
-    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
-  });
-
-  it('is held back once the still-watching gate is closed', async () => {
-    recordAutoAdvance();
-    const { at } = await mount({ automatic: true, threshold: '1' });
-    at(5100);
-    expect(card()).toBeNull();
-  });
-
-  it('shows while the gate has advances left', async () => {
-    recordAutoAdvance();
-    const { at } = await mount({ automatic: true, threshold: '2' });
-    at(5100);
-    expect(card()).not.toBeNull();
-  });
-
-  it('a player the viewer opened clears the count of automatic advances', async () => {
-    recordAutoAdvance();
-    const { at } = await mount({ threshold: '1' });
-    at(5100);
-    expect(card()).not.toBeNull();
-  });
-
-  it('an automatic start counts, and a viewer’s start does not', async () => {
-    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
-    const viewer = await mount();
-    viewer.at(5100);
-    key(KEY.enter);
-    expect(isStillWatchingGated()).toBe(false);
-    cleanup();
-    vi.useRealTimers();
-    const automatic = await mount();
-    automatic.at(5100);
-    advance(10_000);
-    expect(isStillWatchingGated()).toBe(true);
-  });
-});
 
 describe('the end screen', () => {
   it('comes up 30 s before the end over the playing picture, and not a second earlier', async () => {
-    const { at, state } = await mountPlain();
+    const { at, state } = await mount();
     at(5369);
     expect(endScreen()).toBeNull();
     at(5370);
@@ -380,63 +228,8 @@ describe('the end screen', () => {
     expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
   });
 
-  it('gives the credits card the screen: the last 30 s beginning under an open card bring nothing up', async () => {
-    const { at, video, state } = await mount();
-    at(5100);
-    expect(card()).not.toBeNull();
-    at(5375);
-    expect(card()).not.toBeNull();
-    expect(endScreen()).toBeNull();
-    // The trigger is used up: cancelling the card does not bring the end screen up by the clock.
-    key(KEY.right);
-    key(KEY.enter);
-    expect(card()).toBeNull();
-    at(5380);
-    expect(endScreen()).toBeNull();
-    // The end of the stream does.
-    state.ended = true;
-    state.currentTime = 5400;
-    fireEvent.ended(video);
-    await waitFor(() => expect(endScreen()).not.toBeNull());
-  });
-
-  it('is up alone: the keys are the card’s while it shows and the end screen’s once it is gone', async () => {
-    const { at, onEpisode } = await mount();
-    at(5375);
-    expect(card()).not.toBeNull();
-    expect(endScreen()).toBeNull();
-    expect(screen.getByTestId('player-upnext-play')).toHaveFocus();
-    key(KEY.enter);
-    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
-  });
-
-  it('comes at 30 s before the end when the card was cancelled before that', async () => {
-    const { at } = await mount();
-    at(5100);
-    key(KEY.right);
-    key(KEY.enter);
-    expect(card()).toBeNull();
-    at(5369);
-    expect(endScreen()).toBeNull();
-    at(5370);
-    expect(endScreen()).not.toBeNull();
-  });
-
-  it('lets the card’s countdown run out inside the last 30 s: the next episode starts, no end screen', async () => {
-    const { at, onEpisode } = await mount();
-    at(5365);
-    at(5375);
-    advance(10_000);
-    expect(onEpisode).toHaveBeenCalledWith({
-      contentId: 'e12',
-      title: 'Episode 1.2',
-      automatic: true,
-    });
-    expect(endScreen()).toBeNull();
-  });
-
   it('starts its countdown only when the video has ended, then plays the next episode by itself', async () => {
-    const { at, video, state, onEpisode } = await mountPlain();
+    const { at, video, state, onEpisode } = await mount();
     at(5375);
     advance(30_000);
     expect(onEpisode).not.toHaveBeenCalled();
@@ -505,7 +298,7 @@ describe('the end screen', () => {
 
   it('has the keys: OK is Play now (not a pause), and the picture is not clickable through it', async () => {
     vi.useRealTimers();
-    const { at, state, onEpisode } = await mountPlain();
+    const { at, state, onEpisode } = await mount();
     vi.useRealTimers();
     at(5380);
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
@@ -518,7 +311,7 @@ describe('the end screen', () => {
   });
 
   it('Back and the close button stop the session and leave the player', async () => {
-    const first = await mountPlain();
+    const first = await mount();
     first.at(5380);
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
     vi.useRealTimers();
@@ -527,7 +320,7 @@ describe('the end screen', () => {
     await until(() => first.calls.stop.length === 1);
     cleanup();
 
-    const second = await mountPlain();
+    const second = await mount();
     vi.useRealTimers();
     second.at(5380);
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
@@ -537,7 +330,7 @@ describe('the end screen', () => {
 
   it('plays an On Deck item as the viewer’s start, and leaves the current series out of the row', async () => {
     vi.useRealTimers();
-    const { at, onEpisode } = await mountPlain({
+    const { at, onEpisode } = await mount({
       onDeck: [
         onDeckEpisode('x1', { series_id: 'ser1', series_title: 'A Show', title: 'Same' }),
         onDeckEpisode('x2', { series_id: 'other', series_title: 'Other Show', title: 'Pilot' }),
@@ -563,7 +356,7 @@ describe('the end screen', () => {
 
   it('reads the progress list and the item details only once the end screen shows', async () => {
     vi.useRealTimers();
-    const { at, deck } = await mountPlain({
+    const { at, deck } = await mount({
       onDeck: [onDeckEpisode('x2', { series_id: 'other', series_title: 'Other Show' })],
     });
     vi.useRealTimers();
@@ -581,7 +374,7 @@ describe('the end screen', () => {
 
   it('lets the Magic Remote wheel move its focus, where the playing picture ignores it', async () => {
     vi.useRealTimers();
-    const { at } = await mountPlain();
+    const { at } = await mount();
     vi.useRealTimers();
     const before = new WheelEvent('wheel', { deltaY: 100, cancelable: true });
     window.dispatchEvent(before);
@@ -599,7 +392,7 @@ describe('the end screen', () => {
 
   it('does not let the controls act on a key while it shows', async () => {
     vi.useRealTimers();
-    const { at, state } = await mountPlain({
+    const { at, state } = await mount({
       onDeck: [],
     });
     vi.useRealTimers();
@@ -631,7 +424,7 @@ async function realPress() {
 
 describe('the mini player', () => {
   it('shrinks the picture into the mini player while the stream plays, and takes it back full size', async () => {
-    const { at } = await mountPlain();
+    const { at } = await mount();
     expect(player()).not.toHaveAttribute('data-end');
     at(5380);
     expect(player()).toHaveAttribute('data-end', 'mini');
@@ -640,7 +433,7 @@ describe('the mini player', () => {
 
   it('fades the picture out when the stream ends, and the mini player leaves the focus', async () => {
     vi.useRealTimers();
-    const { at, video, state } = await mountPlain();
+    const { at, video, state } = await mount();
     vi.useRealTimers();
     at(5380);
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
@@ -655,7 +448,7 @@ describe('the mini player', () => {
 
   it('OK on it closes the end screen, gives the full picture back and the keys work again', async () => {
     vi.useRealTimers();
-    const { at, state, onEpisode } = await mountPlain();
+    const { at, state, onEpisode } = await mount();
     vi.useRealTimers();
     at(5380);
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
@@ -699,7 +492,7 @@ describe('the mini player', () => {
 
   it('a click on it does the same', async () => {
     vi.useRealTimers();
-    const { at } = await mountPlain();
+    const { at } = await mount();
     vi.useRealTimers();
     at(5380);
     fireEvent.click(await screen.findByTestId('player-end-mini'));
@@ -709,7 +502,7 @@ describe('the mini player', () => {
 
   it('is not entered by the last 30 s again after the return, but by the stream’s end', async () => {
     vi.useRealTimers();
-    const { at, video, state } = await mountPlain();
+    const { at, video, state } = await mount();
     vi.useRealTimers();
     at(5380);
     fireEvent.click(await screen.findByTestId('player-end-mini'));
@@ -725,17 +518,6 @@ describe('the mini player', () => {
     expect(screen.getByTestId('player-end-startsin')).toHaveTextContent('Starts in 10s');
   });
 
-  it('holds the credits card off after the return: it would start the next episode under the viewer', async () => {
-    vi.useRealTimers();
-    const { at } = await mount({ watch: episodeWatch(1, 1, { credits: SHORT_CREDITS }) });
-    vi.useRealTimers();
-    at(5380);
-    fireEvent.click(await screen.findByTestId('player-end-mini'));
-    expect(card()).toBeNull();
-    at(5200);
-    expect(card()).toBeNull();
-  });
-
   it('keeps the player’s own layers away while the end screen shows: no subtitles', async () => {
     vi.useRealTimers();
     server.use(
@@ -747,7 +529,7 @@ describe('the mini player', () => {
           }),
       ),
     );
-    const { at } = await mountPlain({
+    const { at } = await mount({
       plan: playbackPlan({
         subtitle: {
           mode: 'render',
@@ -774,7 +556,7 @@ describe('the mini player', () => {
 
   it('keeps the player’s own layers away while the end screen shows: no buffering spinner', async () => {
     vi.useRealTimers();
-    const { at, video } = await mountPlain();
+    const { at, video } = await mount();
     vi.useRealTimers();
     at(5380);
     fireEvent.waiting(video);
@@ -788,7 +570,7 @@ describe('the mini player', () => {
   it('has the next episode’s ThumbHash picture as the background, plain without one', async () => {
     const canvas = stubCanvas();
     vi.useRealTimers();
-    const hashed = await mountPlain({
+    const hashed = await mount({
       episodes: [
         episodeOf(1, 1),
         episodeOf(1, 2, { still_url: '/img/still-12.png', still_thumbhash: PORTRAIT_HASH }),
@@ -803,7 +585,7 @@ describe('the mini player', () => {
     );
     cleanup();
 
-    const plain = await mountPlain();
+    const plain = await mount();
     vi.useRealTimers();
     plain.at(5380);
     const bare = await screen.findByTestId('player-end-backdrop');
@@ -814,7 +596,7 @@ describe('the mini player', () => {
   it('keeps the picture of an unwatched episode out of the background when spoilers are hidden', async () => {
     stubCanvas();
     vi.useRealTimers();
-    const { at } = await mountPlain({
+    const { at } = await mount({
       episodes: [
         episodeOf(1, 1),
         episodeOf(1, 2, { still_url: '/img/still-12.png', still_thumbhash: PORTRAIT_HASH }),
@@ -827,5 +609,242 @@ describe('the mini player', () => {
     await waitFor(() => expect(screen.getByTestId('art-protected')).toBeInTheDocument());
     expect(backdrop.getAttribute('style') ?? '').not.toContain('url(');
     vi.restoreAllMocks();
+  });
+});
+
+/** The stream plays to its end: the video says so, as the browser does. */
+function endStream(video: HTMLVideoElement, state: { ended: boolean; currentTime: number }) {
+  state.ended = true;
+  state.currentTime = 5400;
+  fireEvent.ended(video);
+}
+
+describe('Show Next Up: when the end screen comes', () => {
+  it.each([10, 30, 60, 120])(
+    'comes %i s before the end and not a second earlier',
+    async (seconds) => {
+      const { at } = await mount({ values: { 'playback.next_up_prompt_seconds': seconds } });
+      at(5400 - seconds - 1);
+      expect(endScreen()).toBeNull();
+      at(5400 - seconds);
+      expect(endScreen()).not.toBeNull();
+    },
+  );
+
+  it('with "At the end" (0) comes only when the stream ends, not at its last second', async () => {
+    const { at, video, state } = await mount({ values: { 'playback.next_up_prompt_seconds': 0 } });
+    at(5399);
+    expect(endScreen()).toBeNull();
+    at(5400);
+    expect(endScreen()).toBeNull();
+    endStream(video, state);
+    await waitFor(() => expect(endScreen()).not.toBeNull());
+    expect(screen.getByTestId('player-end-startsin')).toHaveTextContent('Starts in 10s');
+  });
+
+  it('waits for the first frame: a resume inside the window brings no end screen until the picture plays', async () => {
+    const { video } = await mount({ resumeAt: 5385, beforeFirstFrame: true });
+    expect(endScreen()).toBeNull();
+    fireEvent.playing(video);
+    expect(endScreen()).not.toBeNull();
+  });
+
+  it('does not come at the start of an episode shorter than the window', async () => {
+    const plan = playbackPlan();
+    const { at } = await mount({
+      plan: { ...plan, source: { ...plan.source, duration_seconds: 20 } },
+    });
+    expect(endScreen()).toBeNull();
+    at(5);
+    expect(endScreen()).not.toBeNull();
+  });
+
+  it('comes for a playhead exactly at the end', async () => {
+    const { at } = await mount();
+    at(5400);
+    expect(endScreen()).not.toBeNull();
+  });
+
+  it('does not come for a playhead beyond the end', async () => {
+    const { at } = await mount();
+    at(5401);
+    expect(endScreen()).toBeNull();
+  });
+
+  it('with the setting off shows nothing early, and the episode’s end closes the player and starts nothing', async () => {
+    const { at, video, state, onExit, onEpisode, calls } = await mount({
+      values: { 'playback.next_up_enabled': false },
+    });
+    at(5399);
+    expect(endScreen()).toBeNull();
+    endStream(video, state);
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(endScreen()).toBeNull();
+    expect(onEpisode).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    await until(() => calls.stop.length === 1);
+    expect(calls.start).toHaveLength(1);
+  });
+
+  it('with the setting off leaves once, also when the host renders again after the end', async () => {
+    const { at, video, state, onExit } = await mount({
+      values: { 'playback.next_up_enabled': false },
+    });
+    at(5399);
+    endStream(video, state);
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    act(() => void window.dispatchEvent(new Event('host-render')));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the setting off leaves through the latest onExit of the host', async () => {
+    const { at, video, state, onExit } = await mount({
+      values: { 'playback.next_up_enabled': false },
+    });
+    // The host renders again before the end: its `onExit` is a new one (generation 1).
+    act(() => void window.dispatchEvent(new Event('host-render')));
+    at(5399);
+    endStream(video, state);
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(onExit).toHaveBeenCalledWith(1);
+  });
+
+  it('with the setting off keeps the seconds out of it: the early moment is not used', async () => {
+    const { at } = await mount({
+      values: { 'playback.next_up_enabled': false, 'playback.next_up_prompt_seconds': 120 },
+    });
+    at(5300);
+    expect(endScreen()).toBeNull();
+  });
+
+  it('behaves as on for a server that does not know the switch', async () => {
+    const { at, state } = await mount({ settings: { manifestRevision: 32 } });
+    at(5369);
+    expect(endScreen()).toBeNull();
+    at(5370);
+    expect(endScreen()).not.toBeNull();
+    expect(state.pause).not.toHaveBeenCalled();
+  });
+
+  it('uses the early moment once: back from the mini player it does not come again, the end brings it', async () => {
+    vi.useRealTimers();
+    const { at, video, state } = await mount({
+      values: { 'playback.next_up_prompt_seconds': 60 },
+    });
+    vi.useRealTimers();
+    at(5345);
+    fireEvent.click(await screen.findByTestId('player-end-mini'));
+    expect(endScreen()).toBeNull();
+    at(5350);
+    at(5360);
+    expect(endScreen()).toBeNull();
+    endStream(video, state);
+    await waitFor(() => expect(endScreen()).not.toBeNull());
+  });
+
+  it('a movie is unaffected: its end closes the player, whatever the setting', async () => {
+    const { at, video, state, onExit } = await mount({
+      watch: watchDetail(),
+      values: { 'playback.next_up_prompt_seconds': 120 },
+    });
+    at(5350);
+    expect(endScreen()).toBeNull();
+    endStream(video, state);
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('the still-watching gate on the end screen', () => {
+  it('holds the countdown back once the gate is closed', async () => {
+    recordAutoAdvance();
+    const { at, video, state } = await mount({ automatic: true, threshold: '1' });
+    at(5380);
+    endStream(video, state);
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toBeInTheDocument());
+    expect(screen.queryByTestId('player-end-countdown')).toBeNull();
+  });
+
+  it('counts down while the gate has advances left', async () => {
+    recordAutoAdvance();
+    const { at, video, state } = await mount({ automatic: true, threshold: '2' });
+    at(5380);
+    endStream(video, state);
+    await waitFor(() => expect(screen.getByTestId('player-end-startsin')).toBeInTheDocument());
+  });
+
+  it('a player the viewer opened clears the count of automatic advances', async () => {
+    recordAutoAdvance();
+    const { at, video, state } = await mount({ threshold: '1' });
+    at(5380);
+    endStream(video, state);
+    await waitFor(() => expect(screen.getByTestId('player-end-startsin')).toBeInTheDocument());
+  });
+
+  it('an automatic start counts, and a viewer’s start does not', async () => {
+    window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
+    vi.useRealTimers();
+    const viewer = await mount();
+    vi.useRealTimers();
+    viewer.at(5380);
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+    await pressKey(KEY.enter);
+    expect(isStillWatchingGated()).toBe(false);
+    cleanup();
+    const automatic = await mount();
+    automatic.at(5380);
+    endStream(automatic.video, automatic.state);
+    await waitFor(() => expect(screen.getByTestId('player-end-startsin')).toBeInTheDocument());
+    advance(10_000);
+    expect(isStillWatchingGated()).toBe(true);
+  });
+});
+
+describe('the credits', () => {
+  const MARKED = { ...CREDITS, source: 'scanner', confidence: 0.9 } as const;
+  const SHOW_PROVENANCE = {
+    'playback.show_marker_confidence': true,
+    'playback.show_marker_source': true,
+  };
+
+  it('keep the pill and its provenance line away once the end screen is up early', async () => {
+    const { at } = await mount({
+      watch: episodeWatch(1, 1, { credits: MARKED }),
+      values: SHOW_PROVENANCE,
+    });
+    at(5300);
+    expect(screen.getByTestId('player-skip')).toBeInTheDocument();
+    expect(screen.getByTestId('player-skip-provenance')).toBeInTheDocument();
+    at(5380);
+    expect(endScreen()).not.toBeNull();
+    expect(screen.queryByTestId('player-skip')).toBeNull();
+    expect(screen.queryByTestId('player-skip-provenance')).toBeNull();
+  });
+
+  it('keep the pill and its provenance line away once the stream ended inside them', async () => {
+    const { at, video, state } = await mount({
+      watch: episodeWatch(1, 1, { credits: MARKED }),
+      values: { ...SHOW_PROVENANCE, 'playback.next_up_prompt_seconds': 0 },
+    });
+    at(5390);
+    expect(screen.getByTestId('player-skip')).toBeInTheDocument();
+    expect(screen.getByTestId('player-skip-provenance')).toBeInTheDocument();
+    endStream(video, state);
+    await waitFor(() => expect(endScreen()).not.toBeNull());
+    expect(screen.queryByTestId('player-skip')).toBeNull();
+    expect(screen.queryByTestId('player-skip-provenance')).toBeNull();
+  });
+
+  it('show the Skip credits pill like any segment, all through the credits', async () => {
+    const { at } = await mount({ watch: episodeWatch(1, 1, { credits: CREDITS }) });
+    at(5099);
+    expect(screen.queryByTestId('player-skip')).toBeNull();
+    at(5100);
+    expect(screen.getByTestId('player-skip')).toHaveTextContent('Skip credits');
+    at(5250);
+    expect(screen.getByTestId('player-skip')).toHaveTextContent('Skip credits');
+    expect(screen.queryByTestId('player-upnext')).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Session } from '../../api/session';
@@ -27,15 +28,19 @@ const session = () => {
 
 function Probe({ settingKey, next }: { settingKey: ProfileSettingKey; next: number | string }) {
   const writer = useProfileSettingWriter(settingKey);
+  // What the last save or reset resolved to.
+  const [result, setResult] = useState('none');
+  const report = (written: Promise<boolean>) => void written.then((ok) => setResult(String(ok)));
   return (
     <div>
+      <p data-testid="result">{result}</p>
       <p data-testid="value">{String(writer.value)}</p>
       <p data-testid="known">{String(writer.known)}</p>
       <p data-testid="saving">{String(writer.saving)}</p>
       <p data-testid="failed">{String(writer.failed)}</p>
       {/* The probe hands any value to the writer; the settings type is checked where rows use it. */}
-      <button onClick={() => void writer.save(next as never)}>save</button>
-      <button onClick={() => void writer.reset()}>reset</button>
+      <button onClick={() => report(writer.save(next as never))}>save</button>
+      <button onClick={() => report(writer.reset())}>reset</button>
     </div>
   );
 }
@@ -133,6 +138,36 @@ describe('useProfileSettingWriter', () => {
     // Free again: the next write goes out.
     fireEvent.click(screen.getByText('save'));
     await waitFor(() => expect(writes.puts).toHaveLength(2));
+  });
+
+  it('resolves a save and a reset to whether the write went through', async () => {
+    const { writes } = open('playback.intro_skip_mode', 'always');
+    await waitFor(() => expect(text('known')).toBe('true'));
+    writes.putStatus = 500;
+    fireEvent.click(screen.getByText('save'));
+    await waitFor(() => expect(text('result')).toBe('false'));
+    writes.putStatus = 200;
+    fireEvent.click(screen.getByText('save'));
+    await waitFor(() => expect(text('result')).toBe('true'));
+    writes.deleteStatus = 500;
+    fireEvent.click(screen.getByText('reset'));
+    await waitFor(() => expect(text('result')).toBe('false'));
+    writes.deleteStatus = 204;
+    fireEvent.click(screen.getByText('reset'));
+    await waitFor(() => expect(text('result')).toBe('true'));
+  });
+
+  it('resolves a save that was ignored because another write runs to false', async () => {
+    let release: () => void = () => undefined;
+    const { writes } = open('playback.intro_skip_mode', 'always');
+    writes.putGate = new Promise<void>((resolve) => (release = resolve));
+    await waitFor(() => expect(text('known')).toBe('true'));
+    fireEvent.click(screen.getByText('save'));
+    await waitFor(() => expect(text('saving')).toBe('true'));
+    fireEvent.click(screen.getByText('reset'));
+    await waitFor(() => expect(text('result')).toBe('false'));
+    release();
+    await waitFor(() => expect(text('result')).toBe('true'));
   });
 
   it('keeps the value and reports a failed write until a later one succeeds', async () => {

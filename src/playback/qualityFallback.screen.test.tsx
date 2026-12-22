@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../api/session';
 import type { components } from '../api/generated/schema';
 import { account } from '../test/apiFixtures';
+import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import { KEY, pressKey } from '../test/keys';
 import {
@@ -77,15 +78,17 @@ async function reopenMenu() {
 }
 
 /** The gear's menu is open on a title that played its first frame; the clock is a fake one. */
-async function openedMenu() {
+async function openedMenu(options: { episode?: boolean } = {}) {
   // A fake clock that also runs with real time, so the spatial navigation's waits still pass.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
   const calls = servePlayback(server, {
+    ...(options.episode ? { watch: firstEpisodeWatch() } : {}),
     start: [playableDecision(planOnStream(1))],
     // The picked quality loads; the way back is another stream.
     replan: [2, 3, 4, 5, 6].map((n) => playableDecision(planOnStream(n))),
   });
   serveSettings(server);
+  if (options.episode) serveEndScreenReads(server);
   const session = new Session(memoryStorage());
   session.set({
     accessToken: ACCESS_TOKEN,
@@ -183,6 +186,19 @@ describe('the hint after a quality fell back', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
     });
+    expect(screen.queryByTestId('player-quality-notice')).toBeNull();
+  });
+
+  it('gives way to the end screen: the hint is not drawn over it', async () => {
+    const ctx = await openedMenu({ episode: true });
+    await pickAndFail(ctx);
+    await screen.findByTestId('player-quality-notice');
+    // The reloaded element is a new one: it has no duration yet.
+    fakeVideo(ctx.video()).duration = 5400;
+    fireEvent.playing(ctx.video());
+    fakeVideo(ctx.video()).currentTime = 5380;
+    fireEvent.timeUpdate(ctx.video());
+    await screen.findByTestId('player-end');
     expect(screen.queryByTestId('player-quality-notice')).toBeNull();
   });
 

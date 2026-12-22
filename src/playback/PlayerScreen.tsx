@@ -44,17 +44,15 @@ import { provenanceLine } from './skip/provenance';
 import { SkipPillButton } from './skip/SkipPill';
 import { useSkipPill } from './skip/useSkipPill';
 import { PlayerSubtitles } from './subtitles/SubtitleOverlay';
-import { autoplayRegion } from './upnext/autoplayRegion';
 import { EndBackdrop } from './upnext/EndBackdrop';
 import { EndScreen } from './upnext/EndScreen';
 import { recordAutoAdvance, resetStillWatchingStreak } from './upnext/stillWatching';
-import { UpNextCard } from './upnext/UpNextCard';
-import { useUpNextCard } from './upnext/useUpNextCard';
 import type { StartIntent } from './resume';
 import { isHlsStream } from './engine/PlayerEngine';
 import { authHeadersFor, mediaUrlWithToken } from './mediaUrl';
 import { getTimeMode } from './timeDisplay';
 import { trackPrefKey, useTrackPrefs, type TrackPrefWriter } from './trackPrefs';
+import { useOnceWhen } from './useOnceWhen';
 import { usePlaybackSession, type PlaybackSession } from './usePlaybackSession';
 import type { Heading, MediaFacts, PreviewFacts, Plan, SessionFailure } from './session/types';
 
@@ -62,8 +60,6 @@ import type { Heading, MediaFacts, PreviewFacts, Plan, SessionFailure } from './
 export const QUALITY_NOTICE_MS = 4_000;
 /** How long the buffering notices ("Quality lowered", "can't go lower") stay on screen. */
 export const BUFFERING_NOTICE_MS = 5_000;
-/** The end screen comes up this long before the end of an episode (the web's post-roll). */
-export const POST_ROLL_SECONDS = 30;
 
 const ROUTE_TEXT: Record<Route, MessageKey> = {
   direct: 'player.info.routeDirect',
@@ -89,7 +85,7 @@ export interface PlayerScreenProps {
   onEnded?: () => void;
   /**
    * Opens another episode (previous or next) in this player's place. `automatic` is set when
-   * nobody asked for it: the countdown of the credits card or the end screen ran out.
+   * nobody asked for it: the countdown of the end screen ran out.
    */
   onEpisode: (episode: { contentId: string; title: string; automatic?: true }) => void;
   /**
@@ -126,6 +122,10 @@ export function PlayerScreen({
   const preferredQuality = profileSettings.values['playback.preferred_quality'];
   const bandwidthCapKbps = profileSettings.values['playback.max_bitrate_kbps'];
   const bufferingMode = profileSettings.values['playback.buffering_quality_mode'];
+  // "Show Next Up": when the end screen of an episode comes. Off: none, and the episode's end
+  // closes the player. On: `nextUpSeconds` before the end (0: only at the end of the stream).
+  const nextUpEnabled = profileSettings.values['playback.next_up_enabled'];
+  const nextUpSeconds = profileSettings.values['playback.next_up_prompt_seconds'];
   // A server whose settings do not know the key runs `always` and gets no buffering fields.
   const bufferingKnown = useServerKnowsSetting('playback.buffering_quality_mode');
   // The fallback for a title whose watch data stores no subtitle settings of its own.
@@ -152,42 +152,33 @@ export function PlayerScreen({
       showForced,
     ],
   );
-  // An episode that played to its end stays on the end screen; anything else leaves, as it did.
+  // An episode that played to its end is the end screen's (or, with Show Next Up off, closes the
+  // player); anything else leaves, as it did.
   const [ended, setEnded] = useState(false);
-  const endsOnScreen = useRef(false);
+  const isEpisode = useRef(false);
   const handleEnded = useCallback(() => {
-    if (endsOnScreen.current) setEnded(true);
+    if (isEpisode.current) setEnded(true);
     else (onEnded ?? onExit)();
   }, [onEnded, onExit]);
   const playback = usePlaybackSession(contentId, intent, handleEnded, profile);
   const { state, stop } = playback;
   const ready = state.kind === 'ready' ? state : null;
   useEffect(() => {
-    endsOnScreen.current = ready?.media.isEpisode === true;
+    isEpisode.current = ready?.media.isEpisode === true;
   });
-  // The end screen: from 30 s before the end, or when the stream ended before that was noticed.
+  // The end screen: from the moment Show Next Up names, or when the stream ended before that was
+  // noticed (which is also the only moment of "At the end").
   const [postRollEntered, setPostRollEntered] = useState(false);
   const enterPostRoll = useCallback(() => setPostRollEntered(true), []);
-  // The 30 s bring the end screen up once at most. The trigger is used up when the viewer went
-  // back from the mini player to the picture, or when the credits card was open as the 30 s began
-  // (the card gives the end screen no room, unlike the web, whose post-roll cancels the card); the
-  // end of the stream still brings the end screen up.
+  // The early moment brings the end screen up once at most: the trigger is used up when the viewer
+  // went back from the mini player to the picture. The end of the stream still brings it up.
   const [triggerUsed, setTriggerUsed] = useState(false);
-  const spendTrigger = useCallback(() => setTriggerUsed(true), []);
-  const postRoll = ended || (postRollEntered && !triggerUsed);
+  const postRoll = (ended && nextUpEnabled) || (postRollEntered && !triggerUsed);
   // The player has its own keys; the wheel would only press Up and Down there. An open menu is a
   // list like any other, and so is the end screen, so the wheel moves their focus while they show.
   const wheelFree = popoverOpen || postRoll;
   useEffect(() => (wheelFree ? undefined : suspendWheel()), [wheelFree]);
-  // The viewer's cancel of the credits card holds for the rest of the episode.
-  const [cancelled, setCancelled] = useState(false);
-  const cancelCard = useCallback(() => setCancelled(true), []);
-  // Going back to the picture also holds the credits card off: it would start the next episode
-  // by itself under a viewer who just chose to keep watching this one.
-  const returnToPicture = useCallback(() => {
-    setTriggerUsed(true);
-    setCancelled(true);
-  }, []);
+  const returnToPicture = useCallback(() => setTriggerUsed(true), []);
   // The next and previous episode, read here so a reloaded stream and the end screen share them.
   const neighbours = useEpisodeNeighbours(
     ready?.media.isEpisode ? ready.media.seriesId : undefined,
@@ -245,9 +236,9 @@ export function PlayerScreen({
   const serverNoticeShown = useServerNoticeShown(playback.serverNotice);
   // A server end that carries nothing to read (no administrator, no message) leaves as Back does.
   const silentEnd = state.kind === 'endedByServer' && !state.admin && state.message === null;
-  useEffect(() => {
-    if (silentEnd) leave();
-  }, [silentEnd, leave]);
+  useOnceWhen(silentEnd, leave);
+  // An episode that ends with Show Next Up off starts nothing and leaves as the end screen's Close does.
+  useOnceWhen(ended && !nextUpEnabled, leave);
 
   if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
 
@@ -335,10 +326,8 @@ export function PlayerScreen({
         neighbours={neighbours}
         postRoll={postRoll}
         ended={ended}
+        nextUpSeconds={nextUpEnabled ? nextUpSeconds : 0}
         onPostRoll={enterPostRoll}
-        onPostRollBlocked={spendTrigger}
-        cardCancelled={cancelled}
-        onCardCancel={cancelCard}
         leave={leave}
         startEpisode={startEpisode}
       />
@@ -383,7 +372,7 @@ export function PlayerScreen({
  * inside the player lands on the picture, whichever layer of the overlay it hit.
  */
 const OWN_CLICK =
-  'button, [role="slider"], .player-popover, .player-info, .player-buffering, .player-upnext, .dialog-backdrop';
+  'button, [role="slider"], .player-popover, .player-info, .player-buffering, .dialog-backdrop';
 
 /** The centred spinner both loading views show, so the hand-over from one to the other is invisible. */
 function LoadingCue() {
@@ -428,10 +417,8 @@ function PlayingView({
   neighbours,
   postRoll,
   ended,
+  nextUpSeconds,
   onPostRoll,
-  onPostRollBlocked,
-  cardCancelled,
-  onCardCancel,
   leave,
   startEpisode,
 }: {
@@ -453,17 +440,14 @@ function PlayingView({
   token: string | undefined;
   playback: PlaybackSession;
   neighbours: EpisodeNeighbours;
-  /** The end screen is up: it has the keys, and the corner card and pills give way. */
+  /** The end screen is up: it has the keys, and the corner pills give way. */
   postRoll: boolean;
   /** The stream has played to its end: the mini player of the end screen fades out. */
   ended: boolean;
-  /** The last 30 s of an episode began. */
+  /** The end screen comes this many seconds before the end; 0: never before the end of the stream. */
+  nextUpSeconds: number;
+  /** The playhead is inside the last `nextUpSeconds` of an episode. */
   onPostRoll(): void;
-  /** The last 30 s began while the credits card was open: the card keeps the screen, no end screen by time. */
-  onPostRollBlocked(): void;
-  /** The viewer cancelled the credits card for this episode. */
-  cardCancelled: boolean;
-  onCardCancel(): void;
   leave(): void;
   /** Stops this session and opens an episode in its place; `byItself` for an automatic start. */
   startEpisode(target: { contentId: string; title: string }, byItself: boolean): void;
@@ -583,26 +567,9 @@ function PlayingView({
     autoSkipCredits: settings.values['playback.auto_skip_credits'],
     seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
   });
-  // The buffering prompt or undo pill takes the skip pill's corner once the skip pill is gone.
-  // The credits card takes the corner from the skip pill, as the web's does, and the end screen
-  // takes everything.
-  const region = useMemo(
-    () => autoplayRegion(previews.segments, duration),
-    [previews.segments, duration],
-  );
-  const card = useUpNextCard({
-    enabled: started && !postRoll && !popoverOpen,
-    region,
-    next: neighbours.next,
-    autoPlay: settings.values['playback.auto_play_next'],
-    position,
-    cancelled: cardCancelled,
-    cancel: onCardCancel,
-    start: (byItself) => {
-      if (neighbours.next) startEpisode(neighbours.next, byItself);
-    },
-  });
-  const skipPill = card.shown || postRoll ? null : skip.pill;
+  // The buffering prompt or undo pill takes the skip pill's corner once the skip pill is gone,
+  // and the end screen takes everything.
+  const skipPill = postRoll ? null : skip.pill;
   // A pill only shows once the profile's values are known, so the two switches are settled here.
   const skipProvenance = skipPill
     ? provenanceLine(
@@ -618,28 +585,24 @@ function PlayingView({
   const bufferingOffer = playback.buffering.offer;
   const bufferingPill = useBufferingPill({
     offer: bufferingOffer,
-    slotFree: started && !skipShowing && !card.shown && !postRoll && !popoverOpen,
+    slotFree: started && !skipShowing && !postRoll && !popoverOpen,
     paused,
     answer: playback.bufferingAnswer,
     shown: playback.bufferingShown,
   });
-  // The last 30 s of an episode bring up the end screen.
+  // The moment Show Next Up names brings up the end screen of an episode; 0 seconds is the end
+  // of the stream alone.
+  const remaining = duration - position;
   const lastStretch =
     media.isEpisode &&
+    nextUpSeconds > 0 &&
     started &&
-    duration > 0 &&
     position > 0 &&
-    duration - position <= POST_ROLL_SECONDS;
-  // The credits card keeps the screen while it is open: its trigger is used up instead.
-  const cardShown = useRef(false);
+    remaining >= 0 &&
+    remaining <= nextUpSeconds;
   useEffect(() => {
-    cardShown.current = card.shown;
-  });
-  useEffect(() => {
-    if (!lastStretch) return;
-    if (cardShown.current) onPostRollBlocked();
-    else onPostRoll();
-  }, [lastStretch, onPostRoll, onPostRollBlocked]);
+    if (lastStretch) onPostRoll();
+  }, [lastStretch, onPostRoll]);
   const controls = usePlayerControls({
     engine,
     started,
@@ -657,16 +620,8 @@ function PlayingView({
     episodes,
     onEpisode: openEpisode,
     panel,
-    pill: card.shown
-      ? {
-          shown: true,
-          // The card holds the focus for its whole countdown.
-          holdsFocus: true,
-          activate: card.activate,
-          dismiss: card.dismiss,
-          move: card.move,
-        }
-      : skipPill !== null || !bufferingPill.visible
+    pill:
+      skipPill !== null || !bufferingPill.visible
         ? {
             shown: skipPill !== null,
             // The skip pill holds the focus for as long as it shows, so OK skips the whole segment.
@@ -943,30 +898,6 @@ function PlayingView({
           onRestore={bufferingPill.restore}
           onFocus={(choice) => {
             bufferingPill.setChoice(choice);
-            controls.setFocus('pill');
-          }}
-        />
-      ) : null}
-      {card.shown && neighbours.next ? (
-        <UpNextCard
-          next={neighbours.next}
-          entry={neighbours.nextEntry}
-          protectStill={
-            neighbours.nextEntry !== null &&
-            protectsEpisodeStill(neighbours.nextEntry, {
-              images: settings.values['catalog.hide_unwatched_episode_images'],
-              overviews: settings.values['catalog.hide_unwatched_episode_overviews'],
-            })
-          }
-          seconds={card.seconds}
-          counting={card.counting}
-          focused={controls.focus === 'pill'}
-          choice={card.choice}
-          raised={controls.visible}
-          onPlay={card.playNow}
-          onCancel={card.cancelCard}
-          onFocus={(choice) => {
-            card.setChoice(choice);
             controls.setFocus('pill');
           }}
         />

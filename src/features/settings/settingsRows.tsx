@@ -5,6 +5,7 @@ import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { bitrateOptions, formatBitrate } from './bitrate';
+import { NEXT_UP_SECONDS, nextUpLabel } from './nextUp';
 import { useProfileSettingWriter } from './profileSettingWriter';
 import type { ProfileSettingKey, SettingValues } from './profileSettings';
 
@@ -202,6 +203,92 @@ export function BitrateRow() {
                   onSelect: () => pick(kbps),
                 }))}
                 initialKey={keyOf(writer.value)}
+                onClose={() => setOpen(false)}
+              />
+            </FocusGroup>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+const NEXT_UP_KEY = 'settings-next-up';
+
+/** Off, or seconds before the end (the stored time may be one the list does not offer). */
+type NextUpChoice = 'off' | number;
+
+/**
+ * "Show Next Up": when the end screen of an episode comes, as one choice over two settings, the
+ * way the web app offers it. Off writes the switch only; a time writes the seconds and then turns
+ * the switch on (where the server has one), and stops after the first write that fails.
+ */
+export function NextUpRow() {
+  const t = useT();
+  const seconds = useProfileSettingWriter('playback.next_up_prompt_seconds');
+  const enabled = useProfileSettingWriter('playback.next_up_enabled');
+  const [open, setOpen] = useState(false);
+  // The second write starts in the same tick the first one ends, so a writer is always saving.
+  const busy = seconds.saving || enabled.saving;
+  const [failed, setFailed] = useState(false);
+  const current: NextUpChoice = enabled.value ? seconds.value : 'off';
+  const label = (choice: NextUpChoice) =>
+    choice === 'off' ? t('settings.off') : nextUpLabel(choice, t);
+  const keyOf = (choice: NextUpChoice) => `${NEXT_UP_KEY}-${choice}`;
+  const options: NextUpChoice[] = [
+    ...(enabled.known ? (['off'] as const) : []),
+    ...NEXT_UP_SECONDS,
+  ];
+  // A stored time the list does not offer marks nothing, and the dialog opens on its first option.
+  const listed = options.find((choice) => choice === current);
+  const pick = (choice: NextUpChoice) => {
+    setOpen(false);
+    void (async () => {
+      let written: boolean;
+      if (choice === 'off') {
+        written = await enabled.save(false);
+      } else {
+        written = await seconds.save(choice);
+        if (written && enabled.known) written = await enabled.save(true);
+      }
+      setFailed(!written);
+    })();
+  };
+  return (
+    <>
+      <Button
+        focusKey={NEXT_UP_KEY}
+        className="settings-link"
+        data-testid={NEXT_UP_KEY}
+        aria-haspopup="dialog"
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) setOpen(true);
+        }}
+      >
+        <span>{t('settings.nextUp.title')}</span>
+        <span className="settings-link-value" data-testid="settings-next-up-value">
+          {label(current)}
+        </span>
+      </Button>
+      <p className="settings-hint">{t('settings.nextUp.hint')}</p>
+      <ScopeLine scope="profile" />
+      {failed ? <SaveFailed /> : null}
+      {open
+        ? createPortal(
+            // Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it.
+            <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
+              <ChoiceDialog
+                testId="settings-next-up-dialog"
+                label={t('settings.nextUp.title')}
+                title={t('settings.nextUp.title')}
+                choices={options.map((choice) => ({
+                  key: keyOf(choice),
+                  label: label(choice),
+                  checked: choice === current,
+                  onSelect: () => pick(choice),
+                }))}
+                initialKey={listed === undefined ? undefined : keyOf(listed)}
                 onClose={() => setOpen(false)}
               />
             </FocusGroup>,

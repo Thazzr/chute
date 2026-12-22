@@ -608,6 +608,7 @@ const PLAYBACK_KEYS = [
   'playback.auto_skip_recap',
   'playback.auto_skip_credits',
   'playback.auto_play_next',
+  'playback.next_up_prompt_seconds',
   'player.video_skip_back_seconds',
   'player.video_skip_forward_seconds',
 ] as const;
@@ -1013,9 +1014,9 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     open();
     await showSection('Playback');
     await screen.findByTestId('settings-autoplay');
-    // Right enters the first row; Down eight times reaches the auto-play row, on its selected pill.
+    // Right enters the first row; Down nine times reaches the auto-play row, on its selected pill.
     await pressKey(KEY.right);
-    for (let i = 0; i < 8; i += 1) await pressKey(KEY.down);
+    for (let i = 0; i < 9; i += 1) await pressKey(KEY.down);
     await waitFor(() =>
       expect(group('settings-autoplay').getByRole('radio', { name: 'On' })).toHaveFocus(),
     );
