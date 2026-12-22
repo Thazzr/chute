@@ -513,8 +513,10 @@
 .home {
   position: relative;
   height: 100%;
-  /* Below the top bar the hero is 520 px high; with a featured carousel it is the web's 66 % of the
-     window, 760 px at most (713 px at 1080 p). It starts at the window's top edge, so it is the
+  /* Below the top bar the hero is 520 px high; with a featured carousel it takes 65 % of the
+     window, 760 px at most (702 px at 1080 p; the web's 66 % is 712.8 px there), because the height
+     must be a whole number of pixels: on a fraction of one the TV draws the picture's bottom edge
+     through the shade as a line (TV 2026-12-22). It starts at the window's top edge, so it is the
      height of the bar taller than that, and its text, buttons and pager stay where they were below
      a bar-high band. While the focus is in the rows the whole stage moves up by the difference to
      520 px, so the visible part of the hero and the rows below it are what they were. */
@@ -526,7 +528,7 @@
 }
 
 .home[data-featured='true'] {
-  --hero-h: calc(max(520px, min(66vh, 760px)) + var(--bar-h));
+  --hero-h: calc(max(520px, min(65vh, 760px)) + var(--bar-h));
   --hero-shift: calc(var(--hero-h) - var(--bar-h) - 520px);
 }
 

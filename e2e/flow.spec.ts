@@ -4697,12 +4697,12 @@ test('Home: the featured carousel turns every 8 s, stands still on its buttons, 
   await expect(page.getByRole('button', { name: 'Mehr Infos' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Diashow pausieren' })).toBeVisible();
 
-  // The hero is 66 % of the window (713 px at 1080 p) below the top bar's 141 px, and it reaches the
-  // top edge behind the bar, so it is 854 px high. The first row shows its title below it, inside
+  // The hero is 65 % of the window (702 px at 1080 p) below the top bar's 141 px, and it reaches the
+  // top edge behind the bar, so it is 843 px high. The first row shows its title below it, inside
   // the safe area.
   const hero = await page.getByTestId('hero').boundingBox();
   expect(hero!.y).toBe(0);
-  expect(hero!.height).toBeCloseTo(712.8 + 141, 0);
+  expect(hero!.height).toBe(843);
   const rowTitle = await page.getByTestId('row-title').first().boundingBox();
   expect(rowTitle!.y).toBeGreaterThanOrEqual(hero!.y + hero!.height - 1);
   expect(rowTitle!.y + rowTitle!.height).toBeLessThanOrEqual(1080 - 54);
@@ -5014,18 +5014,15 @@ test('floating top bar on Home: no band, the hero behind it from the top edge, t
   await expectBarShown(page, true);
   const hero = await at(page.getByTestId('hero'));
   expect(hero.y).toBe(0);
-  expect(hero.height).toBeCloseTo(712.8 + 141, 0);
+  expect(hero.height).toBe(843);
   // The bar's items sit where they did with a band: tabs on the 54 px safe line, 75 px high.
   const tab = await at(page.getByRole('button', { name: 'Start', exact: true }));
   expect([tab.y, tab.height]).toEqual([54, 75]);
   // The hero's text, buttons and pager stay at the screen positions they had below the band.
-  expect((await at(page.getByTestId('hero-title'))).y).toBeCloseTo(557.2, 0);
-  expect((await at(page.getByTestId('hero-synopsis'))).y).toBeCloseTo(687.8, 0);
-  expect((await at(page.getByRole('button', { name: 'Abspielen' }))).y).toBeCloseTo(742.8, 0);
-  expect((await at(page.getByRole('button', { name: 'Diashow pausieren' }))).y).toBeCloseTo(
-    742.8,
-    0,
-  );
+  expect((await at(page.getByTestId('hero-title'))).y).toBeCloseTo(546.4, 0);
+  expect((await at(page.getByTestId('hero-synopsis'))).y).toBeCloseTo(677, 0);
+  expect((await at(page.getByRole('button', { name: 'Abspielen' }))).y).toBeCloseTo(732, 0);
+  expect((await at(page.getByRole('button', { name: 'Diashow pausieren' }))).y).toBeCloseTo(732, 0);
 
   // Down through the carousel's buttons into the rows: the bar leaves with the page, and the
   // focused row stays inside the safe area, with the rows where they were under the band.
