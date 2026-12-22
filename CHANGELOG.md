@@ -7,6 +7,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.7.0] - 2026-12-22
+
+### Added
+
+- **settings**: Marker confidence and source above the skip pill, and the limit learned from buffering with its reset
+- **settings**: Show Next Up decides when the end screen comes, and the card at the credits is gone
+- **settings**: The spoken, metadata and subtitle languages, the subtitle behaviour and forced subtitles
+- **settings**: The app's language comes from the profile, and the TV remembers it per profile
+- **settings**: The Appearance section, and the date format reaches every date the app writes
+- **settings**: Home & Libraries: Home's preferences, and hiding and ordering the libraries
+- **settings**: Connection: a speed test for this TV, and the profile at launch as a row
+
+### Changed
+
+- The TV's connection manager tells Wi-Fi from cable, and what its answer must not be read for
+- **roadmap**: Settings built today are marked as not yet checked on the TV
+- **roadmap**: What the TV walk of the settings showed
+- **roadmap**: The TV walk of Home, the detail pages, the library and the search
+- **roadmap**: The search for a short word matches the web app's
+- **e2e**: The flow tests run in parallel, too
+- **roadmap**: The three findings, the speed test and the launch row walked on the TV
+- What v0.7.0 holds, and what comes next
+- **release**: 0.7.0
+
+### Fixed
+
+- **home**: No line under the hero: its height is a whole number of pixels
+- **nav**: Back lands on the element the page was left from, and the search opens its box sets and people
+
 ## [0.6.1] - 2026-12-22
 
 ### Changed
