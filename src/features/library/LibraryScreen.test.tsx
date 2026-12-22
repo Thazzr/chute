@@ -11,6 +11,7 @@ import { homeSection, primeHomeCapabilities } from '../../test/homeFixtures';
 import { serveLibrary, titles, type LibraryServe } from '../../test/libraryFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
+import { serveSettings } from '../../test/settingsFixtures';
 import { cardFocusKey, gridCardKey } from '../../ui/media';
 import { LibraryScreen, type LibraryScreenProps } from './LibraryScreen';
 import { LibraryMemory } from './libraryMemory';
@@ -107,6 +108,119 @@ const LIBRARIES: LibraryServe = {
     ],
   },
 };
+
+/** Two movie libraries, a series library and a mixed one, with the numeric ids the settings store. */
+const NUMBERED: LibraryServe = {
+  libraries: [
+    library({ id: '1', name: 'Films A', type: 'movies' }),
+    library({ id: '2', name: 'Films B', type: 'movie' }),
+    library({ id: '3', name: 'Shows', type: 'series' }),
+    library({ id: '4', name: 'Both', type: 'mixed' }),
+  ],
+};
+
+describe('the libraries the profile hid and ordered', () => {
+  /** Serves the libraries and the profile's two list settings (both unknown when `values` is null). */
+  function serve(values: Record<string, unknown> | null) {
+    const calls = serveLibrary(server, NUMBERED);
+    if (values) serveSettings(server, { values });
+    else serveSettings(server, { manifestRevision: 0 });
+    return calls;
+  }
+
+  it('offers no hidden library, and shows the first one that is left', async () => {
+    serve({ 'ui.disabled_library_ids': [1] });
+    setup();
+    await screen.findByText('Row 2-rec');
+    expect(pillNames('library-pills')).toEqual(['Films B', 'Both']);
+  });
+
+  it('offers the libraries in the profile’s order, the others after them in the server’s', async () => {
+    serve({ 'ui.library_order': [4, 99, 2] });
+    setup();
+    await screen.findByText('Row 4-rec');
+    expect(pillNames('library-pills')).toEqual(['Both', 'Films B', 'Films A']);
+  });
+
+  it('applies the order to a hidden-free list and leaves the hidden ones out of it', async () => {
+    serve({ 'ui.library_order': [4, 2, 1], 'ui.disabled_library_ids': [2] });
+    setup();
+    await screen.findByText('Row 4-rec');
+    expect(pillNames('library-pills')).toEqual(['Both', 'Films A']);
+  });
+
+  it('says there is no library when every library of the kind is hidden, as for a kind without one', async () => {
+    serve({ 'ui.disabled_library_ids': [1, 2, 4] });
+    setup({ kind: 'movie' });
+    expect(await screen.findByTestId('library-none')).toHaveTextContent(
+      'This profile has no movie library.',
+    );
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('still shows the other kind when only one kind’s libraries are hidden', async () => {
+    serve({ 'ui.disabled_library_ids': [1, 2, 4] });
+    setup({ kind: 'series' });
+    await screen.findByText('Row 3-rec');
+    expect(screen.queryByTestId('library-none')).toBeNull();
+  });
+
+  it('falls back to the first shown library when the remembered one is hidden', async () => {
+    serve({ 'ui.disabled_library_ids': [2] });
+    const memory = new LibraryMemory();
+    memory.selectLibrary('movie', '2');
+    setup({ memory });
+    await screen.findByText('Row 1-rec');
+    expect(screen.getByRole('tab', { name: 'Films A' })).toHaveAttribute('aria-selected', 'true');
+    expect(pillNames('library-pills')).toEqual(['Films A', 'Both']);
+  });
+
+  it('shows every library in the server’s order for a server that does not know the keys', async () => {
+    serve(null);
+    setup();
+    await screen.findByText('Row 1-rec');
+    expect(pillNames('library-pills')).toEqual(['Films A', 'Films B', 'Both']);
+  });
+
+  it('shows every library when the profile stores no list', async () => {
+    serve({});
+    setup();
+    await screen.findByText('Row 1-rec');
+    expect(pillNames('library-pills')).toEqual(['Films A', 'Films B', 'Both']);
+  });
+
+  it('asks for the libraries without include_hidden and filters them itself', async () => {
+    const asked: string[] = [];
+    serveLibrary(server, NUMBERED);
+    server.use(
+      http.get(`${BASE_URL}/api/v2/user/libraries`, ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json({ items: NUMBERED.libraries });
+      }),
+    );
+    serveSettings(server, { values: { 'ui.disabled_library_ids': [1] } });
+    setup();
+    await screen.findByText('Row 2-rec');
+    expect(asked).toEqual(['']);
+    expect(pillNames('library-pills')).toEqual(['Films B', 'Both']);
+  });
+
+  it('waits for the profile’s settings before it shows a library, so a hidden one is never read', async () => {
+    let release!: () => void;
+    const calls = serveLibrary(server, NUMBERED);
+    serveSettings(server, {
+      values: { 'ui.disabled_library_ids': [1] },
+      gate: new Promise<void>((resolve) => (release = resolve)),
+    });
+    setup();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByTestId('library-loading')).toBeInTheDocument();
+    expect(calls.sections).toEqual([]);
+    await act(async () => release());
+    await screen.findByText('Row 2-rec');
+    expect(calls.sections.map((call) => call.id)).toEqual(['2']);
+  });
+});
 
 describe('library pills', () => {
   it('list the libraries of the tab, and a mixed library on both tabs', async () => {

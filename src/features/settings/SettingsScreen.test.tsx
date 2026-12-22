@@ -63,6 +63,14 @@ const APPEARANCE_KEYS = [
   'ui.time_format',
 ] as const;
 
+/** Every key a row of the Home & Libraries section edits. */
+const HOME_KEYS = [
+  'ui.next_up_mode',
+  'ui.next_up_new_releases_first',
+  'home.hide_watched_items',
+  'ui.disabled_library_ids',
+] as const;
+
 /** The manifest revision `setup` moves the Playback keys to, out of its server's reach. */
 const SHIFTED_AT = 30;
 
@@ -76,7 +84,12 @@ async function setup({
   lang,
 }: { values?: Record<string, unknown>; lang?: 'de' } = {}) {
   const onBack = vi.fn();
-  const defs = [...PLAYBACK_KEYS, ...APPEARANCE_KEYS, 'playback.show_marker_confidence'].map(
+  const defs = [
+    ...PLAYBACK_KEYS,
+    ...APPEARANCE_KEYS,
+    ...HOME_KEYS,
+    'playback.show_marker_confidence',
+  ].map(
     (key) => PROFILE_SETTINGS[key as keyof typeof PROFILE_SETTINGS] as { introducedIn: number },
   );
   const before = defs.map((def) => def.introducedIn);
@@ -787,7 +800,7 @@ describe('SettingsScreen subtitle appearance row', () => {
   });
 
   it('shows no Playback section for a server that knows only the subtitle appearance, and the first section has the focus', async () => {
-    await introducedAt([...PLAYBACK_KEYS, ...APPEARANCE_KEYS], 30, async () => {
+    await introducedAt([...PLAYBACK_KEYS, ...APPEARANCE_KEYS, ...HOME_KEYS], 30, async () => {
       serveSettings(server, { manifestRevision: 10 });
       // The screen mounts once the profile's settings are read, as when it opens from Home.
       function AfterSettings() {
@@ -889,7 +902,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
       sectionList()
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Playback', 'Language & Subtitles', 'Appearance', 'This TV']);
+    ).toEqual(['Playback', 'Language & Subtitles', 'Appearance', 'Home & Libraries', 'This TV']);
     const section = within(screen.getByTestId('settings-pane-playback'));
     expect(section.getByRole('heading', { level: 2, name: 'Playback' })).toBeInTheDocument();
     expect(section.getByText('Auto-play next episode')).toBeInTheDocument();
@@ -911,7 +924,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     expect(screen.getByTestId('settings-language').closest('.settings-row')).toHaveTextContent(
       'Applies to this profile on all devices',
     );
-    await waitFor(() => expect(sectionList().getAllByRole('button')).toHaveLength(4));
+    await waitFor(() => expect(sectionList().getAllByRole('button')).toHaveLength(5));
   });
 
   it('reads the effective value: On by default', async () => {

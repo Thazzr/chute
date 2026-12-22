@@ -15,6 +15,7 @@ import { catalogItem, catalogPage, library } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
 import { collectionCard, collectionTab, facets } from '../../test/libraryFixtures';
 import { stubPixelRatio } from '../../test/pixelRatio';
+import { serveSettings } from '../../test/settingsFixtures';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE } from '../../ui/media';
 import { DEFAULT_BROWSE, WATCH_PROBE_GROUPS, type BrowseSelection } from './browse';
@@ -182,7 +183,25 @@ describe('useLibraries', () => {
     expect(seen[0]!.url.search).toBe('');
     expect(seen[0]!.profile).toBe('p1');
     expect(result.current.data?.map((l) => l.id)).toEqual(['a', 'b']);
-    expect(client.getQueryData(['libraries', BASE_URL, 'p1'])).toBe(result.current.data);
+    expect(
+      (client.getQueryData(['libraries', BASE_URL, 'p1']) as { id: string }[]).map((l) => l.id),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('returns the libraries the profile shows in its order, and caches the server’s list whole', async () => {
+    serve('get', '/api/v2/user/libraries', {
+      items: [library({ id: '1' }), library({ id: '2' }), library({ id: '3' })],
+    });
+    serveSettings(server, {
+      values: { 'ui.disabled_library_ids': [1], 'ui.library_order': [3, 2] },
+    });
+    const { wrapper, client } = harness('p1');
+    const { result } = renderHook(() => useLibraries(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.map((l) => l.id)).toEqual(['3', '2']);
+    expect(
+      (client.getQueryData(['libraries', BASE_URL, 'p1']) as { id: string }[]).map((l) => l.id),
+    ).toEqual(['1', '2', '3']);
   });
 
   it('keys a signed-out read with an empty profile', async () => {

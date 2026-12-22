@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useInfiniteQuery, useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
@@ -11,6 +12,8 @@ import {
   WATCH_PROBE_GROUPS,
   type BrowseSelection,
 } from './browse';
+import { useProfileSettings } from '../settings/profileSettings';
+import { arrangedLibraries } from './libraryOrder';
 import type { LetterIndex } from './letterIndex';
 import type { TabKind } from './libraryMemory';
 
@@ -49,12 +52,26 @@ export function isMixed(library: UserLibrary): boolean {
   return MIXED_TYPES.includes(normalised(library));
 }
 
-/** The user's libraries. */
+/**
+ * The libraries the app shows: the server's list without the ones the profile hid, in the order it
+ * chose. The server may list hidden libraries anyway, so the app filters them itself. The read
+ * waits until the profile's settings have answered, so a hidden library is never on show for a
+ * moment.
+ */
 export function useLibraries() {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
+  const { values, known } = useProfileSettings();
+  const hidden = values['ui.disabled_library_ids'];
+  const order = values['ui.library_order'];
+  const select = useCallback(
+    (items: UserLibrary[]) => arrangedLibraries(items, hidden, order),
+    [hidden, order],
+  );
   return useQuery({
     queryKey: ['libraries', baseUrl, profileId],
+    enabled: known,
+    select,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/user/libraries');
       if (!data) throw toApiError(error, response);

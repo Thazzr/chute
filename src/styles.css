@@ -2377,3 +2377,15 @@ html {
 .btn:focus .settings-link-value {
   color: rgba(0, 0, 0, 0.6);
 }
+
+/* The buttons that move a library: an icon in a square 75 px target, dimmed where a press does nothing. */
+.settings-choices .btn.settings-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.settings-choices .btn.settings-icon[aria-disabled='true'] {
+  opacity: 0.4;
+}

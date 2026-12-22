@@ -27,7 +27,15 @@ const SECTIONS: SettingsSectionData[] = [
  */
 let drop: (id: string) => void = () => undefined;
 let arrive: () => void = () => undefined;
-function Harness({ late, onLeave = () => undefined }: { late?: string; onLeave?: () => void }) {
+function Harness({
+  late,
+  onLeave = () => undefined,
+  onShown = () => undefined,
+}: {
+  late?: string;
+  onLeave?: () => void;
+  onShown?: (id: string) => void;
+}) {
   const [gone, setGone] = useState<string | null>(null);
   const [arrived, setArrived] = useState(late === undefined);
   useEffect(() => {
@@ -41,6 +49,7 @@ function Harness({ late, onLeave = () => undefined }: { late?: string; onLeave?:
           (section) => section.id !== gone && (arrived || section.id !== late),
         )}
         onLeave={onLeave}
+        onShown={onShown}
       />
       <Focusable focusKey="outside" className="btn">
         Outside
@@ -99,6 +108,18 @@ describe('SettingsShell opening', () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
     expect(entry('Language & Subtitles')).toHaveFocus();
     expect(marked()).toEqual(['Language & Subtitles']);
+  });
+});
+
+describe('SettingsShell, the section on show', () => {
+  it('tells which section is shown: the first at the start, then each one the focus reaches', async () => {
+    const onShown = vi.fn();
+    renderWithSilo(<Harness onShown={onShown} />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    expect(onShown.mock.calls).toEqual([['playback']]);
+    await pressKey(KEY.down);
+    await waitFor(() => expect(onShown).toHaveBeenLastCalledWith('language'));
+    expect(onShown.mock.calls).toEqual([['playback'], ['language']]);
   });
 });
 

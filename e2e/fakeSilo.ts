@@ -175,6 +175,14 @@ export interface FakeOptions {
    * `autoPlay: false` the profile's auto-play is off.
    */
   upNext?: { autoPlay?: boolean };
+  /**
+   * The server speaks the settings contract and has three libraries: "Movies" (1) and "More
+   * Movies" (2) hold movies, "Shows" (3) holds series. The libraries the profile hid
+   * (`ui.disabled_library_ids`) are left out of the list unless it asks for `include_hidden`, and
+   * the two list settings and the Home preferences hold what was written to them. The library
+   * pages of 1 and 2 answer like the first library's, those of 3 like the series library's.
+   */
+  homeLibraries?: boolean;
   /** Requests to these exact paths are answered with 500 (the error screens and their Retry buttons). */
   failing?: string[];
   /** The device-code sign-in is never approved: the code screen stays (for the reachability audit). */
@@ -393,7 +401,8 @@ export async function startFakeSilo(
     options.subtitles === undefined &&
     options.buffering === undefined &&
     options.badges === undefined &&
-    options.upNext === undefined;
+    options.upNext === undefined &&
+    options.homeLibraries === undefined;
   const crowd = options.crowded
     ? Array.from({ length: 30 }, (_, i) => ({
         content_id: `c${i + 1}`,
@@ -1099,7 +1108,14 @@ export async function startFakeSilo(
         layer?.set(key, value);
         return send(200, { key, scope, value, revision: 1 });
       }
-      switch (`${req.method} ${url.pathname}`) {
+      // The libraries of `homeLibraries` have numeric ids, as the real server's do.
+      const route = options.homeLibraries
+        ? url.pathname.replace(
+            /^\/api\/v2\/library\/([123])\//,
+            (_match, id: string) => `/api/v2/library/lib-${id === '3' ? 2 : 1}/`,
+          )
+        : url.pathname;
+      switch (`${req.method} ${route}`) {
         case 'GET /api/v2/system/info':
           return send(200, { api_major: 2, server_version: 'fake' });
         case 'GET /api/v2/capabilities/metadata-ai':
@@ -1129,17 +1145,21 @@ export async function startFakeSilo(
                     ? (options.spoilers ?? false)
                     : key === 'playback.auto_play_next'
                       ? options.upNext !== undefined && options.upNext.autoPlay !== false
-                      : key === 'playback.next_up_enabled'
-                        ? true
-                        : key === 'playback.next_up_prompt_seconds'
-                          ? 30
-                          : key === 'ui.theme_music_enabled'
-                            ? (options.themeMusic ?? false)
-                            : key === 'playback.buffering_quality_mode'
-                              ? (options.buffering ?? 'always')
-                              : key.startsWith('ui.card_overlays') || key === 'ui.app_language'
-                                ? null
-                                : false,
+                      : key === 'ui.next_up_mode'
+                        ? 'combined'
+                        : key === 'ui.disabled_library_ids' || key === 'ui.library_order'
+                          ? null
+                          : key === 'playback.next_up_enabled'
+                            ? true
+                            : key === 'playback.next_up_prompt_seconds'
+                              ? 30
+                              : key === 'ui.theme_music_enabled'
+                                ? (options.themeMusic ?? false)
+                                : key === 'playback.buffering_quality_mode'
+                                  ? (options.buffering ?? 'always')
+                                  : key.startsWith('ui.card_overlays') || key === 'ui.app_language'
+                                    ? null
+                                    : false,
               source: !effectiveLayer(key)
                 ? 'default'
                 : effectiveLayer(key) === writtenSettings
@@ -1246,13 +1266,28 @@ export async function startFakeSilo(
             accent_color: '#e5a00d',
             storage_available: false,
           });
-        case 'GET /api/v2/user/libraries':
+        case 'GET /api/v2/user/libraries': {
+          if (options.homeLibraries) {
+            const hidden = (writtenSettings.get('ui.disabled_library_ids') ?? []) as number[];
+            const all = [
+              { id: '1', name: 'Movies', type: 'movies' },
+              { id: '2', name: 'More Movies', type: 'movies' },
+              { id: '3', name: 'Shows', type: 'series' },
+            ];
+            return send(200, {
+              items:
+                url.searchParams.get('include_hidden') === 'true'
+                  ? all
+                  : all.filter((library) => !hidden.includes(Number(library.id))),
+            });
+          }
           return send(200, {
             items: [
               { id: 'lib-1', name: 'Movies', type: 'movies' },
               ...(withSeriesLibrary ? [{ id: 'lib-2', name: 'Shows', type: 'series' }] : []),
             ],
           });
+        }
         case 'GET /api/v2/playback/capabilities':
           return send(200, {
             state: 'available',

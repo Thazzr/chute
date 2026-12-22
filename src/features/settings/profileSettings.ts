@@ -4,6 +4,7 @@ import { toApiError } from '../../api/client';
 import { getPlatform } from '../../platform';
 import { useSilo } from '../../app/SiloContext';
 import { DATE_FORMATS } from '../../i18n/dates';
+import { parseLibraryIds } from '../library/libraryOrder';
 import { parseBadgePrefs, type BadgePrefs } from '../../ui/media/badges';
 
 /** One registry entry: its type lives in `parse`, which returns undefined for an unusable value. */
@@ -70,6 +71,16 @@ const oneOf = <V extends string | number>(
   introducedIn,
   default: def,
   parse: (raw) => values.find((value) => value === raw),
+});
+
+/**
+ * A list of library ids (positive integers): the cleaned list when the stored value is one (or the
+ * JSON of one), null when nothing is stored or the value is no list.
+ */
+const libraryIdList = (introducedIn: number): SettingDef<number[] | null> => ({
+  introducedIn,
+  default: null,
+  parse: parseLibraryIds,
 });
 
 /** A nullable language tag: null (no preference) when unset, and for anything that is not a string. */
@@ -181,6 +192,16 @@ export const PROFILE_SETTINGS = {
   // applies); the switch came with manifest revision 8.
   'ui.card_overlays': badgeDocument(1),
   'ui.card_overlays_enabled': optionalBool(8),
+  // Home, which the server builds: how Next Up episodes sit among the rows, whether a show with a
+  // new episode moves to the front, and whether finished titles leave the ordinary rows. The
+  // server's default of the first two can be changed by an administrator, so the registry's value
+  // only stands until the answer arrives.
+  'ui.next_up_mode': oneOf(1, ['combined', 'separate'] as const, 'combined'),
+  'ui.next_up_new_releases_first': bool(18, false),
+  'home.hide_watched_items': bool(12, false),
+  // The libraries the profile hid, and the order it put them in (ids of the app's libraries).
+  'ui.disabled_library_ids': libraryIdList(1),
+  'ui.library_order': libraryIdList(1),
   // The language titles, descriptions and artwork are served in; null = the library's default. The
   // keyword `x-silo-original` stands for each title's original language.
   'catalog.metadata_language': optionalLanguage(1),
@@ -477,15 +498,22 @@ export function hasDeviceScope(key: ProfileSettingKey): key is DeviceSettingKey 
 type ProfileOutranksDeviceKey = 'ui.title_art';
 
 /**
- * The keys whose new value changes what cached reads already hold: watch data carries the
- * per-title audio and subtitle choice, and a catalogue read carries titles in the metadata language.
+ * The keys whose new value (or removal) changes what cached reads already hold: watch data carries
+ * the per-title audio and subtitle choice, a catalogue read carries titles in the metadata
+ * language, and Home's rows are built by the server from the Home preferences and the libraries
+ * the profile shows. `ui.library_order` is not here: the app orders the libraries itself.
  */
-const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
+export const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
   'playback.audio_language',
   'catalog.metadata_language',
   'playback.subtitle_language',
   'playback.subtitle_mode',
   'playback.show_forced_subtitles',
+  // The server builds and orders Home's rows with these three, and Home may hold a hidden library's.
+  'ui.next_up_mode',
+  'ui.next_up_new_releases_first',
+  'home.hide_watched_items',
+  'ui.disabled_library_ids',
 ];
 
 type SettingScope = 'profile' | 'profile_device';
@@ -532,6 +560,22 @@ export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
 }
 
 /**
+ * Reads the effective values again, and resolves once they have answered. A write puts its value
+ * into the cache but not where the value comes from; this brings the sources up to date too.
+ */
+export function useRereadEffectiveSettings() {
+  const { baseUrl, session } = useSilo();
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: ['settings', 'effective', baseUrl, session.get()?.profileId ?? ''],
+      }),
+    [queryClient, baseUrl, session],
+  );
+}
+
+/**
  * Removes the stored value of one setting at `scope`, so what lies under it (the profile's value,
  * or the default) applies again, and reads the effective values anew. A 404 (nothing was stored
  * there) counts as done. Rejects when the delete fails.
@@ -550,6 +594,12 @@ export function useResetProfileSettingAt<S extends SettingScope>(scope: S) {
         },
       });
       if (!response.ok && response.status !== 404) throw toApiError(error, response);
+      // As after a write: what the key shapes in cached reads is read again.
+      if (SHAPES_CACHED_READS.includes(key)) {
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey[0] !== 'settings',
+        });
+      }
       // Resolves once the active reads have answered, so the caller can show the effective value.
       await queryClient.invalidateQueries({
         queryKey: ['settings', 'effective', baseUrl, profileId],

@@ -5,6 +5,7 @@ import type { SetupServer } from 'msw/node';
 import type { components } from '../api/generated/schema';
 import { BUFFERING_FEATURE } from '../playback/session/bufferingQuality';
 import { BASE_URL } from './apiFixtures';
+import { library } from './flowFixtures';
 
 type S = components['schemas'];
 
@@ -16,6 +17,11 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.date_format': 'auto',
   'ui.card_overlays': null,
   'ui.card_overlays_enabled': null,
+  'ui.next_up_mode': 'combined',
+  'ui.next_up_new_releases_first': false,
+  'home.hide_watched_items': false,
+  'ui.disabled_library_ids': null,
+  'ui.library_order': null,
   'catalog.metadata_language': null,
   'catalog.hide_unwatched_episode_images': false,
   'catalog.hide_unwatched_episode_overviews': false,
@@ -74,12 +80,19 @@ export interface SettingsServe {
   /** The reads wait for this before answering, to look at the state while they are in flight. */
   gate?: Promise<void>;
   /** Only the effective values wait for this (the capabilities and the overlay defaults answer at once). */
-  effectiveGate?: Promise<void>;
+  effectiveGate?: Promise<void> | (() => Promise<void> | undefined);
   /** Only the overlay defaults wait for this (the profile's settings answer at once). */
   overlayGate?: Promise<void>;
   /** The server-wide card overlay defaults, or `fail` for a 500. */
   overlayConfig?: Partial<S['OverlayConfig']> | 'fail';
 }
+
+/** The three libraries a server answers with unless a test names its own. */
+export const DEFAULT_LIBRARIES: S['UserLibrary'][] = [
+  library({ id: '1', name: 'Movies', type: 'movies', sort_order: 1 }),
+  library({ id: '2', name: 'More Movies', type: 'movies', sort_order: 2 }),
+  library({ id: '3', name: 'Shows', type: 'series', sort_order: 3 }),
+];
 
 export interface SettingsCalls {
   capabilities: Request[];
@@ -94,6 +107,11 @@ const INTRODUCED_IN: Record<string, number> = {
   'ui.date_format': 1,
   'ui.card_overlays': 1,
   'ui.card_overlays_enabled': 8,
+  'ui.next_up_mode': 1,
+  'ui.next_up_new_releases_first': 18,
+  'home.hide_watched_items': 12,
+  'ui.disabled_library_ids': 1,
+  'ui.library_order': 1,
   'catalog.metadata_language': 1,
   'catalog.hide_unwatched_episode_images': 17,
   'catalog.hide_unwatched_episode_overviews': 17,
@@ -168,7 +186,9 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
     http.get(`${BASE_URL}/api/v2/settings/values/effective`, async ({ request }) => {
       calls.effective.push(request.clone());
       await options.gate;
-      await options.effectiveGate;
+      await (typeof options.effectiveGate === 'function'
+        ? options.effectiveGate()
+        : options.effectiveGate);
       if (options.effective === 'fail') return new HttpResponse(null, { status: 500 });
       const keys = new URL(request.url).searchParams.getAll('keys');
       // One key the manifest does not know fails the whole read, as on the real server.
@@ -196,6 +216,46 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
         revision,
       };
       return HttpResponse.json(body);
+    }),
+  );
+  return calls;
+}
+
+export interface LibraryListServe {
+  /** The libraries in the server's order (`DEFAULT_LIBRARIES` when omitted), or `fail` for a 500. */
+  libraries?: S['UserLibrary'][] | 'fail';
+  /**
+   * The read waits for this before it answers, to look at the state while it loads. A function is
+   * asked at every request, so a test can hold back a later answer only.
+   */
+  gate?: Promise<void> | (() => Promise<void> | undefined);
+}
+
+export interface LibraryListCalls {
+  /** The requests, to see the query they asked with. */
+  requests: Request[];
+  /** The list the next reads answer with, or `fail`; a test may change it between presses. */
+  libraries: S['UserLibrary'][] | 'fail';
+}
+
+/**
+ * Registers the library list the settings read (`include_hidden`), which never leaves a hidden
+ * library out of its answer: it is the settings that ask for the hidden ones too.
+ */
+export function serveLibraryList(
+  server: SetupServer,
+  options: LibraryListServe = {},
+): LibraryListCalls {
+  const calls: LibraryListCalls = {
+    requests: [],
+    libraries: options.libraries ?? DEFAULT_LIBRARIES,
+  };
+  server.use(
+    http.get(`${BASE_URL}/api/v2/user/libraries`, async ({ request }) => {
+      calls.requests.push(request.clone());
+      await (typeof options.gate === 'function' ? options.gate() : options.gate);
+      if (calls.libraries === 'fail') return new HttpResponse(null, { status: 500 });
+      return HttpResponse.json({ items: calls.libraries });
     }),
   );
   return calls;

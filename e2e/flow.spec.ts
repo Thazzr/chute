@@ -905,6 +905,125 @@ test('Settings: the Appearance section writes the title art for this TV, then fo
   await expect(page.getByTestId('episode-meta').first()).toContainText('2008-01-20');
 });
 
+test('Settings: the Home & Libraries section writes the Home preferences and goes back to the default, and hiding and ordering libraries reaches the Movies tab', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, homeLibraries: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+
+  const writes = () =>
+    seen
+      .filter(
+        (e) =>
+          (e.method === 'PUT' || e.method === 'DELETE') &&
+          e.path.startsWith('/api/v2/settings/values/'),
+      )
+      .map(
+        (e) =>
+          `${e.method} ${e.path.replace('/api/v2/settings/values/', '')} ${e.search}${
+            e.method === 'PUT'
+              ? ` ${JSON.stringify((JSON.parse(e.body) as { value: unknown }).value)}`
+              : ''
+          }`,
+      );
+  const focusKey = () => page.locator(':focus').getAttribute('data-focus-key');
+
+  // Down over Wiedergabe, Sprache & Untertitel and Darstellung to Start & Mediatheken.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Start & Mediatheken' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const mode = page.getByTestId('settings-next-up-mode');
+  const modeNote = page.getByTestId('settings-next-up-mode-notice');
+  await expect(mode.getByRole('radio', { name: 'Bei „Weiterschauen“' })).toBeFocused();
+  await expect(modeNote).toHaveText('Es gilt der Standard des Servers (Bei „Weiterschauen“).');
+  await expect(page.getByTestId('settings-next-up-mode-reset')).toHaveCount(0);
+
+  // Separate row: written for the profile, the note goes and the reset row appears.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('settings-next-up-mode-reset')).toBeVisible();
+  await expect(modeNote).toHaveCount(0);
+  await expect(mode.getByRole('radio', { name: 'Eigene Reihe' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(writes()).toEqual(['PUT ui.next_up_mode ?scope=profile "separate"']);
+
+  // Use the server's default: the value goes, the row goes and the focus is on the setting's row.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings-next-up-mode-reset')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('settings-next-up-mode-reset')).toHaveCount(0);
+  await expect(modeNote).toHaveText('Es gilt der Standard des Servers (Bei „Weiterschauen“).');
+  await expect(mode.locator(':focus')).toHaveCount(1);
+  expect(writes().slice(1)).toEqual(['DELETE ui.next_up_mode ?scope=profile']);
+
+  // Down over the other two Home rows reaches the libraries; the first row of that group is the summary.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  // Nothing is hidden: the row is entered on Hide all, the button that does something.
+  expect(await focusKey()).toBe('settings-libraries-all-hide');
+  await expect(page.getByTestId('settings-libraries-summary')).toHaveText(
+    '3 von 3 Mediatheken sichtbar',
+  );
+
+  // Hide the second movie library.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  expect(await focusKey()).toBe('settings-library-2-show');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('settings-library-2-state')).toHaveText('Ausgeblendet');
+  await expect(page.getByTestId('settings-libraries-summary')).toHaveText(
+    '2 von 3 Mediatheken sichtbar',
+  );
+  expect(writes().slice(2)).toEqual(['PUT ui.disabled_library_ids ?scope=profile [2]']);
+
+  // Move the first movie library down: all ids in the new order, and the focus stays on its Down button.
+  await page.keyboard.press('ArrowUp');
+  expect(await focusKey()).toBe('settings-library-1-show');
+  // Up is passed over: the first library cannot move up.
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowRight');
+  expect(await focusKey()).toBe('settings-library-1-down');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('settings-library-1')).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-testid^="settings-library-"][role="group"]')
+        .evaluateAll((groups) => groups.map((group) => group.getAttribute('data-testid'))),
+    )
+    .toEqual(['settings-library-2', 'settings-library-1', 'settings-library-3']);
+  await expect(page.locator('[data-focus-key="settings-library-1-down"]')).toBeFocused();
+  expect(writes().slice(3)).toEqual(['PUT ui.library_order ?scope=profile [2,1,3]']);
+
+  // Leave the settings; the Movies tab offers only the library that is shown (and reads only it).
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Filme', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('library-screen')).toBeVisible();
+  await expect(page.getByTestId('row-title').first()).toBeVisible();
+  await expect(page.getByTestId('library-pills')).toHaveCount(0);
+  const asked = seen.map((e) => e.path);
+  expect(asked).toContain('/api/v2/library/1/sections');
+  expect(asked).not.toContain('/api/v2/library/2/sections');
+  // The list of the settings asked for the hidden libraries too; the app's own list did not.
+  const lists = seen.filter((e) => e.path === '/api/v2/user/libraries').map((e) => e.search);
+  expect(lists).toContain('?include_hidden=true');
+  expect(lists).toContain('');
+});
+
 test('Home: OK on a Continue Watching episode opens its page, OK there resumes, Back returns step by step; the Play key plays the card at once', async ({
   page,
 }) => {
@@ -3248,9 +3367,7 @@ test('Settings: the rows scroll with the focus and back up to the section headin
     page.evaluate<number>(`document.querySelector('.settings-pane').getBoundingClientRect().top`);
 
   // Down to This TV and into its rows, down to the last one: the rows have moved up.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
@@ -3294,9 +3411,7 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
 
   // Right on a section lands on its first row, and on no other element.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();

@@ -114,14 +114,26 @@ describe('the Appearance section', () => {
 
   it('sits between Language & Subtitles and This TV, titled Appearance', async () => {
     await openSection();
-    expect(sections()).toEqual(['Playback', 'Language & Subtitles', 'Appearance', 'This TV']);
+    expect(sections()).toEqual([
+      'Playback',
+      'Language & Subtitles',
+      'Appearance',
+      'Home & Libraries',
+      'This TV',
+    ]);
     expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByTestId('settings-pane-appearance')).toBeInTheDocument();
   });
 
   it('is called Darstellung in German', async () => {
     await openSection({ lang: 'de' });
-    expect(sections()).toEqual(['Wiedergabe', 'Sprache & Untertitel', 'Darstellung', 'Dieser TV']);
+    expect(sections()).toEqual([
+      'Wiedergabe',
+      'Sprache & Untertitel',
+      'Darstellung',
+      'Start & Mediatheken',
+      'Dieser TV',
+    ]);
   });
 
   it('has the groups Title pages, Spoilers, Posters and Date & time, in that order', async () => {

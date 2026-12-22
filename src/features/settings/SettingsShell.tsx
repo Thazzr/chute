@@ -109,10 +109,13 @@ function SectionRows({
 export function SettingsShell({
   sections,
   onLeave,
+  onShown,
 }: {
   sections: readonly SettingsSectionData[];
   /** Back from the section list: leaves the screen. */
   onLeave: () => void;
+  /** Told the id of the section on show, for a section whose data is read only once it is shown. */
+  onShown: (id: string) => void;
 }) {
   const t = useT();
   const visible = sections.filter((section) => section.rows.length > 0);
@@ -122,6 +125,7 @@ export function SettingsShell({
   const missing = !visible.some((section) => section.id === shownId);
   const shown = visible.find((section) => section.id === shownId) ?? first;
   const memory = useRef(new Map<string, string>());
+  useEffect(() => onShown(shown.id), [onShown, shown.id]);
 
   const toList = () => void setFocus(sectionKey(shown.id));
   // Decided from where the focus is when the key is pressed: a render that follows the focus move

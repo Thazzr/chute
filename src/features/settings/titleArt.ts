@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useSilo } from '../../app/SiloContext';
 import {
   useProfileSettings,
+  useRereadEffectiveSettings,
   useResetProfileSettingAt,
   useSetProfileSettingAt,
 } from './profileSettings';
@@ -24,8 +23,6 @@ export type TitleArtStep = 'value' | 'allDevices' | 'reset';
  * the sequence and sets `failed` to the row that was used.
  */
 export function useTitleArtSetting() {
-  const { baseUrl, session } = useSilo();
-  const queryClient = useQueryClient();
   const { values, sources } = useProfileSettings();
   const setProfile = useSetProfileSettingAt('profile');
   const setDevice = useSetProfileSettingAt('profile_device');
@@ -57,10 +54,7 @@ export function useTitleArtSetting() {
   };
 
   /** Resolves once the effective values have been read again, so the rows show what the server holds. */
-  const reread = () =>
-    queryClient.invalidateQueries({
-      queryKey: ['settings', 'effective', baseUrl, session.get()?.profileId ?? ''],
-    });
+  const reread = useRereadEffectiveSettings();
 
   return {
     value,

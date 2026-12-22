@@ -711,6 +711,25 @@ screenTest(
     await expect(page.getByTestId('settings-title-art-reset')).toBeVisible();
   },
 );
+// The libraries group needs the server's three libraries (numeric ids).
+const HOME_LIBRARIES: FakeOptions = { ...RICH, homeLibraries: true };
+screenTest('settings, Home & Libraries section', HOME_LIBRARIES, settingsSection('home'));
+screenTest(
+  'settings, Home & Libraries section with its own values',
+  HOME_LIBRARIES,
+  async (page) => {
+    await settingsSection('home')(page);
+    // OK on Separate row stores a value, and the reset rows join the audit (the second one after
+    // OK on On in its own row).
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-next-up-mode-reset')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-new-episodes-first-reset')).toBeVisible();
+  },
+);
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
   'settings language dialog',

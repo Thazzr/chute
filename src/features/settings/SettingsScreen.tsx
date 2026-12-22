@@ -9,6 +9,25 @@ import {
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
 import { BadgesRow, DateFormatRow } from './AppearanceRows';
+import {
+  NEW_EPISODES_FIRST_KEY,
+  NEW_EPISODES_FIRST_RESET_KEY,
+  NEXT_UP_MODE_KEY,
+  NEXT_UP_MODE_RESET_KEY,
+  NewEpisodesFirstRow,
+  NextUpModeRow,
+} from './HomeRows';
+import {
+  LIBRARIES_ALL_KEY,
+  LIBRARIES_RETRY_KEY,
+  LibrariesAllRow,
+  LibrariesError,
+  LibrariesNone,
+  LibraryRow,
+  LibraryRowSkeleton,
+  libraryKey,
+} from './LibrariesRows';
+import { useLibrarySettings } from './libraries';
 import { LanguageRow } from './LanguageRow';
 import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
@@ -21,6 +40,7 @@ import {
   ScopeLine,
   type Choice,
 } from './settingsRows';
+import { ServerDefaultReset, useServerDefaultSetting } from './serverDefault';
 import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
@@ -78,6 +98,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     badges: useServerKnowsSetting('ui.card_overlays_enabled'),
     dateFormat: useServerKnowsSetting('ui.date_format'),
     timeFormat: useServerKnowsSetting('ui.time_format'),
+    nextUpMode: useServerKnowsSetting('ui.next_up_mode'),
+    newEpisodesFirst: useServerKnowsSetting('ui.next_up_new_releases_first'),
+    hideWatched: useServerKnowsSetting('home.hide_watched_items'),
+    libraries: useServerKnowsSetting('ui.disabled_library_ids'),
   };
   const onOff: Choice<boolean>[] = [
     { value: true, label: t('settings.on') },
@@ -101,6 +125,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     known.buffering && settled && values['playback.buffering_quality_mode'] !== 'never',
   );
   const titleArt = useTitleArtSetting();
+  const nextUpMode = useServerDefaultSetting('ui.next_up_mode');
+  const newEpisodesFirst = useServerDefaultSetting('ui.next_up_new_releases_first');
+  // The libraries are read once their section is on show.
+  const [shownSection, setShownSection] = useState('');
+  const libraries = useLibrarySettings(known.libraries && shownSection === 'home');
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
@@ -484,6 +513,89 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ]),
   ];
 
+  const libraryRows: SettingsRowData[] = libraries.loadFailed
+    ? [
+        {
+          focusKey: LIBRARIES_RETRY_KEY,
+          element: <LibrariesError onRetry={() => void libraries.query.refetch()} />,
+        },
+      ]
+    : libraries.query.isPending
+      ? [1, 2, 3].map((n) => ({
+          focusKey: `settings-libraries-skeleton-${n}`,
+          element: <LibraryRowSkeleton />,
+        }))
+      : libraries.ordered.length === 0
+        ? [{ focusKey: 'settings-libraries-none', element: <LibrariesNone /> }]
+        : [
+            {
+              focusKey: LIBRARIES_ALL_KEY,
+              element: <LibrariesAllRow libraries={libraries} />,
+            },
+            ...libraries.ordered.map((library, index) => ({
+              focusKey: libraryKey(library.id),
+              element: (
+                <LibraryRow
+                  library={library}
+                  index={index}
+                  count={libraries.ordered.length}
+                  libraries={libraries}
+                />
+              ),
+            })),
+          ];
+
+  const homeRows = [
+    ...group('settings.group.home', [
+      known.nextUpMode && {
+        focusKey: NEXT_UP_MODE_KEY,
+        element: <NextUpModeRow setting={nextUpMode} />,
+      },
+      // No source arrives for a key the server does not know, so `stored` alone gates a reset row.
+      nextUpMode.stored && {
+        focusKey: NEXT_UP_MODE_RESET_KEY,
+        element: (
+          <ServerDefaultReset
+            focusKey={NEXT_UP_MODE_RESET_KEY}
+            settingKey={NEXT_UP_MODE_KEY}
+            saving={nextUpMode.saving}
+            failed={nextUpMode.failed === 'reset'}
+            onReset={() => void nextUpMode.reset()}
+          />
+        ),
+      },
+      known.newEpisodesFirst && {
+        focusKey: NEW_EPISODES_FIRST_KEY,
+        element: <NewEpisodesFirstRow setting={newEpisodesFirst} />,
+      },
+      newEpisodesFirst.stored && {
+        focusKey: NEW_EPISODES_FIRST_RESET_KEY,
+        element: (
+          <ServerDefaultReset
+            focusKey={NEW_EPISODES_FIRST_RESET_KEY}
+            settingKey={NEW_EPISODES_FIRST_KEY}
+            saving={newEpisodesFirst.saving}
+            failed={newEpisodesFirst.failed === 'reset'}
+            onReset={() => void newEpisodesFirst.reset()}
+          />
+        ),
+      },
+      known.hideWatched && {
+        focusKey: 'settings-hide-watched',
+        element: (
+          <ProfilePillRow
+            id="settings-hide-watched"
+            settingKey="home.hide_watched_items"
+            title={t('settings.hideWatched.title')}
+            hint={t('settings.hideWatched.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+    ]),
+    ...group('settings.group.libraries', known.libraries ? libraryRows : []),
+  ];
+
   const sections: SettingsSectionData[] = [
     {
       id: 'playback',
@@ -500,12 +612,17 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       title: 'settings.section.appearance',
       rows: appearanceRows,
     },
+    {
+      id: 'home',
+      title: 'settings.section.home',
+      rows: homeRows,
+    },
     { id: 'tv', title: 'settings.section.tv', rows: [timeRow, rewindRow, stillWatchingRow] },
   ];
 
   return (
     <Screen title={t('settings.title')} testId="settings-screen">
-      <SettingsShell sections={sections} onLeave={onBack} />
+      <SettingsShell sections={sections} onLeave={onBack} onShown={setShownSection} />
       {appearanceOpen ? (
         <SubtitleAppearanceDialog onClose={() => setAppearanceOpen(false)} />
       ) : null}

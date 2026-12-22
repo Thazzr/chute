@@ -16,10 +16,13 @@ import {
   keysKnownAt,
   PROFILE_SETTINGS,
   ProfileSettingsSync,
+  SHAPES_CACHED_READS,
   settingValuesFrom,
   useProfileSetting,
   useProfileSettings,
   useResetProfileDeviceSetting,
+  useRereadEffectiveSettings,
+  useResetProfileSettingAt,
   useServerKnowsSetting,
   useSetProfileSettingAt,
 } from './profileSettings';
@@ -193,7 +196,14 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
     expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
     expect(keysKnownAt(24)).toContain('playback.show_marker_source');
-    expect(keysKnownAt(40)).toHaveLength(30);
+    expect(keysKnownAt(11)).not.toContain('home.hide_watched_items');
+    expect(keysKnownAt(12)).toContain('home.hide_watched_items');
+    expect(keysKnownAt(17)).not.toContain('ui.next_up_new_releases_first');
+    expect(keysKnownAt(18)).toContain('ui.next_up_new_releases_first');
+    expect(keysKnownAt(1)).toContain('ui.next_up_mode');
+    expect(keysKnownAt(1)).toContain('ui.disabled_library_ids');
+    expect(keysKnownAt(1)).toContain('ui.library_order');
+    expect(keysKnownAt(40)).toHaveLength(35);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -508,10 +518,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(30);
+    expect(url.searchParams.getAll('keys')).toHaveLength(35);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(30);
+    expect(url.search.match(/keys=/g)).toHaveLength(35);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {
@@ -1146,13 +1156,104 @@ describe('suggested values', () => {
   });
 });
 
+describe('the Home and library settings', () => {
+  it('have the revisions and defaults of the contract', () => {
+    expect(PROFILE_SETTINGS['ui.next_up_mode'].introducedIn).toBe(1);
+    expect(PROFILE_SETTINGS['ui.next_up_mode'].default).toBe('combined');
+    expect(PROFILE_SETTINGS['ui.next_up_new_releases_first'].introducedIn).toBe(18);
+    expect(PROFILE_SETTINGS['ui.next_up_new_releases_first'].default).toBe(false);
+    expect(PROFILE_SETTINGS['home.hide_watched_items'].introducedIn).toBe(12);
+    expect(PROFILE_SETTINGS['home.hide_watched_items'].default).toBe(false);
+    for (const key of ['ui.disabled_library_ids', 'ui.library_order'] as const) {
+      expect(PROFILE_SETTINGS[key].introducedIn).toBe(1);
+      expect(PROFILE_SETTINGS[key].default).toBeNull();
+    }
+  });
+
+  it('read the Next Up mode as one of its two values, and nothing else', () => {
+    const def = PROFILE_SETTINGS['ui.next_up_mode'];
+    expect(def.parse('combined')).toBe('combined');
+    expect(def.parse('separate')).toBe('separate');
+    expect(def.parse('split')).toBeUndefined();
+    expect(def.parse(true)).toBeUndefined();
+  });
+
+  it.each(['ui.next_up_new_releases_first', 'home.hide_watched_items'] as const)(
+    'read %s as a boolean, and nothing else',
+    (key) => {
+      expect(PROFILE_SETTINGS[key].parse(true)).toBe(true);
+      expect(PROFILE_SETTINGS[key].parse(false)).toBe(false);
+      expect(PROFILE_SETTINGS[key].parse('true')).toBeUndefined();
+      expect(PROFILE_SETTINGS[key].parse(null)).toBeUndefined();
+    },
+  );
+
+  it.each(['ui.disabled_library_ids', 'ui.library_order'] as const)(
+    'read %s as a list of positive integers',
+    (key) => {
+      const def = PROFILE_SETTINGS[key];
+      expect(def.parse([3, 1])).toEqual([3, 1]);
+      expect(def.parse('[2,4]')).toEqual([2, 4]);
+      expect(def.parse(null)).toBeNull();
+      expect(def.parse('garbage')).toBeNull();
+      expect(def.parse(7)).toBeNull();
+      expect(def.parse([1, 1.5, 0, -2, 'x', 1, 5])).toEqual([1, 5]);
+    },
+  );
+
+  it('are profile settings only: this TV cannot hold a value of its own', () => {
+    for (const key of [
+      'ui.next_up_mode',
+      'ui.next_up_new_releases_first',
+      'home.hide_watched_items',
+      'ui.disabled_library_ids',
+      'ui.library_order',
+    ] as const) {
+      expect(hasDeviceScope(key)).toBe(false);
+    }
+  });
+
+  it('take the stored value from the effective answer', () => {
+    const values = settingValuesFrom([
+      { key: 'ui.next_up_mode', value: 'separate' },
+      { key: 'ui.next_up_new_releases_first', value: true },
+      { key: 'home.hide_watched_items', value: true },
+      { key: 'ui.disabled_library_ids', value: [2] },
+      { key: 'ui.library_order', value: '[3,2,1]' },
+    ]);
+    expect(values['ui.next_up_mode']).toBe('separate');
+    expect(values['ui.next_up_new_releases_first']).toBe(true);
+    expect(values['home.hide_watched_items']).toBe(true);
+    expect(values['ui.disabled_library_ids']).toEqual([2]);
+    expect(values['ui.library_order']).toEqual([3, 2, 1]);
+  });
+});
+
 describe('a write that changes what cached reads hold', () => {
+  it('lists exactly the keys that change what cached reads hold', () => {
+    expect([...SHAPES_CACHED_READS].sort()).toEqual([
+      'catalog.metadata_language',
+      'home.hide_watched_items',
+      'playback.audio_language',
+      'playback.show_forced_subtitles',
+      'playback.subtitle_language',
+      'playback.subtitle_mode',
+      'ui.disabled_library_ids',
+      'ui.next_up_mode',
+      'ui.next_up_new_releases_first',
+    ]);
+  });
+
   const SHAPING = [
     ['playback.audio_language', 'de'],
     ['catalog.metadata_language', 'de'],
     ['playback.subtitle_language', 'de'],
     ['playback.subtitle_mode', 'always'],
     ['playback.show_forced_subtitles', false],
+    ['ui.next_up_mode', 'separate'],
+    ['ui.next_up_new_releases_first', true],
+    ['home.hide_watched_items', true],
+    ['ui.disabled_library_ids', [2]],
   ] as const;
 
   function Write({ settingKey, value }: { settingKey: string; value: unknown }) {
@@ -1283,5 +1384,105 @@ describe('a write that changes what cached reads hold', () => {
   it('marks nothing for a setting that changes no cached read', async () => {
     const { page } = await writeAndCount('playback.auto_play_next', false);
     expect(page).toBe(0);
+  });
+
+  it('marks nothing for the order of the libraries, which the app applies itself', async () => {
+    const { page } = await writeAndCount('ui.library_order', [2, 1]);
+    expect(page).toBe(0);
+  });
+
+  function Reset({ settingKey }: { settingKey: string }) {
+    const reset = useResetProfileSettingAt('profile');
+    const [done, setDone] = useState(false);
+    return (
+      <>
+        <button
+          onClick={() =>
+            void (reset as (key: string) => Promise<void>)(settingKey)
+              .catch(() => undefined)
+              .then(() => setDone(true))
+          }
+        >
+          reset
+        </button>
+        {done ? <p>done</p> : null}
+      </>
+    );
+  }
+
+  async function resetAndCount(settingKey: string, status = 204) {
+    serveSettings(server);
+    server.use(
+      http.delete(
+        `${BASE_URL}/api/v2/settings/values/:key`,
+        () => new HttpResponse(null, { status }),
+      ),
+    );
+    const queryClient = newQueryClient();
+    queryClient.setDefaultOptions({ queries: { gcTime: Infinity } });
+    renderWithSilo(<Reset settingKey={settingKey} />, { session: sessionOf(), queryClient });
+    expect(await visit(queryClient, ['detail', '1'])).toBe(1);
+    expect(await visit(queryClient, ['settings', 'other'])).toBe(1);
+    fireEvent.click(screen.getByText('reset'));
+    await screen.findByText('done');
+    return {
+      page: await visit(queryClient, ['detail', '1']),
+      settings: await visit(queryClient, ['settings', 'other']),
+    };
+  }
+
+  it.each(SHAPING.map(([key]) => key))(
+    'after %s is reset, a cached page is read again and a settings read is not',
+    async (key) => {
+      const { page, settings } = await resetAndCount(key);
+      expect(page).toBe(1);
+      expect(settings).toBe(0);
+    },
+  );
+
+  it('counts a reset that found nothing (404) as done and reads the pages again', async () => {
+    expect((await resetAndCount('ui.next_up_mode', 404)).page).toBe(1);
+  });
+
+  it('marks nothing when the reset fails', async () => {
+    expect((await resetAndCount('ui.next_up_mode', 500)).page).toBe(0);
+  });
+
+  it('marks nothing when a setting that changes no cached read is reset', async () => {
+    expect((await resetAndCount('playback.auto_play_next')).page).toBe(0);
+  });
+});
+
+describe('useRereadEffectiveSettings', () => {
+  it('resolves only once the effective values have been read again', async () => {
+    const hold: { gate?: Promise<void> } = {};
+    let release!: () => void;
+    const calls = serveSettings(server, { effectiveGate: () => hold.gate });
+    const outcome = { resolved: false };
+    function Probe() {
+      useProfileSettings();
+      const reread = useRereadEffectiveSettings();
+      return (
+        <button
+          onClick={() =>
+            void reread().then(() => {
+              outcome.resolved = true;
+            })
+          }
+        >
+          reread
+        </button>
+      );
+    }
+    renderWithSilo(<Probe />, { session: sessionOf() });
+    await waitFor(() => expect(calls.effective).toHaveLength(1));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    hold.gate = new Promise<void>((resolve) => (release = resolve));
+    fireEvent.click(screen.getByText('reread'));
+    await waitFor(() => expect(calls.effective).toHaveLength(2));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(outcome.resolved).toBe(false);
+    await act(async () => release());
+    await waitFor(() => expect(outcome.resolved).toBe(true));
   });
 });

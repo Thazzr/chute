@@ -1,8 +1,6 @@
-import { useEffect } from 'react';
-import { getCurrentFocusKey, setFocus } from '../../app/nav';
-import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
-import { PillRow, SaveFailed, type Choice } from './settingsRows';
+import { ServerDefaultReset, serverDefaultNote } from './serverDefault';
+import { PillRow, type Choice } from './settingsRows';
 import type { TitleArtSetting } from './titleArt';
 
 export const TITLE_ART_KEY = 'settings-title-art';
@@ -43,9 +41,7 @@ export function TitleArtAllDevicesRow({ titleArt }: { titleArt: TitleArtSetting 
       ? t('settings.titleArt.note.all')
       : titleArt.source === 'profile_device'
         ? t('settings.titleArt.note.own')
-        : t('settings.titleArt.note.default', {
-            value: t(titleArt.value ? 'settings.on' : 'settings.off'),
-          });
+        : serverDefaultNote(t, t(titleArt.value ? 'settings.on' : 'settings.off'));
   return (
     <>
       <PillRow
@@ -66,34 +62,15 @@ export function TitleArtAllDevicesRow({ titleArt }: { titleArt: TitleArtSetting 
   );
 }
 
-/**
- * "Use the server's default", mounted only while a value of the profile or this TV is stored. When
- * it leaves while it holds the focus (the reset worked), the focus goes to the first row of the
- * group, through the queued `setFocus`: the navigation service removes the row's element in a queue
- * of its own, and `moveFocusTo` would run before that.
- */
+/** "Use the server's default", mounted only while a value of the profile or this TV is stored. */
 export function TitleArtResetRow({ titleArt }: { titleArt: TitleArtSetting }) {
-  const t = useT();
-  useEffect(
-    () => () => {
-      if (getCurrentFocusKey() === TITLE_ART_RESET_KEY) void setFocus(TITLE_ART_KEY);
-    },
-    [],
-  );
   return (
-    <>
-      <div className="settings-choices">
-        <Button
-          focusKey={TITLE_ART_RESET_KEY}
-          className="choice settings-pill"
-          data-testid={TITLE_ART_RESET_KEY}
-          aria-disabled={titleArt.saving}
-          onClick={() => void titleArt.resetToDefault()}
-        >
-          {t('settings.titleArt.reset')}
-        </Button>
-      </div>
-      {titleArt.failed === 'reset' ? <SaveFailed /> : null}
-    </>
+    <ServerDefaultReset
+      focusKey={TITLE_ART_RESET_KEY}
+      settingKey={TITLE_ART_KEY}
+      saving={titleArt.saving}
+      failed={titleArt.failed === 'reset'}
+      onReset={() => void titleArt.resetToDefault()}
+    />
   );
 }
