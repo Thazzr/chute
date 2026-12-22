@@ -81,6 +81,34 @@ async function focusReset() {
 }
 
 describe('the learned limit row', () => {
+  it.each([
+    ['YYYY-MM-DD', 'Limited to 4.5 Mbps after buffering on 2026-10-17'],
+    ['DD/MM/YYYY', 'Limited to 4.5 Mbps after buffering on 17 Oct'],
+  ])('writes the date by the date format %s', async (format, text) => {
+    await openPlayback({ values: { 'ui.date_format': format } });
+    await screen.findByTestId('settings-learned-limit');
+    await waitFor(() => expect(title()).toHaveTextContent(text));
+  });
+
+  it.each([
+    ['auto', '2026-12-31T20:00:00.000Z', 'Limited to 4.5 Mbps after buffering on Jan 1'],
+    ['YYYY-MM-DD', '2026-12-31T20:00:00.000Z', 'Limited to 4.5 Mbps after buffering on 2027-01-01'],
+  ])('writes the day and year of this TV’s calendar: %s at %s', async (format, observed, text) => {
+    const before = process.env.TZ;
+    process.env.TZ = 'Pacific/Auckland';
+    try {
+      await openPlayback({
+        values: { 'ui.date_format': format },
+        limit: { kbps: 4567, observed_at: observed },
+      });
+      await screen.findByTestId('settings-learned-limit');
+      await waitFor(() => expect(title()).toHaveTextContent(text));
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
   it('shows under the buffering row, with its text, scope line and a Reset button', async () => {
     await openPlayback();
     await screen.findByTestId('settings-learned-limit');

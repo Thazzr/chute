@@ -11,6 +11,7 @@ import { KEY, pressKey } from '../../test/keys';
 import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { movies, personOf, servePerson, shows, type PersonServe } from '../../test/personFixtures';
 import { stubPixelRatio } from '../../test/pixelRatio';
+import { serveSettings } from '../../test/settingsFixtures';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
@@ -96,6 +97,27 @@ const serveMovies = (n = 3, extra: PersonServe = {}) =>
   servePerson(server, { titles: { video: movies(n), movie: movies(n) }, ...extra });
 const ready = () => screen.findByTestId('person-header');
 const pillNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
+
+describe('PersonScreen: the header dates', () => {
+  it.each([
+    ['YYYY-MM-DD', ['Born 1940-04-25', 'Died 2004-07-01 (age 64)']],
+    ['DD/MM/YYYY', ['Born 25 April 1940', 'Died 1 July 2004 (age 64)']],
+  ])('writes the birth and death dates by the date format %s', async (format, expected) => {
+    serveSettings(server, { values: { 'ui.date_format': format } });
+    serveMovies(2, {
+      person: personOf({ birth_date: '1940-04-25', death_date: '2004-07-01' }),
+    });
+    setup();
+    await ready();
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('person-facts'))
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(expect.arrayContaining(expected)),
+    );
+  });
+});
 
 describe('PersonScreen: the header', () => {
   it('shows the name, the badges and the biography', async () => {

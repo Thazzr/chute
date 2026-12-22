@@ -230,6 +230,16 @@ describe('DetailScreen: the hero of an episode page', () => {
     expect(screen.getByTestId('detail-chips')).toHaveTextContent('58mJan 20, 2008');
   });
 
+  it.each([
+    ['YYYY-MM-DD', '58m2008-01-20'],
+    ['DD/MM/YYYY', '58m20 Jan 2008'],
+  ])('writes the air date chip by the date format %s', async (format, chips) => {
+    serveEpisode({}, { settings: { values: { 'ui.date_format': format } } });
+    setup({ itemId: 'e2' });
+    await ready();
+    await waitFor(() => expect(screen.getByTestId('detail-chips')).toHaveTextContent(chips));
+  });
+
   it('writes the chips the German way', async () => {
     serveEpisode({ versions: [fileVersion({ duration: 3780 })] });
     setup({ itemId: 'e2' }, { lang: 'de' });

@@ -26,19 +26,26 @@ describe('parseDate', () => {
 
 describe('formatDate', () => {
   it('writes the date in long form in the app language', () => {
-    expect(formatDate('1940-04-25', 'en')).toBe('April 25, 1940');
-    expect(formatDate('1940-04-25', 'de')).toBe('25. April 1940');
+    expect(formatDate('1940-04-25', 'en', 'auto')).toBe('April 25, 1940');
+    expect(formatDate('1940-04-25', 'de', 'auto')).toBe('25. April 1940');
+  });
+
+  it('writes the date by the date format', () => {
+    expect(formatDate('1940-04-25', 'en', 'YYYY-MM-DD')).toBe('1940-04-25');
+    expect(formatDate('1940-04-25', 'en', 'DD/MM/YYYY')).toBe('25 April 1940');
+    expect(formatDate('1940-04-25', 'en', 'MM/DD/YYYY')).toBe('April 25, 1940');
+    expect(formatDate('1940-04-25', 'de', 'DD/MM/YYYY')).toBe('25. April 1940');
   });
 
   it('does not shift the day with the machine time zone', () => {
-    expect(formatDate('2004-07-01', 'en')).toBe('July 1, 2004');
-    expect(formatDate('2004-12-31', 'en')).toBe('December 31, 2004');
+    expect(formatDate('2004-07-01', 'en', 'auto')).toBe('July 1, 2004');
+    expect(formatDate('2004-12-31', 'en', 'auto')).toBe('December 31, 2004');
   });
 
   it('is null without a date, and shows text that is not a date as sent', () => {
-    expect(formatDate(undefined, 'en')).toBeNull();
-    expect(formatDate('  ', 'en')).toBeNull();
-    expect(formatDate('around 1940', 'en')).toBe('around 1940');
+    expect(formatDate(undefined, 'en', 'auto')).toBeNull();
+    expect(formatDate('  ', 'en', 'auto')).toBeNull();
+    expect(formatDate('around 1940', 'en', 'auto')).toBe('around 1940');
   });
 });
 
@@ -68,15 +75,27 @@ describe('personFacts', () => {
   const now = new Date(2026, 3, 24); // April 24, 2026: the birthday of April 25 is not reached
 
   it('lists birth, age today and birthplace, in that order', () => {
-    expect(personFacts(personOf(), 'en', en, now)).toEqual([
+    expect(personFacts(personOf(), 'en', 'auto', en, now)).toEqual([
       'Born April 25, 1940',
       '85 years old',
       'Springfield, USA',
     ]);
   });
 
+  it('writes the birth and death dates by the date format', () => {
+    expect(
+      personFacts(
+        personOf({ birth_date: '1940-04-25', death_date: '2004-04-24' }),
+        'en',
+        'YYYY-MM-DD',
+        en,
+        now,
+      ).slice(0, 2),
+    ).toEqual(['Born 1940-04-25', 'Died 2004-04-24 (age 63)']);
+  });
+
   it('writes it in German, too', () => {
-    expect(personFacts(personOf(), 'de', de, now)).toEqual([
+    expect(personFacts(personOf(), 'de', 'auto', de, now)).toEqual([
       'Geboren am 25. April 1940',
       '85 Jahre alt',
       'Springfield, USA',
@@ -87,6 +106,7 @@ describe('personFacts', () => {
     const facts = personFacts(
       personOf({ birth_date: '1940-04-25', death_date: '2004-04-24' }),
       'en',
+      'auto',
       en,
       now,
     );
@@ -95,22 +115,34 @@ describe('personFacts', () => {
       'Died April 24, 2004 (age 63)',
       'Springfield, USA',
     ]);
-    expect(personFacts(personOf({ death_date: '2004-04-25' }), 'de', de, now)[1]).toBe(
+    expect(personFacts(personOf({ death_date: '2004-04-25' }), 'de', 'auto', de, now)[1]).toBe(
       'Gestorben am 25. April 2004 (64 Jahre)',
     );
   });
 
   it('leaves out what is not known', () => {
     expect(
-      personFacts(personOf({ birth_date: undefined, birthplace: undefined }), 'en', en, now),
+      personFacts(
+        personOf({ birth_date: undefined, birthplace: undefined }),
+        'en',
+        'auto',
+        en,
+        now,
+      ),
     ).toEqual([]);
-    expect(personFacts(personOf({ birthplace: '  ' }), 'en', en, now)).toEqual([
+    expect(personFacts(personOf({ birthplace: '  ' }), 'en', 'auto', en, now)).toEqual([
       'Born April 25, 1940',
       '85 years old',
     ]);
     // A death date without a birth date names no age.
     expect(
-      personFacts(personOf({ birth_date: undefined, death_date: '2004-07-01' }), 'en', en, now),
+      personFacts(
+        personOf({ birth_date: undefined, death_date: '2004-07-01' }),
+        'en',
+        'auto',
+        en,
+        now,
+      ),
     ).toEqual(['Died July 1, 2004', 'Springfield, USA']);
   });
 });

@@ -3,6 +3,7 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { getPlatform } from '../../platform';
 import { useSilo } from '../../app/SiloContext';
+import { DATE_FORMATS } from '../../i18n/dates';
 import { parseBadgePrefs, type BadgePrefs } from '../../ui/media/badges';
 
 /** One registry entry: its type lives in `parse`, which returns undefined for an unusable value. */
@@ -174,6 +175,8 @@ export const PROFILE_SETTINGS = {
   'ui.app_language': optionalLanguage(28),
   'ui.title_art': bool(16, true),
   'ui.time_format': oneOf(1, ['auto', '12h', '24h'] as const, 'auto'),
+  // How the app writes a calendar date; profile scope only (see `../../i18n/dates`).
+  'ui.date_format': oneOf(1, DATE_FORMATS, 'auto'),
   // The badges on cards, read only. Null = the profile has no preference (the server's default
   // applies); the switch came with manifest revision 8.
   'ui.card_overlays': badgeDocument(1),
@@ -432,9 +435,14 @@ export function useProfileSetting<K extends ProfileSettingKey>(
   return { value: values[key], known };
 }
 
-/** The keys the contract lets a device override (`profile_device` among their allowed scopes). */
+/**
+ * The keys whose value this TV may hold and which then outranks the profile's (`profile_device`
+ * among their allowed scopes, and the device wins).
+ */
 const DEVICE_SETTING_KEYS = [
   'ui.app_language',
+  'ui.theme_music_enabled',
+  'ui.theme_music_loop',
   'playback.intro_skip_mode',
   'playback.auto_skip_recap',
   'playback.auto_skip_credits',
@@ -462,6 +470,13 @@ export function hasDeviceScope(key: ProfileSettingKey): key is DeviceSettingKey 
 }
 
 /**
+ * `ui.title_art` can be written at `profile_device` too, but there the profile's value outranks
+ * the device's: it is not in `DEVICE_SETTING_KEYS`, so a profile write never clears this TV's
+ * value and `useHoldsDeviceValue` never applies to it (see `titleArt.ts`).
+ */
+type ProfileOutranksDeviceKey = 'ui.title_art';
+
+/**
  * The keys whose new value changes what cached reads already hold: watch data carries the
  * per-title audio and subtitle choice, and a catalogue read carries titles in the metadata language.
  */
@@ -476,7 +491,7 @@ const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
 type SettingScope = 'profile' | 'profile_device';
 /** The keys that can be written at a scope: any at the profile, only the device-scoped ones at a device. */
 type KeyAt<S extends SettingScope> = S extends 'profile_device'
-  ? DeviceSettingKey
+  ? DeviceSettingKey | ProfileOutranksDeviceKey
   : ProfileSettingKey;
 
 /**

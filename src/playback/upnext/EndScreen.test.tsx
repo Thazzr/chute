@@ -163,6 +163,14 @@ async function ready(testId = 'player-end-play') {
 }
 
 describe('the next episode block', () => {
+  it('writes the air date of the next episode by the date format', async () => {
+    setup({ values: { 'ui.date_format': 'YYYY-MM-DD' } });
+    await ready();
+    await waitFor(() =>
+      expect(screen.getByTestId('player-end-meta')).toHaveTextContent('2008-01-27'),
+    );
+  });
+
   it('names the heading, the series, the episode and its facts, with the still and the overview', async () => {
     setup();
     await ready();

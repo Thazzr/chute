@@ -795,6 +795,116 @@ test('Season page to an episode page, its More Episodes row, a sibling and Back 
   await expect(page.getByRole('button', { name: /Episode 1.2/ })).toBeFocused();
 });
 
+test('Settings: the Appearance section writes the title art for this TV, then for every device, and back to the default, and the date format reaches the episode list', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    series: true,
+    seasons: 1,
+    titleArt: true,
+    posters: true,
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+
+  const writes = () =>
+    seen
+      .filter(
+        (e) =>
+          (e.method === 'PUT' || e.method === 'DELETE') &&
+          e.path.startsWith('/api/v2/settings/values/'),
+      )
+      .map(
+        (e) =>
+          `${e.method} ${e.path.replace('/api/v2/settings/values/', '')} ${e.search}${
+            e.method === 'PUT' ? ` ${(JSON.parse(e.body) as { value: unknown }).value}` : ''
+          }`,
+      );
+
+  // Down over Wiedergabe and Sprache & Untertitel to Darstellung; Right enters its first row.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Darstellung' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const titleArt = page.getByTestId('settings-title-art');
+  await expect(titleArt.getByRole('radio', { name: 'An' })).toBeFocused();
+  const note = page.getByTestId('settings-title-art-note');
+  await expect(note).toHaveText('Es gilt der Standard des Servers (An).');
+  await expect(page.getByTestId('settings-title-art-reset')).toHaveCount(0);
+
+  // Off: written for this TV only, the note says so and the reset row appears.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveText(
+    'Gilt nur auf diesem TV. Deine anderen Geräte behalten ihre eigene Wahl.',
+  );
+  await expect(titleArt.getByRole('radio', { name: 'Aus' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(page.getByTestId('settings-title-art-reset')).toBeVisible();
+  expect(writes()).toEqual(['PUT ui.title_art ?scope=profile_device false']);
+
+  // Apply to all devices: the value in effect is written for the profile.
+  await page.keyboard.press('ArrowDown');
+  const all = page.getByTestId('settings-title-art-all');
+  await expect(all.getByRole('radio', { name: 'Aus' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(note).toHaveText(
+    'Gilt auf jedem Gerät dieses Profils. Eine Änderung hier gilt überall.',
+  );
+  expect(writes()).toEqual([
+    'PUT ui.title_art ?scope=profile_device false',
+    'PUT ui.title_art ?scope=profile false',
+  ]);
+
+  // Use the server's default: both values go, the row goes and the focus is on the first row.
+  await page.keyboard.press('ArrowDown');
+  const reset = page.getByTestId('settings-title-art-reset');
+  await expect(reset).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(reset).toHaveCount(0);
+  await expect(note).toHaveText('Es gilt der Standard des Servers (An).');
+  await expect(titleArt.getByRole('radio', { name: 'An' })).toBeFocused();
+  expect(writes().slice(2)).toEqual([
+    'DELETE ui.title_art ?scope=profile_device',
+    'DELETE ui.title_art ?scope=profile',
+  ]);
+
+  // The date format: Year-month-day, written for the profile, and the preview follows.
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
+  const dateFormat = page.getByTestId('settings-date-format');
+  await expect(dateFormat.getByRole('radio', { name: 'Wie der Fernseher' })).toBeFocused();
+  // The preview stands in this row, so it is on screen while the row has the focus.
+  await expect(page.getByTestId('settings-datetime-preview')).toBeInViewport();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(dateFormat.getByRole('radio', { name: 'YYYY-MM-DD' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('settings-datetime-preview')).toHaveText(
+    /^Vorschau: \d{4}-\d{2}-\d{2} · /,
+  );
+  expect(writes().slice(4)).toEqual(['PUT ui.date_format ?scope=profile YYYY-MM-DD']);
+
+  // Back to the list, Back to Home; the series' episode list writes its air dates that way.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible();
+  await page.getByRole('button', { name: /A Show/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('episode-grid')).toBeVisible();
+  await expect(page.getByTestId('episode-meta').first()).toContainText('2008-01-20');
+});
+
 test('Home: OK on a Continue Watching episode opens its page, OK there resumes, Back returns step by step; the Play key plays the card at once', async ({
   page,
 }) => {
@@ -3140,6 +3250,7 @@ test('Settings: the rows scroll with the focus and back up to the section headin
   // Down to This TV and into its rows, down to the last one: the rows have moved up.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
@@ -3183,6 +3294,7 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
 
   // Right on a section lands on its first row, and on no other element.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();

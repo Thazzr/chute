@@ -39,7 +39,7 @@ const t = tFor('en');
 const movieChips = (detail: ItemDetail, tr: typeof t) =>
   detailChips(detail, [], tr, 0, selectedVersion(detail));
 const episodeChipsOf = (detail: ItemDetail, lang: Language, tr: typeof t) =>
-  episodeChips(detail, lang, tr, selectedVersion(detail));
+  episodeChips(detail, lang, 'auto', tr, selectedVersion(detail));
 
 const video = (overrides: object = {}) => ({
   dv_config_present: false,
@@ -786,31 +786,42 @@ describe('an episode card caption', () => {
 
   it('writes the air date and the runtime with two no-break spaces round the dot', () => {
     const both = ep(1, 1, { air_date: '2008-01-20', runtime: 58 });
-    expect(episodeMetaLine(both, 'de', tFor('de'))).toBe(
+    expect(episodeMetaLine(both, 'de', 'auto', tFor('de'))).toBe(
       `20. Jan. 2008${nbsp}${nbsp}·${nbsp}${nbsp}58 Min.`,
     );
-    expect(episodeMetaLine(both, 'en', t)).toBe(`Jan 20, 2008${nbsp}${nbsp}·${nbsp}${nbsp}58m`);
+    expect(episodeMetaLine(both, 'en', 'auto', t)).toBe(
+      `Jan 20, 2008${nbsp}${nbsp}·${nbsp}${nbsp}58m`,
+    );
   });
 
   it('shows the runtime in hours and minutes when it is long', () => {
-    expect(episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 125 }), 'de', tFor('de'))).toBe(
-      '2 Std. 5 Min.',
-    );
+    expect(
+      episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 125 }), 'de', 'auto', tFor('de')),
+    ).toBe('2 Std. 5 Min.');
   });
 
   it('shows either part alone, and nothing when both are missing', () => {
-    expect(episodeMetaLine(ep(1, 1, { air_date: '2008-01-20', runtime: 0 }), 'en', t)).toBe(
+    expect(episodeMetaLine(ep(1, 1, { air_date: '2008-01-20', runtime: 0 }), 'en', 'auto', t)).toBe(
       'Jan 20, 2008',
     );
-    expect(episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 58 }), 'en', t)).toBe('58m');
-    expect(episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 0 }), 'en', t)).toBe('');
+    expect(episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 58 }), 'en', 'auto', t)).toBe(
+      '58m',
+    );
+    expect(episodeMetaLine(ep(1, 1, { air_date: undefined, runtime: 0 }), 'en', 'auto', t)).toBe(
+      '',
+    );
   });
 
   it('keeps the calendar day west of UTC, where local midnight is the day before', () => {
     const before = process.env.TZ;
     process.env.TZ = 'America/Los_Angeles';
     try {
-      const line = episodeMetaLine(ep(1, 1, { air_date: '2008-01-20', runtime: 0 }), 'en', t);
+      const line = episodeMetaLine(
+        ep(1, 1, { air_date: '2008-01-20', runtime: 0 }),
+        'en',
+        'auto',
+        t,
+      );
       expect(line).toBe('Jan 20, 2008');
     } finally {
       if (before === undefined) delete process.env.TZ;
@@ -819,11 +830,32 @@ describe('an episode card caption', () => {
   });
 
   it('trims a date text it cannot read before showing it', () => {
-    expect(episodeMetaLine(ep(1, 1, { air_date: ' soon ', runtime: 0 }), 'en', t)).toBe('soon');
+    expect(episodeMetaLine(ep(1, 1, { air_date: ' soon ', runtime: 0 }), 'en', 'auto', t)).toBe(
+      'soon',
+    );
+  });
+
+  it('writes the air date by the date format', () => {
+    const both = ep(1, 1, { air_date: '2008-01-20', runtime: 58 });
+    expect(episodeMetaLine(both, 'en', 'YYYY-MM-DD', t)).toBe(
+      `2008-01-20${nbsp}${nbsp}·${nbsp}${nbsp}58m`,
+    );
+    expect(episodeMetaLine(both, 'en', 'DD/MM/YYYY', t)).toBe(
+      `20 Jan 2008${nbsp}${nbsp}·${nbsp}${nbsp}58m`,
+    );
+    expect(episodeMetaLine(both, 'en', 'MM/DD/YYYY', t)).toBe(
+      `Jan 20, 2008${nbsp}${nbsp}·${nbsp}${nbsp}58m`,
+    );
+    // The day-first order is English only: German keeps its own.
+    expect(episodeMetaLine(both, 'de', 'DD/MM/YYYY', tFor('de'))).toBe(
+      `20. Jan. 2008${nbsp}${nbsp}·${nbsp}${nbsp}58 Min.`,
+    );
   });
 
   it('shows a date text it cannot read as sent', () => {
-    expect(episodeMetaLine(ep(1, 1, { air_date: '2008', runtime: 0 }), 'en', t)).toBe('2008');
+    expect(episodeMetaLine(ep(1, 1, { air_date: '2008', runtime: 0 }), 'en', 'auto', t)).toBe(
+      '2008',
+    );
   });
 });
 
@@ -840,6 +872,13 @@ describe('episodeChips', () => {
   it('shows the runtime of the selected version, then the air date in the medium format', () => {
     expect(episodeChipsOf(episode(), 'en', t)).toEqual(['58m', 'Jan 20, 2008']);
     expect(episodeChipsOf(episode(), 'de', tFor('de'))).toEqual(['58 Min.', '20. Jan. 2008']);
+  });
+
+  it('writes the air date by the date format', () => {
+    const ep = episode();
+    const sel = selectedVersion(ep);
+    expect(episodeChips(ep, 'en', 'YYYY-MM-DD', t, sel)).toEqual(['58m', '2008-01-20']);
+    expect(episodeChips(ep, 'en', 'DD/MM/YYYY', t, sel)).toEqual(['58m', '20 Jan 2008']);
   });
 
   it('counts hours and minutes from an hour on', () => {
@@ -962,8 +1001,8 @@ describe('the chips and badges follow the version they are given', () => {
     expect(detailChips(movie, [], t, 0, longUhd).at(-1)).toBe('2h 0m');
     expect(detailChips(movie, [], t, 0, shortHd).at(-1)).toBe('1h 0m');
     const episode = itemDetail({ type: 'episode', versions: [shortHd, longUhd] });
-    expect(episodeChips(episode, 'en', t, longUhd)[0]).toBe('2h 0m');
-    expect(episodeChips(episode, 'en', t, shortHd)[0]).toBe('1h 0m');
+    expect(episodeChips(episode, 'en', 'auto', t, longUhd)[0]).toBe('2h 0m');
+    expect(episodeChips(episode, 'en', 'auto', t, shortHd)[0]).toBe('1h 0m');
   });
 
   it("falls back to the item's own runtime when no version is given", () => {

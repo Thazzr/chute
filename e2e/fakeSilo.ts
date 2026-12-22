@@ -376,6 +376,15 @@ export async function startFakeSilo(
     }));
   // The values written for the profile through the settings contract; the effective read answers them.
   const writtenSettings = new Map<string, unknown>();
+  // The values this TV holds of its own (written at `profile_device`). The device's value outranks
+  // the profile's, except for `ui.title_art`, where the profile's wins.
+  const deviceSettings = new Map<string, unknown>();
+  const settingLayer = (key: string) =>
+    key === 'ui.title_art'
+      ? ([writtenSettings, deviceSettings] as const)
+      : ([deviceSettings, writtenSettings] as const);
+  /** The layer whose value is in effect, if any holds one. */
+  const effectiveLayer = (key: string) => settingLayer(key).find((layer) => layer.has(key));
   let learnedLimit = options.learnedLimit ?? false;
   const settingsUnknown =
     options.titleArt === undefined &&
@@ -1074,15 +1083,21 @@ export async function startFakeSilo(
       const settingWrite = /^\/api\/v2\/settings\/values\/([^/]+)$/.exec(url.pathname);
       if (settingWrite && (req.method === 'PUT' || req.method === 'DELETE')) {
         const key = decodeURIComponent(settingWrite[1]!);
-        const atProfile = url.searchParams.get('scope') === 'profile';
+        const scope = url.searchParams.get('scope');
+        const layer =
+          scope === 'profile'
+            ? writtenSettings
+            : scope === 'profile_device'
+              ? deviceSettings
+              : null;
         if (req.method === 'DELETE') {
-          if (atProfile) writtenSettings.delete(key);
+          layer?.delete(key);
           res.writeHead(204, cors);
           return res.end();
         }
         const { value } = JSON.parse(requestBody) as { value: unknown };
-        if (atProfile) writtenSettings.set(key, value);
-        return send(200, { key, scope: 'profile', value, revision: 1 });
+        layer?.set(key, value);
+        return send(200, { key, scope, value, revision: 1 });
       }
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /api/v2/system/info':
@@ -1106,8 +1121,8 @@ export async function startFakeSilo(
           return send(200, {
             items: url.searchParams.getAll('keys').map((key) => ({
               key,
-              value: writtenSettings.has(key)
-                ? writtenSettings.get(key)
+              value: effectiveLayer(key)
+                ? effectiveLayer(key)!.get(key)
                 : key === 'ui.title_art'
                   ? (options.titleArt ?? true)
                   : key.startsWith('catalog.hide_unwatched')
@@ -1125,7 +1140,11 @@ export async function startFakeSilo(
                               : key.startsWith('ui.card_overlays') || key === 'ui.app_language'
                                 ? null
                                 : false,
-              source: writtenSettings.has(key) ? 'profile' : 'default',
+              source: !effectiveLayer(key)
+                ? 'default'
+                : effectiveLayer(key) === writtenSettings
+                  ? 'profile'
+                  : 'profile_device',
               definition_revision: 1,
             })),
             revision: 40,

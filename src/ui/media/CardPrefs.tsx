@@ -20,18 +20,11 @@ interface CardPrefs {
 
 const CardPrefsContext = createContext<CardPrefs | null>(null);
 
-/**
- * The badges the cards draw are null for none: while the profile's settings or the server's
- * defaults are still being read (so no badge flashes up and vanishes), when there is no profile,
- * and when the profile or the server switched them off. A failed read of the defaults leaves the
- * registry's own, like a server without any. The spoiler settings count as off until the server
- * has answered, and when it cannot: the registry default of both keys is off.
- */
-function useCardPrefsValue(): CardPrefs {
+/** The server-wide card overlay defaults, one read for the cards and the settings row. */
+export function useOverlayConfig() {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
-  const { values, known } = useProfileSettings();
-  const config = useQuery({
+  return useQuery({
     queryKey: ['settings', 'overlay-config', baseUrl, profileId],
     enabled: profileId !== '',
     staleTime: ONE_MINUTE,
@@ -42,6 +35,18 @@ function useCardPrefsValue(): CardPrefs {
       return data;
     },
   });
+}
+
+/**
+ * The badges the cards draw are null for none: while the profile's settings or the server's
+ * defaults are still being read (so no badge flashes up and vanishes), when there is no profile,
+ * and when the profile or the server switched them off. A failed read of the defaults leaves the
+ * registry's own, like a server without any. The spoiler settings count as off until the server
+ * has answered, and when it cannot: the registry default of both keys is off.
+ */
+function useCardPrefsValue(): CardPrefs {
+  const { values, known } = useProfileSettings();
+  const config = useOverlayConfig();
   // Without a profile the defaults query is disabled and stays pending, so nothing is drawn.
   const settled = known && !config.isPending;
   const document = values['ui.card_overlays'];

@@ -181,7 +181,7 @@ export function EndScreen(props: Props) {
   };
   const heading =
     settled && !hasNext ? t('player.upNext.headingFinished') : t('player.upNext.heading');
-  const meta = nextEntry ? episodeMetaLine(nextEntry, lang, t) : '';
+  const meta = nextEntry ? episodeMetaLine(nextEntry, lang, values['ui.date_format'], t) : '';
 
   return (
     <SelfFocusing>

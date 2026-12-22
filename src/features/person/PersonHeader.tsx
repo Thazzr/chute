@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
+import { useProfileSetting } from '../settings/profileSettings';
 import { Artwork, useMediaUrl } from '../../ui/media';
 import { initials } from '../detail/info';
 import { personFacts, type Person } from './info';
@@ -70,7 +71,8 @@ export function PersonHeader({
 }) {
   const t = useT();
   const lang = useLanguage();
-  const facts = personFacts(person, lang, t);
+  const dateFormat = useProfileSetting('ui.date_format').value;
+  const facts = personFacts(person, lang, dateFormat, t);
   const bio = person.bio?.trim();
   return (
     <div className="person-header" data-testid="person-header" data-faded={faded}>

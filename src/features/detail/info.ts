@@ -2,6 +2,7 @@
 // credit lines, the quality badges and an episode's progress.
 import type { components } from '../../api/generated/schema';
 import type { Language, MessageKey } from '../../i18n';
+import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
 import { audioCodecBadge, type AudioTrackFormat } from '../../playback/audioLabel';
 import { resumePoint } from '../../playback/resume';
 import { parseDate } from '../person/info';
@@ -102,10 +103,11 @@ export function detailChips(
 export function episodeChips(
   detail: ItemDetail,
   lang: Language,
+  format: DateFormat,
   t: Translate,
   version?: FileVersion,
 ): string[] {
-  return [itemRuntimeChip(detail, version, t), mediumDate(detail.air_date, lang)].filter(
+  return [itemRuntimeChip(detail, version, t), mediumDate(detail.air_date, lang, format)].filter(
     (chip): chip is string => Boolean(chip),
   );
 }
@@ -372,21 +374,20 @@ export function episodeCaptionTitle(episode: Episode, t: Translate): string {
 }
 
 /** "Jan 20, 2008" / "20. Jan. 2008": the web's medium date; text that is not a date shows as sent. */
-function mediumDate(iso: string | undefined, lang: Language): string | null {
+function mediumDate(iso: string | undefined, lang: Language, format: DateFormat): string | null {
   const date = parseDate(iso);
   if (!date) return iso?.trim() || null;
-  // UTC on both sides: a calendar date has no time zone.
-  return new Intl.DateTimeFormat(lang, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(date.year, date.month - 1, date.day)));
+  return formatCalendarDate(date, 'medium', lang, format);
 }
 
 /** The second line of an episode's caption: air date and runtime; either may be missing. */
-export function episodeMetaLine(episode: Episode, lang: Language, t: Translate): string {
-  const parts = [mediumDate(episode.air_date, lang), runtimeChip(episode.runtime, t)];
+export function episodeMetaLine(
+  episode: Episode,
+  lang: Language,
+  format: DateFormat,
+  t: Translate,
+): string {
+  const parts = [mediumDate(episode.air_date, lang, format), runtimeChip(episode.runtime, t)];
   // Two no-break spaces on each side of the dot, as the web sets it.
   return parts.filter(Boolean).join('  ·  ');
 }

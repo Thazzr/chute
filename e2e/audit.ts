@@ -31,7 +31,7 @@ const CARDS_EXPANDED = 4;
 /** A run along a row or down a grid stops here even when the cards go on. */
 const RUN_LIMIT = 60;
 /** The audit of one screen fails when it needs more key presses than this (a runaway walk). */
-const PRESS_LIMIT = 900;
+const PRESS_LIMIT = 1200;
 /** The longest known key path the walk takes from where it stands before it hovers or reloads. */
 const PATH_LIMIT = 6;
 

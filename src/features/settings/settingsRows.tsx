@@ -37,8 +37,8 @@ export interface Choice<V> {
 
 /**
  * One setting as a row of pills. Like the tabs, focus and hover only move the highlight; OK or a
- * click selects and saves at once. A selected value that is not a choice marks no pill; focus then
- * starts on the first. The focus stays on the pill that was pressed. While `busy` (a write runs) a
+ * click selects and saves at once. A selected value that is not a choice (or none) marks no pill; focus
+ * then starts on the first. The focus stays on the pill that was pressed. While `busy` (a write runs) a
  * press does nothing; `failed` adds the line that says the last write did not go through.
  */
 export function PillRow<V extends string | number | boolean>({
@@ -52,18 +52,23 @@ export function PillRow<V extends string | number | boolean>({
   busy = false,
   failed = false,
   notice,
+  noticeTestId,
 }: {
   id: string;
   title: string;
   hint: string;
-  scope: Scope;
+  /** What the row applies to; null for a row that says so in a line of its own. */
+  scope: Scope | null;
   choices: readonly Choice<V>[];
-  selected: V;
+  /** The marked value; null (or one that is no choice) marks no pill. */
+  selected: V | null;
   onPick(value: V): void;
   busy?: boolean;
   failed?: boolean;
   /** A line under the hint, for a state the pills cannot show. */
   notice?: string;
+  /** The test id of the notice line, where the default `<id>-notice` does not fit. */
+  noticeTestId?: string;
 }) {
   const pillKey = (value: V) => `${id}-${String(value)}`;
   const marked = choices.find((choice) => choice.value === selected);
@@ -83,11 +88,11 @@ export function PillRow<V extends string | number | boolean>({
       </p>
       <p className="settings-hint">{hint}</p>
       {notice === undefined ? null : (
-        <p className="settings-hint" data-testid={`${id}-notice`}>
+        <p className="settings-hint" data-testid={noticeTestId ?? `${id}-notice`}>
           {notice}
         </p>
       )}
-      <ScopeLine scope={scope} />
+      {scope === null ? null : <ScopeLine scope={scope} />}
       <FocusGroup
         focusKey={id}
         enterable

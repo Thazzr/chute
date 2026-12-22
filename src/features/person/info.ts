@@ -1,16 +1,11 @@
 // What the person page says about a person, as pure functions: the dates, the age and the count.
 import type { components } from '../../api/generated/schema';
 import type { Language, MessageKey } from '../../i18n';
+import { formatCalendarDate, type CalendarDate, type DateFormat } from '../../i18n/dates';
 
 export type Person = components['schemas']['Person'];
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
-
-interface CalendarDate {
-  year: number;
-  month: number;
-  day: number;
-}
 
 /** "YYYY-MM-DD" as numbers; anything else (a partial or impossible date) is unknown. */
 export function parseDate(iso: string | undefined): CalendarDate | null {
@@ -30,19 +25,17 @@ export function parseDate(iso: string | undefined): CalendarDate | null {
 }
 
 /**
- * The date in long form in the app language ("8. Januar 1935", "January 8, 1935"); null when the
- * server sent none. Text that is not a date is shown as sent rather than dropped.
+ * The date in long form in the app language ("8. Januar 1935", "January 8, 1935") and the profile's
+ * date format; null when the server sent none. Text that is not a date is shown as sent rather than dropped.
  */
-export function formatDate(iso: string | undefined, lang: Language): string | null {
+export function formatDate(
+  iso: string | undefined,
+  lang: Language,
+  format: DateFormat,
+): string | null {
   const date = parseDate(iso);
   if (!date) return iso?.trim() || null;
-  // UTC on both sides: a calendar date has no time zone, and local time could shift the day.
-  return new Intl.DateTimeFormat(lang, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(date.year, date.month - 1, date.day)));
+  return formatCalendarDate(date, 'long', lang, format);
 }
 
 /**
@@ -69,13 +62,14 @@ export function today(now: Date = new Date()): CalendarDate {
 export function personFacts(
   person: Person,
   lang: Language,
+  format: DateFormat,
   t: Translate,
   now: Date = new Date(),
 ): string[] {
   const facts: string[] = [];
-  const born = formatDate(person.birth_date, lang);
+  const born = formatDate(person.birth_date, lang, format);
   if (born) facts.push(t('person.born', { date: born }));
-  const died = formatDate(person.death_date, lang);
+  const died = formatDate(person.death_date, lang, format);
   if (died) {
     const death = parseDate(person.death_date)!;
     const age = ageOn(person.birth_date, death);

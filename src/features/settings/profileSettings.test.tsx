@@ -151,6 +151,35 @@ describe('marker provenance settings', () => {
   });
 });
 
+describe('ui.date_format', () => {
+  const dateFormat = () => JSON.parse(screen.getByTestId('all').textContent!)['ui.date_format'];
+
+  it('is introduced at manifest revision 1 and is a closed set with default auto', () => {
+    expect(keysKnownAt(0)).not.toContain('ui.date_format');
+    expect(keysKnownAt(1)).toContain('ui.date_format');
+    expect(PROFILE_SETTINGS['ui.date_format'].default).toBe('auto');
+    for (const value of ['auto', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']) {
+      expect(PROFILE_SETTINGS['ui.date_format'].parse(value)).toBe(value);
+    }
+    expect(PROFILE_SETTINGS['ui.date_format'].parse('YYYY/MM/DD')).toBeUndefined();
+    expect(PROFILE_SETTINGS['ui.date_format'].parse(1)).toBeUndefined();
+  });
+
+  it('is a profile key only: this TV cannot hold its own value', () => {
+    expect(hasDeviceScope('ui.date_format')).toBe(false);
+  });
+
+  it('reads a stored YYYY-MM-DD as it is, and auto for a value outside the set', async () => {
+    serveSettings(server, { values: { 'ui.date_format': 'YYYY-MM-DD' } });
+    renderWithSilo(<AllValues />, { session: sessionOf() });
+    await waitFor(() => expect(dateFormat()).toBe('YYYY-MM-DD'));
+    cleanup();
+    serveSettings(server, { values: { 'ui.date_format': 'D.M.YYYY' } });
+    renderWithSilo(<AllValues />, { session: sessionOf() });
+    await shows('all', '"ui.date_format":"auto"');
+  });
+});
+
 describe('keysKnownAt', () => {
   it('lists only the keys a manifest revision knows', () => {
     expect(keysKnownAt(0)).toEqual(['playback.auto_skip_intro']);
@@ -164,7 +193,7 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
     expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
     expect(keysKnownAt(24)).toContain('playback.show_marker_source');
-    expect(keysKnownAt(40)).toHaveLength(29);
+    expect(keysKnownAt(40)).toHaveLength(30);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -197,6 +226,39 @@ describe('keysKnownAt', () => {
       'de-AT',
     );
     expect(settingValuesFrom([{ key: 'ui.app_language', value: 5 }])['ui.app_language']).toBeNull();
+  });
+
+  it('lets a device hold its own value of exactly these keys, which then outrank the profile’s', () => {
+    expect(
+      Object.keys(PROFILE_SETTINGS)
+        .filter((key) => hasDeviceScope(key as never))
+        .sort(),
+    ).toEqual([
+      'playback.audio_language',
+      'playback.auto_play_next',
+      'playback.auto_skip_credits',
+      'playback.auto_skip_recap',
+      'playback.buffering_quality_mode',
+      'playback.intro_skip_mode',
+      'playback.max_bitrate_kbps',
+      'playback.next_up_enabled',
+      'playback.next_up_prompt_seconds',
+      'playback.preferred_quality',
+      'playback.show_forced_subtitles',
+      'playback.show_marker_confidence',
+      'playback.show_marker_source',
+      'playback.subtitle_appearance',
+      'playback.subtitle_language',
+      'playback.subtitle_mode',
+      'player.subtitle_sync_ms',
+      'ui.app_language',
+      'ui.theme_music_enabled',
+      'ui.theme_music_loop',
+    ]);
+  });
+
+  it('does not count the title art as a device value: there the profile’s value outranks', () => {
+    expect(hasDeviceScope('ui.title_art')).toBe(false);
   });
 
   it('knows the buffering-quality mode from revision 23 on', () => {
@@ -446,10 +508,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(29);
+    expect(url.searchParams.getAll('keys')).toHaveLength(30);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(29);
+    expect(url.search.match(/keys=/g)).toHaveLength(30);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {

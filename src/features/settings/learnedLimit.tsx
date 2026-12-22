@@ -5,8 +5,10 @@ import { useSilo } from '../../app/SiloContext';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT, type Language } from '../../i18n';
+import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
 import { BUFFERING_FEATURE } from '../../playback/session/bufferingQuality';
 import { formatRateFloored } from './bitrate';
+import { useProfileSetting } from './profileSettings';
 
 /** The Reset button's focus key, which is also the row's key in the section. */
 export const LEARNED_LIMIT_KEY = 'settings-learned-limit';
@@ -51,11 +53,19 @@ export function useLearnedLimit(offered: boolean): LearnedLimit | null {
   return { kbps: connection.data.kbps, observedAt: connection.data.observed_at };
 }
 
-/** Month and day in the app's language ("Oct 17", "17. Okt."); text that is not a date as sent. */
-function shortDate(iso: string, lang: Language): string {
+/**
+ * Month and day in the app's language ("Oct 17", "17. Okt."), or the whole date for the ISO format;
+ * text that is not a date as sent. The day is the one on this TV's calendar.
+ */
+function shortDate(iso: string, lang: Language, format: DateFormat): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(date);
+  return formatCalendarDate(
+    { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() },
+    'short',
+    lang,
+    format,
+  );
 }
 
 /**
@@ -65,6 +75,7 @@ function shortDate(iso: string, lang: Language): string {
 export function LearnedLimitRow({ limit }: { limit: LearnedLimit }) {
   const t = useT();
   const lang = useLanguage();
+  const dateFormat = useProfileSetting('ui.date_format').value;
   const { client, baseUrl, device } = useSilo();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -108,7 +119,7 @@ export function LearnedLimitRow({ limit }: { limit: LearnedLimit }) {
       <p className="settings-name" data-testid="settings-learned-limit-title">
         {t('settings.learnedLimit.title', {
           rate: formatRateFloored(limit.kbps, lang, t),
-          date: shortDate(limit.observedAt, lang),
+          date: shortDate(limit.observedAt, lang, dateFormat),
         })}
       </p>
       {failed ? (

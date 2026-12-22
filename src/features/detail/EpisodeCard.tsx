@@ -1,5 +1,6 @@
 import { CircleCheck } from 'lucide-react';
 import { useLanguage, useT } from '../../i18n';
+import { useProfileSetting } from '../settings/profileSettings';
 import {
   Artwork,
   CardFrame,
@@ -42,6 +43,7 @@ export function EpisodeCard({
 }) {
   const t = useT();
   const lang = useLanguage();
+  const dateFormat = useProfileSetting('ui.date_format').value;
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const progress = episodeProgress(episode);
@@ -100,7 +102,7 @@ export function EpisodeCard({
             ) : null}
           </span>
           <span className="card-sub" data-testid="episode-meta">
-            {episodeMetaLine(episode, lang, t)}
+            {episodeMetaLine(episode, lang, dateFormat, t)}
           </span>
           {protectsEpisodeOverview(episode, spoilers) ? (
             <span

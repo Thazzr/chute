@@ -13,6 +13,7 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.app_language': null,
   'ui.title_art': true,
   'ui.time_format': 'auto',
+  'ui.date_format': 'auto',
   'ui.card_overlays': null,
   'ui.card_overlays_enabled': null,
   'catalog.metadata_language': null,
@@ -66,10 +67,14 @@ export interface SettingsServe {
   suggested?: Record<string, string[]>;
   /** The scope a stored key's value comes from (`profile` for a stored key without an entry here). */
   sources?: Record<string, string>;
+  /** The server's own defaults for these keys, instead of the contract's (an administrator changed them). */
+  defaults?: Record<string, unknown>;
   /** `fail` answers the effective read with a 500. */
   effective?: 'fail';
   /** The reads wait for this before answering, to look at the state while they are in flight. */
   gate?: Promise<void>;
+  /** Only the effective values wait for this (the capabilities and the overlay defaults answer at once). */
+  effectiveGate?: Promise<void>;
   /** Only the overlay defaults wait for this (the profile's settings answer at once). */
   overlayGate?: Promise<void>;
   /** The server-wide card overlay defaults, or `fail` for a 500. */
@@ -86,6 +91,7 @@ const INTRODUCED_IN: Record<string, number> = {
   'ui.app_language': 28,
   'ui.title_art': 16,
   'ui.time_format': 1,
+  'ui.date_format': 1,
   'ui.card_overlays': 1,
   'ui.card_overlays_enabled': 8,
   'catalog.metadata_language': 1,
@@ -162,6 +168,7 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
     http.get(`${BASE_URL}/api/v2/settings/values/effective`, async ({ request }) => {
       calls.effective.push(request.clone());
       await options.gate;
+      await options.effectiveGate;
       if (options.effective === 'fail') return new HttpResponse(null, { status: 500 });
       const keys = new URL(request.url).searchParams.getAll('keys');
       // One key the manifest does not know fails the whole read, as on the real server.
@@ -176,7 +183,11 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
           const stored = options.values !== undefined && key in options.values;
           return {
             key,
-            value: stored ? options.values![key] : SERVER_DEFAULTS[key],
+            value: stored
+              ? options.values![key]
+              : options.defaults && key in options.defaults
+                ? options.defaults[key]
+                : SERVER_DEFAULTS[key],
             source: stored ? (options.sources?.[key] ?? 'profile') : 'default',
             definition_revision: 1,
             ...(options.suggested?.[key] ? { suggested_values: options.suggested[key] } : {}),
@@ -235,6 +246,96 @@ export function serveSettingWrites(
     }),
   );
   return writes;
+}
+
+export interface LayeredSettingWrites extends SettingWrites {
+  /** Every write in the order the server saw it, as "PUT profile_device" or "DELETE profile". */
+  order: string[];
+  /** A delete waits for this before it answers, to look at the state while it runs. */
+  deleteGate?: Promise<void>;
+}
+
+/** The key whose profile value outranks this TV's own one; for every other key the TV's wins. */
+const PROFILE_OUTRANKS_DEVICE = 'ui.title_art';
+
+/**
+ * Serves the settings with a profile layer and a device layer, so a write at either scope shows in
+ * the next read the way the server answers it: the effective value is the outranking layer's, and
+ * its source says which. A delete of a layer that holds nothing answers 404, as the server does.
+ * `layers` is the live state; a test may change it between presses.
+ */
+export function serveLayeredSettings(
+  server: SetupServer,
+  initial: {
+    profile?: Record<string, unknown>;
+    device?: Record<string, unknown>;
+    serve?: SettingsServe;
+  } = {},
+) {
+  const layers = { profile: { ...initial.profile }, device: { ...initial.device } };
+  const values: Record<string, unknown> = {};
+  const sources: Record<string, string> = {};
+  // Read live by the effective answer, so it is refreshed after every write.
+  const sync = () => {
+    for (const key of Object.keys(values)) delete values[key];
+    for (const key of Object.keys(sources)) delete sources[key];
+    const keys = new Set([...Object.keys(layers.profile), ...Object.keys(layers.device)]);
+    for (const key of keys) {
+      const order =
+        key === PROFILE_OUTRANKS_DEVICE
+          ? (['profile', 'device'] as const)
+          : (['device', 'profile'] as const);
+      const layer = order.find((name) => key in layers[name]);
+      if (!layer) continue;
+      values[key] = layers[layer][key];
+      sources[key] = layer === 'profile' ? 'profile' : 'profile_device';
+    }
+  };
+  sync();
+  const calls = serveSettings(server, { ...initial.serve, values, sources });
+  const writes: LayeredSettingWrites = {
+    puts: [],
+    deletes: [],
+    order: [],
+    putStatus: 200,
+    deleteStatus: 204,
+  };
+  const layerOf = (scope: string | null) =>
+    scope === 'profile_device' ? layers.device : layers.profile;
+  server.use(
+    http.put(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) => {
+      const body = (await request.json()) as { value: unknown };
+      const scope = new URL(request.url).searchParams.get('scope');
+      writes.puts.push({ key: String(params.key), scope, value: body.value });
+      writes.order.push(`PUT ${scope}`);
+      await writes.putGate;
+      if (writes.putStatus !== 200) return new HttpResponse(null, { status: writes.putStatus });
+      layerOf(scope)[String(params.key)] = body.value;
+      sync();
+      const answer: S['SettingValue'] = {
+        key: String(params.key),
+        scope: scope === 'profile_device' ? 'profile_device' : 'profile',
+        value: body.value,
+        revision: 1,
+      };
+      return HttpResponse.json(answer);
+    }),
+    http.delete(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) => {
+      const scope = new URL(request.url).searchParams.get('scope');
+      const key = String(params.key);
+      writes.deletes.push({ key, scope });
+      writes.order.push(`DELETE ${scope}`);
+      await writes.deleteGate;
+      if (writes.deleteStatus !== 204)
+        return new HttpResponse(null, { status: writes.deleteStatus });
+      const layer = layerOf(scope);
+      if (!(key in layer)) return new HttpResponse(null, { status: 404 });
+      delete layer[key];
+      sync();
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  return { calls, writes, layers, sync };
 }
 
 export interface LearnedLimitServe {

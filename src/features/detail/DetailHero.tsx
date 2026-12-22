@@ -202,6 +202,7 @@ export function DetailHero({
   const [failed, setFailed] = useState<string | null>(null);
   const logo = url(detail.logo_url);
   const titleArt = useProfileSetting('ui.title_art');
+  const dateFormat = useProfileSetting('ui.date_format').value;
   const hasLogo = logo !== null && failed !== logo;
   // Until the profile's choice is known the logo is neither shown nor requested; its box is
   // reserved (same size) so the page does not jump once the answer arrives.
@@ -211,7 +212,7 @@ export function DetailHero({
   const episode = isEpisodeDetail(detail);
   const { type, name: studio } = kicker(detail, t);
   const chips = episode
-    ? episodeChips(detail, lang, t, version)
+    ? episodeChips(detail, lang, dateFormat, t, version)
     : detailChips(detail, seasons, t, loadedEpisodes, version);
   const badges = qualityBadges(version);
   const ratings = season ? [] : ratingEntries(detail);

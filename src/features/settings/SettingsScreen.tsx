@@ -8,6 +8,7 @@ import {
   getStillWatchingThreshold,
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
+import { BadgesRow, DateFormatRow } from './AppearanceRows';
 import { LanguageRow } from './LanguageRow';
 import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
@@ -23,6 +24,15 @@ import {
 import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
+import {
+  TITLE_ART_ALL_KEY,
+  TITLE_ART_KEY,
+  TITLE_ART_RESET_KEY,
+  TitleArtAllDevicesRow,
+  TitleArtResetRow,
+  TitleArtRow,
+} from './TitleArtRows';
+import { useTitleArtSetting } from './titleArt';
 
 const TIME_TEXT: Record<TimeMode, MessageKey> = {
   combined: 'settings.time.combined',
@@ -60,6 +70,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     nextUp: useServerKnowsSetting('playback.next_up_prompt_seconds'),
     skipBack: useServerKnowsSetting('player.video_skip_back_seconds'),
     skipForward: useServerKnowsSetting('player.video_skip_forward_seconds'),
+    titleArt: useServerKnowsSetting('ui.title_art'),
+    themeMusic: useServerKnowsSetting('ui.theme_music_enabled'),
+    themeMusicLoop: useServerKnowsSetting('ui.theme_music_loop'),
+    spoilerImages: useServerKnowsSetting('catalog.hide_unwatched_episode_images'),
+    spoilerOverviews: useServerKnowsSetting('catalog.hide_unwatched_episode_overviews'),
+    badges: useServerKnowsSetting('ui.card_overlays_enabled'),
+    dateFormat: useServerKnowsSetting('ui.date_format'),
+    timeFormat: useServerKnowsSetting('ui.time_format'),
   };
   const onOff: Choice<boolean>[] = [
     { value: true, label: t('settings.on') },
@@ -82,6 +100,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const learnedLimit = useLearnedLimit(
     known.buffering && settled && values['playback.buffering_quality_mode'] !== 'never',
   );
+  const titleArt = useTitleArtSetting();
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
@@ -374,6 +393,97 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ]),
   ];
 
+  const appearanceRows = [
+    ...group('settings.group.titlePages', [
+      known.titleArt && {
+        focusKey: TITLE_ART_KEY,
+        element: <TitleArtRow titleArt={titleArt} />,
+      },
+      known.titleArt && {
+        focusKey: TITLE_ART_ALL_KEY,
+        element: <TitleArtAllDevicesRow titleArt={titleArt} />,
+      },
+      // No source arrives for a key the server does not know, so `source` alone gates this row.
+      titleArt.source !== 'default' && {
+        focusKey: TITLE_ART_RESET_KEY,
+        element: <TitleArtResetRow titleArt={titleArt} />,
+      },
+      known.themeMusic && {
+        focusKey: 'settings-theme-music',
+        element: (
+          <ProfilePillRow
+            id="settings-theme-music"
+            settingKey="ui.theme_music_enabled"
+            title={t('settings.themeMusic.title')}
+            hint={t('settings.themeMusic.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+      // Shown while theme music is off, too, as the web app does.
+      known.themeMusicLoop && {
+        focusKey: 'settings-theme-music-loop',
+        element: (
+          <ProfilePillRow
+            id="settings-theme-music-loop"
+            settingKey="ui.theme_music_loop"
+            title={t('settings.themeMusicLoop.title')}
+            hint={t('settings.themeMusicLoop.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+    ]),
+    ...group('settings.group.spoilers', [
+      known.spoilerImages && {
+        focusKey: 'settings-spoiler-images',
+        element: (
+          <ProfilePillRow
+            id="settings-spoiler-images"
+            settingKey="catalog.hide_unwatched_episode_images"
+            title={t('settings.spoilerImages.title')}
+            hint={t('settings.spoilerImages.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+      known.spoilerOverviews && {
+        focusKey: 'settings-spoiler-overviews',
+        element: (
+          <ProfilePillRow
+            id="settings-spoiler-overviews"
+            settingKey="catalog.hide_unwatched_episode_overviews"
+            title={t('settings.spoilerOverviews.title')}
+            hint={t('settings.spoilerOverviews.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+    ]),
+    ...group('settings.group.posters', [
+      known.badges && { focusKey: 'settings-badges', element: <BadgesRow /> },
+    ]),
+    ...group('settings.group.dateTime', [
+      known.dateFormat && { focusKey: 'settings-date-format', element: <DateFormatRow /> },
+      known.timeFormat && {
+        focusKey: 'settings-time-format',
+        element: (
+          <ProfilePillRow
+            id="settings-time-format"
+            settingKey="ui.time_format"
+            title={t('settings.timeFormat.title')}
+            hint={t('settings.timeFormat.hint')}
+            choices={[
+              { value: 'auto', label: t('settings.format.auto') },
+              { value: '12h', label: t('settings.timeFormat.h12') },
+              { value: '24h', label: t('settings.timeFormat.h24') },
+            ]}
+          />
+        ),
+      },
+    ]),
+  ];
+
   const sections: SettingsSectionData[] = [
     {
       id: 'playback',
@@ -384,6 +494,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       id: 'language',
       title: 'settings.section.language',
       rows: languageRows,
+    },
+    {
+      id: 'appearance',
+      title: 'settings.section.appearance',
+      rows: appearanceRows,
     },
     { id: 'tv', title: 'settings.section.tv', rows: [timeRow, rewindRow, stillWatchingRow] },
   ];

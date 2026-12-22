@@ -387,6 +387,16 @@ describe('DetailScreen: the episode grid of a season page', () => {
     expect(screen.getAllByTestId('episode-synopsis')[1]).toHaveTextContent('Synopsis of 1.2.');
   });
 
+  it.each([
+    ['YYYY-MM-DD', '2008-01-20\u00a0\u00a0·\u00a0\u00a045m'],
+    ['DD/MM/YYYY', '20 Jan 2008\u00a0\u00a0·\u00a0\u00a045m'],
+  ])('writes the air date by the date format %s', async (format, line) => {
+    serveSeason({}, { settings: { values: { 'ui.date_format': format } } });
+    setup({ itemId: 'season-1' });
+    await grid();
+    await waitFor(() => expect(screen.getAllByTestId('episode-meta')[0]?.textContent).toBe(line));
+  });
+
   it('writes the code and the date in German', async () => {
     serveSeason();
     setup({ itemId: 'season-1' }, { lang: 'de' });

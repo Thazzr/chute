@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { BadgesRow } from '../../features/settings/AppearanceRows';
 import { renderWithSilo } from '../../test/renderFlow';
-import { serveSettings } from '../../test/settingsFixtures';
+import { serveLayeredSettings, serveSettings } from '../../test/settingsFixtures';
 import { holdAnswers, signedInSession, spoilerValues } from '../../test/spoilerFixtures';
 import { useCardBadgePrefs, useSpoilerSettings } from './CardPrefs';
 import type { SpoilerSettings } from './spoilers';
@@ -35,6 +36,28 @@ describe('the card preferences', () => {
     await release();
     await waitFor(() => expect(screen.getByTestId('badges')).toHaveTextContent('some'));
     expect(seen[seen.length - 1]).toBe(before);
+  });
+
+  it('follows the badges switch of the settings row, which reads the same overlay defaults', async () => {
+    const { calls, writes } = serveLayeredSettings(server);
+    renderWithSilo(
+      <>
+        <Probe onSpoilers={() => undefined} />
+        <BadgesRow />
+      </>,
+      { session: signedInSession() },
+    );
+    await waitFor(() => expect(screen.getByTestId('badges')).toHaveTextContent('some'));
+    const switchOff = within(screen.getByTestId('settings-badges')).getByRole('radio', {
+      name: 'Off',
+    });
+    fireEvent.click(switchOff);
+    await waitFor(() => expect(screen.getByTestId('badges')).toHaveTextContent('none'));
+    expect(writes.puts).toEqual([
+      { key: 'ui.card_overlays_enabled', scope: 'profile', value: false },
+    ]);
+    // One read of the defaults serves the cards and the row.
+    expect(calls.overlayConfig).toHaveLength(1);
   });
 
   it('refuses to work without its provider, so a card never reads the settings by itself', () => {

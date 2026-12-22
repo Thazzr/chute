@@ -699,6 +699,18 @@ screenTest(
   settingsSection('playback'),
 );
 screenTest('settings, language section', RICH, settingsSection('language'));
+screenTest('settings, appearance section', RICH, settingsSection('appearance'));
+screenTest(
+  'settings, appearance section with its own title art value',
+  { ...RICH, titleArt: true },
+  async (page) => {
+    await settingsSection('appearance')(page);
+    // OK on Off writes this TV's value, and the reset row joins the audit.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-title-art-reset')).toBeVisible();
+  },
+);
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
   'settings language dialog',
