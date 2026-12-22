@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { Fragment, useCallback, useEffect } from 'react';
 import { Play, X } from 'lucide-react';
 import {
   FocusGroup,
@@ -29,11 +29,11 @@ import {
   type CatalogItem,
   type CardContext,
 } from '../../ui/media';
-import { episodeMetaLine } from '../../features/detail/info';
 import { useProfileSettingWriter } from '../../features/settings/profileSettingWriter';
 import { useProfileSettings } from '../../features/settings/profileSettings';
+import type { EpisodeRef } from '../episodes/neighbours';
 import type { EpisodeNeighbours } from '../episodes/useEpisodeNeighbours';
-import { episodeLine } from './episodeLine';
+import { episodeLine, episodeMetaParts } from './episodeLine';
 import { isStillWatchingGated } from './stillWatching';
 import { useCountdown } from './useCountdown';
 import { useOnDeck } from './useOnDeck';
@@ -54,18 +54,22 @@ const ON_DECK_ROW = 'player-end-ondeck';
  * by the same amount.
  */
 const ROW_INSET = 12;
-/** Three cards of 240 px with 16 px between them fit the column; src/styles.css draws the same numbers. */
+/**
+ * Three cards of 204 px with 14 px between them fill the column's 640 px (the row has ROW_INSET of
+ * room on both sides); src/styles.css draws the same numbers.
+ */
 const ROW_CARDS = {
-  width: 240,
-  height: 135,
+  width: 204,
+  height: 115,
   captionOffset: 14,
-  captionHeight: 83,
-  gap: 16,
+  captionHeight: 78,
+  gap: 14,
 };
 const ROW_VISIBLE_CARDS = 3;
 
 const contentId = (item: CatalogItem) => item.content_id;
 
+/** The ring is drawn in a 64 px box and shown at 40 px. */
 const RING_RADIUS = 28;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
@@ -181,7 +185,7 @@ export function EndScreen(props: Props) {
   };
   const heading =
     settled && !hasNext ? t('player.upNext.headingFinished') : t('player.upNext.heading');
-  const meta = nextEntry ? episodeMetaLine(nextEntry, lang, values['ui.date_format'], t) : '';
+  const meta = nextEntry ? episodeMetaParts(nextEntry, lang, values['ui.date_format'], t) : [];
 
   return (
     <SelfFocusing>
@@ -238,12 +242,17 @@ export function EndScreen(props: Props) {
                         {seriesTitle}
                       </p>
                     ) : null}
-                    <p className="player-end-episode" data-testid="player-end-episode">
-                      {episodeLine(next, t)}
-                    </p>
-                    {meta !== '' ? (
+                    <EpisodeName episode={next} />
+                    {meta.length > 0 ? (
                       <p className="player-end-meta" data-testid="player-end-meta">
-                        {meta}
+                        {meta.map((part, index) => (
+                          <Fragment key={index}>
+                            {index > 0 ? (
+                              <span className="player-end-dot" aria-hidden="true" />
+                            ) : null}
+                            {part}
+                          </Fragment>
+                        ))}
                       </p>
                     ) : null}
                     {nextEntry?.overview && !protectsEpisodeOverview(nextEntry, spoilers) ? (
@@ -261,15 +270,15 @@ export function EndScreen(props: Props) {
                     onClick={playNext}
                   >
                     <Play size={36} fill="currentColor" strokeWidth={0} aria-hidden="true" />
-                    {t('player.upNext.playNow')}
+                    {t('player.upNext.playNext')}
                   </Focusable>
                   {armed ? (
                     <div className="player-end-countdown" data-testid="player-end-countdown">
                       {ended ? (
                         <>
                           <svg
-                            width="64"
-                            height="64"
+                            width="40"
+                            height="40"
                             viewBox="0 0 64 64"
                             className="player-end-ring"
                             aria-hidden="true"
@@ -290,12 +299,12 @@ export function EndScreen(props: Props) {
                               strokeDashoffset={RING_LENGTH * (1 - seconds / UP_NEXT_SECONDS)}
                             />
                           </svg>
-                          <span data-testid="player-end-startsin">
+                          <span className="player-end-startsin" data-testid="player-end-startsin">
                             {t('player.upNext.startsIn', { seconds })}
                           </span>
                         </>
                       ) : (
-                        <span data-testid="player-end-waits">
+                        <span className="player-end-note" data-testid="player-end-waits">
                           {t('player.upNext.startsAfterCredits')}
                         </span>
                       )}
@@ -325,7 +334,13 @@ export function EndScreen(props: Props) {
                     ? t('player.upNext.finishedSeries', { series: seriesTitle })
                     : t('player.upNext.endOfPlayback')}
                 </p>
-                <p className="player-end-meta">{t('player.upNext.noMoreEpisodes')}</p>
+                <p className="player-end-meta" data-testid="player-end-hint">
+                  {t(
+                    onDeck.items.length > 0
+                      ? 'player.upNext.noMoreEpisodesPick'
+                      : 'player.upNext.noMoreEpisodes',
+                  )}
+                </p>
                 <Focusable
                   focusKey={END_BACK_KEY}
                   className="player-end-play"
@@ -375,7 +390,7 @@ function OnDeckRow({
         onFocused={ctx.onFocused}
         onOpen={onPlayItem}
         onPlay={onPlayItem}
-        badges={false}
+        onDeck
       />
     ),
     [onPlayItem],
@@ -395,5 +410,26 @@ function OnDeckRow({
         inset={ROW_INSET}
       />
     </div>
+  );
+}
+
+/** The next episode's name: the code, dimmed, a dot, and the title in bold; the code alone without a title. */
+function EpisodeName({ episode }: { episode: EpisodeRef }) {
+  const t = useT();
+  const { code, title } = episodeLine(episode, t);
+  return (
+    <p className="player-end-episode" data-testid="player-end-episode">
+      <span className="player-end-code" data-testid="player-end-code">
+        {code}
+      </span>
+      {title ? (
+        <>
+          <span className="player-end-dot" aria-hidden="true" />
+          <span className="player-end-title" data-testid="player-end-title">
+            {title}
+          </span>
+        </>
+      ) : null}
+    </p>
   );
 }

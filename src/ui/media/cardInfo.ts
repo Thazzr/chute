@@ -133,6 +133,28 @@ export function wideCaption(
   return { episode, status: t('card.wide.minutesLeft', { minutes: Math.round(left / 60) }) };
 }
 
+/**
+ * The lines under a card of the end screen's On Deck row, in the web's wording: `episode` is
+ * "S1:E4 · Episode title" (the code alone when the card's title is the episode's own), `status` the
+ * minutes left ("9 min left"), left out at 0 minutes and while the length is not known.
+ */
+export function onDeckCaption(
+  item: CatalogItem,
+  t: Translate,
+): { episode: string | null; status: string | null } {
+  let episode: string | null = null;
+  if (item.season_number !== undefined && item.episode_number !== undefined) {
+    const code = t('card.onDeck.code', {
+      season: item.season_number,
+      episode: item.episode_number,
+    });
+    episode = item.series_title && item.title ? `${code} · ${item.title}` : code;
+  }
+  const total = item.duration_seconds ?? (item.runtime ? item.runtime * 60 : 0);
+  const minutes = Math.round(Math.max(0, total - (item.position_seconds ?? 0)) / 60);
+  return { episode, status: minutes > 0 ? t('card.onDeck.minutesLeft', { minutes }) : null };
+}
+
 export function episodeLabel(item: CatalogItem): string | null {
   if (item.season_number === undefined || item.episode_number === undefined) return null;
   return `S${item.season_number} · E${item.episode_number}`;

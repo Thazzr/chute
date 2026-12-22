@@ -5658,7 +5658,7 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   const { origin, seen } = await startFakeSilo({
     rewatch: true,
     seasons: 1,
-    upNext: {},
+    upNext: { rich: true },
   });
   const starts = () =>
     seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
@@ -5677,16 +5677,22 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   await expect(end).toBeVisible();
   await expect(end.getByText('Als Nächstes', { exact: true })).toBeVisible();
   await expect(page.getByTestId('player-end-series')).toHaveText('A Show');
-  await expect(page.getByTestId('player-end-episode')).toHaveText('S1:F2 — Episode 1.2');
+  await expect(page.getByTestId('player-end-code')).toHaveText('S1:F2');
+  await expect(page.getByTestId('player-end-title')).toContainText(
+    'The Long Night of the Patrol Car',
+  );
+  await expect(page.getByTestId('player-end-meta')).toHaveText('1. Januar 20262 Std. 8 Min.');
   await expect(page.getByTestId('player-end-waits')).toHaveText(
     'Startet automatisch nach dem Abspann',
   );
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
   const covered = (await end.boundingBox())!;
   expect([covered.x, covered.y, covered.width, covered.height]).toEqual([0, 0, 1920, 1080]);
 
   // The layout of the web's wide end screen inside the safe area: the finishing episode plays in a
-  // mini player on the left, one column of 800 px sits right of it, and nothing leaves 54..1026.
+  // mini player on the left, one column of 640 px sits right of it, and nothing leaves 54..1026.
+  // This is the tallest case: a title of two lines, an overview of two, the German note wrapped
+  // under the button, and cards of three lines.
   const boxOf = async (locator: Locator) => {
     const box = (await locator.boundingBox())!;
     return [box.x, box.y, box.width, box.height].map(Math.round);
@@ -5698,26 +5704,50 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   );
   const column = await boxOf(page.locator('.player-end-column'));
   expect(column[0]).toBeGreaterThanOrEqual(1024);
-  expect(column[0]! + column[2]!).toBeLessThanOrEqual(1824);
-  expect(await boxOf(page.getByTestId('player-end-still'))).toEqual([
-    1024,
-    expect.any(Number),
-    427,
-    240,
-  ]);
+  expect(column[0]).toBe(1024);
+  expect(column[2]).toBe(640);
+  // The still is as wide as the column, 16:9 cropped to a capped height.
+  const still = await boxOf(page.getByTestId('player-end-still'));
+  expect(still[0]).toBe(1024);
+  expect(still[2]).toBe(640);
+  expect(still[3]).toBe(270);
+  // The title wraps to two lines at most, and the German note wraps under the button.
+  expect((await boxOf(page.getByTestId('player-end-title')))[3]).toBeLessThanOrEqual(64);
+  const playBox = await boxOf(page.getByTestId('player-end-play'));
+  const noteBox = await boxOf(page.getByTestId('player-end-waits'));
+  expect(noteBox[1]!).toBeGreaterThanOrEqual(playBox[1]! + playBox[3]!);
+  expect(noteBox[3]!).toBeGreaterThanOrEqual(28);
+  // With the focus the button turns white and gets its ring; without it, it stays light (below).
+  const playBackground = () =>
+    page.evaluate(
+      'getComputedStyle(document.querySelector(\'[data-testid="player-end-play"]\')).backgroundColor',
+    );
+  expect(await playBackground()).toBe('rgb(255, 255, 255)');
   // The row reads the progress list and the items' details, and leaves the playing series out.
   const ondeck = page.getByTestId('player-end-ondeck');
   const cards = ondeck.locator('.card-landscape');
-  await expect(cards).toHaveCount(1);
-  await expect(ondeck.getByTestId('card-title')).toHaveText('Second Title');
+  await expect(cards).toHaveCount(4);
+  await expect(ondeck.getByTestId('card-title').first()).toHaveText('Second Title');
+  await expect(ondeck.getByTestId('card-episode').first()).toHaveText(
+    'S1:F4 · A Pilot With a Rather Long Title',
+  );
+  await expect(ondeck.getByTestId('card-status').nth(1)).toHaveText('noch 9 Min.');
   // 1350 s of 5400 s: a quarter of the bar's track.
-  await expect(ondeck.getByTestId('card-progress')).toHaveAttribute('style', 'width: 25%;');
+  await expect(ondeck.getByTestId('card-progress').first()).toHaveAttribute('style', 'width: 25%;');
   const progressReads = seen.filter((e) => e.path === '/api/v2/progress');
   expect(progressReads).toHaveLength(1);
   expect(progressReads[0]!.search).toContain('status=in_progress');
   expect(progressReads[0]!.search).toContain('limit=20');
-  expect((await boxOf(cards.first()))[2]).toBe(240);
+  // Three whole cards lie inside the column, the fourth waits outside it (the arrow keys bring it).
+  for (let i = 0; i < 3; i += 1) {
+    const card = await boxOf(cards.nth(i));
+    expect(card[0]!).toBeGreaterThanOrEqual(1024);
+    expect(card[0]! + card[2]!).toBeLessThanOrEqual(1024 + 640);
+  }
+  expect((await boxOf(cards.nth(3)))[0]!).toBeGreaterThanOrEqual(1024 + 640);
+  expect((await boxOf(cards.first()))[2]).toBe(204);
   await expect(ondeck.getByTestId('card-badge')).toHaveCount(0);
+  await expect(ondeck.locator('.watch-status')).toHaveCount(0);
   await expect(ondeck.getByTestId('card-progress').first()).toBeVisible();
   const heading = page.locator('.player-end-heading');
   const top = (await boxOf(heading))[1]!;
@@ -5726,6 +5756,8 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   // line is inside the row's visible box and inside the safe area, nothing is cut.
   const rowBox = await boxOf(ondeck.locator('.row-strip'));
   const rowBottom = rowBox[1]! + rowBox[3]!;
+  // The whole column: from the heading down to the last card caption, inside the safe area.
+  expect(rowBottom).toBeLessThanOrEqual(1026);
   const lines = ondeck.locator('.card-caption > :last-child');
   expect(await lines.count()).toBeGreaterThan(0);
   for (let i = 0; i < (await lines.count()); i += 1) {
@@ -5733,8 +5765,8 @@ test('player: the end screen comes 30 s before the end, counts down after it and
     expect(line[1]! + line[3]!).toBeLessThanOrEqual(rowBottom);
     expect(line[1]! + line[3]!).toBeLessThanOrEqual(1026);
   }
-  // The row is as tall as its captions need: the card's art is 135 px, not the wide card's 177.
-  expect((await boxOf(ondeck.locator('.card-art').first()))[3]).toBe(135);
+  // The row is as tall as its captions need: the card's art is 115 px, not the wide card's 177.
+  expect((await boxOf(ondeck.locator('.card-art').first()))[3]).toBe(115);
   expect(await page.evaluate('document.documentElement.scrollHeight > window.innerHeight')).toBe(
     false,
   );
@@ -5743,6 +5775,7 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('player-end-autoplay')).toBeFocused();
   await expect(page.getByTestId('player-end-autoplay')).toHaveAttribute('aria-checked', 'true');
+  expect(await playBackground()).toBe('rgb(245, 243, 239)');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('player-end-ondeck')).toBeVisible();
   await expect(page.getByTestId('player-end-ondeck').getByText('Laufend')).toBeVisible();
@@ -5751,7 +5784,7 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   );
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
   // Still waiting for the end: nothing starts by itself.
   await page.waitForTimeout(1500);
   expect(starts()).toHaveLength(1);
@@ -5761,7 +5794,7 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('player-end-mini')).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Jetzt abspielen' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('player-end-mini')).toBeFocused();
   // The video has no media here; its play and pause are counted. One OK is one action: the return
@@ -5795,6 +5828,9 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   await moveTo(page, 2670);
   await expect(page.getByTestId('player-end-finished')).toBeVisible();
   await expect(page.getByText('Du hast A Show beendet')).toBeVisible();
+  await expect(page.getByTestId('player-end-hint')).toHaveText(
+    'Es sind keine weiteren Folgen verfügbar. Wähle unten etwas anderes aus „Laufend“.',
+  );
   await expect(page.getByTestId('player-end-back')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toHaveCount(0);

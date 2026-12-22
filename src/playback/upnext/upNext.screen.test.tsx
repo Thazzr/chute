@@ -219,7 +219,8 @@ describe('the end screen', () => {
     at(5370);
     expect(endScreen()).not.toBeNull();
     expect(screen.getByTestId('player-end-series')).toHaveTextContent('A Show');
-    expect(screen.getByTestId('player-end-episode')).toHaveTextContent('S1:E2 — Episode 1.2');
+    expect(screen.getByTestId('player-end-code')).toHaveTextContent('S1:E2');
+    expect(screen.getByTestId('player-end-title')).toHaveTextContent('Episode 1.2');
     expect(screen.getByTestId('player-end-waits')).toHaveTextContent(
       'Starts on its own when the credits end',
     );

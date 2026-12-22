@@ -21,6 +21,7 @@ import {
   slotWidth,
   sectionCardShape,
   watchedFraction,
+  onDeckCaption,
   wideCaption,
   yearsText,
 } from './cardInfo';
@@ -140,6 +141,41 @@ describe('sectionCardShape', () => {
     '%s shows posters',
     (type) => expect(sectionCardShape(type)).toBe('poster'),
   );
+});
+
+describe('onDeckCaption', () => {
+  const resumed = catalogItem({
+    type: 'episode',
+    title: 'Chapter Seven',
+    series_title: 'Verity',
+    season_number: 1,
+    episode_number: 4,
+    position_seconds: 600,
+    duration_seconds: 1140,
+  });
+
+  it('names the episode "S1:E4 · Title" and the minutes left', () => {
+    expect(onDeckCaption(resumed, t)).toEqual({
+      episode: 'S1:E4 · Chapter Seven',
+      status: '9 min left',
+    });
+  });
+
+  it('has the code alone without a series title or an episode title', () => {
+    expect(onDeckCaption({ ...resumed, series_title: undefined }, t).episode).toBe('S1:E4');
+    expect(onDeckCaption({ ...resumed, title: '' }, t).episode).toBe('S1:E4');
+  });
+
+  it('has no episode line for a movie, and no time left at 0 minutes or without a length', () => {
+    const movie = catalogItem({ title: 'Heat', position_seconds: 5990, duration_seconds: 6000 });
+    expect(onDeckCaption(movie, t)).toEqual({ episode: null, status: null });
+    expect(onDeckCaption(catalogItem({ title: 'Heat' }), t).status).toBeNull();
+  });
+
+  it('never counts a negative time left', () => {
+    const over = catalogItem({ position_seconds: 4000, duration_seconds: 3600 });
+    expect(onDeckCaption(over, t).status).toBeNull();
+  });
 });
 
 describe('wideCaption', () => {

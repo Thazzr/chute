@@ -174,9 +174,12 @@ export interface FakeOptions {
   /**
    * The Continue Watching rewatch (e9, the first of two episodes; use it with `rewatch`) is 2700 s
    * long, as its plan says, and the server speaks the settings contract with auto-play on. With
-   * `autoPlay: false` the profile's auto-play is off.
+   * `autoPlay: false` the profile's auto-play is off. With `rich` the next episode (1.2) is the
+   * tallest case of the end screen (a title of two lines, a date, 128 minutes, a long overview and
+   * a still), and the On Deck row holds three more cards, episodes of another series that have all
+   * three text lines (four cards in all, so the row has to scroll).
    */
-  upNext?: { autoPlay?: boolean };
+  upNext?: { autoPlay?: boolean; rich?: boolean };
   /**
    * The server speaks the settings contract and has three libraries: "Movies" (1) and "More
    * Movies" (2) hold movies, "Shows" (3) holds series. The libraries the profile hid
@@ -849,6 +852,20 @@ export async function startFakeSilo(
           },
         });
       }
+      const other = /^\/api\/v2\/catalog\/items\/o(\d)$/.exec(url.pathname);
+      if (options.upNext?.rich && req.method === 'GET' && other) {
+        return send(200, {
+          ...baseItem,
+          content_id: `o${other[1]}`,
+          type: 'episode',
+          title: 'A Pilot With a Rather Long Title',
+          series_id: 's2',
+          series_title: 'Another Show With a Long Name',
+          season_number: 1,
+          episode_number: 4,
+          backdrop_url: '/img/still-11.png',
+        });
+      }
       const episodePage = /^\/api\/v2\/catalog\/items\/e(\d+)(\d)$/.exec(url.pathname);
       if (req.method === 'GET' && episodePage) {
         return send(200, {
@@ -892,6 +909,17 @@ export async function startFakeSilo(
             title: `Episode ${season}.${n}`,
             runtime: 45,
             overview: `Synopsis of ${season}.${n}.`,
+            ...(options.upNext?.rich && season === 1 && n === 2
+              ? {
+                  title:
+                    'The Long Night of the Patrol Car and the One Call That Did Not End Where the Radio Said It Would',
+                  runtime: 128,
+                  air_date: '2026-01-01',
+                  still_url: '/img/still-12.png',
+                  overview:
+                    'A long evening in a quiet town, a patrol car with two tired officers and one call that does not end where the radio said it would. Nobody who was there remembers the night the same way, and the last line says THE END.',
+                }
+              : {}),
             ...(options.posters
               ? {
                   still_url: `/img/still-${season}${n}.png`,
@@ -1481,6 +1509,15 @@ export async function startFakeSilo(
                       updated_at: '2026-01-01T03:04:05.000Z',
                     },
                   ]
+                : []),
+              ...(options.upNext?.rich
+                ? [1, 2, 3].map((n) => ({
+                    media_item_id: `o${n}`,
+                    position_seconds: 600,
+                    duration_seconds: 1140,
+                    completed: false,
+                    updated_at: `2026-01-01T02:0${n}:05.000Z`,
+                  }))
                 : []),
             ],
           });

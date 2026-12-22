@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DATE_FORMATS, formatCalendarDate, type DateFormat, type DateStyle } from './dates';
+import {
+  DATE_FORMATS,
+  formatCalendarDate,
+  formatWrittenDate,
+  type DateFormat,
+  type DateStyle,
+} from './dates';
 import type { Language } from './translate';
 
 const JAN_20 = { year: 2008, month: 1, day: 20 };
@@ -49,5 +55,23 @@ describe('formatCalendarDate', () => {
       if (before === undefined) delete process.env.TZ;
       else process.env.TZ = before;
     }
+  });
+});
+
+describe('formatWrittenDate', () => {
+  // [format, language, text]: the month is written out in every format, which only sets the order.
+  const CASES: [DateFormat, Language, string][] = [
+    ['auto', 'en', 'January 20, 2008'],
+    ['auto', 'de', '20. Januar 2008'],
+    ['DD/MM/YYYY', 'en', '20 January 2008'],
+    ['DD/MM/YYYY', 'de', '20. Januar 2008'],
+    ['MM/DD/YYYY', 'en', 'January 20, 2008'],
+    ['MM/DD/YYYY', 'de', '20. Januar 2008'],
+    ['YYYY-MM-DD', 'en', 'January 20, 2008'],
+    ['YYYY-MM-DD', 'de', '20. Januar 2008'],
+  ];
+
+  it.each(CASES)('writes %s in %s with the month in letters', (format, lang, text) => {
+    expect(formatWrittenDate(JAN_20, lang, format)).toBe(text);
   });
 });

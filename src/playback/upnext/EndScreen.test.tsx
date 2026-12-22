@@ -163,12 +163,56 @@ async function ready(testId = 'player-end-play') {
 }
 
 describe('the next episode block', () => {
-  it('writes the air date of the next episode by the date format', async () => {
-    setup({ values: { 'ui.date_format': 'YYYY-MM-DD' } });
+  // The profile's date format sets the order of day and month; the month is always in letters.
+  it.each([
+    ['auto', 'en', 'January 27, 2008'],
+    ['DD/MM/YYYY', 'en', '27 January 2008'],
+    ['MM/DD/YYYY', 'en', 'January 27, 2008'],
+    ['YYYY-MM-DD', 'en', 'January 27, 2008'],
+    ['auto', 'de', '27. Januar 2008'],
+    ['DD/MM/YYYY', 'de', '27. Januar 2008'],
+    ['MM/DD/YYYY', 'de', '27. Januar 2008'],
+    ['YYYY-MM-DD', 'de', '27. Januar 2008'],
+  ] as const)(
+    'writes the air date under the date format %s in %s as %s',
+    async (format, lang, text) => {
+      setup({ values: { 'ui.date_format': format }, lang });
+      await ready();
+      await waitFor(() =>
+        expect(screen.getByTestId('player-end-meta').firstChild).toHaveTextContent(text),
+      );
+    },
+  );
+
+  it('puts a drawn dot between the date and the runtime, and the runtime in the language', async () => {
+    setup();
     await ready();
-    await waitFor(() =>
-      expect(screen.getByTestId('player-end-meta')).toHaveTextContent('2008-01-27'),
-    );
+    const meta = screen.getByTestId('player-end-meta');
+    expect(meta).toHaveTextContent('January 27, 2008' + '45m');
+    expect(meta.querySelectorAll('.player-end-dot')).toHaveLength(1);
+    expect(meta).not.toHaveTextContent('·');
+  });
+
+  it('shows the runtime alone without a date, and no line without either', async () => {
+    setup({
+      neighbours: {
+        ...WITH_NEXT,
+        nextEntry: episodeOf(1, 2, { title: 'Der Neue', air_date: undefined, runtime: 128 }),
+      },
+      lang: 'de',
+    });
+    await ready();
+    expect(screen.getByTestId('player-end-meta')).toHaveTextContent(/^2 Std\. 8 Min\.$/);
+    expect(document.querySelector('.player-end-meta .player-end-dot')).toBeNull();
+    cleanup();
+    setup({
+      neighbours: {
+        ...WITH_NEXT,
+        nextEntry: episodeOf(1, 2, { title: 'Der Neue', air_date: undefined, runtime: 0 }),
+      },
+    });
+    await ready();
+    expect(screen.queryByTestId('player-end-meta')).toBeNull();
   });
 
   it('names the heading, the series, the episode and its facts, with the still and the overview', async () => {
@@ -176,8 +220,7 @@ describe('the next episode block', () => {
     await ready();
     expect(screen.getByRole('dialog', { name: 'Up next' })).toBeInTheDocument();
     expect(screen.getByTestId('player-end-series')).toHaveTextContent('A Show');
-    expect(screen.getByTestId('player-end-episode')).toHaveTextContent('S1:E2 — Der Neue');
-    expect(screen.getByTestId('player-end-meta')).toHaveTextContent('Jan 27, 2008');
+    expect(screen.getByTestId('player-end-meta')).toHaveTextContent('January 27, 2008');
     expect(screen.getByTestId('player-end-meta')).toHaveTextContent('45m');
     expect(screen.getByTestId('player-end-overview')).toHaveTextContent('The new one arrives.');
     expect(screen.getByTestId('player-end-still').querySelector('img')).toHaveAttribute(
@@ -211,8 +254,34 @@ describe('the next episode block', () => {
       { session, lang: 'de', cardPrefs: false },
     );
     await ready();
-    expect(screen.getByTestId('player-end-episode')).toHaveTextContent('S1:F2 — Der Neue');
+    expect(screen.getByTestId('player-end-code')).toHaveTextContent('S1:F2');
+    expect(screen.getByTestId('player-end-title')).toHaveTextContent('Der Neue');
+    expect(screen.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Als Nächstes' })).toBeInTheDocument();
+  });
+
+  it('draws the episode as the code, a dot element and the title, in English', async () => {
+    setup();
+    await ready();
+    const episode = screen.getByTestId('player-end-episode');
+    expect(Array.from(episode.children, (child) => child.className)).toEqual([
+      'player-end-code',
+      'player-end-dot',
+      'player-end-title',
+    ]);
+    expect(episode).toHaveTextContent('S1:E2Der Neue');
+    expect(screen.getByTestId('player-end-code')).toHaveTextContent('S1:E2');
+    expect(screen.getByTestId('player-end-title')).toHaveTextContent('Der Neue');
+    expect(episode.querySelector('.player-end-dot')).toBeEmptyDOMElement();
+  });
+
+  it('shows the code alone, without a dot, for an episode without a title', async () => {
+    setup({ neighbours: { ...WITH_NEXT, next: { ...NEXT, title: '  ' } } });
+    await ready();
+    const episode = screen.getByTestId('player-end-episode');
+    expect(episode).toHaveTextContent(/^S1:E2$/);
+    expect(episode.querySelector('.player-end-dot')).toBeNull();
+    expect(screen.queryByTestId('player-end-title')).toBeNull();
   });
 
   it('shows a placeholder where the episode has no still, and no overview line without one', async () => {
@@ -247,10 +316,11 @@ describe('the next episode block', () => {
   });
 });
 
-describe('Play now and the countdown', () => {
-  it('has the focus on Play now when the screen opens, and OK is the viewer’s start', async () => {
+describe('Play Next Up and the countdown', () => {
+  it('has the focus on Play Next Up when the screen opens, and OK is the viewer’s start', async () => {
     const { onPlayNext } = setup();
     await ready();
+    expect(playButton()).toHaveTextContent('Play Next Up');
     await pressKey(KEY.enter);
     expect(onPlayNext).toHaveBeenCalledTimes(1);
     expect(onPlayNext).toHaveBeenCalledWith(false);
@@ -271,6 +341,10 @@ describe('Play now and the countdown', () => {
       'Starts on its own when the credits end',
     );
     expect(screen.queryByTestId('player-end-ring')).toBeNull();
+    // The note shares the button's row, which wraps.
+    expect(screen.getByTestId('player-end-waits').closest('.player-end-actions')).toBe(
+      playButton().parentElement,
+    );
     advance(60_000);
     expect(onPlayNext).not.toHaveBeenCalled();
   });
@@ -290,6 +364,18 @@ describe('Play now and the countdown', () => {
     advance(6000);
     expect(onPlayNext).toHaveBeenCalledTimes(1);
     expect(onPlayNext).toHaveBeenCalledWith(true);
+  });
+
+  it('shows the countdown in the button’s row in place of the note once the video ended, in German', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({ ended: true, lang: 'de' });
+    await ready();
+    expect(playButton()).toHaveTextContent('Nächste Folge abspielen');
+    expect(screen.queryByTestId('player-end-waits')).toBeNull();
+    expect(screen.getByTestId('player-end-startsin')).toHaveTextContent('Startet in 10 Sek.');
+    expect(screen.getByTestId('player-end-startsin').closest('.player-end-actions')).toBe(
+      playButton().parentElement,
+    );
   });
 
   it('keeps counting while the focus moves away from Play now', async () => {
@@ -422,7 +508,9 @@ describe('the last episode', () => {
     await ready('player-end-back');
     expect(screen.getByRole('dialog', { name: 'Finished' })).toBeInTheDocument();
     expect(screen.getByText('You’ve finished A Show'.replace('’', "'"))).toBeInTheDocument();
-    expect(screen.getByText('No more episodes available.')).toBeInTheDocument();
+    expect(screen.getByTestId('player-end-hint')).toHaveTextContent(
+      /^No more episodes available\.$/,
+    );
     expect(screen.queryByTestId('player-end-play')).toBeNull();
     expect(screen.queryByTestId('player-end-countdown')).toBeNull();
     await pressKey(KEY.enter);
@@ -430,6 +518,35 @@ describe('the last episode', () => {
     // The Play key has nothing to play.
     fireEvent.keyDown(window, { keyCode: 415 });
     expect(onPlayNext).not.toHaveBeenCalled();
+  });
+
+  it('points to the On Deck row below when it has cards, in both languages', async () => {
+    setup({ neighbours: LAST, onDeck: [onDeckEpisode('x2', { series_title: 'Other Show' })] });
+    await ready('player-end-back');
+    await screen.findByTestId('player-end-ondeck');
+    expect(screen.getByTestId('player-end-hint')).toHaveTextContent(
+      'There are no more episodes available. Pick something else from On Deck below.',
+    );
+    cleanup();
+    setup({
+      neighbours: LAST,
+      onDeck: [onDeckEpisode('x2', { series_title: 'Other Show' })],
+      lang: 'de',
+    });
+    await ready('player-end-back');
+    await screen.findByTestId('player-end-ondeck');
+    expect(screen.getByTestId('player-end-hint')).toHaveTextContent(
+      'Es sind keine weiteren Folgen verfügbar. Wähle unten etwas anderes aus „Laufend“.',
+    );
+  });
+
+  it('keeps the short sentence when the On Deck row is empty, in German too', async () => {
+    setup({ neighbours: LAST, lang: 'de' });
+    await ready('player-end-back');
+    await waitFor(() => expect(screen.queryByTestId('row-skeleton')).toBeNull());
+    expect(screen.getByTestId('player-end-hint')).toHaveTextContent(
+      /^Keine weiteren Folgen verfügbar\.$/,
+    );
   });
 
   it('names no series when the heading has none', async () => {
@@ -470,9 +587,40 @@ describe('the On Deck row', () => {
     });
     const row = await screen.findByTestId('player-end-ondeck');
     expect(within(row).getByTestId('card-title')).toHaveTextContent('Other Show');
-    expect(within(row).getByTestId('card-episode')).toHaveTextContent('Season 1 Episode 7 • Pilot');
-    expect(within(row).getByTestId('card-status')).toHaveTextContent('30 min left');
+    expect(within(row).getByTestId('card-episode')).toHaveTextContent(/^S1:E7 · Pilot$/);
+    expect(within(row).getByTestId('card-status')).toHaveTextContent(/^30 min left$/);
     expect(within(row).getByTestId('card-progress')).toHaveStyle({ width: '25%' });
+  });
+
+  it('writes the card’s lines in German with a lower-case "noch"', async () => {
+    setup({
+      onDeck: [
+        onDeckEpisode(
+          'x2',
+          { series_title: 'Other Show', title: 'Pilot', season_number: 1, episode_number: 4 },
+          { position_seconds: 600, duration_seconds: 1140 },
+        ),
+      ],
+      lang: 'de',
+    });
+    const row = await screen.findByTestId('player-end-ondeck');
+    expect(within(row).getByTestId('card-episode')).toHaveTextContent(/^S1:F4 · Pilot$/);
+    expect(within(row).getByTestId('card-status')).toHaveTextContent(/^noch 9 Min\.$/);
+  });
+
+  it('shows no time left at 0 minutes, and the code alone when the card’s title is the episode’s', async () => {
+    setup({
+      onDeck: [
+        onDeckEpisode(
+          'x2',
+          { series_title: undefined, title: 'Pilot', season_number: 2, episode_number: 5 },
+          { position_seconds: 2390, duration_seconds: 2400 },
+        ),
+      ],
+    });
+    const row = await screen.findByTestId('player-end-ondeck');
+    expect(within(row).getByTestId('card-episode')).toHaveTextContent(/^S2:E5$/);
+    expect(within(row).queryByTestId('card-status')).toBeNull();
   });
 
   it('takes the position and length from the progress entry, not from the detail', async () => {
@@ -486,7 +634,7 @@ describe('the On Deck row', () => {
       ],
     });
     const row = await screen.findByTestId('player-end-ondeck');
-    expect(within(row).getByTestId('card-status')).toHaveTextContent('20 min left');
+    expect(within(row).getByTestId('card-status')).toHaveTextContent(/^20 min left$/);
     expect(within(row).getByTestId('card-progress')).toHaveStyle({ width: '50%' });
   });
 
@@ -605,9 +753,9 @@ describe('the On Deck row', () => {
     const slots = skeleton.querySelectorAll<HTMLElement>('.row-slot');
     expect(Array.from(slots, (slot) => slot.style.left)).toEqual([
       '0px',
-      '256px',
-      '512px',
-      '768px',
+      '218px',
+      '436px',
+      '654px',
     ]);
     expect(skeleton.querySelector<HTMLElement>('.row-track')!.style.left).toBe('12px');
   });
@@ -755,5 +903,26 @@ describe('the On Deck cards in the column', () => {
     await waitFor(() => expect(settings.overlayConfig.length).toBeGreaterThan(0));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(within(row).queryAllByTestId('card-badge')).toHaveLength(0);
+  });
+
+  it('draws no watched tick or count on a card even when the item is watched', async () => {
+    setup({
+      onDeck: [
+        onDeckEpisode('x2', {
+          series_title: 'Other Show',
+          user_state: {
+            played: true,
+            watched_count: 1,
+            unplayed_count: 0,
+            in_watchlist: false,
+            is_favorite: false,
+            not_interested: false,
+          },
+        }),
+      ],
+    });
+    const row = await screen.findByTestId('player-end-ondeck');
+    await waitFor(() => expect(within(row).getByTestId('card-title')).toBeInTheDocument());
+    expect(row.querySelector('.watch-status')).toBeNull();
   });
 });

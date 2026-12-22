@@ -35,6 +35,24 @@ export function formatCalendarDate(
   if (format === 'YYYY-MM-DD') {
     return `${String(date.year).padStart(4, '0')}-${two(date.month)}-${two(date.day)}`;
   }
+  return formatInLocale(date, STYLES[style], lang, format);
+}
+
+/**
+ * The date with the month written out ("January 20, 2008", "20. Januar 2008") in every format: the
+ * format only sets the order of day and month (the same mapping as `formatCalendarDate`), and
+ * `YYYY-MM-DD` leaves the order to the app's language.
+ */
+export function formatWrittenDate(date: CalendarDate, lang: Language, format: DateFormat): string {
+  return formatInLocale(date, STYLES.long, lang, format);
+}
+
+function formatInLocale(
+  date: CalendarDate,
+  options: Intl.DateTimeFormatOptions,
+  lang: Language,
+  format: DateFormat,
+): string {
   const locale =
     lang === 'en' && format === 'DD/MM/YYYY'
       ? 'en-GB'
@@ -42,7 +60,7 @@ export function formatCalendarDate(
         ? 'en-US'
         : lang;
   // UTC on both sides: a calendar date has no time zone, and local time could shift the day.
-  return new Intl.DateTimeFormat(locale, { ...STYLES[style], timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
     new Date(Date.UTC(date.year, date.month - 1, date.day)),
   );
 }

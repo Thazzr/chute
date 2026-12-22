@@ -53,7 +53,7 @@ function itemRuntimeChip(
 }
 
 /** "1 Std. 43 Min." / "43 Min." (en "1h 43m" / "43m"): the web's runtime chip, hours with minutes. */
-function runtimeChip(minutes: number, t: Translate): string | null {
+export function runtimeChip(minutes: number, t: Translate): string | null {
   if (minutes <= 0) return null;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

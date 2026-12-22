@@ -12,6 +12,7 @@ import {
   landscapeArt,
   posterArt,
   watchedFraction,
+  onDeckCaption,
   wideCaption,
   type CatalogBoxSet,
   type CatalogItem,
@@ -100,9 +101,9 @@ function PosterCaption({ item, subtitle }: { item: CatalogItem; subtitle?: strin
 }
 
 /** The caption of a wide card: the title, "Season 4 Episode 7 • Title", then the time left. */
-function WideCaption({ item }: { item: CatalogItem }) {
+function WideCaption({ item, onDeck }: { item: CatalogItem; onDeck: boolean }) {
   const t = useT();
-  const { episode, status } = wideCaption(item, t);
+  const { episode, status } = (onDeck ? onDeckCaption : wideCaption)(item, t);
   return (
     <>
       <span className="card-title" data-testid="card-title">
@@ -233,6 +234,8 @@ export const BoxSetCard = memo(function BoxSetCard({
 /**
  * A wide card, 315x177, for Continue Watching and Next Up: a progress bar along the bottom edge
  * shows how far the profile got, and three lines under it say what it is and how much is left.
+ * `onDeck` is the end screen's version: no badges and no watch state on the picture, and the lines
+ * in the web's On Deck wording.
  */
 export const LandscapeCard = memo(function LandscapeCard({
   item,
@@ -241,8 +244,8 @@ export const LandscapeCard = memo(function LandscapeCard({
   onPlay,
   onFocused,
   autoFocus,
-  badges = true,
-}: CardProps & { badges?: boolean }) {
+  onDeck = false,
+}: CardProps & { onDeck?: boolean }) {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const art = landscapeArt(item);
@@ -263,8 +266,8 @@ export const LandscapeCard = memo(function LandscapeCard({
             title={cardTitle(item)}
             protect={protectsCardArt(item, 'landscape', spoilers)}
           />
-          {badges ? <CardBadges item={item} raised={fraction !== null} /> : null}
-          <ItemWatchStatus item={item} />
+          {onDeck ? null : <CardBadges item={item} raised={fraction !== null} />}
+          {onDeck ? null : <ItemWatchStatus item={item} />}
           {fraction !== null ? (
             <span className="card-progress" aria-hidden="true">
               <span
@@ -276,7 +279,7 @@ export const LandscapeCard = memo(function LandscapeCard({
           ) : null}
         </>
       }
-      caption={<WideCaption item={item} />}
+      caption={<WideCaption item={item} onDeck={onDeck} />}
     />
   );
 });
