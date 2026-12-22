@@ -221,10 +221,13 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
   // This server speaks no settings contract, so the screen has one section, This TV: Right enters
-  // its rows on the time display, Down reaches the rewind row on the saved pill (7 s). The arrows
-  // only move the highlight, OK selects.
+  // its rows on the profile at launch (Every time, the new TV's default), Down the time display, and
+  // Down again reaches the rewind row on the saved pill (7 s). The arrows only move the highlight,
+  // OK selects.
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Jedes Mal' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: '7 s' })).toBeFocused();
@@ -903,6 +906,88 @@ test('Settings: the Appearance section writes the title art for this TV, then fo
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('episode-grid')).toBeVisible();
   await expect(page.getByTestId('episode-meta').first()).toContainText('2008-01-20');
+});
+
+/** Signs in to the fake server with the keys and opens the settings from the avatar menu. */
+async function openSettingsFromHome(page: Page, origin: string) {
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+}
+
+test('Settings: the Connection section measures the speed for 3 s of a 10 s download, saves the result for this TV and shows what the server stored', async ({
+  page,
+}) => {
+  // The download runs 10 s, the save and the read after it a moment more.
+  test.setTimeout(60_000);
+  const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, speedTest: true });
+  await openSettingsFromHome(page, origin);
+
+  // Down over Wiedergabe, Sprache & Untertitel, Darstellung and Start & Mediatheken.
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Verbindung' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const button = page.getByTestId('settings-speed-test');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText('Geschwindigkeit testen');
+  await expect(page.getByTestId('settings-speed-reading')).toHaveText('Noch nicht gemessen');
+  await expect(page.getByTestId('settings-speed-auto')).toHaveText(
+    'Auto spielt Videos bis 8 Mbps, ohne sie umzuwandeln.',
+  );
+
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveText('Teste …');
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  // A second OK while it runs does nothing.
+  await page.keyboard.press('Enter');
+  const results = () => seen.filter((e) => e.path === '/api/v2/playback/bandwidth-probe/results');
+  await expect.poll(() => results().length, { timeout: 30_000 }).toBe(1);
+  expect(seen.filter((e) => e.path === '/api/v2/playback/bandwidth-probe')).toHaveLength(1);
+  const probe = seen.find((e) => e.path === '/api/v2/playback/bandwidth-probe')!;
+  expect(probe.search).toBe('?size=1000000000');
+  const body = JSON.parse(results()[0]!.body) as Record<string, unknown>;
+  expect(body).toMatchObject({
+    manual: true,
+    transport: 'other',
+    duration_ms: 3000,
+    lower_bound: false,
+    connection_receipt: 'e2e-receipt',
+  });
+  // The fake streams 64 kB every 50 ms, about 10 486 kbit/s.
+  expect(body.kbps as number).toBeGreaterThan(10_486 * 0.75);
+  expect(body.kbps as number).toBeLessThan(10_486 * 1.25);
+  expect(body.bytes as number).toBeGreaterThan(0);
+
+  await expect(button).toHaveText('Geschwindigkeit testen');
+  await expect(page.getByTestId('settings-speed-reading')).toHaveText(
+    /^\d+(,\d)? Mbps · gemessen gerade eben über diese Verbindung$/,
+  );
+  await expect(page.getByTestId('settings-speed-status')).toHaveCount(0);
+});
+
+test('Settings: a speed test the server refuses with 429 says when to try again, and the line goes', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, speedTest: 'limited' });
+  await openSettingsFromHome(page, origin);
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Verbindung' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const status = page.getByTestId('settings-speed-status');
+  await expect(status).toHaveText('Versuch es in 5 Sekunden noch einmal.');
+  await expect(page.getByTestId('settings-speed-test')).toHaveText('Geschwindigkeit testen');
+  await expect(status).toHaveCount(0, { timeout: 10_000 });
+  expect(seen.filter((e) => e.path === '/api/v2/playback/bandwidth-probe/results')).toHaveLength(0);
 });
 
 test('Settings: the Home & Libraries section writes the Home preferences and goes back to the default, and hiding and ordering libraries reaches the Movies tab', async ({
@@ -3321,9 +3406,11 @@ test('a screen taller than the window scrolls the document to the focused elemen
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
   // A window much shorter than the settings: moving the focus brings its row into the pane.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  // The rows of This TV: launch, time display, rewind, still watching.
+  await expect(page.getByTestId('settings-launch').locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: '7 s' })).toBeFocused();
   await page.setViewportSize({ width: 1920, height: 620 });
@@ -3338,9 +3425,8 @@ test('a screen taller than the window scrolls the document to the focused elemen
   await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
   await expect.poll(inPane).toBe(true);
   // Back up to the first row: it is in the pane again.
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect(page.getByTestId('settings-time').locator(':focus')).toHaveCount(1);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('settings-launch').locator(':focus')).toHaveCount(1);
   await expect.poll(inPane).toBe(true);
 });
 
@@ -3370,15 +3456,13 @@ test('Settings: the rows scroll with the focus and back up to the section headin
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
   await expect.poll(async () => (await rowsTop()) < (await paneTop())).toBe(true);
 
   // Up to the first row: the section heading shows again, the rows are back at the pane's top.
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect(page.getByTestId('settings-time').locator(':focus')).toHaveCount(1);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('settings-launch').locator(':focus')).toHaveCount(1);
   await expect.poll(async () => (await rowsTop()) === (await paneTop())).toBe(true);
   // (Measured by boxes: the pane's top edge lies on a fraction of a pixel, which the viewport
   // check would count as a cut.)
@@ -3414,6 +3498,8 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Jedes Mal' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();
   // Right to the last pill of the row (the row wraps in this window) and past it.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
@@ -3689,8 +3775,7 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await page.setViewportSize({ width: 1920, height: 620 });
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: '5', exact: true })).toBeFocused();

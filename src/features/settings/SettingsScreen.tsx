@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { getTransportMode } from '../../api/transport';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
+import type { ProfileLaunchPrefs } from '../profiles/launchPrefs';
 import { REWIND_CHOICES, getResumeRewind, setResumeRewind } from '../../playback/resumeRewind';
 import { TIME_MODES, getTimeMode, setTimeMode, type TimeMode } from '../../playback/timeDisplay';
 import {
@@ -29,7 +31,13 @@ import {
 } from './LibrariesRows';
 import { useLibrarySettings } from './libraries';
 import { LanguageRow } from './LanguageRow';
-import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
+import { LAUNCH_KEY, LaunchRow } from './LaunchRow';
+import {
+  LearnedLimitRow,
+  LEARNED_LIMIT_KEY,
+  useLearnedLimit,
+  usePlaybackFeatures,
+} from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import {
   AppLanguageRow,
@@ -40,6 +48,7 @@ import {
   ScopeLine,
   type Choice,
 } from './settingsRows';
+import { SPEED_TEST_KEY, SpeedTestRow } from './speedTest';
 import { ServerDefaultReset, useServerDefaultSetting } from './serverDefault';
 import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
@@ -53,6 +62,9 @@ import {
   TitleArtRow,
 } from './TitleArtRows';
 import { useTitleArtSetting } from './titleArt';
+
+/** The capability that says the server takes speed test results. */
+const SPEED_FEATURE = 'connection_speed_v1';
 
 const TIME_TEXT: Record<TimeMode, MessageKey> = {
   combined: 'settings.time.combined',
@@ -68,7 +80,16 @@ const TIME_TEXT: Record<TimeMode, MessageKey> = {
  * for the profile, as Silo's web app does; the device rows are kept on this device only (see
  * `resumeRewind`, `timeDisplay`).
  */
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({
+  onBack,
+  launchPrefs,
+  origin,
+}: {
+  onBack: () => void;
+  /** The store of the profile-at-launch choice, and the server it is read and written for. */
+  launchPrefs: ProfileLaunchPrefs;
+  origin: string;
+}) {
   const t = useT();
   // The row only exists where the server knows the setting it edits.
   const knowsSubtitles = useServerKnowsSetting('playback.subtitle_appearance');
@@ -124,6 +145,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const learnedLimit = useLearnedLimit(
     known.buffering && settled && values['playback.buffering_quality_mode'] !== 'never',
   );
+  const features = usePlaybackFeatures();
   const titleArt = useTitleArtSetting();
   const nextUpMode = useServerDefaultSetting('ui.next_up_mode');
   const newEpisodesFirst = useServerDefaultSetting('ui.next_up_new_releases_first');
@@ -596,6 +618,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ...group('settings.group.libraries', known.libraries ? libraryRows : []),
   ];
 
+  // The JS service hands over whole answers, so a download cannot be timed through it.
+  const connectionRows =
+    features?.includes(SPEED_FEATURE) && getTransportMode() === 'direct'
+      ? [{ focusKey: SPEED_TEST_KEY, element: <SpeedTestRow /> }]
+      : [];
+
   const sections: SettingsSectionData[] = [
     {
       id: 'playback',
@@ -617,7 +645,20 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       title: 'settings.section.home',
       rows: homeRows,
     },
-    { id: 'tv', title: 'settings.section.tv', rows: [timeRow, rewindRow, stillWatchingRow] },
+    { id: 'connection', title: 'settings.section.connection', rows: connectionRows },
+    {
+      id: 'tv',
+      title: 'settings.section.tv',
+      rows: [
+        {
+          focusKey: LAUNCH_KEY,
+          element: <LaunchRow prefs={launchPrefs} origin={origin} />,
+        },
+        timeRow,
+        rewindRow,
+        stillWatchingRow,
+      ],
+    },
   ];
 
   return (

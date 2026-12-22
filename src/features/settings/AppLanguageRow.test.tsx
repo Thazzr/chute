@@ -9,6 +9,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { ProfileLanguage } from './ProfileLanguage';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -57,7 +58,7 @@ async function open(options: Serve = {}) {
   renderWithSilo(
     <>
       <ProfileLanguage />
-      <SettingsScreen onBack={() => undefined} />
+      <SettingsScreen onBack={() => undefined} {...launchProps()} />
     </>,
     { lang: undefined, session: signedIn() },
   );
@@ -215,7 +216,7 @@ describe('the app language row', () => {
     renderWithSilo(
       <>
         <ProfileLanguage />
-        <SettingsScreen onBack={() => undefined} />
+        <SettingsScreen onBack={() => undefined} {...launchProps()} />
       </>,
       { lang: undefined, session: signedIn() },
     );

@@ -20,6 +20,7 @@ import { SiloProvider } from '../SiloContext';
 import { ShellScreen } from './ShellScreen';
 import { ShellMemory } from './tabs';
 import { CardPrefsProvider } from '../../ui/media';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -59,7 +60,7 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
         onLaunchMode={() => undefined}
       />
     ) : screen.name === 'settings' ? (
-      <SettingsScreen onBack={nav.pop} />
+      <SettingsScreen onBack={nav.pop} {...launchProps()} />
     ) : (
       <SectionGridScreen
         sectionId={screen.sectionId}

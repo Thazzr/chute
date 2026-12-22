@@ -730,6 +730,12 @@ screenTest(
     await expect(page.getByTestId('settings-new-episodes-first-reset')).toBeVisible();
   },
 );
+// The Connection section exists only where the server offers speed tests.
+screenTest(
+  'settings, Connection section',
+  { ...RICH, speedTest: true },
+  settingsSection('connection'),
+);
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
   'settings language dialog',

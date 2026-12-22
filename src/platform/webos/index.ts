@@ -4,6 +4,7 @@ import { openLocalSecretStore } from '../shared/secretStore';
 import { localKeyValueStore } from '../shared/storage';
 import type { Platform } from '../types';
 import { readDeviceInfo, readHdrConfig, readPanelSize, readPlatformVersion } from './device';
+import { readNetworkTransport } from './network';
 import { onRelaunch, readLaunchParams } from './launchParams';
 import { openYouTubeVideo } from './youtube';
 import { serviceFetch, servicePing } from './serviceFetch';
@@ -21,6 +22,7 @@ export const webosPlatform: Platform = {
   readHdrConfig,
   readPlatformVersion,
   readPanelSize,
+  readNetworkTransport,
   readLaunchParams,
   onRelaunch,
   mapKey,

@@ -8,6 +8,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -51,10 +52,13 @@ async function openSection(options: Serve = {}) {
     manifestRevision: options.manifestRevision,
   });
   const writes = serveSettingWrites(server, stored);
-  const view = renderWithSilo(<SettingsScreen onBack={options.onBack ?? (() => undefined)} />, {
-    lang: options.lang,
-    session: signedIn(),
-  });
+  const view = renderWithSilo(
+    <SettingsScreen onBack={options.onBack ?? (() => undefined)} {...launchProps()} />,
+    {
+      lang: options.lang,
+      session: signedIn(),
+    },
+  );
   const nav = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Sprache & Untertitel' : SECTION,
   });

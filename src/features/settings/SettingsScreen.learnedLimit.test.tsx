@@ -15,6 +15,7 @@ import {
 } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -50,7 +51,7 @@ async function renderPlayback(options: Open = {}) {
   serveSettings(server, { values: stored });
   serveSettingWrites(server, stored);
   const calls = serveLearnedLimit(server, { limit: LIMIT, ...options });
-  renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+  renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
     lang: options.lang,
     queryClient: options.queryClient,
     session: signedIn(),
@@ -164,18 +165,19 @@ describe('the learned limit row', () => {
       await screen.findByTestId('settings-quality');
       await settle();
       expect(limitButton()).toBeNull();
-      expect(calls.capabilities).toHaveLength(0);
+      // The capabilities are read for every section that depends on a feature, not for this row only.
+      expect(calls.capabilities).toHaveLength(1);
     } finally {
       def.introducedIn = before;
     }
   });
 
-  it('is not shown when the buffering mode is never, and nothing is asked', async () => {
+  it('is not shown when the buffering mode is never, although the server holds a limit', async () => {
     const calls = await openPlayback({ values: { 'playback.buffering_quality_mode': 'never' } });
     await settle();
+    // The connection is read all the same: the speed test's line shows it in this mode too.
+    expect(calls.connection).toHaveLength(1);
     expect(limitButton()).toBeNull();
-    expect(calls.capabilities).toHaveLength(0);
-    expect(calls.connection).toHaveLength(0);
   });
 
   it('is not shown when the server lacks buffering_quality_v1, and the connection is not read', async () => {
@@ -348,19 +350,18 @@ const CONNECTION_KEY = ['playback', 'connection', BASE_URL];
 const CAPABILITIES_KEY = ['playback', 'capabilities', BASE_URL];
 
 describe('what the learned limit row asks and when it leaves', () => {
-  it('reads no connection while the mode is never, even with the capabilities already cached', async () => {
+  it('stays hidden while the mode is never, even with the limit already cached', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(CAPABILITIES_KEY, ['playback_plan_v3', BUFFERING_FEATURE]);
     queryClient.setQueryData(CONNECTION_KEY, {
-      kbps: LIMIT.kbps,
-      observed_at: LIMIT.observed_at,
+      connection: 'c1',
+      learned_limit: { ...LIMIT, expires_at: '2099-01-01T00:00:00.000Z' },
     });
-    const calls = await openPlayback({
+    await openPlayback({
       queryClient,
       values: { 'playback.buffering_quality_mode': 'never' },
     });
     await settle();
-    expect(calls.connection).toHaveLength(0);
     expect(limitButton()).toBeNull();
   });
 

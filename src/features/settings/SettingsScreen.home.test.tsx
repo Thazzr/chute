@@ -17,6 +17,7 @@ import {
 } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 type UserLibrary = components['schemas']['UserLibrary'];
 
@@ -65,7 +66,7 @@ async function openSection(options: Open = {}) {
   const fake = serveLayeredSettings(server, { profile: options.profile, serve: options.serve });
   const view = renderWithSilo(
     <>
-      <SettingsScreen onBack={() => undefined} />
+      <SettingsScreen onBack={() => undefined} {...launchProps()} />
       {options.extra}
     </>,
     { lang: options.lang, session: signedIn(), queryClient: options.queryClient },
@@ -157,7 +158,7 @@ describe('the Home & Libraries section', () => {
   it('is gone when the server knows none of its keys', async () => {
     const { calls } = await (async () => {
       const fake = serveLayeredSettings(server, { serve: { manifestRevision: 0 } });
-      renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+      renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
         lang: undefined,
         session: signedIn(),
       });
@@ -1220,7 +1221,9 @@ describe('the Home & Libraries section, counter-tests', () => {
         values: { [c.key]: c.otherValue },
         sources: { [c.key]: 'account' },
       });
-      renderWithSilo(<SettingsScreen onBack={() => undefined} />, { session: signedIn() });
+      renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
+        session: signedIn(),
+      });
       const nav = await screen.findByRole('button', { name: 'Home & Libraries' });
       fireEvent.mouseMove(nav);
       await screen.findByTestId(c.id);

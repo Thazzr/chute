@@ -13,6 +13,10 @@ describe('browserPlatform', () => {
     expect(browserPlatform.deviceLabel('OLED55C1')).toBe('Web browser');
   });
 
+  it('reads its connection as other', async () => {
+    expect(await browserPlatform.readNetworkTransport()).toBe('other');
+  });
+
   it('has no proxy service', () => {
     expect(browserPlatform.id).toBe('browser');
     expect(browserPlatform.proxyFetch).toBeUndefined();

@@ -403,6 +403,8 @@ export interface LearnedLimitServe {
   features?: string[];
   /** The limit the connection answers with; null (none) unless given. A successful reset clears it. */
   limit?: { kbps: number; observed_at: string } | null;
+  /** What else the connection answers with (the probe, the playback sample, the auto budget). */
+  extras?: Pick<S['PlaybackConnection'], 'probe' | 'playback_sample' | 'auto_budget_kbps'>;
   /** `fail` answers the read with a 500. */
   capabilities?: 'fail';
   connection?: 'fail';
@@ -423,6 +425,8 @@ export interface LearnedLimitCalls {
   resetGate?: Promise<void>;
   /** The limit the connection answers with now (a successful reset clears it). */
   limit: { kbps: number; observed_at: string } | null;
+  /** The rest of the connection answer now; a test may change it between reads. */
+  extras: NonNullable<LearnedLimitServe['extras']>;
   /** The reads answer with a 500 while these are set. */
   failCapabilities: boolean;
   /** The connection reads wait for this before they answer. */
@@ -442,6 +446,7 @@ export function serveLearnedLimit(
     resetStatus: options.resetStatus ?? 204,
     resetGate: options.resetGate,
     limit: options.limit ?? null,
+    extras: options.extras ?? {},
     failCapabilities: options.capabilities === 'fail',
     failConnection: options.connection === 'fail',
     connectionGate: options.connectionGate,
@@ -468,6 +473,7 @@ export function serveLearnedLimit(
       const document: S['PlaybackConnection'] = {
         connection: 'c1',
         learned_limit: calls.limit && { ...calls.limit, expires_at: '2099-01-01T00:00:00.000Z' },
+        ...calls.extras,
       };
       return HttpResponse.json(document);
     }),
@@ -476,6 +482,38 @@ export function serveLearnedLimit(
       await calls.resetGate;
       if (calls.resetStatus === 204) calls.limit = null;
       return new HttpResponse(null, { status: calls.resetStatus });
+    }),
+  );
+  return calls;
+}
+
+export interface SpeedResultsServe {
+  /** The status the results answer with (204 unless given). */
+  status?: number;
+  /** The results wait for this before they answer. */
+  gate?: Promise<void>;
+}
+
+export interface SpeedResultsCalls {
+  /** The stored results, as the server received them. */
+  bodies: S['PlaybackProbeResultsInputBody'][];
+  requests: Request[];
+  /** What the next results answer with; a test may change it between presses. */
+  status: number;
+}
+
+/** Registers the endpoint that stores a speed test result and records what it received. */
+export function serveSpeedResults(
+  server: SetupServer,
+  options: SpeedResultsServe = {},
+): SpeedResultsCalls {
+  const calls: SpeedResultsCalls = { bodies: [], requests: [], status: options.status ?? 204 };
+  server.use(
+    http.post(`${BASE_URL}/api/v2/playback/bandwidth-probe/results`, async ({ request }) => {
+      calls.requests.push(request.clone());
+      calls.bodies.push((await request.json()) as S['PlaybackProbeResultsInputBody']);
+      await options.gate;
+      return new HttpResponse(null, { status: calls.status });
     }),
   );
   return calls;

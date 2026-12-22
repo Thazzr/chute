@@ -1512,6 +1512,36 @@ describe('FlowApp profile at launch', () => {
     });
   });
 
+  it('shows the mode in Settings under This TV and writes a pick to the store the menu reads', async () => {
+    serveData(BASE_URL, [alex, sam]);
+    serveSettings(server);
+    usedAt('hour');
+    flow('', () => T0);
+    await screen.findByRole('button', { name: /Title of/ });
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    const tv = await screen.findByRole('button', { name: 'This TV' });
+    fireEvent.mouseMove(tv);
+    await waitFor(() => expect(tv).toHaveAttribute('aria-current', 'true'));
+    const launch = within(await screen.findByTestId('settings-launch'));
+    expect(launch.getByRole('radio', { name: 'After 1 hour' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(launch.getByRole('radio', { name: 'After 12 hours' }));
+    expect(stored().mode).toBe('halfday');
+    expect(launch.getByRole('radio', { name: 'After 12 hours' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Back to Home: the avatar menu reads the same record.
+    await pressKey(KEY.back);
+    await pressKey(KEY.back);
+    await screen.findByRole('button', { name: /Title of/ });
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    expect(await screen.findByTestId('launch-value')).toHaveTextContent('After 12 hours');
+  });
+
   it('shows the picker when the clock reads earlier than the last use', async () => {
     serveData(BASE_URL, [alex, sam]);
     usedAt('hour');

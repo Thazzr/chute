@@ -17,6 +17,7 @@ import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { TitleArtAllDevicesRow, TitleArtRow } from './TitleArtRows';
 import { useTitleArtSetting } from './titleArt';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -57,7 +58,7 @@ async function openSection(options: Open = {}) {
     device: options.device,
     serve: { manifestRevision: options.manifestRevision, ...options.serve },
   });
-  const view = renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+  const view = renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
     lang: options.lang,
     session: signedIn(),
   });
@@ -195,7 +196,7 @@ describe('the Appearance section', () => {
   it('is gone when the server knows none of its keys', async () => {
     const { calls } = await (async () => {
       const fake = serveLayeredSettings(server, { serve: { manifestRevision: 0 } });
-      renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+      renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
         lang: undefined,
         session: signedIn(),
       });
@@ -474,7 +475,9 @@ describe('the title art rows', () => {
         values: { 'ui.title_art': false },
         sources: { 'ui.title_art': 'account' },
       });
-      renderWithSilo(<SettingsScreen onBack={() => undefined} />, { session: signedIn() });
+      renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
+        session: signedIn(),
+      });
       fireEvent.mouseMove(await screen.findByRole('button', { name: 'Appearance' }));
       await screen.findByTestId('settings-title-art');
       await waitFor(() => expect(marked('settings-title-art')).toEqual(['Off']));

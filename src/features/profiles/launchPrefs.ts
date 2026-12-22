@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../i18n';
 import type { KeyValueStore } from '../../platform';
 
 /**
@@ -6,6 +7,14 @@ import type { KeyValueStore } from '../../platform';
  */
 export const LAUNCH_MODES = ['automatic', 'every', 'hour', 'halfday'] as const;
 export type LaunchMode = (typeof LAUNCH_MODES)[number];
+
+/** The words for each mode, in the avatar menu and in the settings. */
+export const LAUNCH_LABELS: Record<LaunchMode, MessageKey> = {
+  automatic: 'launch.automatic',
+  every: 'launch.every',
+  hour: 'launch.hour',
+  halfday: 'launch.halfday',
+};
 
 /** A new TV asks every time; the app offers Automatic once after the first pick. */
 export const DEFAULT_LAUNCH_MODE: LaunchMode = 'every';

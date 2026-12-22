@@ -197,6 +197,14 @@ export interface FakeOptions {
    * kbit/s (the settings' Quality group shows its row); a reset clears it.
    */
   learnedLimit?: boolean;
+  /**
+   * The server offers `connection_speed_v1` (and `buffering_quality_v1`, which its reading needs):
+   * the settings get a Connection section. The probe endpoint streams 64 kB every 50 ms (about
+   * 10.5 Mbit/s) until the client hangs up, with a connection receipt; `limited` answers it with a
+   * 429 that asks to wait 5 s. A posted result is kept and shown by the connection read as the
+   * probe.
+   */
+  speedTest?: boolean | 'limited';
   /** The file of every title without its own versions has two audio and three subtitle tracks and three chapters. */
   playerTracks?: boolean;
   /** With `playerTracks`: the playing plan has its subtitle track on, so the subtitle menu offers the delay row. */
@@ -394,6 +402,8 @@ export async function startFakeSilo(
   /** The layer whose value is in effect, if any holds one. */
   const effectiveLayer = (key: string) => settingLayer(key).find((layer) => layer.has(key));
   let learnedLimit = options.learnedLimit ?? false;
+  /** The speed test result the server last stored for this device. */
+  let storedProbe: Record<string, unknown> | undefined;
   const settingsUnknown =
     options.titleArt === undefined &&
     options.spoilers === undefined &&
@@ -402,7 +412,8 @@ export async function startFakeSilo(
     options.buffering === undefined &&
     options.badges === undefined &&
     options.upNext === undefined &&
-    options.homeLibraries === undefined;
+    options.homeLibraries === undefined &&
+    options.speedTest === undefined;
   const crowd = options.crowded
     ? Array.from({ length: 30 }, (_, i) => ({
         content_id: `c${i + 1}`,
@@ -503,6 +514,7 @@ export async function startFakeSilo(
           (url.pathname.endsWith('/playback') && url.pathname.includes('/themes/')) ||
           url.pathname.endsWith('/translate-description') ||
           url.pathname.startsWith('/api/v2/audio-prefs/') ||
+          url.pathname === '/api/v2/playback/bandwidth-probe/results' ||
           url.pathname.startsWith('/api/v2/settings/values/')
             ? requestBody
             : '',
@@ -1296,15 +1308,58 @@ export async function startFakeSilo(
             features: [
               'sequenced_progress_v1',
               ...(options.markers ? ['marker_segments_v1'] : []),
-              ...(options.learnedLimit ? ['buffering_quality_v1'] : []),
+              ...(options.learnedLimit || options.speedTest ? ['buffering_quality_v1'] : []),
+              ...(options.speedTest ? ['connection_speed_v1'] : []),
             ],
             installation_id: 'install-1',
             deliveries: [],
             revision: 'r',
           });
+        case 'GET /api/v2/playback/bandwidth-probe': {
+          if (options.speedTest === 'limited') {
+            res.writeHead(429, {
+              ...cors,
+              'Content-Type': 'application/problem+json',
+              'Retry-After': '5',
+              // The page is on another origin here; a TV app loaded from file:// needs no such line.
+              'Access-Control-Expose-Headers': 'Retry-After',
+            });
+            return res.end(
+              JSON.stringify({ type: 'about:blank', title: 'Too Many Requests', status: 429 }),
+            );
+          }
+          res.writeHead(200, {
+            ...cors,
+            'Access-Control-Expose-Headers': 'Silo-Connection-Receipt',
+            'Content-Type': 'application/octet-stream',
+            'Silo-Connection-Receipt': 'e2e-receipt',
+          });
+          const chunk = Buffer.alloc(64 * 1024);
+          // Until the client hangs up: a steady stream, longer than any test window.
+          const timer = setInterval(() => res.write(chunk), 50);
+          res.on('close', () => clearInterval(timer));
+          return;
+        }
+        case 'POST /api/v2/playback/bandwidth-probe/results': {
+          const result = JSON.parse(requestBody) as {
+            kbps: number;
+            lower_bound: boolean;
+            transport: string;
+          };
+          storedProbe = {
+            kbps: result.kbps,
+            lower_bound: result.lower_bound,
+            transport: result.transport,
+            measured_at: new Date().toISOString(),
+          };
+          res.writeHead(204, cors);
+          return res.end();
+        }
         case 'GET /api/v2/playback/connection':
           return send(200, {
             connection: 'c1',
+            ...(options.speedTest ? { auto_budget_kbps: 8000 } : {}),
+            ...(storedProbe ? { probe: storedProbe } : {}),
             learned_limit: learnedLimit
               ? {
                   kbps: 4567,

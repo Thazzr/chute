@@ -48,6 +48,9 @@ export interface HdrConfig {
   atmos: boolean;
 }
 
+/** How the TV reaches the network, in the words the Silo speed-test result uses. */
+export type NetworkTransport = 'wifi' | 'ethernet' | 'other';
+
 export interface ProxyFetchRequest {
   url: string;
   method?: string;
@@ -99,6 +102,13 @@ export interface Platform {
   readPlatformVersion(): string | null;
   /** The physical panel in device pixels when the platform reports it, otherwise null. */
   readPanelSize(): { width: number; height: number } | null;
+
+  /**
+   * How the TV is connected right now: the cable wins when both are up, 'other' when neither is or
+   * nothing can be read (a browser, a refused call). Only that word is read: the platform's answer
+   * also holds the network's name and addresses, which stay out of the app.
+   */
+  readNetworkTransport(): Promise<NetworkTransport>;
 
   /** Launch parameters of this start (platform launch parameters merged with the query string). */
   readLaunchParams(): Record<string, unknown>;

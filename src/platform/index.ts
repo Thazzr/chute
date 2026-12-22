@@ -12,6 +12,7 @@ export type {
   HdrConfig,
   KeyValueStore,
   Candidate,
+  NetworkTransport,
   OpenYouTubeResult,
   Part,
   ProbeEnv,

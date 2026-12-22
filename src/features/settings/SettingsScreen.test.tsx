@@ -15,6 +15,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -108,12 +109,12 @@ let restoreRegistry = () => {};
 /** The screen mounts once the profile's settings are read, as when it opens from Home. */
 function AfterSettings({ onBack = () => undefined }: { onBack?: () => void }) {
   const { known } = useProfileSettings();
-  return known ? <SettingsScreen onBack={onBack} /> : null;
+  return known ? <SettingsScreen onBack={onBack} {...launchProps()} /> : null;
 }
 
 /** Mounts the screen at once, before any of the profile's settings has answered. */
 function openAtOnce() {
-  renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+  renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
     lang: undefined,
     session: signedInSession(),
   });
@@ -121,7 +122,9 @@ function openAtOnce() {
 
 /** The screen with no profile open: no setting is asked, and the sections that hold profile rows are gone. */
 function renderWithoutProfile() {
-  renderWithSilo(<SettingsScreen onBack={() => undefined} />, { lang: undefined });
+  renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
+    lang: undefined,
+  });
 }
 afterEach(() => restoreRegistry());
 
@@ -142,10 +145,17 @@ async function showSection(name: string) {
   await waitFor(() => expect(button).toHaveAttribute('aria-current', 'true'));
 }
 
-/** Shows the TV section and puts the focus in its rows, on the first row's marked pill. */
-async function toTvRows() {
+/** Shows the TV section and puts the focus on the marked pill of its first row, the launch row. */
+async function enterTvRows() {
   await showSection('This TV');
   await pressKey(KEY.right);
+  await waitFor(() => expect(pill('Every time')).toHaveFocus());
+}
+
+/** The same, then one row down: the time display row's marked pill. */
+async function toTvRows() {
+  await enterTvRows();
+  await pressKey(KEY.down);
   await waitFor(() => expect(pill('Combined')).toHaveFocus());
 }
 
@@ -188,18 +198,25 @@ describe('SettingsScreen sections', () => {
     expect(screen.queryByTestId('settings-language')).toBeNull();
   });
 
-  it('puts the three rows in the This TV section: time display, rewind, still watching', async () => {
+  it('puts the four rows in the This TV section: launch, time display, rewind, still watching', async () => {
     await setup();
     await showSection('This TV');
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
+      'settings-launch',
       'settings-time',
       'settings-rewind',
       'settings-still-watching',
     ]);
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-labelledby'))).toEqual(
-      ['settings-time-label', 'settings-rewind-label', 'settings-still-watching-label'],
+      [
+        'settings-launch-label',
+        'settings-time-label',
+        'settings-rewind-label',
+        'settings-still-watching-label',
+      ],
     );
     const pane = within(screen.getByTestId('settings-pane-tv'));
+    expect(pane.getByText('Profile at launch')).toBeInTheDocument();
     expect(pane.getByText('Time display in the player')).toBeInTheDocument();
     expect(pane.getByText('Rewind on resume')).toBeInTheDocument();
     expect(pane.getByText('Still watching?')).toBeInTheDocument();
@@ -225,6 +242,7 @@ describe('SettingsScreen sections', () => {
         ?.textContent;
     expect(scopeOf('settings-language')).toBe('Applies to this profile on all devices');
     await showSection('This TV');
+    expect(scopeOf('settings-launch')).toBe('Applies only to this TV');
     expect(scopeOf('settings-time')).toBe('Applies only to this TV');
     expect(scopeOf('settings-rewind')).toBe('Applies only to this TV');
     expect(scopeOf('settings-still-watching')).toBe('Applies only to this TV');
@@ -329,7 +347,7 @@ describe('SettingsScreen focus', () => {
     await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     fireEvent.click(sectionButton('This TV'));
-    await waitFor(() => expect(pill('Combined')).toHaveFocus());
+    await waitFor(() => expect(pill('Every time')).toHaveFocus());
     expect(shownSection()).toEqual(['This TV']);
   });
 
@@ -346,9 +364,10 @@ describe('SettingsScreen focus', () => {
 
   it('Up on the first row and Down on the last stay where they are', async () => {
     await setup();
-    await toTvRows();
+    await enterTvRows();
     await pressKey(KEY.up);
-    expect(pill('Combined')).toHaveFocus();
+    expect(pill('Every time')).toHaveFocus();
+    await pressKey(KEY.down);
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     await waitFor(() => expect(pill('3')).toHaveFocus());
@@ -411,7 +430,7 @@ describe('SettingsScreen focus', () => {
     // The navigation measures a group at most every 16 ms; a click a moment after the hover is rare.
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
     fireEvent.click(sectionButton('This TV'));
-    await waitFor(() => expect(pill('Combined')).toHaveFocus());
+    await waitFor(() => expect(pill('Every time')).toHaveFocus());
   });
 });
 
@@ -447,7 +466,7 @@ describe('SettingsScreen scrolling', () => {
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
       get(this: HTMLElement) {
-        return row(this) ? 150 : this.classList.contains('settings-rows') ? 700 : 0;
+        return row(this) ? 150 : this.classList.contains('settings-rows') ? 850 : 0;
       },
     });
     Object.defineProperty(Element.prototype, 'clientHeight', {
@@ -462,16 +481,18 @@ describe('SettingsScreen scrolling', () => {
   it('scrolls the rows by a transform to bring the focused row into the pane, and back', async () => {
     lay();
     await setup();
-    await toTvRows();
+    await enterTvRows();
     expect(rows().style.transform).toBe('translateY(0px)');
     await pressKey(KEY.down);
     await pressKey(KEY.down);
+    await pressKey(KEY.down);
     await waitFor(() => expect(pill('3')).toHaveFocus());
-    // The third row ends at 600; with its 24 px margin it sits at the pane's bottom edge.
-    expect(rows().style.transform).toBe('translateY(-324px)');
+    // The fourth row ends at 800; with its 24 px margin it sits at the pane's bottom edge.
+    expect(rows().style.transform).toBe('translateY(-524px)');
     await pressKey(KEY.up);
     await pressKey(KEY.up);
-    await waitFor(() => expect(pill('Combined')).toHaveFocus());
+    await pressKey(KEY.up);
+    await waitFor(() => expect(pill('Every time')).toHaveFocus());
     expect(rows().style.transform).toBe('translateY(0px)');
   });
 
@@ -737,7 +758,10 @@ describe('SettingsScreen subtitle appearance row', () => {
   it('closes only the dialog on Back, not the screen under it', async () => {
     serveSettings(server);
     const onBack = vi.fn();
-    renderWithSilo(<SettingsScreen onBack={onBack} />, { lang: undefined, session: signedIn() });
+    renderWithSilo(<SettingsScreen onBack={onBack} {...launchProps()} />, {
+      lang: undefined,
+      session: signedIn(),
+    });
     await showSection('Language & Subtitles');
     const row = await screen.findByTestId('settings-subtitles');
     fireEvent.mouseMove(row);
@@ -806,7 +830,9 @@ describe('SettingsScreen subtitle appearance row', () => {
       function AfterSettings() {
         const knows = useServerKnowsSetting('playback.subtitle_appearance');
         const { known } = useProfileSettings();
-        return knows && known ? <SettingsScreen onBack={() => undefined} /> : null;
+        return knows && known ? (
+          <SettingsScreen onBack={() => undefined} {...launchProps()} />
+        ) : null;
       }
       renderWithSilo(<AfterSettings />, { lang: undefined, session: signedIn() });
       const entry = await screen.findByTestId('settings-subtitles');
@@ -888,7 +914,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
   };
 
   function open() {
-    renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+    renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
       lang: undefined,
       session: signedIn(),
     });
@@ -985,7 +1011,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     function AfterSettings() {
       const knows = useServerKnowsSetting('playback.preferred_quality');
       const { known } = useProfileSettings();
-      return knows && known ? <SettingsScreen onBack={() => undefined} /> : null;
+      return knows && known ? <SettingsScreen onBack={() => undefined} {...launchProps()} /> : null;
     }
     renderWithSilo(<AfterSettings />, { lang: undefined, session: signedIn() });
     const row = within(await screen.findByTestId('settings-quality'));
@@ -1019,20 +1045,23 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     openAtOnce();
     await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Combined')).toHaveFocus());
+    await waitFor(() => expect(pill('Every time')).toHaveFocus());
     release();
     await screen.findByRole('button', { name: 'Playback' });
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)));
-    expect(pill('Combined')).toHaveFocus();
+    expect(pill('Every time')).toHaveFocus();
   });
 
   /** Shows Playback, optionally enters its row, then the server stops knowing the setting. */
   async function playbackVanishes(enterRows: boolean) {
     serveSettings(server);
-    const { queryClient } = renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
-      lang: undefined,
-      session: signedIn(),
-    });
+    const { queryClient } = renderWithSilo(
+      <SettingsScreen onBack={() => undefined} {...launchProps()} />,
+      {
+        lang: undefined,
+        session: signedIn(),
+      },
+    );
     await showSection('Playback');
     await screen.findByTestId('settings-autoplay');
     if (enterRows) {

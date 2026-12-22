@@ -1,19 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { useT, type MessageKey } from '../../i18n';
-import { LAUNCH_MODES, type LaunchMode } from '../../features/profiles/launchPrefs';
+import { useT } from '../../i18n';
+import { LAUNCH_LABELS, LAUNCH_MODES, type LaunchMode } from '../../features/profiles/launchPrefs';
 import { Focusable, FocusGroup, doesFocusableExist, setFocus } from '../nav';
 import { AVATAR_KEY, MENU_KEY_PREFIX } from './tabs';
 
 const FIRST_ITEM = `${MENU_KEY_PREFIX}profile`;
 const LAUNCH_ITEM = `${MENU_KEY_PREFIX}launch`;
 const launchOptionKey = (mode: LaunchMode) => `${MENU_KEY_PREFIX}launch-${mode}`;
-
-export const LAUNCH_LABELS: Record<LaunchMode, MessageKey> = {
-  automatic: 'launch.automatic',
-  every: 'launch.every',
-  hour: 'launch.hour',
-  halfday: 'launch.halfday',
-};
 
 /** The menu shows its entries, or the chooser of the "Profile at launch" setting. */
 export type MenuView = 'main' | 'launch';

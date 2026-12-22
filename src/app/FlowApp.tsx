@@ -484,7 +484,9 @@ export function FlowApp({
           />,
         );
       case 'settings':
-        return provideProfile(<SettingsScreen onBack={nav.pop} />);
+        return provideProfile(
+          <SettingsScreen onBack={nav.pop} launchPrefs={prefs} origin={origin} />,
+        );
       case 'player':
         return provideProfile(
           <PlayerScreen

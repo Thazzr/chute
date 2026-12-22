@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
+import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import { Button } from '../../app/ui';
@@ -20,16 +21,16 @@ export interface LearnedLimit {
   observedAt: string;
 }
 
+type Connection = components['schemas']['PlaybackConnection'];
+
 /**
- * The limit the server learned from buffering on this TV's connection, or null when the row has
- * nothing to show: the buffering mode is off, the server lacks `buffering_quality_v1`, there is
- * no limit, or a read is pending or failed. `offered` says the setting is known and not `never`.
+ * The features the server's playback capabilities list, or null while the read is pending or has
+ * failed. One read for every row that depends on a feature (the cache key is shared).
  */
-export function useLearnedLimit(offered: boolean): LearnedLimit | null {
+export function usePlaybackFeatures(): string[] | null {
   const { client, baseUrl } = useSilo();
   const features = useQuery({
     queryKey: ['playback', 'capabilities', baseUrl],
-    enabled: offered,
     retry: false,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/playback/capabilities', {});
@@ -37,20 +38,40 @@ export function useLearnedLimit(offered: boolean): LearnedLimit | null {
       return data.features;
     },
   });
-  const featured = features.isSuccess && features.data.includes(BUFFERING_FEATURE);
+  return features.isSuccess ? features.data : null;
+}
+
+/**
+ * What the server knows about this TV's connection, or null when it has nothing to show: the
+ * server lacks `buffering_quality_v1`, or a read is pending or failed.
+ */
+export function usePlaybackConnection(): Connection | null {
+  const { client, baseUrl } = useSilo();
+  const features = usePlaybackFeatures();
+  // A connection read cached earlier outlives a capabilities read that now fails: `featured` too.
+  const featured = features !== null && features.includes(BUFFERING_FEATURE);
   const connection = useQuery({
     queryKey: ['playback', 'connection', baseUrl],
-    enabled: offered && featured,
+    enabled: featured,
     retry: false,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/playback/connection', {});
       if (!data) throw toApiError(error, response);
-      return data.learned_limit;
+      return data;
     },
   });
-  // `featured` too: a connection read cached earlier outlives a capabilities read that now fails.
-  if (!offered || !featured || !connection.isSuccess || connection.data === null) return null;
-  return { kbps: connection.data.kbps, observedAt: connection.data.observed_at };
+  return featured && connection.isSuccess ? connection.data : null;
+}
+
+/**
+ * The limit the server learned from buffering on this TV's connection, or null when the row has
+ * nothing to show: the buffering mode is off, there is no limit, or a read is pending or failed.
+ * `offered` says the setting is known and not `never`.
+ */
+export function useLearnedLimit(offered: boolean): LearnedLimit | null {
+  const connection = usePlaybackConnection();
+  if (!offered || connection === null || connection.learned_limit === null) return null;
+  return { kbps: connection.learned_limit.kbps, observedAt: connection.learned_limit.observed_at };
 }
 
 /**

@@ -9,6 +9,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
+import { launchProps } from '../../test/launchFixtures';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -50,10 +51,13 @@ async function openPlayback(options: Serve = {}) {
     manifestRevision: options.manifestRevision,
   });
   const writes = serveSettingWrites(server, stored);
-  const view = renderWithSilo(<SettingsScreen onBack={options.onBack ?? (() => undefined)} />, {
-    lang: options.lang,
-    session: signedIn(),
-  });
+  const view = renderWithSilo(
+    <SettingsScreen onBack={options.onBack ?? (() => undefined)} {...launchProps()} />,
+    {
+      lang: options.lang,
+      session: signedIn(),
+    },
+  );
   // The section appears once the capabilities are read; the pointer shows it.
   const nav = await screen.findByRole('button', {
     name: options.section ?? (options.lang === 'de' ? 'Wiedergabe' : 'Playback'),
@@ -1082,6 +1086,8 @@ describe('Playback row: Show Next Up', () => {
         { key: 'playback.next_up_prompt_seconds', scope: 'profile_device' },
       ]),
     );
+    // The switch's write follows; it must land before the next test's server takes over.
+    await waitFor(() => expect(writes.puts).toHaveLength(2));
   });
 
   it('is busy while the writes run: no second choice, and it opens again afterwards', async () => {
