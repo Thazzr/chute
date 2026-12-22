@@ -1122,7 +1122,7 @@ export async function startFakeSilo(
                             ? (options.themeMusic ?? false)
                             : key === 'playback.buffering_quality_mode'
                               ? (options.buffering ?? 'always')
-                              : key.startsWith('ui.card_overlays')
+                              : key.startsWith('ui.card_overlays') || key === 'ui.app_language'
                                 ? null
                                 : false,
               source: writtenSettings.has(key) ? 'profile' : 'default',

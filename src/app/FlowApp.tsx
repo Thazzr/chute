@@ -5,6 +5,7 @@ import type { Session } from '../api/session';
 import { getPlatform, type KeyValueStore } from '../platform';
 import { PasswordScreen } from '../features/auth/PasswordScreen';
 import { SignInScreen } from '../features/auth/SignInScreen';
+import { ProfileLanguage } from '../features/settings/ProfileLanguage';
 import { ProfileSettingsSync } from '../features/settings/profileSettings';
 import { AccentTheme, BrandBackdrop, BrandHeader } from '../features/branding/components';
 import { BoxSetMemory, type BoxSetTarget } from '../features/boxset/boxSetMemory';
@@ -280,9 +281,18 @@ export function FlowApp({
         content
       );
 
+    // Every screen of an open profile also sets the app's language from the profile's settings.
+    const provideProfile = (content: ReactNode) =>
+      provide(
+        <>
+          <ProfileLanguage />
+          {content}
+        </>,
+      );
+
     // The screens that draw cards read the card preferences (badges, spoiler protection) once.
     const provideCards = (content: ReactNode) =>
-      provide(<CardPrefsProvider>{content}</CardPrefsProvider>);
+      provideProfile(<CardPrefsProvider>{content}</CardPrefsProvider>);
     switch (screen.name) {
       case 'servers':
         return (
@@ -474,9 +484,9 @@ export function FlowApp({
           />,
         );
       case 'settings':
-        return provide(<SettingsScreen onBack={nav.pop} />);
+        return provideProfile(<SettingsScreen onBack={nav.pop} />);
       case 'player':
-        return provide(
+        return provideProfile(
           <PlayerScreen
             contentId={screen.contentId}
             title={screen.title}

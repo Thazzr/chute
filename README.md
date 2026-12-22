@@ -43,7 +43,7 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 | **From Silo's dashboard** | a message an administrator sends shows on the TV while something plays, and the dashboard can pause, resume, seek and stop the playback |
 | **Made for the remote** | arrows, OK and Back everywhere, the Magic Remote pointer and wheel, and focus that comes back to where you were; a start screen from the first moment, and pages you have seen open again at once |
 | **Your server's look** | its name, logo, sign-in background and accent colour |
-| **German and English** | following the TV's language, or chosen in the app's settings |
+| **German and English** | following the TV's language, or the language set for the profile |
 | **Careful with your sign-in** | the access token stays in memory, the sign-in is stored encrypted on the TV, and HLS and subtitles send the token in a header instead of the URL |
 
 ## Screenshots

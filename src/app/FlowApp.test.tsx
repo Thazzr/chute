@@ -38,7 +38,7 @@ import { serveSettings } from '../test/settingsFixtures';
 import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
-import { memoryStorage, renderApp, testDevice } from '../test/renderFlow';
+import { memoryStorage, newQueryClient, renderApp, testDevice } from '../test/renderFlow';
 import { AppRoot } from './AppRoot';
 import { FlowApp } from './FlowApp';
 import { ServerRegistry } from './servers';
@@ -924,6 +924,79 @@ describe('FlowApp', () => {
     act(() => session.signOut());
     await screen.findByTestId('signin-unavailable');
     expect(userData()).toHaveLength(0);
+  });
+});
+
+describe('FlowApp app language', () => {
+  /** Like `flow`, but the provider has no `lang` prop: the open profile's language decides. */
+  function flowFromProfile() {
+    return render(
+      <QueryClientProvider client={newQueryClient()}>
+        <I18nProvider>
+          <FlowApp
+            launch={{ probe: false, transport: null, server: '' }}
+            registry={registry}
+            device={testDevice}
+            storage={storage}
+          />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  // The test TV speaks English (jsdom); the profile's `ui.app_language` is `de`.
+  beforeEach(() => {
+    window.localStorage.clear();
+    serveData();
+    serveSettings(server, { values: { 'ui.app_language': 'de' } });
+    signedIn(BASE_URL, 'p1');
+  });
+
+  it('shows the card screens in the profile language', async () => {
+    flowFromProfile();
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument();
+  });
+
+  it('shows the settings screen in the profile language', async () => {
+    flowFromProfile();
+    fireEvent.click(await screen.findByRole('button', { name: /Profile menu for|Profilmenü für/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Settings|Einstellungen/ }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Einstellungen' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the player in the profile language, with no other profile screen under it', async () => {
+    servePlayback(server, { start: [terminalDecision()] });
+    server.use(
+      http.get(`${BASE_URL}/api/v2/home/sections`, () =>
+        HttpResponse.json({
+          sections: [
+            homeSection('r1', 0, {
+              items: [catalogItem({ content_id: 'm1', title: 'First Title' })],
+              total_count: 1,
+            }),
+          ],
+        }),
+      ),
+    );
+    serveDetail(server, {
+      item: (id) => itemDetail({ content_id: id, title: `Detail of ${id}`, versions: [] }),
+      // The detail fixtures serve the settings themselves.
+      settings: { values: { 'ui.app_language': 'de' } },
+    });
+    flowFromProfile();
+    await screen.findByRole('button', { name: 'Start' }, { timeout: 5000 });
+    await screen.findByTestId('row-r1');
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    await screen.findByTestId('detail-title');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abspielen' })).toHaveFocus());
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('player-error')).toBeInTheDocument();
+    // Nothing else of the profile is mounted: the player's own language provider holds German.
+    expect(screen.queryByTestId('detail-title')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Zurück' })).toBeInTheDocument();
   });
 });
 

@@ -169,6 +169,9 @@ const QUALITIES = ['auto', '480p', '720p', '1080p', '2160p'] as const;
  * its range is treated as absent, so a bad answer can never break a screen.
  */
 export const PROFILE_SETTINGS = {
+  // The language of the app's own menus and messages; null = "Match device" (the TV's language).
+  // The server knows it from revision 28 and it applies per device.
+  'ui.app_language': optionalLanguage(28),
   'ui.title_art': bool(16, true),
   'ui.time_format': oneOf(1, ['auto', '12h', '24h'] as const, 'auto'),
   // The badges on cards, read only. Null = the profile has no preference (the server's default
@@ -349,6 +352,11 @@ export function useServerKnowsSetting(key: ProfileSettingKey): boolean {
 export function useProfileSettings(): {
   values: SettingValues;
   known: boolean;
+  /**
+   * Whether the values are the server's own answer: false while it is pending, and after a read
+   * that failed (then `values` are only the defaults, which say nothing about the profile).
+   */
+  answered: boolean;
   /** The scope each value comes from (`profile`, `profile_device`, `default`); see `useHoldsDeviceValue`. */
   sources: SettingSources;
   /** What the server suggests for an open setting, per key (advisory, never an allowlist). */
@@ -397,9 +405,12 @@ export function useProfileSettings(): {
   // values are awaited only when the server has something to say about them.
   const known =
     profileId === '' || (!capabilities.isPending && (keys.length === 0 || !effective.isPending));
+  const answered =
+    capabilities.data !== undefined && (keys.length === 0 || effective.data !== undefined);
   return {
     values,
     known,
+    answered,
     sources: sources ?? NO_SOURCES,
     suggestions: suggestions ?? NO_SUGGESTIONS,
   };
@@ -423,6 +434,7 @@ export function useProfileSetting<K extends ProfileSettingKey>(
 
 /** The keys the contract lets a device override (`profile_device` among their allowed scopes). */
 const DEVICE_SETTING_KEYS = [
+  'ui.app_language',
   'playback.intro_skip_mode',
   'playback.auto_skip_recap',
   'playback.auto_skip_credits',

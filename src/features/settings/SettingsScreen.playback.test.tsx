@@ -3,7 +3,6 @@ import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
-import { setLanguageSetting } from '../../i18n/languageSetting';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
@@ -17,7 +16,6 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 beforeEach(() => {
   window.localStorage.clear();
-  act(() => setLanguageSetting('auto'));
 });
 
 const signedIn = () => {

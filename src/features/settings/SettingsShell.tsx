@@ -116,7 +116,7 @@ export function SettingsShell({
 }) {
   const t = useT();
   const visible = sections.filter((section) => section.rows.length > 0);
-  // A screen always has a section to show (the app language is always there).
+  // A screen always has a section to show (This TV is always there).
   const first = visible[0]!;
   const [shownId, setShownId] = useState(first.id);
   const missing = !visible.some((section) => section.id === shownId);

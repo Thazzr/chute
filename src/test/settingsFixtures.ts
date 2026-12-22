@@ -10,6 +10,7 @@ type S = components['schemas'];
 
 /** The contract defaults of the keys the app reads (what a server answers when nothing is stored). */
 const SERVER_DEFAULTS: Record<string, unknown> = {
+  'ui.app_language': null,
   'ui.title_art': true,
   'ui.time_format': 'auto',
   'ui.card_overlays': null,
@@ -82,6 +83,7 @@ export interface SettingsCalls {
 }
 
 const INTRODUCED_IN: Record<string, number> = {
+  'ui.app_language': 28,
   'ui.title_art': 16,
   'ui.time_format': 1,
   'ui.card_overlays': 1,

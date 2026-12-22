@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { I18nProvider } from './index';
-import { setLanguageSetting } from './languageSetting';
+import { setProfileLanguage } from './appLanguage';
 import de from './de.json';
 import en from './en.json';
 import { sectionTitle, useSectionTitle } from './sectionTitle';
@@ -233,10 +233,10 @@ describe('useSectionTitle', () => {
   const section = { title: 'Continue Watching', title_key: 'home.section.continueWatching' };
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(I18nProvider, null, children);
-  afterEach(() => act(() => setLanguageSetting('auto')));
+  afterEach(() => act(() => setProfileLanguage(null)));
 
   it('keeps its function while the language stays', () => {
-    act(() => setLanguageSetting('de'));
+    act(() => setProfileLanguage('de'));
     const { result, rerender } = renderHook(() => useSectionTitle(), { wrapper });
     const first = result.current;
     rerender();
@@ -244,10 +244,10 @@ describe('useSectionTitle', () => {
   });
 
   it('gives the title of the new language when the language switches', () => {
-    act(() => setLanguageSetting('en'));
+    act(() => setProfileLanguage('en'));
     const { result } = renderHook(() => useSectionTitle(), { wrapper });
     expect(result.current(section)).toBe('Continue Watching');
-    act(() => setLanguageSetting('de'));
+    act(() => setProfileLanguage('de'));
     expect(result.current(section)).toBe('Weiterschauen');
   });
 });

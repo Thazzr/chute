@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { FocusGroup, Focusable, moveFocusTo, type ArrowHandler } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
+import { appLanguageChoice, type AppLanguageChoice } from '../../i18n/appLanguage';
+import { languageName } from '../../i18n/languages';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { bitrateOptions, formatBitrate } from './bitrate';
 import { NEXT_UP_SECONDS, nextUpLabel } from './nextUp';
@@ -49,6 +51,7 @@ export function PillRow<V extends string | number | boolean>({
   onPick,
   busy = false,
   failed = false,
+  notice,
 }: {
   id: string;
   title: string;
@@ -59,6 +62,8 @@ export function PillRow<V extends string | number | boolean>({
   onPick(value: V): void;
   busy?: boolean;
   failed?: boolean;
+  /** A line under the hint, for a state the pills cannot show. */
+  notice?: string;
 }) {
   const pillKey = (value: V) => `${id}-${String(value)}`;
   const marked = choices.find((choice) => choice.value === selected);
@@ -77,6 +82,11 @@ export function PillRow<V extends string | number | boolean>({
         {title}
       </p>
       <p className="settings-hint">{hint}</p>
+      {notice === undefined ? null : (
+        <p className="settings-hint" data-testid={`${id}-notice`}>
+          {notice}
+        </p>
+      )}
       <ScopeLine scope={scope} />
       <FocusGroup
         focusKey={id}
@@ -143,6 +153,44 @@ export function ProfilePillRow<K extends PillSettingKey>({
       choices={choices}
       selected={writer.value}
       onPick={(value) => void writer.save(value)}
+      busy={writer.saving}
+      failed={writer.failed}
+    />
+  );
+}
+
+/**
+ * The app's language for the profile (`ui.app_language`): Match device, Deutsch or English. A
+ * stored language the app does not have marks no pill, and a line says what the app shows instead.
+ */
+export function AppLanguageRow() {
+  const t = useT();
+  const lang = useLanguage();
+  const writer = useProfileSettingWriter('ui.app_language');
+  const choice = appLanguageChoice(writer.value);
+  // No pill for `other`, the stored language the app lacks: the row marks none then.
+  const choices: Choice<AppLanguageChoice>[] = [
+    { value: 'auto', label: t('settings.language.auto') },
+    { value: 'de', label: t('settings.language.de') },
+    { value: 'en', label: t('settings.language.en') },
+  ];
+  return (
+    <PillRow
+      id="settings-language"
+      title={t('settings.language.title')}
+      hint={t('settings.language.hint')}
+      notice={
+        choice === 'other'
+          ? t('settings.language.unavailable', {
+              // A non-empty tag always has a name; the fallback only narrows the type.
+              language: languageName(writer.value, lang) ?? '',
+            })
+          : undefined
+      }
+      scope="profile"
+      choices={choices}
+      selected={choice}
+      onPick={(value) => void writer.save(value === 'auto' ? null : value)}
       busy={writer.saving}
       failed={writer.failed}
     />

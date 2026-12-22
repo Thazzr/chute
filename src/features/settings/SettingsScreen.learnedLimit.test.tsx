@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Session } from '../../api/session';
-import { setLanguageSetting } from '../../i18n/languageSetting';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
@@ -23,7 +22,6 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 beforeEach(() => {
   window.localStorage.clear();
-  act(() => setLanguageSetting('auto'));
 });
 
 // Noon UTC: the same calendar day in every time zone the tests may run in.

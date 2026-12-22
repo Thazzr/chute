@@ -2,7 +2,6 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getLanguageSetting, setLanguageSetting } from '../../i18n/languageSetting';
 import { getResumeRewind, setResumeRewind } from '../../playback/resumeRewind';
 import {
   getStillWatchingThreshold,
@@ -17,16 +16,89 @@ import { serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
 
+const server = setupServer();
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
 beforeEach(() => {
   window.localStorage.clear();
-  act(() => setLanguageSetting('auto'));
 });
 
-function setup() {
+function signedInSession(): Session {
+  const session = new Session(memoryStorage());
+  session.set({
+    accessToken: 'a',
+    refreshToken: 'r',
+    expiresAt: Date.now() + 3600_000,
+    user: account,
+    profileId: 'p1',
+  });
+  return session;
+}
+
+/** Every key a row of the Playback section edits. */
+const PLAYBACK_KEYS = [
+  'playback.preferred_quality',
+  'playback.max_bitrate_kbps',
+  'playback.buffering_quality_mode',
+  'playback.intro_skip_mode',
+  'playback.auto_skip_recap',
+  'playback.auto_skip_credits',
+  'playback.auto_play_next',
+  'playback.next_up_prompt_seconds',
+  'player.video_skip_back_seconds',
+  'player.video_skip_forward_seconds',
+] as const;
+
+/** The manifest revision `setup` moves the Playback keys to, out of its server's reach. */
+const SHIFTED_AT = 30;
+
+/**
+ * Opens the screen for a signed-in profile on a server that knows the app language but none of
+ * the Playback section's keys, so Language & Subtitles is the first section and This TV the last.
+ * Resolves once the first row of the language section is on the screen.
+ */
+async function setup({
+  values = {},
+  lang,
+}: { values?: Record<string, unknown>; lang?: 'de' } = {}) {
   const onBack = vi.fn();
-  const view = renderWithSilo(<SettingsScreen onBack={onBack} />, { lang: undefined });
+  const defs = [...PLAYBACK_KEYS, 'playback.show_marker_confidence'].map(
+    (key) => PROFILE_SETTINGS[key as keyof typeof PROFILE_SETTINGS] as { introducedIn: number },
+  );
+  const before = defs.map((def) => def.introducedIn);
+  for (const def of defs) def.introducedIn = SHIFTED_AT;
+  restoreRegistry = () => defs.forEach((def, index) => (def.introducedIn = before[index]!));
+  serveSettings(server, { manifestRevision: 28, values });
+  const view = renderWithSilo(<AfterSettings onBack={onBack} />, {
+    lang,
+    session: signedInSession(),
+  });
+  await screen.findByTestId('settings-language');
   return { onBack, ...view };
 }
+let restoreRegistry = () => {};
+
+/** The screen mounts once the profile's settings are read, as when it opens from Home. */
+function AfterSettings({ onBack = () => undefined }: { onBack?: () => void }) {
+  const { known } = useProfileSettings();
+  return known ? <SettingsScreen onBack={onBack} /> : null;
+}
+
+/** Mounts the screen at once, before any of the profile's settings has answered. */
+function openAtOnce() {
+  renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
+    lang: undefined,
+    session: signedInSession(),
+  });
+}
+
+/** The screen with no profile open: no setting is asked, and the sections that hold profile rows are gone. */
+function renderWithoutProfile() {
+  renderWithSilo(<SettingsScreen onBack={() => undefined} />, { lang: undefined });
+}
+afterEach(() => restoreRegistry());
 
 const pill = (name: string) => screen.getByRole('radio', { name });
 const group = (id: string) => within(screen.getByTestId(id));
@@ -60,8 +132,8 @@ async function toRewind() {
 }
 
 describe('SettingsScreen sections', () => {
-  it('shows the title and the section list: Language & Subtitles and This TV without a profile', () => {
-    setup();
+  it('shows the title and the section list: Language & Subtitles and This TV', async () => {
+    await setup();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     expect(
       sectionList()
@@ -70,17 +142,29 @@ describe('SettingsScreen sections', () => {
     ).toEqual(['Language & Subtitles', 'This TV']);
   });
 
-  it('shows the rows of the first section at first: the app language only, without a profile', () => {
-    setup();
+  it('shows the rows of the first section at first, the app language on top', async () => {
+    await setup();
     expect(screen.getByRole('heading', { level: 2, name: 'Language & Subtitles' })).toBeVisible();
-    expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
-      'settings-language',
-    ]);
-    expect(screen.queryByTestId('settings-subtitles')).toBeNull();
+    expect(
+      screen
+        .getAllByRole('radiogroup')
+        .map((g) => g.getAttribute('data-testid'))
+        .slice(0, 1),
+    ).toEqual(['settings-language']);
+  });
+
+  it('shows only the This TV section without a profile, whose settings are not asked', () => {
+    renderWithoutProfile();
+    expect(
+      sectionList()
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['This TV']);
+    expect(screen.queryByTestId('settings-language')).toBeNull();
   });
 
   it('puts the three rows in the This TV section: time display, rewind, still watching', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
       'settings-time',
@@ -96,11 +180,13 @@ describe('SettingsScreen sections', () => {
     expect(pane.getByText('Still watching?')).toBeInTheDocument();
   });
 
-  it('keeps the section heading and the scope lines out of the focus order', () => {
-    setup();
+  it('keeps the section heading and the scope lines out of the focus order', async () => {
+    await setup();
     const heading = screen.getByRole('heading', { level: 2, name: 'Language & Subtitles' });
     expect(heading).not.toHaveAttribute('data-focus-key');
-    expect(screen.getByText('Applies only to this TV')).not.toHaveAttribute('data-focus-key');
+    expect(screen.getAllByText('Applies to this profile on all devices')[0]).not.toHaveAttribute(
+      'data-focus-key',
+    );
     // Every focusable on the screen is a section entry or a pill.
     for (const el of document.querySelectorAll('[data-focus-key]')) {
       expect(el.getAttribute('role') ?? el.tagName).toMatch(/radio|BUTTON/);
@@ -108,11 +194,11 @@ describe('SettingsScreen sections', () => {
   });
 
   it('says on every row what it applies to: the profile or only this TV', async () => {
-    setup();
+    await setup();
     const scopeOf = (id: string) =>
       screen.getByTestId(id).closest('.settings-row')?.querySelector('.settings-scope')
         ?.textContent;
-    expect(scopeOf('settings-language')).toBe('Applies only to this TV');
+    expect(scopeOf('settings-language')).toBe('Applies to this profile on all devices');
     await showSection('This TV');
     expect(scopeOf('settings-time')).toBe('Applies only to this TV');
     expect(scopeOf('settings-rewind')).toBe('Applies only to this TV');
@@ -120,7 +206,7 @@ describe('SettingsScreen sections', () => {
   });
 
   it('Back on the list leaves the screen, once', async () => {
-    const { onBack } = setup();
+    const { onBack } = await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.back);
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -129,13 +215,13 @@ describe('SettingsScreen sections', () => {
 
 describe('SettingsScreen focus', () => {
   it('opens with the focus on the first section, without a key press', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     expect(shownSection()).toEqual(['Language & Subtitles']);
   });
 
   it('Down in the list shows the next section at once and marks it, Up goes back', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.down);
     await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
@@ -149,7 +235,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Up on the first section and Down on the last stay in the list', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.up);
     expect(sectionButton('Language & Subtitles')).toHaveFocus();
@@ -160,23 +246,23 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Right enters the rows on the first row, on its marked pill, and the section stays marked', async () => {
-    setLanguageSetting('de');
-    setup();
+    await setup({ values: { 'ui.app_language': 'de' }, lang: 'de' });
     await waitFor(() => expect(sectionButton('Sprache & Untertitel')).toHaveFocus());
+    await waitFor(() => expect(pill('Deutsch')).toHaveAttribute('aria-checked', 'true'));
     await pressKey(KEY.right);
     await waitFor(() => expect(pill('Deutsch')).toHaveFocus());
     expect(shownSection()).toEqual(['Sprache & Untertitel']);
   });
 
   it('OK on a section enters its rows like Right', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.enter);
-    await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
+    await waitFor(() => expect(pill('Match device')).toHaveFocus());
   });
 
   it("Left from a row's left edge returns to the shown section; inside a pill row it moves between pills", async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.right);
     expect(pill('Position / length')).toHaveFocus();
@@ -188,7 +274,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Right on the last pill of a row stays on it', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.right);
     await pressKey(KEY.right);
@@ -199,14 +285,14 @@ describe('SettingsScreen focus', () => {
   });
 
   it('marks only the shown section entry as selected while the focus is in its rows', async () => {
-    setup();
+    await setup();
     await toTvRows();
     expect(sectionButton('This TV')).toHaveClass('selected');
     expect(sectionButton('Language & Subtitles')).not.toHaveClass('selected');
   });
 
   it('Right on the last pill of a row below the first stays on that pill', async () => {
-    setup();
+    await setup();
     await toRewind();
     for (let i = 0; i < 4; i += 1) await pressKey(KEY.right);
     await waitFor(() => expect(pill('30 s')).toHaveFocus());
@@ -215,7 +301,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('a click on a section that was not hovered shows it and enters its rows', async () => {
-    setup();
+    await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     fireEvent.click(sectionButton('This TV'));
     await waitFor(() => expect(pill('Combined')).toHaveFocus());
@@ -223,7 +309,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Back in the rows returns to the shown section and does not leave the screen', async () => {
-    const { onBack } = setup();
+    const { onBack } = await setup();
     await toTvRows();
     await pressKey(KEY.down);
     await pressKey(KEY.back);
@@ -234,7 +320,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Up on the first row and Down on the last stay where they are', async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.up);
     expect(pill('Combined')).toHaveFocus();
@@ -246,7 +332,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('Down and Up walk the rows in order, onto the selected pill of each', async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.down);
     await waitFor(() => expect(pill('7 s')).toHaveFocus());
@@ -259,7 +345,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('enters a row on its selected pill, not on the one highlighted last', async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.right);
     expect(pill('Position / length')).toHaveFocus();
@@ -271,7 +357,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('remembers the row that had the focus per section: back from the list it lands there again', async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.down);
     await waitFor(() => expect(pill('7 s')).toHaveFocus());
@@ -284,7 +370,7 @@ describe('SettingsScreen focus', () => {
     await pressKey(KEY.up);
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
+    await waitFor(() => expect(pill('Match device')).toHaveFocus());
     await pressKey(KEY.back);
     await pressKey(KEY.down);
     await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
@@ -293,7 +379,7 @@ describe('SettingsScreen focus', () => {
   });
 
   it('the pointer over a section shows its rows without entering them, a click enters them', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(sectionButton('This TV')).toHaveFocus();
     expect(screen.getByTestId('settings-time')).toBeInTheDocument();
@@ -350,7 +436,7 @@ describe('SettingsScreen scrolling', () => {
 
   it('scrolls the rows by a transform to bring the focused row into the pane, and back', async () => {
     lay();
-    setup();
+    await setup();
     await toTvRows();
     expect(rows().style.transform).toBe('translateY(0px)');
     await pressKey(KEY.down);
@@ -366,7 +452,7 @@ describe('SettingsScreen scrolling', () => {
 
   it('does not scroll for the pointer', async () => {
     lay();
-    setup();
+    await setup();
     await showSection('This TV');
     fireEvent.mouseMove(pill('3'));
     await waitFor(() => expect(pill('3')).toHaveFocus());
@@ -375,7 +461,7 @@ describe('SettingsScreen scrolling', () => {
 
   it('starts every section at the top', async () => {
     lay();
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.down);
     await pressKey(KEY.down);
@@ -391,8 +477,7 @@ describe('SettingsScreen scrolling', () => {
 
 describe('SettingsScreen in German', () => {
   it('labels the four time modes with four different texts', async () => {
-    setLanguageSetting('de');
-    setup();
+    await setup({ lang: 'de' });
     await showSection('Dieser TV');
     expect(
       group('settings-time')
@@ -404,7 +489,7 @@ describe('SettingsScreen in German', () => {
 
 describe('SettingsScreen still-watching row', () => {
   it('lists its pills, with Never for 0', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(
       group('settings-still-watching')
@@ -414,7 +499,7 @@ describe('SettingsScreen still-watching row', () => {
   });
 
   it('marks 3 by default and stores a pick for this TV', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(pill('3')).toHaveClass('selected');
     fireEvent.click(pill('5'));
@@ -426,7 +511,7 @@ describe('SettingsScreen still-watching row', () => {
 
   it('Never stores 0, and a stored value is selected when the screen opens', async () => {
     setStillWatchingThreshold(10);
-    setup();
+    await setup();
     await showSection('This TV');
     expect(pill('10')).toHaveClass('selected');
     fireEvent.click(pill('Never'));
@@ -436,7 +521,7 @@ describe('SettingsScreen still-watching row', () => {
 
 describe('SettingsScreen rewind row', () => {
   it('lists its pills', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(
       group('settings-rewind')
@@ -446,7 +531,7 @@ describe('SettingsScreen rewind row', () => {
   });
 
   it('marks the selected pill (7 s by default) and focuses it when the row is entered', async () => {
-    setup();
+    await setup();
     await toRewind();
     expect(pill('7 s')).toHaveAttribute('aria-checked', 'true');
     expect(pill('7 s')).toHaveClass('selected');
@@ -455,7 +540,7 @@ describe('SettingsScreen rewind row', () => {
 
   it('enters on the stored value when it is a choice', async () => {
     setResumeRewind(20);
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.down);
     await waitFor(() => expect(pill('20 s')).toHaveFocus());
@@ -464,14 +549,14 @@ describe('SettingsScreen rewind row', () => {
 
   it('marks no pill for a stored value that is not a choice, and still applies it', async () => {
     setResumeRewind(12);
-    setup();
+    await setup();
     await showSection('This TV');
     expect(group('settings-rewind').queryAllByRole('radio', { checked: true })).toHaveLength(0);
     expect(getResumeRewind()).toBe(12);
   });
 
   it('arrow keys alone move the highlight and never change the value', async () => {
-    setup();
+    await setup();
     await toRewind();
     await pressKey(KEY.right);
     expect(pill('10 s')).toHaveFocus();
@@ -484,7 +569,7 @@ describe('SettingsScreen rewind row', () => {
   });
 
   it('Right twice and OK from 7 s selects 15 s and stores it', async () => {
-    setup();
+    await setup();
     await toRewind();
     await pressKey(KEY.right);
     await pressKey(KEY.right);
@@ -497,7 +582,7 @@ describe('SettingsScreen rewind row', () => {
   });
 
   it('Off stores 0', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     fireEvent.click(pill('Off'));
     expect(getResumeRewind()).toBe(0);
@@ -505,7 +590,7 @@ describe('SettingsScreen rewind row', () => {
   });
 
   it('hover only moves the highlight; a click selects', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     fireEvent.mouseMove(pill('30 s'));
     await waitFor(() => expect(pill('30 s')).toHaveFocus());
@@ -519,7 +604,7 @@ describe('SettingsScreen rewind row', () => {
 
 describe('SettingsScreen time display row', () => {
   it('offers the four modes, with Combined selected by default', async () => {
-    setup();
+    await setup();
     await showSection('This TV');
     expect(
       group('settings-time')
@@ -530,7 +615,7 @@ describe('SettingsScreen time display row', () => {
   });
 
   it('is operated by keyboard: Right to a mode, OK stores it', async () => {
-    setup();
+    await setup();
     await toTvRows();
     await pressKey(KEY.right);
     await pressKey(KEY.right);
@@ -547,78 +632,13 @@ describe('SettingsScreen time display row', () => {
 
   it('shows the stored mode as selected', async () => {
     setTimeMode('endsAt');
-    setup();
+    await setup();
     await showSection('This TV');
     expect(pill('End time')).toHaveAttribute('aria-checked', 'true');
   });
 });
 
-describe('SettingsScreen language row', () => {
-  it('offers Automatic, Deutsch and English, each language in its own words', () => {
-    setup();
-    expect(
-      group('settings-language')
-        .getAllByRole('radio')
-        .map((p) => p.textContent),
-    ).toEqual(['Automatic (like the TV)', 'Deutsch', 'English']);
-    expect(pill('Automatic (like the TV)')).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('is operated by keyboard: OK on Deutsch switches the whole screen at once, focus stays', async () => {
-    setup();
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
-    await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
-    await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Deutsch')).toHaveFocus());
-    await pressKey(KEY.enter);
-    expect(getLanguageSetting()).toBe('de');
-    expect(window.localStorage.getItem('chute.settings.language')).toBe('de');
-    // Visible texts are German now, and the option labels keep their own language.
-    expect(screen.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Sprache & Untertitel' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Gilt nur für diesen TV')).toBeInTheDocument();
-    expect(screen.getByText('Sprache', { selector: '.settings-name' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Automatisch (wie Fernseher)' })).toBeInTheDocument();
-    expect(pill('Deutsch')).toHaveClass('selected');
-    expect(pill('English')).toBeInTheDocument();
-    expect(pill('Deutsch')).toHaveFocus();
-    // And back.
-    await pressKey(KEY.right);
-    await pressKey(KEY.enter);
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    expect(pill('English')).toHaveFocus();
-  });
-
-  it('shows the stored language as selected', () => {
-    setLanguageSetting('en');
-    setup();
-    expect(pill('English')).toHaveAttribute('aria-checked', 'true');
-  });
-});
-
-/** Every key a row of the Playback section edits. */
-const PLAYBACK_KEYS = [
-  'playback.preferred_quality',
-  'playback.max_bitrate_kbps',
-  'playback.buffering_quality_mode',
-  'playback.intro_skip_mode',
-  'playback.auto_skip_recap',
-  'playback.auto_skip_credits',
-  'playback.auto_play_next',
-  'playback.next_up_prompt_seconds',
-  'player.video_skip_back_seconds',
-  'player.video_skip_forward_seconds',
-] as const;
-
 describe('SettingsScreen subtitle appearance row', () => {
-  const server = setupServer();
-  beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-  afterEach(() => server.resetHandlers());
-  afterAll(() => server.close());
-
   function signedIn(): Session {
     const session = new Session(memoryStorage());
     session.set({
@@ -631,18 +651,20 @@ describe('SettingsScreen subtitle appearance row', () => {
     return session;
   }
 
-  function open() {
-    renderWithSilo(<SettingsScreen onBack={() => undefined} />, {
-      lang: undefined,
+  /** Opens the screen once the settings are read, on its Language & Subtitles section. */
+  async function open(lang?: 'de') {
+    renderWithSilo(<AfterSettings />, {
+      lang,
       session: signedIn(),
     });
+    await showSection(lang === 'de' ? 'Sprache & Untertitel' : 'Language & Subtitles');
   }
 
   it('shows when the server knows the key, with a summary of the current look', async () => {
     serveSettings(server, {
       values: { 'playback.subtitle_appearance': { fontSize: 'xlarge', fontColor: '#facc15' } },
     });
-    open();
+    await open();
     const row = await screen.findByRole('button', { name: /Subtitle appearance/ });
     await waitFor(() => expect(row).toHaveTextContent('X-Large · Yellow · Box'));
     // It sits in the Language & Subtitles section, and says it is stored for the profile.
@@ -656,8 +678,7 @@ describe('SettingsScreen subtitle appearance row', () => {
 
   it('summarizes the default look, and in German', async () => {
     serveSettings(server);
-    setLanguageSetting('de');
-    open();
+    await open('de');
     await waitFor(() =>
       expect(screen.getByTestId('settings-subtitles-summary')).toHaveTextContent(
         'Groß · Weiß · Box',
@@ -668,12 +689,12 @@ describe('SettingsScreen subtitle appearance row', () => {
 
   it('is operated by keyboard: OK opens the dialog, Back closes it and the focus returns to the row', async () => {
     serveSettings(server);
-    open();
+    await open();
     const row = await screen.findByTestId('settings-subtitles');
     // The focus stays on the first section; Right enters its rows, the entry is the last of seven.
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
+    await waitFor(() => expect(pill('Match device')).toHaveFocus());
     for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
     expect(row).toHaveFocus();
     expect(screen.queryByTestId('subtitle-dialog')).toBeNull();
@@ -692,6 +713,7 @@ describe('SettingsScreen subtitle appearance row', () => {
     serveSettings(server);
     const onBack = vi.fn();
     renderWithSilo(<SettingsScreen onBack={onBack} />, { lang: undefined, session: signedIn() });
+    await showSection('Language & Subtitles');
     const row = await screen.findByTestId('settings-subtitles');
     fireEvent.mouseMove(row);
     await waitFor(() => expect(row).toHaveFocus());
@@ -711,11 +733,16 @@ describe('SettingsScreen subtitle appearance row', () => {
 
   it('is hidden when the server is older than the key', async () => {
     serveSettings(server, { manifestRevision: 0 });
-    open();
+    openAtOnce();
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByTestId('settings-subtitles')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Playback' })).toBeNull();
-    expect(screen.getByTestId('settings-language')).toBeInTheDocument();
+    // Nothing of the language section is known either: only This TV is left.
+    expect(
+      sectionList()
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['This TV']);
   });
 
   /** Runs `body` with the manifest revision that introduced `key` set to `revision`. */
@@ -737,13 +764,13 @@ describe('SettingsScreen subtitle appearance row', () => {
   it('is hidden when the server knows auto-play next but not the subtitle appearance', async () => {
     await introducedAt(['playback.subtitle_appearance'], 30, async () => {
       serveSettings(server, { manifestRevision: 10 });
-      open();
+      await open();
       await showSection('Playback');
       await screen.findByTestId('settings-autoplay');
       await showSection('Language & Subtitles');
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
       expect(screen.queryByTestId('settings-subtitles')).toBeNull();
-      expect(screen.getByTestId('settings-language')).toBeInTheDocument();
+      expect(screen.getByTestId('settings-audio-language')).toBeInTheDocument();
     });
   });
 
@@ -772,23 +799,18 @@ describe('SettingsScreen subtitle appearance row', () => {
 
   it('is hidden when the capabilities fail or the server has no contract', async () => {
     serveSettings(server, { capabilities: 'fail' });
-    open();
+    openAtOnce();
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByTestId('settings-subtitles')).toBeNull();
   });
 
   it('is hidden without a profile (nothing is asked)', () => {
-    setup();
+    renderWithoutProfile();
     expect(screen.queryByTestId('settings-subtitles')).toBeNull();
   });
 });
 
 describe('SettingsScreen playback section (auto-play next)', () => {
-  const server = setupServer();
-  beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-  afterEach(() => server.resetHandlers());
-  afterAll(() => server.close());
-
   const puts: { key: string; scope: string | null; value: unknown }[] = [];
   const deletes: { key: string; scope: string | null }[] = [];
   let putStatus = 200;
@@ -869,12 +891,13 @@ describe('SettingsScreen playback section (auto-play next)', () => {
   it('shows a server that knows both profile settings: auto-play, and the subtitle entry next to the language', async () => {
     serveSettings(server);
     open();
+    await showSection('Language & Subtitles');
     const entry = await screen.findByTestId('settings-subtitles');
     expect(entry.closest('.settings-row')).toHaveTextContent(
       'Applies to this profile on all devices',
     );
     expect(screen.getByTestId('settings-language').closest('.settings-row')).toHaveTextContent(
-      'Applies only to this TV',
+      'Applies to this profile on all devices',
     );
     await waitFor(() => expect(sectionList().getAllByRole('button')).toHaveLength(3));
   });
@@ -947,32 +970,35 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     await waitFor(() => expect(row.getByRole('radio', { name: '1080p' })).toHaveFocus());
   });
 
-  it('does not take the focus when the Playback section appears after the screen opened', async () => {
+  it('does not take the focus when the other sections appear after the screen opened', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     serveSettings(server, { gate });
-    open();
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    openAtOnce();
+    // Nothing of the profile is known yet: only This TV is there, and it has the focus.
+    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Playback' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Language & Subtitles' })).toBeNull();
     release();
     await screen.findByRole('button', { name: 'Playback' });
+    await screen.findByRole('button', { name: 'Language & Subtitles' });
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)));
-    expect(sectionButton('Language & Subtitles')).toHaveFocus();
-    expect(shownSection()).toEqual(['Language & Subtitles']);
+    expect(sectionButton('This TV')).toHaveFocus();
+    expect(shownSection()).toEqual(['This TV']);
   });
 
-  it('keeps the focus in the rows where the viewer moved when the section appears', async () => {
+  it('keeps the focus in the rows where the viewer moved when the sections appear', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     serveSettings(server, { gate });
-    open();
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    openAtOnce();
+    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
+    await waitFor(() => expect(pill('Combined')).toHaveFocus());
     release();
     await screen.findByRole('button', { name: 'Playback' });
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)));
-    expect(pill('Automatic (like the TV)')).toHaveFocus();
+    expect(pill('Combined')).toHaveFocus();
   });
 
   /** Shows Playback, optionally enters its row, then the server stops knowing the setting. */
@@ -995,15 +1021,15 @@ describe('SettingsScreen playback section (auto-play next)', () => {
 
   it('moves the shown section and the focus in its rows to the first section when it disappears', async () => {
     await playbackVanishes(true);
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
-    expect(shownSection()).toEqual(['Language & Subtitles']);
-    expect(screen.getByTestId('settings-language')).toBeInTheDocument();
+    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+    expect(shownSection()).toEqual(['This TV']);
+    expect(screen.getByTestId('settings-time')).toBeInTheDocument();
   });
 
   it('does the same when the focus was on the vanishing section in the list', async () => {
     await playbackVanishes(false);
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
-    expect(shownSection()).toEqual(['Language & Subtitles']);
+    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+    expect(shownSection()).toEqual(['This TV']);
   });
 
   it('is operated by keyboard: OK on a focused pill saves it', async () => {
@@ -1050,7 +1076,7 @@ describe('SettingsScreen playback section (auto-play next)', () => {
   });
 
   it('is hidden without a profile (nothing is asked)', () => {
-    setup();
+    renderWithoutProfile();
     expect(screen.queryByRole('button', { name: 'Playback' })).toBeNull();
   });
 });

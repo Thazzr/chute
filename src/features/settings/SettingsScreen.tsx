@@ -1,13 +1,6 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
-import {
-  LANGUAGE_CHOICES,
-  getLanguageSetting,
-  setLanguageSetting,
-  subscribeLanguageSetting,
-  type LanguageSetting,
-} from '../../i18n/languageSetting';
 import { REWIND_CHOICES, getResumeRewind, setResumeRewind } from '../../playback/resumeRewind';
 import { TIME_MODES, getTimeMode, setTimeMode, type TimeMode } from '../../playback/timeDisplay';
 import {
@@ -19,6 +12,7 @@ import { LanguageRow } from './LanguageRow';
 import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import {
+  AppLanguageRow,
   BitrateRow,
   NextUpRow,
   PillRow,
@@ -37,24 +31,19 @@ const TIME_TEXT: Record<TimeMode, MessageKey> = {
   endsAt: 'settings.time.endsAt',
 };
 
-const LANGUAGE_TEXT: Record<LanguageSetting, MessageKey> = {
-  auto: 'settings.language.auto',
-  de: 'settings.language.de',
-  en: 'settings.language.en',
-};
-
 /**
  * The settings screen: sections on the left, the rows of the shown one on the right (see
  * `SettingsShell`). A section is listed here with its rows as elements; a new row is one more
  * element. The profile's rows (quality, skipping, languages, subtitles, …) are stored on the server
  * for the profile, as Silo's web app does; the device rows are kept on this device only (see
- * `resumeRewind`, `timeDisplay`, `languageSetting`).
+ * `resumeRewind`, `timeDisplay`).
  */
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const t = useT();
   // The row only exists where the server knows the setting it edits.
   const knowsSubtitles = useServerKnowsSetting('playback.subtitle_appearance');
   const known = {
+    appLanguage: useServerKnowsSetting('ui.app_language'),
     audioLanguage: useServerKnowsSetting('playback.audio_language'),
     metadataLanguage: useServerKnowsSetting('catalog.metadata_language'),
     subtitleLanguage: useServerKnowsSetting('playback.subtitle_language'),
@@ -96,26 +85,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
-  const language = useSyncExternalStore(subscribeLanguageSetting, getLanguageSetting);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
-  const languageRow = {
-    focusKey: 'settings-language',
-    element: (
-      <PillRow
-        id="settings-language"
-        title={t('settings.language.title')}
-        hint={t('settings.language.hint')}
-        scope="device"
-        choices={LANGUAGE_CHOICES.map((choice) => ({
-          value: choice,
-          label: t(LANGUAGE_TEXT[choice]),
-        }))}
-        selected={language}
-        onPick={setLanguageSetting}
-      />
-    ),
-  };
   const subtitlesRow = {
     focusKey: 'settings-subtitles',
     element: (
@@ -353,7 +324,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   const languageRows = [
     ...group('settings.group.language', [
-      languageRow,
+      known.appLanguage && {
+        focusKey: 'settings-language',
+        element: <AppLanguageRow />,
+      },
       known.audioLanguage && {
         focusKey: 'settings-audio-language',
         element: <LanguageRow id="settings-audio-language" />,

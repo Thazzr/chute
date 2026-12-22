@@ -220,11 +220,9 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
   await expect(page.getByRole('menuitem', { name: 'Einstellungen' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
-  // The screen opens on its first section (Language & Subtitles); Down shows This TV, Right enters
+  // This server speaks no settings contract, so the screen has one section, This TV: Right enters
   // its rows on the time display, Down reaches the rewind row on the saved pill (7 s). The arrows
   // only move the highlight, OK selects.
-  await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Kombiniert' })).toBeFocused();
@@ -553,6 +551,102 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
       ),
     )
     .toBe(true);
+});
+
+test('Settings: the app language comes from the profile, is written at once, survives a restart without a flip, and Match device returns to the TV', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('row-title').first()).toHaveText('Weiterschauen');
+
+  const openSettings = async (home: string, menu: RegExp, settings: string) => {
+    await expect(page.getByRole('button', { name: home, exact: true })).toBeFocused();
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name: menu })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: settings })).toBeFocused();
+    await page.keyboard.press('Enter');
+  };
+  const toLanguageRow = async (section: string) => {
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button', { name: section })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    // The row is entered on its marked pill.
+    await expect(
+      page.getByTestId('settings-language').getByRole('radio', { checked: true }),
+    ).toBeFocused();
+  };
+  const languageWrites = () =>
+    seen
+      .filter((e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/ui.app_language')
+      .map((e) => `${e.search} ${(JSON.parse(e.body) as { value: unknown }).value}`);
+
+  // The TV speaks German here and the profile has no language: "Match device" is marked.
+  await openSettings('Start', /Profilmenü für/, 'Einstellungen');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+  await toLanguageRow('Sprache & Untertitel');
+  const row = page.getByTestId('settings-language');
+  await expect(row.getByRole('radio', { name: 'Wie der Fernseher' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(row.getByRole('radio', { name: 'English' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  // Written for the profile with `en`, and the screen's texts are English at once.
+  await expect.poll(languageWrites).toEqual(['?scope=profile en']);
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(row.getByRole('radio', { name: 'Match device' })).toBeVisible();
+  await expect(row.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true');
+
+  // A restart: Home appears in English from the first frame it has text, not first in German.
+  await page.addInitScript(`
+    window.__firstRowTitle = null;
+    new MutationObserver(() => {
+      const title = document.querySelector('[data-testid="row-title"]');
+      if (title && window.__firstRowTitle === null) window.__firstRowTitle = title.textContent;
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  `);
+  await expect
+    .poll(async () => (await page.evaluate(`Object.keys(localStorage)`)) as string[])
+    .toContain('chute.sealed.v1');
+  await page.goto(distIndexUrl);
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('row-title').first()).toHaveText('Continue Watching');
+  expect(await page.evaluate('window.__firstRowTitle')).toBe('Continue Watching');
+  const record = JSON.parse(
+    (await page.evaluate(`localStorage.getItem('chute.language.profiles')`)) as string,
+  ) as Record<string, string>;
+  expect(Object.values(record)).toEqual(['en']);
+
+  // Match device: German again, and the remembered language is gone.
+  await openSettings('Home', /Profile menu for/, 'Settings');
+  await toLanguageRow('Language & Subtitles');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(
+    page.getByTestId('settings-language').getByRole('radio', { name: 'Match device' }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+  await expect.poll(languageWrites).toEqual(['?scope=profile en', '?scope=profile null']);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(
+          `JSON.stringify(JSON.parse(localStorage.getItem('chute.language.profiles') ?? '{}'))`,
+        ),
+    )
+    .toBe('{}');
 });
 
 test('Home to a series, a season, an episode and Back to each card, then play the season, keyboard only', async ({

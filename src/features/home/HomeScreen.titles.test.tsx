@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { setLanguageSetting } from '../../i18n/languageSetting';
+import { setProfileLanguage } from '../../i18n/appLanguage';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
@@ -15,7 +15,7 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
-afterEach(() => act(() => setLanguageSetting('auto')));
+afterEach(() => act(() => setProfileLanguage(null)));
 
 function render(lang: 'de' | 'en' | undefined) {
   const session = new Session(memoryStorage());
@@ -91,11 +91,11 @@ describe('HomeScreen: section titles', () => {
 
   it('switches the keyed row to German when the language changes, without a remount', async () => {
     serveHome(server, { sections: sections() });
-    act(() => setLanguageSetting('en'));
+    act(() => setProfileLanguage('en'));
     render(undefined);
     await screen.findByTestId('row-trend');
     expect(rowTitles()[0]).toBe('Trending This Week');
-    act(() => setLanguageSetting('de'));
+    act(() => setProfileLanguage('de'));
     expect(rowTitles()[0]).toBe('Diese Woche im Trend');
   });
 });

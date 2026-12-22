@@ -1,12 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import { getLanguageSetting, subscribeLanguageSetting } from './languageSetting';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { useProfileLanguage } from './appLanguage';
 import { detectLanguage, translate, type Language, type MessageKey } from './translate';
 
 export { detectLanguage, translate };
@@ -17,11 +10,11 @@ type TFunction = (key: MessageKey, params?: Record<string, string | number>) => 
 const I18nContext = createContext<Language>('de');
 
 export function I18nProvider({ children, lang }: { children: ReactNode; lang?: Language }) {
-  // The viewer's own choice (Settings) wins over the TV's language; `lang` is for tests and previews.
-  const setting = useSyncExternalStore(subscribeLanguageSetting, getLanguageSetting);
+  // The open profile's language wins over the TV's; `lang` is for tests and previews.
+  const profile = useProfileLanguage();
   const value = useMemo(
-    () => lang ?? (setting === 'auto' ? detectLanguage(navigator.language) : setting),
-    [lang, setting],
+    () => lang ?? profile ?? detectLanguage(navigator.language),
+    [lang, profile],
   );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

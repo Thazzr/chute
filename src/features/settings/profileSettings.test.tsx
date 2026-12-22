@@ -59,6 +59,12 @@ function AllValues() {
   return <div data-testid="all">{known ? JSON.stringify(values) : 'unknown'}</div>;
 }
 
+/** Shows whether the values are the server's own answer. */
+function Answered() {
+  const { answered } = useProfileSettings();
+  return <div data-testid="answered">{answered ? 'answered: yes' : 'answered: no'}</div>;
+}
+
 const shows = (name: string, text: string) =>
   waitFor(() => expect(screen.getByTestId(name)).toHaveTextContent(text));
 
@@ -158,7 +164,7 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
     expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
     expect(keysKnownAt(24)).toContain('playback.show_marker_source');
-    expect(keysKnownAt(40)).toHaveLength(28);
+    expect(keysKnownAt(40)).toHaveLength(29);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -180,6 +186,17 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(1)).toContain('playback.next_up_prompt_seconds');
     expect(defaultSettings()['playback.next_up_enabled']).toBe(true);
     expect(hasDeviceScope('playback.next_up_enabled')).toBe(true);
+  });
+
+  it('knows the app language from revision 28 on, unset by default, and lets a device hold its own', () => {
+    expect(keysKnownAt(27)).not.toContain('ui.app_language');
+    expect(keysKnownAt(28)).toContain('ui.app_language');
+    expect(defaultSettings()['ui.app_language']).toBeNull();
+    expect(hasDeviceScope('ui.app_language')).toBe(true);
+    expect(settingValuesFrom([{ key: 'ui.app_language', value: 'de-AT' }])['ui.app_language']).toBe(
+      'de-AT',
+    );
+    expect(settingValuesFrom([{ key: 'ui.app_language', value: 5 }])['ui.app_language']).toBeNull();
   });
 
   it('knows the buffering-quality mode from revision 23 on', () => {
@@ -429,10 +446,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(28);
+    expect(url.searchParams.getAll('keys')).toHaveLength(29);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(28);
+    expect(url.search.match(/keys=/g)).toHaveLength(29);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {
@@ -446,6 +463,60 @@ describe('useProfileSetting', () => {
       await Promise.resolve();
     });
     await shows('consumer', 'false|known');
+  });
+
+  describe('answered', () => {
+    it('is false while the read is in flight and true once the server answered', async () => {
+      let open!: () => void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      serveSettings(server, { gate });
+      renderWithSilo(<Answered />, { session: sessionOf() });
+      expect(screen.getByTestId('answered')).toHaveTextContent('answered: no');
+      await act(async () => {
+        open();
+        await Promise.resolve();
+      });
+      await shows('answered', 'answered: yes');
+    });
+
+    it('stays false after a failed value read, although known is true with the defaults', async () => {
+      const calls = serveSettings(server, { effective: 'fail' });
+      renderWithSilo(
+        <>
+          <Answered />
+          <Consumer />
+        </>,
+        { session: sessionOf() },
+      );
+      await shows('consumer', 'true|known');
+      expect(calls.effective).toHaveLength(1);
+      expect(screen.getByTestId('answered')).toHaveTextContent('answered: no');
+    });
+
+    it('stays false after failed capabilities', async () => {
+      const calls = serveSettings(server, { capabilities: 'fail' });
+      renderWithSilo(
+        <>
+          <Answered />
+          <Consumer />
+        </>,
+        { session: sessionOf() },
+      );
+      await shows('consumer', 'true|known');
+      expect(calls.capabilities).toHaveLength(1);
+      expect(screen.getByTestId('answered')).toHaveTextContent('answered: no');
+    });
+
+    it('is true for a server that answers without knowing the key, and for one that offers no contract', async () => {
+      serveSettings(server, { manifestRevision: 27 });
+      renderWithSilo(<Answered />, { session: sessionOf() });
+      await shows('answered', 'answered: yes');
+      cleanup();
+      const calls = serveSettings(server, { capabilities: { allowed: false } });
+      renderWithSilo(<Answered />, { session: sessionOf() });
+      await shows('answered', 'answered: yes');
+      expect(calls.effective).toHaveLength(0);
+    });
   });
 
   it('shares one capability read and one value read between consumers', async () => {
