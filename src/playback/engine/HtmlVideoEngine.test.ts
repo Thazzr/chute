@@ -14,6 +14,7 @@ class FakeElement extends EventTarget {
   src = '';
   paused = true;
   ended = false;
+  seeking = false;
   currentTime = 0;
   duration = Number.NaN;
   playbackRate = 1;
@@ -62,6 +63,7 @@ describe('HtmlVideoEngine', () => {
     el.duration = 100;
     el.paused = false;
     el.ended = true;
+    el.seeking = true;
     el.seekable = ranges([
       [0, 30],
       [60, 90],
@@ -72,6 +74,7 @@ describe('HtmlVideoEngine', () => {
     expect(engine.duration).toBe(100);
     expect(engine.paused).toBe(false);
     expect(engine.ended).toBe(true);
+    expect(engine.seeking).toBe(true);
     expect(engine.seekable).toEqual([
       { start: 0, end: 30 },
       { start: 60, end: 90 },

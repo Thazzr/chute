@@ -7,6 +7,7 @@ export interface FakeVideoState {
   currentTime: number;
   duration: number;
   ended: boolean;
+  seeking: boolean;
   error: { code: number; message: string } | null;
   videoWidth: number;
   videoHeight: number;
@@ -32,6 +33,7 @@ export function fakeVideo(el: HTMLMediaElement): FakeVideoState {
       currentTime: 0,
       duration: Number.NaN,
       ended: false,
+      seeking: false,
       error: null,
       videoWidth: 0,
       videoHeight: 0,
@@ -61,6 +63,7 @@ const MEMBERS = [
   'paused',
   'duration',
   'ended',
+  'seeking',
   'error',
   'readyState',
   'networkState',

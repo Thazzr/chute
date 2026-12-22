@@ -652,14 +652,31 @@ function PlayingView({
   const hls = isHlsStream(plan.stream);
   useLayoutEffect(() => {
     if (!engine) return;
+    // The TV fires `playing` while the start position is still being sought, before any frame of
+    // it exists. Such a `playing` waits: the frame counts at the next one that fires outside a
+    // seek, or, when the data is already there and none comes, at the first moved clock after
+    // the seek (`seekEnd` is where the seek ended; `swallowed` says a `playing` is being waited for).
+    let swallowed = false;
+    let seekEnd: number | null = null;
+    const frame = () => {
+      swallowed = false;
+      setShowing(true);
+      setFramed(true);
+      onStarted();
+      setPaused(false);
+      onPlaying();
+    };
     const off = [
       engine.on('loadedmetadata', onLoadedMetadata),
       engine.on('playing', () => {
-        setShowing(true);
-        setFramed(true);
-        onStarted();
-        setPaused(false);
-        onPlaying();
+        if (engine.seeking) {
+          swallowed = true;
+          return;
+        }
+        frame();
+      }),
+      engine.on('seeked', () => {
+        seekEnd = engine.currentTime;
       }),
       // A paused load (no autoplay) never plays a frame: its first decoded one counts as shown,
       // so there is no spinner and the keys work.
@@ -688,6 +705,15 @@ function PlayingView({
         const now = reading()?.position ?? 0;
         setPosition(now);
         setBufferedEnd(bufferedUntil(engine.buffered, engine.currentTime, now));
+        if (
+          swallowed &&
+          seekEnd !== null &&
+          !engine.seeking &&
+          !engine.paused &&
+          engine.currentTime !== seekEnd
+        ) {
+          frame();
+        }
       }),
       engine.on('error', () => {
         setShowing(false);

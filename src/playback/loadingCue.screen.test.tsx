@@ -191,3 +191,183 @@ describe('the loading cue', () => {
     expect(cue()).not.toBeInTheDocument();
   });
 });
+
+// The TV fires `playing` once while the start position is still being sought (no frame of it
+// exists), then the real one 1.4 to 1.7 s later. The cue and everything that waits for the first
+// frame hold until the real one.
+describe('the loading cue on a start that seeks', () => {
+  /** An element that plays from a resume position: a seek is under way. */
+  async function resuming() {
+    const opening = await opened();
+    const state = fakeVideo(opening.video());
+    state.seeking = true;
+    state.paused = false;
+    state.currentTime = 1826;
+    return { ...opening, state };
+  }
+  const overlayVisible = () => screen.getByTestId('player-osd').getAttribute('data-visible');
+
+  it("keeps the cue through the TV's order of events up to the second playing (run B)", async () => {
+    const { video, state } = await resuming();
+    fireEvent.loadedMetadata(video());
+    fireEvent.loadedData(video());
+    fireEvent.canPlay(video());
+    fireEvent.playing(video());
+    fireEvent.seeking(video());
+    await advance(1000);
+    expect(cue()).toBeInTheDocument();
+    state.seeking = false;
+    fireEvent.timeUpdate(video());
+    fireEvent.seeked(video());
+    fireEvent.timeUpdate(video());
+    fireEvent.waiting(video());
+    await advance(1000);
+    expect(cue()).toBeInTheDocument();
+    fireEvent.canPlay(video());
+    await advance(0);
+    expect(cue()).toBeInTheDocument();
+    fireEvent.playing(video());
+    await advance(0);
+    expect(cue()).not.toBeInTheDocument();
+  });
+
+  it("keeps the cue through run A's order, where the wait comes inside the seek", async () => {
+    const { video, state } = await resuming();
+    fireEvent.playing(video());
+    fireEvent.seeking(video());
+    fireEvent.waiting(video());
+    await advance(1000);
+    expect(cue()).toBeInTheDocument();
+    state.seeking = false;
+    fireEvent.seeked(video());
+    await advance(1000);
+    expect(cue()).toBeInTheDocument();
+    fireEvent.playing(video());
+    await advance(0);
+    expect(cue()).not.toBeInTheDocument();
+  });
+
+  it('does not start the controls at the premature playing', async () => {
+    const { video, state } = await resuming();
+    fireEvent.playing(video());
+    await advance(0);
+    key(KEY.up);
+    await advance(0);
+    expect(overlayVisible()).toBe('false');
+    state.seeking = false;
+    fireEvent.playing(video());
+    await advance(0);
+    key(KEY.up);
+    await waitFor(() => expect(overlayVisible()).toBe('true'));
+  });
+
+  it('ends the cue at the first moved clock when the seek ends without another playing', async () => {
+    const { video, state } = await resuming();
+    fireEvent.playing(video());
+    state.seeking = false;
+    fireEvent.timeUpdate(video());
+    fireEvent.seeked(video());
+    fireEvent.timeUpdate(video());
+    await advance(1000);
+    expect(cue()).toBeInTheDocument();
+    state.currentTime = 1826.2;
+    fireEvent.timeUpdate(video());
+    await advance(0);
+    expect(cue()).not.toBeInTheDocument();
+  });
+
+  it('does not take a moved clock inside a seek, or a paused one, for a frame', async () => {
+    const { video, state } = await resuming();
+    fireEvent.playing(video());
+    state.seeking = false;
+    fireEvent.seeked(video());
+    state.currentTime = 1826.2;
+    state.seeking = true;
+    fireEvent.timeUpdate(video());
+    state.seeking = false;
+    state.paused = true;
+    fireEvent.timeUpdate(video());
+    await advance(0);
+    expect(cue()).toBeInTheDocument();
+  });
+
+  it('does not take a clock that has not moved from the seek end for a frame', async () => {
+    const { video, state } = await resuming();
+    fireEvent.playing(video());
+    state.seeking = false;
+    fireEvent.seeked(video());
+    fireEvent.timeUpdate(video());
+    await advance(0);
+    expect(cue()).toBeInTheDocument();
+  });
+
+  it('counts a playing outside a seek at once', async () => {
+    const { video, state } = await resuming();
+    state.seeking = false;
+    fireEvent.playing(video());
+    await advance(0);
+    expect(cue()).not.toBeInTheDocument();
+  });
+
+  const playPauseLabel = () =>
+    screen
+      .getByTestId('player-osd')
+      .querySelector('[data-focus-key="playPause"]')
+      ?.getAttribute('aria-label');
+
+  // `frame()` runs `setPaused(false)`; a second run after a viewer's pause would show Pause again
+  // while the viewer paused (the fake element's own `paused` stays false, as the TV's is during a
+  // seek), so the label proves that no second frame ran.
+  it.each([
+    [
+      'the second playing',
+      (video: () => HTMLVideoElement, state: ReturnType<typeof fakeVideo>) => {
+        state.seeking = false;
+        fireEvent.playing(video());
+      },
+    ],
+    [
+      'the moved clock',
+      (video: () => HTMLVideoElement, state: ReturnType<typeof fakeVideo>) => {
+        state.seeking = false;
+        fireEvent.seeked(video());
+        state.currentTime = 1826.2;
+        fireEvent.timeUpdate(video());
+      },
+    ],
+  ])(
+    'runs the frame once when it came through %s, not again after a later seek',
+    async (_name, frame) => {
+      const { video, state } = await resuming();
+      fireEvent.playing(video());
+      frame(video, state);
+      await advance(0);
+      expect(cue()).not.toBeInTheDocument();
+      fireEvent.pause(video());
+      await advance(0);
+      expect(playPauseLabel()).toBe('Play');
+      state.seeking = true;
+      fireEvent.seeking(video());
+      state.seeking = false;
+      state.currentTime = 1900;
+      fireEvent.seeked(video());
+      state.currentTime = 1900.2;
+      fireEvent.timeUpdate(video());
+      await advance(0);
+      expect(playPauseLabel()).toBe('Play');
+    },
+  );
+
+  it('takes a moved clock after a seek for no frame when no playing was held back', async () => {
+    const { video, state } = await resuming();
+    state.seeking = false;
+    fireEvent.seeked(video());
+    state.currentTime = 1826.2;
+    fireEvent.timeUpdate(video());
+    await advance(0);
+    expect(cue()).toBeInTheDocument();
+    key(KEY.up);
+    await advance(0);
+    expect(overlayVisible()).toBe('false');
+  });
+});

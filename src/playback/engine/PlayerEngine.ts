@@ -68,6 +68,8 @@ export interface PlayerEngine {
   playbackRate: number;
   readonly paused: boolean;
   readonly ended: boolean;
+  /** A seek is under way: the playhead has moved, its position is not reached yet. */
+  readonly seeking: boolean;
   /** True from a stall until the next frame plays. */
   readonly waiting: boolean;
   /** The element has data for the next frame (readyState HAVE_FUTURE_DATA or more). */

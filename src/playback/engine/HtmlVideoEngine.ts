@@ -141,6 +141,10 @@ export class HtmlVideoEngine implements PlayerEngine {
     return this.el.ended;
   }
 
+  get seeking(): boolean {
+    return this.el.seeking;
+  }
+
   get waiting(): boolean {
     return this.stalled;
   }

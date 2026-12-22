@@ -23,6 +23,7 @@ export class FakeEngine implements PlayerEngine {
   playbackRate = 1;
   paused = true;
   ended = false;
+  seeking = false;
   waiting = false;
   hasFutureData = true;
   error: EngineError | null = null;
