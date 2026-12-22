@@ -701,6 +701,17 @@ screenTest(
 screenTest('settings, language section', RICH, settingsSection('language'));
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
+  'settings language dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-language'));
+    await activate(page, page.getByTestId('settings-subtitle-language'));
+    await expect(page.getByRole('dialog', { name: 'Untertitelsprache' })).toBeVisible();
+  },
+  DIALOG,
+);
+screenTest(
   'settings subtitle appearance dialog',
   RICH,
   async (page) => {

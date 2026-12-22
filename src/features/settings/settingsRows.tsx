@@ -19,7 +19,7 @@ export function ScopeLine({ scope }: { scope: Scope }) {
 }
 
 /** The line under a row whose write failed. */
-function SaveFailed() {
+export function SaveFailed() {
   const t = useT();
   return (
     <p className="settings-error" role="alert">

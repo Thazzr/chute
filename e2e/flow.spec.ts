@@ -326,6 +326,72 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 10000 }) }]);
 });
 
+test('Settings: the Language & Subtitles section sets the subtitle language through its list and the behavior by pill, each written for the profile', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+
+  // Down from Playback to the section, Right into its rows: the app language, the spoken and the
+  // metadata language, then the subtitle language.
+  await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
+  await expect(page.getByText('Untertitel', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  const subtitleLanguage = page.getByTestId('settings-subtitle-language');
+  await expect(subtitleLanguage).toBeFocused();
+  await expect(subtitleLanguage).toContainText('Keine');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Untertitelsprache' });
+  await expect(dialog.getByRole('radio', { name: 'Keine', exact: true })).toBeFocused();
+  const german = dialog.getByRole('radio', { name: 'Deutsch', exact: true });
+  for (
+    let i = 0;
+    i < 60 && !(await german.evaluate((el) => el.ownerDocument.activeElement === el));
+    i += 1
+  ) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(german).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(subtitleLanguage).toBeFocused();
+  await expect(subtitleLanguage).toContainText('Deutsch');
+  expect(
+    seen.filter(
+      (e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/playback.subtitle_language',
+    ),
+  ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 'de' }) }]);
+
+  // Down to the behavior pills: Automatisch is marked, Right and OK pick Immer an.
+  await page.keyboard.press('ArrowDown');
+  const mode = page.getByTestId('settings-subtitle-mode');
+  await expect(mode.getByRole('radio', { name: 'Automatisch' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(mode.getByRole('radio', { name: 'Immer an' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(
+    seen.filter(
+      (e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/playback.subtitle_mode',
+    ),
+  ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 'always' }) }]);
+});
+
 test('Settings: Show marker source writes for the profile, and the intro pill then carries the source above it, keyboard only', async ({
   page,
 }) => {
@@ -419,13 +485,13 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
     page.getByTestId('settings-quality').getByRole('radio', { name: 'Auto', exact: true }),
   ).toBeFocused();
   // Back out of the rows, down to Language & Subtitles: the subtitle entry (with its one-line
-  // summary) is the row below the app language.
+  // summary) is the last of its seven rows.
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('settings-language').getByRole('radio').first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
   const opener = page.getByTestId('settings-subtitles');
   await expect(opener).toBeFocused();
   await expect(opener).toContainText('Groß · Weiß · Box');

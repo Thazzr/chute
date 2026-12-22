@@ -7,6 +7,7 @@ import type { Language } from './translate';
 const LANGUAGES: readonly (readonly [string, readonly string[], string, string])[] = [
   ['ar', ['ara'], 'Arabisch', 'Arabic'],
   ['bg', ['bul'], 'Bulgarisch', 'Bulgarian'],
+  ['bn', ['ben'], 'Bengalisch', 'Bengali'],
   ['ca', ['cat'], 'Katalanisch', 'Catalan'],
   ['cs', ['cze', 'ces'], 'Tschechisch', 'Czech'],
   ['da', ['dan'], 'Dänisch', 'Danish'],
@@ -29,6 +30,7 @@ const LANGUAGES: readonly (readonly [string, readonly string[], string, string])
   ['ko', ['kor'], 'Koreanisch', 'Korean'],
   ['lt', ['lit'], 'Litauisch', 'Lithuanian'],
   ['lv', ['lav'], 'Lettisch', 'Latvian'],
+  ['ms', ['may', 'msa'], 'Malaiisch', 'Malay'],
   ['nl', ['dut', 'nld'], 'Niederländisch', 'Dutch'],
   ['no', ['nor', 'nob', 'nno', 'nb', 'nn'], 'Norwegisch', 'Norwegian'],
   ['pl', ['pol'], 'Polnisch', 'Polish'],
@@ -39,6 +41,8 @@ const LANGUAGES: readonly (readonly [string, readonly string[], string, string])
   ['sl', ['slv'], 'Slowenisch', 'Slovenian'],
   ['sr', ['srp'], 'Serbisch', 'Serbian'],
   ['sv', ['swe'], 'Schwedisch', 'Swedish'],
+  ['ta', ['tam'], 'Tamil', 'Tamil'],
+  ['te', ['tel'], 'Telugu', 'Telugu'],
   ['th', ['tha'], 'Thailändisch', 'Thai'],
   ['tr', ['tur'], 'Türkisch', 'Turkish'],
   ['uk', ['ukr'], 'Ukrainisch', 'Ukrainian'],
@@ -48,6 +52,7 @@ const LANGUAGES: readonly (readonly [string, readonly string[], string, string])
 
 /** [region, German, English]. */
 const REGIONS: readonly (readonly [string, string, string])[] = [
+  ['419', 'Lateinamerika', 'Latin America'],
   ['AR', 'Argentinien', 'Argentina'],
   ['AT', 'Österreich', 'Austria'],
   ['AU', 'Australien', 'Australia'],

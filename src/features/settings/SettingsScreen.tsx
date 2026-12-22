@@ -15,6 +15,7 @@ import {
   getStillWatchingThreshold,
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
+import { LanguageRow } from './LanguageRow';
 import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import {
@@ -45,7 +46,7 @@ const LANGUAGE_TEXT: Record<LanguageSetting, MessageKey> = {
 /**
  * The settings screen: sections on the left, the rows of the shown one on the right (see
  * `SettingsShell`). A section is listed here with its rows as elements; a new row is one more
- * element. The profile's rows (auto-play next, the subtitle appearance) are stored on the server
+ * element. The profile's rows (quality, skipping, languages, subtitles, …) are stored on the server
  * for the profile, as Silo's web app does; the device rows are kept on this device only (see
  * `resumeRewind`, `timeDisplay`, `languageSetting`).
  */
@@ -54,6 +55,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   // The row only exists where the server knows the setting it edits.
   const knowsSubtitles = useServerKnowsSetting('playback.subtitle_appearance');
   const known = {
+    audioLanguage: useServerKnowsSetting('playback.audio_language'),
+    metadataLanguage: useServerKnowsSetting('catalog.metadata_language'),
+    subtitleLanguage: useServerKnowsSetting('playback.subtitle_language'),
+    subtitleMode: useServerKnowsSetting('playback.subtitle_mode'),
+    forcedSubtitles: useServerKnowsSetting('playback.show_forced_subtitles'),
     quality: useServerKnowsSetting('playback.preferred_quality'),
     bitrate: useServerKnowsSetting('playback.max_bitrate_kbps'),
     buffering: useServerKnowsSetting('playback.buffering_quality_mode'),
@@ -345,6 +351,55 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     ]),
   ];
 
+  const languageRows = [
+    ...group('settings.group.language', [
+      languageRow,
+      known.audioLanguage && {
+        focusKey: 'settings-audio-language',
+        element: <LanguageRow id="settings-audio-language" />,
+      },
+      known.metadataLanguage && {
+        focusKey: 'settings-metadata-language',
+        element: <LanguageRow id="settings-metadata-language" />,
+      },
+    ]),
+    ...group('settings.group.subtitles', [
+      known.subtitleLanguage && {
+        focusKey: 'settings-subtitle-language',
+        element: <LanguageRow id="settings-subtitle-language" />,
+      },
+      known.subtitleMode && {
+        focusKey: 'settings-subtitle-mode',
+        element: (
+          <ProfilePillRow
+            id="settings-subtitle-mode"
+            settingKey="playback.subtitle_mode"
+            title={t('settings.subtitleMode.title')}
+            hint={t('settings.subtitleMode.hint')}
+            choices={[
+              { value: 'auto', label: t('settings.subtitleMode.auto') },
+              { value: 'always', label: t('settings.subtitleMode.always') },
+              { value: 'off', label: t('settings.off') },
+            ]}
+          />
+        ),
+      },
+      known.forcedSubtitles && {
+        focusKey: 'settings-forced-subtitles',
+        element: (
+          <ProfilePillRow
+            id="settings-forced-subtitles"
+            settingKey="playback.show_forced_subtitles"
+            title={t('settings.forcedSubtitles.title')}
+            hint={t('settings.forcedSubtitles.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+      knowsSubtitles && subtitlesRow,
+    ]),
+  ];
+
   const sections: SettingsSectionData[] = [
     {
       id: 'playback',
@@ -354,7 +409,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     {
       id: 'language',
       title: 'settings.section.language',
-      rows: knowsSubtitles ? [languageRow, subtitlesRow] : [languageRow],
+      rows: languageRows,
     },
     { id: 'tv', title: 'settings.section.tv', rows: [timeRow, rewindRow, stillWatchingRow] },
   ];

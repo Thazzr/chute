@@ -38,6 +38,8 @@ interface Serve {
   lang?: 'de' | 'en';
   /** The server's manifest revision (the default knows every key). */
   manifestRevision?: number;
+  /** The section to show (its button's English name); Playback unless given. */
+  section?: string;
   onBack?: () => void;
 }
 
@@ -54,9 +56,9 @@ async function openPlayback(options: Serve = {}) {
     lang: options.lang,
     session: signedIn(),
   });
-  // The Playback section appears once the capabilities are read; the pointer shows it.
+  // The section appears once the capabilities are read; the pointer shows it.
   const nav = await screen.findByRole('button', {
-    name: options.lang === 'de' ? 'Wiedergabe' : 'Playback',
+    name: options.section ?? (options.lang === 'de' ? 'Wiedergabe' : 'Playback'),
   });
   fireEvent.mouseMove(nav);
   await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
@@ -101,6 +103,8 @@ interface PillCase {
   device: boolean;
   /** The key whose absence hides the row, when it is not the row's own. */
   hiddenWithout?: keyof typeof PROFILE_SETTINGS;
+  /** The section the row is in, when it is not Playback. */
+  section?: string;
 }
 
 const PILL_CASES: PillCase[] = [
@@ -184,6 +188,28 @@ const PILL_CASES: PillCase[] = [
     device: true,
   },
   {
+    name: 'subtitle behavior',
+    id: 'settings-subtitle-mode',
+    key: 'playback.subtitle_mode',
+    initial: 'Auto',
+    pick: { label: 'Always on', value: 'always' },
+    stored: { value: 'off', label: 'Off' },
+    other: { label: 'Auto', value: 'auto' },
+    device: true,
+    section: 'Language & Subtitles',
+  },
+  {
+    name: 'forced subtitles',
+    id: 'settings-forced-subtitles',
+    key: 'playback.show_forced_subtitles',
+    initial: 'On',
+    pick: { label: 'Off', value: false },
+    stored: { value: false, label: 'Off' },
+    other: { label: 'On', value: true },
+    device: true,
+    section: 'Language & Subtitles',
+  },
+  {
     name: 'rewind interval',
     id: 'settings-skip-back',
     key: 'player.video_skip_back_seconds',
@@ -209,12 +235,13 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
   };
 
   it('shows the server’s default, and the stored value after it', async () => {
-    await openPlayback();
+    await openPlayback({ section: c.section });
     await waitFor(() => expect(marked(c.id)).toEqual([c.initial]));
   });
 
   it('shows the effective value also when it comes from this TV’s own value', async () => {
     await openPlayback({
+      section: c.section,
       values: { [c.key]: c.stored.value },
       sources: { [c.key]: 'profile_device' },
     });
@@ -222,7 +249,7 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
   });
 
   it('a pick saves at the profile scope and shows the value after the read', async () => {
-    const { writes } = await openPlayback();
+    const { writes } = await openPlayback({ section: c.section });
     pick();
     await waitFor(() => expect(marked(c.id)).toEqual([c.pick.label]));
     expect(writes.puts).toEqual([{ key: c.key, scope: 'profile', value: c.pick.value }]);
@@ -235,6 +262,7 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
       : 'never deletes at this TV, even when a value there is the effective one',
     async () => {
       const { writes } = await openPlayback({
+        section: c.section,
         values: { [c.key]: c.stored.value },
         sources: { [c.key]: 'profile_device' },
       });
@@ -252,6 +280,7 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
 
   it('takes a 404 on the delete of this TV’s value as success', async () => {
     const { writes } = await openPlayback({
+      section: c.section,
       values: { [c.key]: c.stored.value },
       sources: { [c.key]: 'profile_device' },
     });
@@ -265,7 +294,7 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
 
   it('is hidden when the server does not know the key', async () => {
     await introducedAt([c.hiddenWithout ?? c.key], 99, async () => {
-      await openPlayback();
+      await openPlayback({ section: c.section });
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByTestId(c.id)).toBeNull();
     });

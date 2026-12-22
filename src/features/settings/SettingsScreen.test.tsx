@@ -580,7 +580,7 @@ describe('SettingsScreen language row', () => {
       screen.getByRole('heading', { level: 2, name: 'Sprache & Untertitel' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Gilt nur für diesen TV')).toBeInTheDocument();
-    expect(screen.getByText('Sprache')).toBeInTheDocument();
+    expect(screen.getByText('Sprache', { selector: '.settings-name' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Automatisch (wie Fernseher)' })).toBeInTheDocument();
     expect(pill('Deutsch')).toHaveClass('selected');
     expect(pill('English')).toBeInTheDocument();
@@ -670,11 +670,11 @@ describe('SettingsScreen subtitle appearance row', () => {
     serveSettings(server);
     open();
     const row = await screen.findByTestId('settings-subtitles');
-    // The focus stays on the first section; Right enters its rows, the entry is the second.
+    // The focus stays on the first section; Right enters its rows, the entry is the last of seven.
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.right);
     await waitFor(() => expect(pill('Automatic (like the TV)')).toHaveFocus());
-    await pressKey(KEY.down);
+    for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
     expect(row).toHaveFocus();
     expect(screen.queryByTestId('subtitle-dialog')).toBeNull();
     await pressKey(KEY.enter);

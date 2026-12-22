@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HttpResponse, http } from 'msw';
@@ -157,7 +158,7 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
     expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
     expect(keysKnownAt(24)).toContain('playback.show_marker_source');
-    expect(keysKnownAt(40)).toHaveLength(26);
+    expect(keysKnownAt(40)).toHaveLength(28);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -212,6 +213,26 @@ describe('keysKnownAt', () => {
       'playback.subtitle_language': null,
       'playback.show_forced_subtitles': true,
     });
+  });
+
+  it('knows the spoken and the metadata language from revision 1 on, both unset by default', () => {
+    for (const key of ['playback.audio_language', 'catalog.metadata_language'] as const) {
+      expect(keysKnownAt(1)).toContain(key);
+      expect(keysKnownAt(0)).not.toContain(key);
+      expect(defaultSettings()[key]).toBeNull();
+    }
+  });
+
+  it('lets a device hold its own language and subtitle start settings, but not the metadata language', () => {
+    for (const key of [
+      'playback.audio_language',
+      'playback.subtitle_language',
+      'playback.subtitle_mode',
+      'playback.show_forced_subtitles',
+    ] as const) {
+      expect(hasDeviceScope(key)).toBe(true);
+    }
+    expect(hasDeviceScope('catalog.metadata_language')).toBe(false);
   });
 
   it('knows the subtitle start settings from revision 1 on', () => {
@@ -287,6 +308,14 @@ describe('keysKnownAt', () => {
     ['playback.show_forced_subtitles', true, true],
     ['playback.show_forced_subtitles', 'false', true],
     ['playback.show_forced_subtitles', null, true],
+    ['playback.audio_language', 'de', 'de'],
+    ['playback.audio_language', 'pt-BR', 'pt-BR'],
+    ['playback.audio_language', null, null],
+    ['playback.audio_language', 7, null],
+    ['catalog.metadata_language', 'fr', 'fr'],
+    ['catalog.metadata_language', 'x-silo-original', 'x-silo-original'],
+    ['catalog.metadata_language', null, null],
+    ['catalog.metadata_language', { tag: 'fr' }, null],
   ])('parses %s = %j to %j', (key, raw, expected) => {
     expect(settingValuesFrom([{ key, value: raw }])).toMatchObject({ [key]: expected });
   });
@@ -400,10 +429,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(26);
+    expect(url.searchParams.getAll('keys')).toHaveLength(28);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(26);
+    expect(url.search.match(/keys=/g)).toHaveLength(28);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {
@@ -948,5 +977,178 @@ describe('useResetProfileDeviceSetting', () => {
     fireEvent.click(screen.getByText('reset'));
     await waitFor(() => expect(results).toHaveLength(2));
     expect(results[1]).toBeInstanceOf(Error);
+  });
+});
+
+describe('suggested values', () => {
+  function Suggestions() {
+    const { suggestions } = useProfileSettings();
+    return <div data-testid="suggestions">{JSON.stringify(suggestions)}</div>;
+  }
+
+  it('keeps what the server suggests per key from the effective read', async () => {
+    serveSettings(server, {
+      suggested: { 'catalog.metadata_language': ['en', 'ja'], 'ui.title_art': [] },
+    });
+    renderWithSilo(<Suggestions />, { session: sessionOf() });
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('suggestions').textContent!)).toEqual({
+        'catalog.metadata_language': ['en', 'ja'],
+        'ui.title_art': [],
+      }),
+    );
+  });
+
+  it('has none for a key the answer gives no suggestions for', async () => {
+    serveSettings(server);
+    renderWithSilo(
+      <>
+        <Suggestions />
+        <Consumer />
+      </>,
+      { session: sessionOf() },
+    );
+    await shows('consumer', 'true|known');
+    expect(screen.getByTestId('suggestions')).toHaveTextContent('{}');
+  });
+});
+
+describe('a write that changes what cached reads hold', () => {
+  const SHAPING = [
+    ['playback.audio_language', 'de'],
+    ['catalog.metadata_language', 'de'],
+    ['playback.subtitle_language', 'de'],
+    ['playback.subtitle_mode', 'always'],
+    ['playback.show_forced_subtitles', false],
+  ] as const;
+
+  function Write({ settingKey, value }: { settingKey: string; value: unknown }) {
+    const set = useSetProfileSettingAt('profile');
+    const [done, setDone] = useState(false);
+    return (
+      <>
+        <button
+          onClick={() =>
+            void (set as (key: string, value: unknown) => Promise<void>)(settingKey, value)
+              .catch(() => undefined)
+              .then(() => setDone(true))
+          }
+        >
+          write
+        </button>
+        {done ? <p>done</p> : null}
+      </>
+    );
+  }
+
+  /** Reads `key` through the cache the way a page does: it fetches only when the entry is stale. */
+  async function visit(queryClient: ReturnType<typeof newQueryClient>, key: string[]) {
+    let fetched = 0;
+    await queryClient.fetchQuery({
+      queryKey: key,
+      staleTime: Infinity,
+      queryFn: () => ++fetched,
+    });
+    return fetched;
+  }
+
+  async function writeAndCount(settingKey: string, value: unknown, status = 200) {
+    serveSettings(server);
+    server.use(
+      http.put(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) =>
+        status === 200
+          ? HttpResponse.json({
+              key: params.key,
+              scope: 'profile',
+              value: ((await request.json()) as { value: unknown }).value,
+              revision: 1,
+            })
+          : new HttpResponse(null, { status }),
+      ),
+    );
+    const queryClient = newQueryClient();
+    // `gcTime: 0` would drop an entry nobody observes: hold these like a mounted page does.
+    queryClient.setDefaultOptions({ queries: { gcTime: Infinity } });
+    renderWithSilo(<Write settingKey={settingKey} value={value} />, {
+      session: sessionOf(),
+      queryClient,
+    });
+    expect(await visit(queryClient, ['detail', '1'])).toBe(1);
+    expect(await visit(queryClient, ['settings', 'other'])).toBe(1);
+    fireEvent.click(screen.getByText('write'));
+    await screen.findByText('done');
+    return {
+      page: await visit(queryClient, ['detail', '1']),
+      settings: await visit(queryClient, ['settings', 'other']),
+    };
+  }
+
+  it.each(SHAPING)(
+    'after %s is written, a cached page is read again and a settings read is not',
+    async (key, value) => {
+      const { page, settings } = await writeAndCount(key, value);
+      expect(page).toBe(1);
+      expect(settings).toBe(0);
+    },
+  );
+
+  /** Renders one read of each kind in use, and a button that writes `settingKey`. */
+  async function writeWithReadsInUse(status: number) {
+    const fetched = { page: 0, settings: 0 };
+    function Reads() {
+      useQuery({ queryKey: ['detail', '2'], queryFn: () => ++fetched.page, staleTime: Infinity });
+      useQuery({
+        queryKey: ['settings', 'other'],
+        queryFn: () => ++fetched.settings,
+        staleTime: Infinity,
+      });
+      return null;
+    }
+    serveSettings(server);
+    server.use(
+      http.put(`${BASE_URL}/api/v2/settings/values/:key`, () =>
+        status === 200
+          ? HttpResponse.json({
+              key: 'playback.subtitle_mode',
+              scope: 'profile',
+              value: 'off',
+              revision: 1,
+            })
+          : new HttpResponse(null, { status }),
+      ),
+    );
+    renderWithSilo(
+      <>
+        <Reads />
+        <Write settingKey="playback.subtitle_mode" value="off" />
+      </>,
+      { session: sessionOf() },
+    );
+    await waitFor(() => expect(fetched).toEqual({ page: 1, settings: 1 }));
+    fireEvent.click(screen.getByText('write'));
+    await screen.findByText('done');
+    return fetched;
+  }
+
+  it('reads a page that is in use again at once, and leaves a settings read in use alone', async () => {
+    const fetched = await writeWithReadsInUse(200);
+    await waitFor(() => expect(fetched.page).toBe(2));
+    expect(fetched.settings).toBe(1);
+  });
+
+  it('fetches nothing for a read in use when the write fails', async () => {
+    const fetched = await writeWithReadsInUse(500);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(fetched).toEqual({ page: 1, settings: 1 });
+  });
+
+  it('marks nothing when the write fails', async () => {
+    const { page } = await writeAndCount('playback.subtitle_language', 'de', 500);
+    expect(page).toBe(0);
+  });
+
+  it('marks nothing for a setting that changes no cached read', async () => {
+    const { page } = await writeAndCount('playback.auto_play_next', false);
+    expect(page).toBe(0);
   });
 });

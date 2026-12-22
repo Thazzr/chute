@@ -175,11 +175,16 @@ export const PROFILE_SETTINGS = {
   // applies); the switch came with manifest revision 8.
   'ui.card_overlays': badgeDocument(1),
   'ui.card_overlays_enabled': optionalBool(8),
+  // The language titles, descriptions and artwork are served in; null = the library's default. The
+  // keyword `x-silo-original` stands for each title's original language.
+  'catalog.metadata_language': optionalLanguage(1),
   'catalog.hide_unwatched_episode_images': bool(17, false),
   'catalog.hide_unwatched_episode_overviews': bool(17, false),
   'ui.theme_music_enabled': bool(11, false),
   'ui.theme_music_loop': bool(11, false),
   'playback.intro_skip_mode': oneOf(7, ['never', 'ask', 'always'] as const, 'ask'),
+  // The spoken language the server plans a playback with; null = each title's original language.
+  'playback.audio_language': optionalLanguage(1),
   'playback.auto_skip_recap': bool(1, false),
   'playback.auto_skip_credits': bool(1, false),
   'playback.auto_play_next': bool(1, true),
@@ -278,6 +283,25 @@ const sourcesKey = (baseUrl: string, profileId: string) => [
   profileId,
 ];
 
+/** The values the server suggests for an open setting (the languages it has seen), per key. */
+type SettingSuggestions = Record<string, readonly string[]>;
+
+const suggestionsFrom = (
+  items: readonly { key: string; suggested_values?: string[] }[],
+): SettingSuggestions =>
+  Object.fromEntries(
+    items.flatMap((item) => (item.suggested_values ? [[item.key, item.suggested_values]] : [])),
+  );
+
+const NO_SUGGESTIONS: SettingSuggestions = {};
+
+const suggestionsKey = (baseUrl: string, profileId: string) => [
+  'settings',
+  'suggestions',
+  baseUrl,
+  profileId,
+];
+
 const THIRTY_MINUTES = 30 * 60 * 1000;
 const ONE_MINUTE = 60 * 1000;
 
@@ -327,6 +351,8 @@ export function useProfileSettings(): {
   known: boolean;
   /** The scope each value comes from (`profile`, `profile_device`, `default`); see `useHoldsDeviceValue`. */
   sources: SettingSources;
+  /** What the server suggests for an open setting, per key (advisory, never an allowlist). */
+  suggestions: SettingSuggestions;
 } {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
@@ -347,14 +373,21 @@ export function useProfileSettings(): {
       if (!data) throw toApiError(error, response);
       // Where each value comes from is kept beside the values (see `useHoldsDeviceValue`).
       queryClient.setQueryData(sourcesKey(baseUrl, profileId), sourcesFrom(data.items));
+      queryClient.setQueryData(suggestionsKey(baseUrl, profileId), suggestionsFrom(data.items));
       return settingValuesFrom(data.items);
     },
   });
 
   // Filled by the effective read, never fetched on its own; observed here so it lives as long as
-  // the values do.
+  // the values do (as the suggestions below).
   const sources = useQuery<SettingSources>({
     queryKey: sourcesKey(baseUrl, profileId),
+    queryFn: skipToken,
+    staleTime: Infinity,
+  }).data;
+
+  const suggestions = useQuery<SettingSuggestions>({
+    queryKey: suggestionsKey(baseUrl, profileId),
     queryFn: skipToken,
     staleTime: Infinity,
   }).data;
@@ -364,7 +397,12 @@ export function useProfileSettings(): {
   // values are awaited only when the server has something to say about them.
   const known =
     profileId === '' || (!capabilities.isPending && (keys.length === 0 || !effective.isPending));
-  return { values, known, sources: sources ?? NO_SOURCES };
+  return {
+    values,
+    known,
+    sources: sources ?? NO_SOURCES,
+    suggestions: suggestions ?? NO_SUGGESTIONS,
+  };
 }
 
 /**
@@ -395,6 +433,10 @@ const DEVICE_SETTING_KEYS = [
   'playback.next_up_prompt_seconds',
   'playback.preferred_quality',
   'playback.subtitle_appearance',
+  'playback.audio_language',
+  'playback.subtitle_language',
+  'playback.subtitle_mode',
+  'playback.show_forced_subtitles',
   'playback.max_bitrate_kbps',
   'playback.buffering_quality_mode',
   'player.subtitle_sync_ms',
@@ -406,6 +448,18 @@ export type DeviceSettingKey = (typeof DEVICE_SETTING_KEYS)[number];
 export function hasDeviceScope(key: ProfileSettingKey): key is DeviceSettingKey {
   return (DEVICE_SETTING_KEYS as readonly string[]).includes(key);
 }
+
+/**
+ * The keys whose new value changes what cached reads already hold: watch data carries the
+ * per-title audio and subtitle choice, and a catalogue read carries titles in the metadata language.
+ */
+const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
+  'playback.audio_language',
+  'catalog.metadata_language',
+  'playback.subtitle_language',
+  'playback.subtitle_mode',
+  'playback.show_forced_subtitles',
+];
 
 type SettingScope = 'profile' | 'profile_device';
 /** The keys that can be written at a scope: any at the profile, only the device-scoped ones at a device. */
@@ -439,6 +493,12 @@ export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
         { queryKey: ['settings', 'effective', baseUrl, profileId] },
         (old) => (old ? { ...old, [key]: stored } : old),
       );
+      // A read in use is fetched again at once, any other when a page next uses it.
+      if (SHAPES_CACHED_READS.includes(key)) {
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey[0] !== 'settings',
+        });
+      }
     },
     [client, baseUrl, session, queryClient, scope],
   );

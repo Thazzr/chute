@@ -14,12 +14,14 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.time_format': 'auto',
   'ui.card_overlays': null,
   'ui.card_overlays_enabled': null,
+  'catalog.metadata_language': null,
   'catalog.hide_unwatched_episode_images': false,
   'catalog.hide_unwatched_episode_overviews': false,
   'ui.theme_music_enabled': false,
   'ui.theme_music_loop': false,
   'playback.auto_skip_intro': false,
   'playback.intro_skip_mode': 'ask',
+  'playback.audio_language': null,
   'playback.auto_skip_recap': false,
   'playback.auto_skip_credits': false,
   'playback.auto_play_next': true,
@@ -59,6 +61,8 @@ export interface SettingsServe {
   capabilities?: Partial<S['SettingsContractCapabilities']> | 'fail';
   /** The stored values of the profile (any key; the rest answer the contract default). */
   values?: Record<string, unknown>;
+  /** The languages the server suggests per key (`suggested_values` of the effective answer). */
+  suggested?: Record<string, string[]>;
   /** The scope a stored key's value comes from (`profile` for a stored key without an entry here). */
   sources?: Record<string, string>;
   /** `fail` answers the effective read with a 500. */
@@ -82,12 +86,14 @@ const INTRODUCED_IN: Record<string, number> = {
   'ui.time_format': 1,
   'ui.card_overlays': 1,
   'ui.card_overlays_enabled': 8,
+  'catalog.metadata_language': 1,
   'catalog.hide_unwatched_episode_images': 17,
   'catalog.hide_unwatched_episode_overviews': 17,
   'ui.theme_music_enabled': 11,
   'ui.theme_music_loop': 11,
   'playback.auto_skip_intro': 1,
   'playback.intro_skip_mode': 7,
+  'playback.audio_language': 1,
   'playback.auto_skip_recap': 1,
   'playback.auto_skip_credits': 1,
   'playback.auto_play_next': 1,
@@ -171,6 +177,7 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
             value: stored ? options.values![key] : SERVER_DEFAULTS[key],
             source: stored ? (options.sources?.[key] ?? 'profile') : 'default',
             definition_revision: 1,
+            ...(options.suggested?.[key] ? { suggested_values: options.suggested[key] } : {}),
           };
         }),
         revision,

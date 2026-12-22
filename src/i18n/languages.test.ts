@@ -151,3 +151,36 @@ describe('canonicalLanguageTag', () => {
     expect(canonicalLanguageTag(tag)).toBeNull();
   });
 });
+
+describe('the languages and regions the settings lists need', () => {
+  it.each([
+    ['bn', 'Bengalisch', 'Bengali'],
+    ['ben', 'Bengalisch', 'Bengali'],
+    ['ms', 'Malaiisch', 'Malay'],
+    ['may', 'Malaiisch', 'Malay'],
+    ['msa', 'Malaiisch', 'Malay'],
+    ['ta', 'Tamil', 'Tamil'],
+    ['tam', 'Tamil', 'Tamil'],
+    ['te', 'Telugu', 'Telugu'],
+    ['tel', 'Telugu', 'Telugu'],
+    ['es-419', 'Spanisch (Lateinamerika)', 'Spanish (Latin America)'],
+    ['es_419', 'Spanisch (Lateinamerika)', 'Spanish (Latin America)'],
+  ])('names %s', (code, de, en) => {
+    expect(languageName(code, 'de')).toBe(de);
+    expect(languageName(code, 'en')).toBe(en);
+  });
+
+  it.each([
+    ['zh-Hans', 'Chinesisch (vereinfacht)', 'Chinese (Simplified)'],
+    ['zh-Hant', 'Chinesisch (traditionell)', 'Chinese (Traditional)'],
+    ['en-US', 'Englisch (USA)', 'English (United States)'],
+    ['en-GB', 'Englisch (Vereinigtes Königreich)', 'English (United Kingdom)'],
+    ['fr-CA', 'Französisch (Kanada)', 'French (Canada)'],
+    ['pt-BR', 'Portugiesisch (Brasilien)', 'Portuguese (Brazil)'],
+    ['pt-PT', 'Portugiesisch (Portugal)', 'Portuguese (Portugal)'],
+    ['es-ES', 'Spanisch (Spanien)', 'Spanish (Spain)'],
+  ])('names the variant %s', (code, de, en) => {
+    expect(languageName(code, 'de')).toBe(de);
+    expect(languageName(code, 'en')).toBe(en);
+  });
+});
