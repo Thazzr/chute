@@ -316,8 +316,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   ];
 
   return (
-    <Screen title={t('settings.title')} onBack={onBack} testId="settings-screen">
-      <SettingsShell sections={sections} />
+    <Screen title={t('settings.title')} testId="settings-screen">
+      <SettingsShell sections={sections} onLeave={onBack} />
       {appearanceOpen ? (
         <SubtitleAppearanceDialog onClose={() => setAppearanceOpen(false)} />
       ) : null}

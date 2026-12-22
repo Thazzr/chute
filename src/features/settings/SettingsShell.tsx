@@ -4,6 +4,7 @@ import {
   FocusTrackerContext,
   Focusable,
   focusFromPointer,
+  getCurrentFocusKey,
   isInside,
   moveFocusTo,
   setFocus,
@@ -31,6 +32,7 @@ export interface SettingsSectionData {
 }
 
 const sectionKey = (id: string) => `settings-section-${id}`;
+const ROWS_KEY = 'settings-rows';
 
 /**
  * The rows of the shown section, scrolled by a transform like Home and the detail pages (the
@@ -104,7 +106,14 @@ function SectionRows({
  * The screen's frame gives the focus to the first entry that mounts and does not move it when a
  * section appears later, so the shell sets no opening focus of its own.
  */
-export function SettingsShell({ sections }: { sections: readonly SettingsSectionData[] }) {
+export function SettingsShell({
+  sections,
+  onLeave,
+}: {
+  sections: readonly SettingsSectionData[];
+  /** Back from the section list: leaves the screen. */
+  onLeave: () => void;
+}) {
   const t = useT();
   const visible = sections.filter((section) => section.rows.length > 0);
   // A screen always has a section to show (the app language is always there).
@@ -113,21 +122,29 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
   const missing = !visible.some((section) => section.id === shownId);
   const shown = visible.find((section) => section.id === shownId) ?? first;
   const memory = useRef(new Map<string, string>());
-  const [inRows, setInRows] = useState(false);
 
   const toList = () => void setFocus(sectionKey(shown.id));
-  const enterShown = () => {
-    const remembered = memory.current.get(shown.id);
-    const row = shown.rows.find((candidate) => candidate.focusKey === remembered) ?? shown.rows[0];
-    if (row) moveFocusTo(row.focusKey);
-  };
-  useBackHandler(inRows ? toList : undefined);
+  // Decided from where the focus is when the key is pressed: a render that follows the focus move
+  // (a state set from `onFocusWithin`) may not have happened yet, and Back would leave the screen.
+  useBackHandler(() => {
+    if (isInside(getCurrentFocusKey(), ROWS_KEY)) toList();
+    else onLeave();
+  });
 
-  // A click is an explicit choice: it shows the section, and its rows enter once they are mounted.
+  const enterRows = (section: SettingsSectionData) => {
+    const remembered = memory.current.get(section.id);
+    const row =
+      section.rows.find((candidate) => candidate.focusKey === remembered) ?? section.rows[0];
+    // Not `moveFocusTo`: rows that mounted in this commit are registered by the navigation service
+    // in its own queue, behind the work it is doing, and setFocus joins that queue after them.
+    if (row) void setFocus(row.focusKey);
+  };
+  // OK, a click and Right enter the section of the entry that has the focus. Its rows are not
+  // mounted yet when the entry's `onFocused` render has not happened: they enter once they are.
   const pendingEnter = useRef<string | null>(null);
-  const choose = (id: string) => {
+  const enterSection = (id: string) => {
     if (id === shown.id) {
-      enterShown();
+      enterRows(shown);
     } else {
       pendingEnter.current = id;
       setShownId(id);
@@ -136,8 +153,8 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
   useEffect(() => {
     if (pendingEnter.current !== shown.id) return;
     pendingEnter.current = null;
-    enterShown();
-    // Runs when the shown section changes; `enterShown` reads the current rows itself.
+    enterRows(shown);
+    // Runs when the shown section changes; `enterRows` reads the current rows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown.id]);
 
@@ -146,7 +163,7 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
   // entry here (which shows its rows through `onFocused`). Focus outside the shell stays.
   useLayoutEffect(() => {
     if (!missing) return;
-    if (inRows) void setFocus(sectionKey(first.id));
+    if (isInside(getCurrentFocusKey(), ROWS_KEY)) void setFocus(sectionKey(first.id));
     // Only the moment a section goes missing matters, not every change of the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missing]);
@@ -161,9 +178,10 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
     [shown],
   );
 
-  const listArrow: ArrowHandler = (direction) => {
+  const listArrow: ArrowHandler = (direction, fromKey) => {
     if (direction !== 'right') return false;
-    enterShown();
+    const entered = visible.find((section) => sectionKey(section.id) === fromKey);
+    if (entered) enterSection(entered.id);
     return true;
   };
   const rowArrow: ArrowHandler = (direction, fromKey) => {
@@ -195,7 +213,7 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
               aria-current={section.id === shown.id ? 'true' : undefined}
               data-testid={`settings-nav-${section.id}`}
               onFocused={() => setShownId(section.id)}
-              onClick={() => choose(section.id)}
+              onClick={() => enterSection(section.id)}
             >
               {t(section.title)}
             </Focusable>
@@ -203,10 +221,9 @@ export function SettingsShell({ sections }: { sections: readonly SettingsSection
         </FocusGroup>
       </nav>
       <FocusGroup
-        focusKey="settings-rows"
+        focusKey={ROWS_KEY}
         boundary
         onArrow={rowArrow}
-        onFocusWithin={setInRows}
         className="settings-pane"
         // Focus can scroll an overflow-hidden box on its own; the transform is the only scroll.
         onScroll={keepAtOrigin}

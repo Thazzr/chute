@@ -1,6 +1,6 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Focusable, setFocus } from '../../app/nav';
 import { KEY, pressKey } from '../../test/keys';
 import { renderWithSilo } from '../../test/renderFlow';
@@ -27,7 +27,7 @@ const SECTIONS: SettingsSectionData[] = [
  */
 let drop: (id: string) => void = () => undefined;
 let arrive: () => void = () => undefined;
-function Harness({ late }: { late?: string }) {
+function Harness({ late, onLeave = () => undefined }: { late?: string; onLeave?: () => void }) {
   const [gone, setGone] = useState<string | null>(null);
   const [arrived, setArrived] = useState(late === undefined);
   useEffect(() => {
@@ -40,6 +40,7 @@ function Harness({ late }: { late?: string }) {
         sections={SECTIONS.filter(
           (section) => section.id !== gone && (arrived || section.id !== late),
         )}
+        onLeave={onLeave}
       />
       <Focusable focusKey="outside" className="btn">
         Outside
@@ -98,5 +99,77 @@ describe('SettingsShell opening', () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
     expect(entry('Language & Subtitles')).toHaveFocus();
     expect(marked()).toEqual(['Language & Subtitles']);
+  });
+});
+
+/** Key events dispatched inside one `act`: React renders only when it ends, like a slow machine. */
+const press = (keyCode: number) => void fireEvent.keyDown(window, { keyCode });
+/** Lets the navigation service finish what it queued (it decides in promise ticks). */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe('SettingsShell, keys that outrun the render', () => {
+  it('Back right after Right returns to the section list and does not leave', async () => {
+    const onLeave = vi.fn();
+    renderWithSilo(<Harness onLeave={onLeave} />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await act(async () => {
+      press(KEY.right);
+      await settle();
+      expect(entry('a1')).toHaveFocus();
+      press(KEY.back);
+      await settle();
+    });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('Back from the section list leaves', async () => {
+    const onLeave = vi.fn();
+    renderWithSilo(<Harness onLeave={onLeave} />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await pressKey(KEY.back);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it('OK on an entry whose section is not shown yet enters that section, not the shown one', async () => {
+    renderWithSilo(<Harness />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await act(async () => {
+      await setFocus('settings-section-tv');
+      expect(marked()).toEqual(['Playback']);
+      press(KEY.enter);
+    });
+    await waitFor(() => expect(entry('c1')).toHaveFocus());
+  });
+
+  it('Right on an entry whose section is not shown yet enters that section, not the shown one', async () => {
+    renderWithSilo(<Harness />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await act(async () => {
+      await setFocus('settings-section-tv');
+      expect(marked()).toEqual(['Playback']);
+      press(KEY.right);
+      await settle();
+      // The shown section's rows are not where Right goes.
+      expect(document.activeElement).not.toHaveTextContent('a1');
+    });
+    await waitFor(() => expect(entry('c1')).toHaveFocus());
+  });
+
+  it('a section entered through the pending path does not take the focus again when it is only shown later', async () => {
+    renderWithSilo(<Harness />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await act(async () => {
+      await setFocus('settings-section-tv');
+      press(KEY.enter);
+    });
+    await waitFor(() => expect(entry('c1')).toHaveFocus());
+    await pressKey(KEY.back);
+    await waitFor(() => expect(entry('This TV')).toHaveFocus());
+    await pressKey(KEY.up);
+    await waitFor(() => expect(entry('Language & Subtitles')).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() => expect(entry('This TV')).toHaveFocus());
+    expect(marked()).toEqual(['This TV']);
   });
 });
