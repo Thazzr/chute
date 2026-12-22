@@ -473,6 +473,8 @@ function PlayingView({
   const engineRef = useRef<PlayerEngine | null>(null);
   // `showing`: a frame is on screen now; `started`: the first frame has played.
   const [showing, setShowing] = useState(false);
+  // No frame has been decoded in this load yet: the picture is black, whatever the view before it.
+  const [framed, setFramed] = useState(false);
   const [paused, setPaused] = useState(!autoplay);
   const [position, setPosition] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -654,6 +656,7 @@ function PlayingView({
       engine.on('loadedmetadata', onLoadedMetadata),
       engine.on('playing', () => {
         setShowing(true);
+        setFramed(true);
         onStarted();
         setPaused(false);
         onPlaying();
@@ -666,6 +669,7 @@ function PlayingView({
         setPosition(reading()?.position ?? 0);
         if (autoplay) return;
         setShowing(true);
+        setFramed(true);
         onStarted();
       }),
       engine.on('waiting', () => {
@@ -724,7 +728,10 @@ function PlayingView({
 
   // Read once per file, only when the server and this file's version both offer previews.
   const trickplay = useTrickplay(contentId, previews.fileId, previews.trickplay);
-  const cue = useDelayedFlag(buffering, SPINNER_DELAY_MS, SPINNER_MIN_MS);
+  // Before the first frame of a load the flag is on from the first render, so the cue comes with
+  // no delay: the loading view showed it already and the black picture has nothing else to say, a
+  // paused load included. A stall after a frame waits for the delay.
+  const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
   const block = titleBlock(heading, title, media.year);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
   const qualityText = qualityInUse

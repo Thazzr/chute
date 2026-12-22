@@ -149,15 +149,12 @@ describe('PlayerScreen loading view', () => {
 describe('PlayerScreen playback', () => {
   it('shows a loading cue until the video plays', async () => {
     const { video } = await playing({}, false);
-    // The spinner waits half a second before it shows.
-    expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('player-cue')).toBeInTheDocument();
+    // The loading view showed the cue, and the playing view keeps it with no gap.
+    expect(screen.getByTestId('player-cue')).toBeInTheDocument();
     expect(video).toHaveAttribute('autoplay');
     fireEvent.playing(video);
-    // It stays at least half a second once shown, then goes.
-    expect(screen.getByTestId('player-cue')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
-    // A stall brings the cue back, again after the delay.
+    // A stall brings the cue back, after the delay.
     fireEvent.waiting(video);
     expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument();
     expect(await screen.findByTestId('player-cue')).toBeInTheDocument();

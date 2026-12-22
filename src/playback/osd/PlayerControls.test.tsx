@@ -940,7 +940,10 @@ describe('the first key while hidden acts on nothing', () => {
 
 describe('the buffering spinner at the player', () => {
   it('waits SPINNER_DELAY_MS before it shows', async () => {
-    const { video } = await mount();
+    // The first load's cue goes in the render after its frame; a stall comes after that.
+    const { video } = await mount({ firstFrame: false });
+    fireEvent.playing(video);
+    advance(0);
     fireEvent.waiting(video);
     advance(SPINNER_DELAY_MS - 1);
     expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument();
@@ -949,7 +952,9 @@ describe('the buffering spinner at the player', () => {
   });
 
   it('stays SPINNER_MIN_MS once shown, even when the frame comes at once', async () => {
-    const { video } = await mount();
+    const { video } = await mount({ firstFrame: false });
+    fireEvent.playing(video);
+    advance(0);
     fireEvent.waiting(video);
     advance(SPINNER_DELAY_MS);
     expect(screen.getByTestId('player-cue')).toBeInTheDocument();

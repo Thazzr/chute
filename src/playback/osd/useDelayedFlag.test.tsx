@@ -23,6 +23,11 @@ describe('useDelayedFlag', () => {
     expect(result.current).toBe(true);
   });
 
+  it('is shown at once when it is on in the first render', () => {
+    const { result } = setup(true);
+    expect(result.current).toBe(true);
+  });
+
   it('shows nothing for a stall shorter than the delay', () => {
     const { result, rerender } = setup(false);
     rerender({ on: true });
