@@ -6,9 +6,9 @@ Status: ⬜ planned · 🟨 built and tested in the browser, not yet checked on 
 
 ## Where the project stands (2026-12-21)
 
-- **Released:** v0.6.1 (v0.6.0 was tagged but never published: its release run found the timing fault in the settings screen that v0.6.1 fixes). Phases 0 to 3 are in daily use on the test TV (webOS 24 and 26): servers, sign-in and profiles, Home, the libraries, detail pages and search, and the player after Silo's web player.
-- **In progress, Phase 4:** the settings screen has its two panes and the first part of the Playback section, and the player holds Silo's control channel (an administrator's message on the screen, pause, resume, seek and stop from the dashboard).
-- **Next, in this order:** the rest of the profile settings (Playback's second part, Language & Subtitles, Appearance, Home & Libraries, Connection, This TV); then watchlist, favourites and history with the card actions on a held OK; then For You, the calendar, shuffle, subtitle search, requests and the clock.
+- **Released:** v0.7.0, with every section of the settings (v0.6.0 was tagged but never published: its release run found the timing fault in the settings screen that v0.6.1 fixed). Phases 0 to 3 are in daily use on the test TV (webOS 24 and 26): servers, sign-in and profiles, Home, the libraries, detail pages and search, and the player after Silo's web player.
+- **In progress, Phase 4:** the profile settings are built in the web app's sections (Playback, Language & Subtitles, Appearance, Home & Libraries, Connection, This TV) and walked on the TV; what the playback settings do to a running title is still to check there. The player holds Silo's control channel (an administrator's message on the screen, pause, resume, seek and stop from the dashboard).
+- **Next, in this order:** watchlist, favourites and history with the card actions on a held OK; then For You, the calendar, shuffle, subtitle search, requests and the clock.
 - **Open from the hardening:** the start time of HLS, the store permissions (`requiredACG`), and the Browse layout at 1280×720.
 - **After that:** Phase 5 (extras), the LG Content Store submission, and the Samsung port.
 

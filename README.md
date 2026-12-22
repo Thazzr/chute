@@ -78,7 +78,7 @@ What each check does, and how to run it yourself: [Tests and quality checks](doc
 
 ## Status
 
-Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/releases) can be installed in Developer Mode, and things may still change between them. v0.5.0 was the first release under the name Chute; the earlier ones carried the working title `silo-tv`. v0.6.1 adds the settings for playback and the player's control channel: a message an administrator sends from Silo's dashboard shows on the TV, and the dashboard can pause, resume and stop the playback. The goal is a listing in the LG Content Store.
+Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/releases) can be installed in Developer Mode, and things may still change between them. v0.5.0 was the first release under the name Chute; the earlier ones carried the working title `silo-tv`. v0.6.1 added the player's control channel: a message an administrator sends from Silo's dashboard shows on the TV, and the dashboard can pause, resume and stop the playback. v0.7.0 adds your profile's settings in the web app's sections, with a connection speed test. The goal is a listing in the LG Content Store.
 
 | Phase | Scope | State |
 |---|---|---|
