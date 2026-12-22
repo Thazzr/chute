@@ -35,6 +35,9 @@ import {
   watchVersion,
 } from '../test/playbackFixtures';
 import { serveSettings } from '../test/settingsFixtures';
+import { boxSetSummary, serveBoxSet } from '../test/boxSetFixtures';
+import { personMatch, serveSearch } from '../test/searchFixtures';
+import { servePerson } from '../test/personFixtures';
 import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
@@ -425,6 +428,40 @@ describe('FlowApp', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
     fireEvent.keyDown(window, { keyCode: 461 });
     expect(await screen.findByTestId('exit-dialog')).toBeInTheDocument();
+  });
+
+  it('opens the page of a box set and of a person from the search, and Back lands on the card with the results as they were', async () => {
+    serveData();
+    serveSearch(server, {
+      capabilities: { box_sets: true, people_media_scope: true },
+      boxSets: () => [boxSetSummary({ id: 'bs-1', title: 'Great Saga Box Set' })],
+      people: () => [personMatch({ id: 'pers-1', name: 'Sage Actor' })],
+    });
+    serveBoxSet(server);
+    servePerson(server);
+    signedIn(BASE_URL, 'p1');
+    flow();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+    for (let i = 0; i < 5; i++) await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await screen.findByTestId('search-keyboard');
+    for (const char of 'sag') fireEvent.click(screen.getByTestId(`osk-${char}`));
+    const boxSetCard = cardFocusKey('search-boxsets', 'bs-1');
+    const personCard = cardFocusKey('search-people', 'pers-1');
+    await screen.findByTestId('row-search-boxsets');
+    await act(async () => void (await setFocus(boxSetCard)));
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('boxset-title')).toHaveTextContent('Great Saga Box Set');
+    fireEvent.keyDown(window, { keyCode: 461 });
+    await screen.findByTestId('row-search-boxsets');
+    await waitFor(() => expect(getCurrentFocusKey()).toBe(boxSetCard));
+    expect(screen.getByTestId('search-text')).toHaveTextContent('sag');
+    // The person card opens its page the same way.
+    await act(async () => void (await setFocus(personCard)));
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('person')).toBeInTheDocument();
+    fireEvent.keyDown(window, { keyCode: 461 });
+    await waitFor(() => expect(getCurrentFocusKey()).toBe(personCard));
   });
 
   it('opens the own page of any episode card, a Continue Watching one included, and plays it on the Play key', async () => {

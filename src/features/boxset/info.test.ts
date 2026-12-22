@@ -73,25 +73,25 @@ describe('chipLine', () => {
       'BOX SET · 8 films · 2001–2003 · 5 of 8 watched',
     );
     expect(chipLine(boxSetDetail({}, 8, 5), de)).toBe(
-      'BOX-SET · 8 Filme · 2001–2003 · 5 von 8 gesehen',
+      'FILMREIHE · 8 Filme · 2001–2003 · 5 von 8 gesehen',
     );
   });
 
   it('leaves out the progress while nothing is played', () => {
-    expect(chipLine(boxSetDetail({}, 3, 0), de)).toBe('BOX-SET · 3 Filme · 2001–2003');
+    expect(chipLine(boxSetDetail({}, 3, 0), de)).toBe('FILMREIHE · 3 Filme · 2001–2003');
   });
 
   it('leaves out the years when the server gave none, and shows one year when both are equal', () => {
     expect(chipLine(boxSetDetail({ first_year: undefined, last_year: undefined }, 3, 0), de)).toBe(
-      'BOX-SET · 3 Filme',
+      'FILMREIHE · 3 Filme',
     );
     expect(chipLine(boxSetDetail({ first_year: 1999, last_year: 1999 }, 2, 0), de)).toBe(
-      'BOX-SET · 2 Filme · 1999',
+      'FILMREIHE · 2 Filme · 1999',
     );
   });
 
   it('says "1 Film" for one film, and leaves the count out when it is zero', () => {
     expect(chipLine(boxSetDetail({}, 1, 0), de)).toContain('1 Film ·');
-    expect(chipLine(boxSetDetail({ movie_count: 0, items: [] }), de)).toBe('BOX-SET · 2001–2003');
+    expect(chipLine(boxSetDetail({ movie_count: 0, items: [] }), de)).toBe('FILMREIHE · 2001–2003');
   });
 });

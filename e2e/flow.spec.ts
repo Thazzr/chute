@@ -798,6 +798,112 @@ test('Season page to an episode page, its More Episodes row, a sibling and Back 
   await expect(page.getByRole('button', { name: /Episode 1.2/ })).toBeFocused();
 });
 
+/** Where the page and the focused card stand, to compare before leaving a page and after Back. */
+async function pageGeometry(page: Page) {
+  const focused = await page.locator('*:focus').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return { key: el.getAttribute('data-focus-key'), top: box.top, bottom: box.bottom };
+  });
+  const transform = await page
+    .locator('.detail-page')
+    .evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).transform);
+  return { ...focused, transform };
+}
+
+/** The geometry once the page has stopped moving (its roll is a transition): two equal reads. */
+async function settledGeometry(page: Page) {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await pageGeometry(page));
+      const settled = now === last;
+      last = now;
+      return settled;
+    })
+    .toBe(true);
+  return pageGeometry(page);
+}
+
+async function openSeasonPage(page: Page, origin: string) {
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('A Show');
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1');
+}
+
+test('detail page: Back from an episode page puts the season page back as it was, the episode card in view', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({
+    series: true,
+    seasonCredits: true,
+    episodeCredits: true,
+    episodeCount: 6,
+  });
+  await openSeasonPage(page, origin);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Episode 1.1/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /Episode 1.2/ })).toBeFocused();
+  const before = await settledGeometry(page);
+  expect(before.transform).not.toBe('matrix(1, 0, 0, 1, 0, 0)');
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1Folge 2');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1');
+  await expect(page.getByRole('button', { name: /Episode 1.2/ })).toBeFocused();
+  expect(await settledGeometry(page)).toEqual(before);
+  expect(before.bottom).toBeLessThanOrEqual(1080);
+});
+
+test('detail page: Back from a crew card of an episode page lands on the episode card of the season page', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({
+    series: true,
+    seasonCredits: true,
+    episodeCredits: true,
+    episodeCount: 6,
+  });
+  await openSeasonPage(page, origin);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Episode 1.1/ })).toBeFocused();
+  const before = await settledGeometry(page);
+  expect(before.transform).not.toBe('matrix(1, 0, 0, 1, 0, 0)');
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1Folge 1');
+  const crew = page.getByTestId('row-crew');
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press('ArrowDown');
+    if (
+      await crew
+        .getByRole('button')
+        .first()
+        .evaluate((el) => el.ownerDocument.activeElement === el)
+    )
+      break;
+  }
+  await expect(crew.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1');
+  await expect(page.getByRole('button', { name: /Episode 1.1/ })).toBeFocused();
+  expect(await settledGeometry(page)).toEqual(before);
+  expect(before.bottom).toBeLessThanOrEqual(1080);
+});
+
 test('Settings: the Appearance section writes the title art for this TV, then for every device, and back to the default, and the date format reaches the episode list', async ({
   page,
 }) => {
@@ -3099,7 +3205,7 @@ test('detail page: a movie in a box set shows its row; Explore all opens the box
   // The box set page: the title at once, then the chip line and the label of a set in progress.
   await expect(page.getByTestId('boxset-title')).toHaveText('Saga Box Set');
   await expect(page.getByTestId('boxset-meta')).toHaveText(
-    'BOX-SET · 3 Filme · 2001–2023 · 1 von 3 gesehen',
+    'FILMREIHE · 3 Filme · 2001–2023 · 1 von 3 gesehen',
   );
   const play = page.getByRole('button', { name: 'Weiter · Second Title' });
   await expect(play).toBeFocused();
@@ -3615,6 +3721,50 @@ test('search: type with the on-screen keyboard, results with a box set, open a t
   await press('Enter', 3);
   await expect(page.getByTestId('search-hint')).toBeVisible();
   await expect(page.getByTestId('search-field')).toContainText('Suchen');
+});
+
+test('search: OK on a box set card opens the box set, and Back lands on that card with the query and results as they were', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ boxSet: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('osk-a')).toBeFocused();
+
+  // "sag", as in the search flow above.
+  const press = async (key: string, times = 1) => {
+    for (let i = 0; i < times; i += 1) await page.keyboard.press(key);
+  };
+  await press('ArrowDown', 2);
+  await press('ArrowRight', 4);
+  await page.keyboard.press('Enter');
+  await press('ArrowUp', 2);
+  await press('ArrowLeft', 4);
+  await page.keyboard.press('Enter');
+  await press('ArrowRight', 6);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('search-text')).toHaveText('sag');
+  await expect(page.getByTestId('row-search-boxsets')).toBeVisible();
+
+  await page.keyboard.press('ArrowRight');
+  const card = page.getByTestId('row-search-boxsets').getByRole('button');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('boxset-title')).toHaveText('Saga Box Set');
+  await expect(page.getByTestId('boxset-meta')).toContainText('FILMREIHE');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('search-text')).toHaveText('sag');
+  await expect(page.getByTestId('search-count')).toHaveText('2 Ergebnisse');
+  await expect(card).toBeFocused();
 });
 
 test('search: a query wider than the field keeps its end and the caret in view', async ({

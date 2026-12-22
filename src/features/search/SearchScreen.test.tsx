@@ -15,7 +15,7 @@ import { spySpatialSearch } from '../../app/nav/testing';
 import { ShellBackContext, type ContentBack } from '../../app/shell/ShellBack';
 import { BarAwayStore, ShellBarContext } from '../../app/shell/ShellBar';
 import { SiloProvider } from '../../app/SiloContext';
-import { I18nProvider } from '../../i18n';
+import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { boxSetSummary } from '../../test/boxSetFixtures';
 import { branding } from '../../test/flowFixtures';
@@ -103,6 +103,7 @@ function setup(
     onShellBack?: () => void;
     /** Where the screen tells the shell's top bar that it has left its top. */
     barStore?: BarAwayStore;
+    lang?: Language;
   } = {},
 ) {
   const {
@@ -110,6 +111,7 @@ function setup(
     queryClient,
     onShellBack = vi.fn(),
     barStore = new BarAwayStore(),
+    lang = 'en',
     ...serve
   } = options;
   const calls = serveSearch(server, serve);
@@ -147,7 +149,7 @@ function setup(
   };
   const view = render(
     <QueryClientProvider client={queryClient ?? newQueryClient()}>
-      <I18nProvider lang="en">
+      <I18nProvider lang={lang}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <CardPrefsProvider>
             <ShellBarContext.Provider value={barStore}>
@@ -1066,5 +1068,14 @@ describe('SearchScreen: coming back from a page', () => {
     await screen.findByTestId('person-stub');
     await pressKey(KEY.back);
     await focusKeyIs(personCard('pers-11'));
+  });
+});
+
+describe('SearchScreen: in German', () => {
+  it('titles the box set row "Filmreihen"', async () => {
+    setup({ ...FULL, people: () => [], lang: 'de' });
+    type('sag');
+    await found('Great Saga Box Set');
+    expect(within(screen.getByTestId('row-search-boxsets')).getByText('Filmreihen')).toBeVisible();
   });
 });

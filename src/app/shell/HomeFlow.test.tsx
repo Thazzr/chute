@@ -53,6 +53,9 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
         onExploreSection={(section) =>
           nav.push({ name: 'grid', sectionId: section.id, title: section.title })
         }
+        onOpenCollection={() => undefined}
+        onOpenPerson={() => undefined}
+        onOpenBoxSet={() => undefined}
         onSwitchProfile={() => undefined}
         onSwitchServer={() => undefined}
         onOpenSettings={() => nav.push({ name: 'settings' })}

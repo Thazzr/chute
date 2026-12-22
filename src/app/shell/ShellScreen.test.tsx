@@ -125,6 +125,10 @@ function setup(
       memory={memory}
       onPlay={onPlay}
       onOpenDetail={onOpenDetail}
+      onExploreSection={() => undefined}
+      onOpenCollection={() => undefined}
+      onOpenPerson={() => undefined}
+      onOpenBoxSet={() => undefined}
       onSwitchProfile={onSwitchProfile}
       onSwitchServer={onSwitchServer}
       onOpenSettings={onOpenSettings}

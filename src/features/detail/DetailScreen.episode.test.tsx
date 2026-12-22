@@ -1078,6 +1078,30 @@ describe('DetailScreen: More Episodes on an episode page', () => {
     await focusKeyIs('detail-play');
   });
 
+  it('starts on its own card in the row when the page and the season are already in the cache, so the row mounts in the commit of the effect', async () => {
+    serveDetail(server, {
+      item: (id) =>
+        id === 's1'
+          ? itemDetail({ content_id: 's1', type: 'series', versions: [], overview: 'x' })
+          : episodePage({
+              content_id: id,
+              title: `Page of ${id}`,
+              episode_number: Number(id.slice(1)),
+            }),
+      seasons: [seasonOf(1)],
+      episodes: siblings,
+    });
+    const queryClient = newQueryClient();
+    const first = setup({ itemId: 'e3' }, { queryClient });
+    await row();
+    await focusKeyIs('detail-play');
+    first.unmount();
+    // Nothing is left to load for this page: the first render already holds the row.
+    setup({ itemId: 'e3', fromSibling: { index: 2 } }, { queryClient });
+    await row();
+    await focusKeyIs(ROW_KEY('e3'));
+  });
+
   it('lands on the button that started playback when the page of a sibling comes back from the player', async () => {
     serveDetail(server, {
       item: (id) =>

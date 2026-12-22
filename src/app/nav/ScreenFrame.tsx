@@ -74,7 +74,11 @@ export function ScreenFrame({
           // where it is, in a dialog too.
           if (acted.current) return;
           claim.current = { kind: 'strong', key };
-          void setFocus(key);
+          // After the commit's other elements are registered: the library gives the focus back to
+          // an element that appears under the key it already holds, and the page that was left
+          // may have focused a key the page under it registers too (a person in both crew rows).
+          // That refocus would run after a restore queued now and win.
+          void Promise.resolve().then(() => setFocus(key));
           // Remembered until this commit's effects are done (a microtask), not longer: React's
           // StrictMode (development) undoes the effects and runs them again within that flush, see
           // `onUnmounted`. A card that is really remounted later must not take the focus back.

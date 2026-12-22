@@ -191,6 +191,50 @@ describe('Navigator focus memory', () => {
     await waitFor(() => expect(screen.getByText('home 2')).toHaveFocus());
   });
 
+  it('restores the element the user came from over a key the page above held and this page registers too', async () => {
+    // "shared" is in both pages (a person in the crew row of a season and of its episode). The
+    // library gives the focus back to an element that appears under the key it already holds, which
+    // would take it from the restored element when that element comes first in the tree.
+    render(
+      <I18nProvider lang="en">
+        <Navigator<TestScreen>
+          initial={{ name: 'home' }}
+          renderScreen={(screen) =>
+            screen.name === 'home' ? (
+              <main data-testid="home">
+                <Focusable focusKey="first" autoFocus>
+                  first
+                </Focusable>
+                <Focusable focusKey="came-from">came from</Focusable>
+                <Focusable focusKey="shared">shared</Focusable>
+              </main>
+            ) : (
+              <main data-testid="list">
+                <Focusable focusKey="shared" autoFocus>
+                  shared
+                </Focusable>
+              </main>
+            )
+          }
+        >
+          <Capture />
+        </Navigator>
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('first')).toHaveFocus());
+    await pressKey(KEY.down);
+    expect(screen.getByText('came from')).toHaveFocus();
+    act(() => nav().push({ name: 'list' }));
+    await waitFor(() => expect(screen.getByText('shared')).toHaveFocus());
+    act(() => nav().pop());
+    await screen.findByTestId('home');
+    await waitFor(() => expect(screen.getByText('came from')).toHaveFocus());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByText('came from')).toHaveFocus();
+  });
+
   it('restores the element even when it appears after the screen mounted (late data)', async () => {
     function Late() {
       const [ready, setReady] = useState(false);

@@ -96,6 +96,8 @@ export interface FakeOptions {
   extras?: boolean;
   /** The season pages carry a cast of two and a crew (director, writer, producer, screenplay). */
   seasonCredits?: boolean;
+  /** The episode pages carry the same crew as the season pages (the same people in both rows). */
+  episodeCredits?: boolean;
   /** How many episodes each season lists (2 when omitted). */
   episodeCount?: number;
   /** A biography of about 4,000 characters on the person pages (the last line says THE END). */
@@ -331,6 +333,13 @@ export async function startFakeSilo(
   const withLongRow = options.longRow === true;
   const withExtras = options.extras === true;
   const seasonCount = options.seasons ?? 2;
+  const seasonCrew = [
+    { person_id: 'c1', name: 'Dana Director', job: 'Director' },
+    { person_id: 'c2', name: 'Wen Writer', job: 'Writer' },
+    { person_id: 'c5', name: 'Sam Screen', job: 'Screenplay' },
+    { person_id: 'c4', name: 'Pia Producer', job: 'Producer' },
+    { person_id: 'c6', name: 'Pat Producer', job: 'Producer' },
+  ];
   const withBoxSet = options.boxSet === true;
   // Two files of a title with their tracks: the 2160p one is the sharper and 5 minutes longer.
   const trackedFiles = (id: string) =>
@@ -804,13 +813,7 @@ export async function startFakeSilo(
                   character: `Role ${order}`,
                   order,
                 })),
-                crew: [
-                  { person_id: 'c1', name: 'Dana Director', job: 'Director' },
-                  { person_id: 'c2', name: 'Wen Writer', job: 'Writer' },
-                  { person_id: 'c5', name: 'Sam Screen', job: 'Screenplay' },
-                  { person_id: 'c4', name: 'Pia Producer', job: 'Producer' },
-                  { person_id: 'c6', name: 'Pat Producer', job: 'Producer' },
-                ],
+                crew: seasonCrew,
               }
             : {}),
         });
@@ -862,6 +865,7 @@ export async function startFakeSilo(
           overview: `Synopsis of ${episodePage[1]}.${episodePage[2]}.`,
           backdrop_url: `/img/still-${episodePage[1]}${episodePage[2]}.png`,
           backdrop_is_episode_still: true,
+          ...(options.episodeCredits ? { crew: seasonCrew } : {}),
           // An episode with a file: its Play button is enabled.
           versions: options.pills
             ? trackedFiles(`e${episodePage[1]}${episodePage[2]}`)

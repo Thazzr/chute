@@ -403,6 +403,8 @@ export function FlowApp({
               })
             }
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
+            onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
+            onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
             onSwitchProfile={() => {
               setOffer(null);
               session.update({ profileId: undefined, profileToken: undefined });

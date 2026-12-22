@@ -46,17 +46,17 @@ export interface ShellScreenProps {
   /** Opens the detail page of a movie or series; the screen stack keeps the shell underneath. */
   onOpenDetail: (target: DetailTarget) => void;
   /** Opens the full list of a row ("Explore all") as a screen of its own. */
-  onExploreSection?: (section: ExploreTarget) => void;
+  onExploreSection: (section: ExploreTarget) => void;
   /** Opens a collection of a library as a screen of its own. */
-  onOpenCollection?: (target: CollectionTarget) => void;
+  onOpenCollection: (target: CollectionTarget) => void;
   /** Opens the page of a person (a search result). */
-  onOpenPerson?: (target: PersonTarget) => void;
+  onOpenPerson: (target: PersonTarget) => void;
   /** Opens the page of a box set (a search result). */
-  onOpenBoxSet?: (target: BoxSetTarget) => void;
+  onOpenBoxSet: (target: BoxSetTarget) => void;
   onSwitchProfile: () => void;
   onSwitchServer: () => void;
   /** Opens the device settings as a screen of its own. */
-  onOpenSettings?: () => void;
+  onOpenSettings: () => void;
   /** The device setting "Profile at launch" of this server, and its change from the menu. */
   launchMode: LaunchMode;
   onLaunchMode: (mode: LaunchMode) => void;
@@ -145,13 +145,13 @@ export function ShellScreen({
   memory,
   onPlay,
   onOpenDetail,
-  onExploreSection = () => undefined,
-  onOpenCollection = () => undefined,
-  onOpenPerson = () => undefined,
-  onOpenBoxSet = () => undefined,
+  onExploreSection,
+  onOpenCollection,
+  onOpenPerson,
+  onOpenBoxSet,
   onSwitchProfile,
   onSwitchServer,
-  onOpenSettings = () => undefined,
+  onOpenSettings,
   launchMode,
   onLaunchMode,
   offer = null,

@@ -88,8 +88,11 @@ function renderMovies(
               })
             }
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
+            onOpenPerson={() => undefined}
+            onOpenBoxSet={() => undefined}
             onSwitchProfile={() => undefined}
             onSwitchServer={() => undefined}
+            onOpenSettings={() => undefined}
             launchMode="every"
             onLaunchMode={() => undefined}
           />

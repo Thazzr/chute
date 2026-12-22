@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
 import { SiloProvider } from '../../app/SiloContext';
-import { I18nProvider } from '../../i18n';
+import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { boxSetDetail, serveBoxSet, type BoxSetServe } from '../../test/boxSetFixtures';
 import { KEY, pressKey } from '../../test/keys';
@@ -43,7 +43,7 @@ const TARGET: BoxSetTarget = { boxSetId: 'bs-1', libraryId: 'lib-1' };
  */
 function setup(
   target: BoxSetTarget = TARGET,
-  options: { queryClient?: QueryClient; onBack?: () => void } = {},
+  options: { queryClient?: QueryClient; onBack?: () => void; lang?: Language } = {},
 ) {
   const session = new Session(memoryStorage());
   session.set({
@@ -77,7 +77,7 @@ function setup(
   };
   const view = render(
     <QueryClientProvider client={options.queryClient ?? newQueryClient()}>
-      <I18nProvider lang="en">
+      <I18nProvider lang={options.lang ?? 'en'}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <CardPrefsProvider>
             <Navigator<Screen> initial={{ name: 'boxSet', target }} renderScreen={renderScreen} />
@@ -415,5 +415,40 @@ describe('BoxSetScreen: failures', () => {
     await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
     expect(screen.queryByTestId('boxset-error')).toBeNull();
     expect(screen.getByTestId('boxset-title')).toHaveTextContent('Great Saga Box Set');
+  });
+});
+
+describe('BoxSetScreen: in German', () => {
+  it('names the loading page "Filmreihe wird geladen …"', async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    serve({ hold });
+    setup(TARGET, { lang: 'de' });
+    expect(screen.getByTestId('boxset')).toHaveAttribute('aria-label', 'Filmreihe wird geladen …');
+    release();
+    await ready();
+  });
+
+  it('says in full that the Filmreihe is not available, and why', async () => {
+    serve({ boxSet: 'gone' });
+    setup(TARGET, { lang: 'de' });
+    const message = await screen.findByTestId('boxset-gone');
+    expect(within(message).getByText('Diese Filmreihe ist nicht verfügbar')).toBeInTheDocument();
+    expect(
+      within(message).getByText(
+        'Filmreihen sind für diese Mediathek eventuell ausgeschaltet, oder zu wenige ihrer Filme sind hier.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says in full that the Filmreihe could not be loaded', async () => {
+    serve({ boxSet: 'fail' });
+    setup(TARGET, { lang: 'de' });
+    const message = await screen.findByTestId('boxset-error');
+    expect(
+      within(message).getByText('Die Filmreihe konnte nicht geladen werden.'),
+    ).toBeInTheDocument();
   });
 });
