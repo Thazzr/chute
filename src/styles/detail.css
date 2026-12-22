@@ -853,13 +853,14 @@
 }
 
 /* ---- Cast, crew, extras and trailers ---- */
-/* The label before a group of the "Cast & Crew" strip: it sits in the gap left of the group's first
-   card (CARD_GAP, 40 px), so the strip's steps stay even. Rotated text, a hairline at its right. */
+/* The marker before a group of the "Cast & Crew" strip. The row leaves 120 px before the group's
+   first card (the normal 40 px gap and 80 px of lead space) and this fills them: 40 px of air, the
+   rotated label (24 px wide), 16 px of air, a hairline at 80 px and 39 px of air to the card. */
 .credit-divider {
   position: absolute;
   top: 0;
   right: 100%;
-  width: 40px;
+  width: 120px;
   height: 278px;
   pointer-events: none;
 }
@@ -867,8 +868,8 @@
 .credit-divider::after {
   position: absolute;
   top: 0;
-  right: 6px;
   bottom: 0;
+  left: 80px;
   width: 1px;
   content: '';
   background: var(--hairline);
@@ -877,7 +878,7 @@
 .credit-divider-label {
   position: absolute;
   top: 50%;
-  left: 4px;
+  left: 40px;
   font-size: var(--fs-small);
   font-weight: 600;
   line-height: 24px;

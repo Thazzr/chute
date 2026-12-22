@@ -139,6 +139,32 @@ describe('DetailScreen: the Cast & Crew strip of a movie', () => {
     );
   });
 
+  it('leaves 120 px before the first card of a later group and 40 px between the others', async () => {
+    serveDetail(server, { item: () => movie() });
+    setup({ itemId: 'm1' });
+    await ready();
+    const row = await screen.findByTestId('row-cast');
+    const slots = within(row)
+      .getAllByTestId('card-title')
+      .map((title) => title.closest<HTMLElement>('.row-slot')!);
+    const left = slots.map((slot) => parseFloat(slot.style.left));
+    // The art is 185 px wide: Dana, then the writers' group, then the cast's.
+    const gaps = left.slice(1).map((value, i) => value - left[i]! - 185);
+    expect(gaps).toEqual([120, 120, 40]);
+  });
+
+  it('keeps the normal 40 px gap in a strip of one group', async () => {
+    serveDetail(server, { item: () => movie({ crew: [], cast: movie().cast }) });
+    setup({ itemId: 'm1' });
+    await ready();
+    const row = await screen.findByTestId('row-cast');
+    expect(within(row).queryByTestId('credit-divider')).toBeNull();
+    const slots = within(row)
+      .getAllByTestId('card-title')
+      .map((title) => title.closest<HTMLElement>('.row-slot')!);
+    expect(slots.map((slot) => slot.style.left)).toEqual(['0px', '225px']);
+  });
+
   it('words the strip in German', async () => {
     serveDetail(server, { item: () => movie() });
     setup({ itemId: 'm1' }, 'de');

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { setFocus, getCurrentFocusKey } from '../../app/nav';
@@ -24,6 +25,7 @@ function TestRow({
   memory,
   initialIndex,
   metrics,
+  leadSpace,
 }: {
   rowId?: string;
   data?: Item[];
@@ -31,6 +33,7 @@ function TestRow({
   memory?: FocusIndexMemory;
   initialIndex?: number;
   metrics?: RowProps<Item>['metrics'];
+  leadSpace?: RowProps<Item>['leadSpace'];
 }) {
   return (
     <Row
@@ -42,6 +45,7 @@ function TestRow({
       memory={memory}
       initialIndex={initialIndex}
       metrics={metrics}
+      leadSpace={leadSpace}
       onExploreAll={onExploreAll}
       renderCard={(item, ctx) => (
         <PosterCard
@@ -55,6 +59,13 @@ function TestRow({
   );
 }
 
+// Extra room before the third card (100 px) and the sixth (60 px), as a group boundary asks.
+const leadAtTwoAndFive = (item: Item) =>
+  item.content_id === 'i3' ? 100 : item.content_id === 'i6' ? 60 : 0;
+const noLead = () => 0;
+const slotAt = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-focus-key="${key('r', id)}"]`)!.parentElement!;
+
 const key = (rowId: string, id: string) => cardFocusKey(rowId, id);
 const track = (rowId = 'r') =>
   document.querySelector<HTMLElement>(`[data-testid="row-${rowId}"] [data-testid="row-track"]`)!;
@@ -65,6 +76,118 @@ const focusAt = async (focusKey: string) => {
     await setFocus(focusKey);
   });
 };
+
+describe('Row with lead space', () => {
+  it('places each slot, and its navigation rect, after the lead space of the items up to it', () => {
+    renderWithSilo(<TestRow leadSpace={leadAtTwoAndFive} />);
+    // A step is 205 px (185 + 20).
+    expect(slotAt('i1').style.left).toBe('0px');
+    expect(slotAt('i2').style.left).toBe('205px');
+    expect(slotAt('i3').style.left).toBe('510px');
+    expect(slotAt('i3')).toHaveAttribute('data-nav-rect', '510,0,185,278');
+    expect(slotAt('i5').style.left).toBe('920px');
+    expect(slotAt('i6').style.left).toBe('1185px');
+    expect(slotAt('i6')).toHaveAttribute('data-nav-rect', '1185,0,185,278');
+  });
+
+  it('gives the explore slot no lead space of its own', () => {
+    renderWithSilo(
+      <TestRow data={items(3)} onExploreAll={() => {}} leadSpace={leadAtTwoAndFive} />,
+    );
+    const explore = document.querySelector<HTMLElement>(
+      `[data-focus-key="${key('r', EXPLORE_KEY)}"]`,
+    )!.parentElement!;
+    expect(explore.style.left).toBe(`${3 * 205 + 100}px`);
+  });
+
+  it('scrolls by the place of the first visible card, and shows fewer cards at once', async () => {
+    renderWithSilo(<TestRow leadSpace={leadAtTwoAndFive} />);
+    await focusAt(key('r', 'i1'));
+    // 160 px of lead space take one of the eight cards: seven fit, the seventh does not scroll.
+    for (let i = 0; i < 6; i += 1) await pressKey(KEY.right);
+    expect(getCurrentFocusKey()).toBe(key('r', 'i7'));
+    expect(track().style.transform).toBe('translateX(0px)');
+    // The eighth scrolls to index 1 (before both lead spaces' items), then 2, 4 and 5.
+    await pressKey(KEY.right);
+    expect(track().style.transform).toBe('translateX(-205px)');
+    await pressKey(KEY.right);
+    expect(track().style.transform).toBe('translateX(-510px)');
+    await pressKey(KEY.right);
+    await pressKey(KEY.right);
+    expect(track().style.transform).toBe('translateX(-920px)');
+    await pressKey(KEY.right);
+    expect(track().style.transform).toBe('translateX(-1185px)');
+    // To the last card: the strip stops at index 13 of 20 (seven fit).
+    for (let i = 0; i < 14; i += 1) await pressKey(KEY.right);
+    expect(getCurrentFocusKey()).toBe(key('r', 'i20'));
+    expect(track().style.transform).toBe(`translateX(${-(13 * 205 + 160)}px)`);
+    for (let i = 0; i < 19; i += 1) await pressKey(KEY.left);
+    expect(track().style.transform).toBe('translateX(0px)');
+  });
+
+  it('never shows fewer than one card, however much lead space the row has', async () => {
+    // 5000 px of lead space take far more than the usual eight cards.
+    renderWithSilo(
+      <TestRow data={items(3)} leadSpace={(item) => (item.content_id === 'i2' ? 5000 : 0)} />,
+    );
+    await focusAt(key('r', 'i1'));
+    expect(track().style.transform).toBe('translateX(0px)');
+    // Each Right makes the focused card the first visible one: the strip moves to its place.
+    await pressKey(KEY.right);
+    expect(getCurrentFocusKey()).toBe(key('r', 'i2'));
+    expect(track().style.transform).toBe(`translateX(${-(205 + 5000)}px)`);
+    await pressKey(KEY.right);
+    expect(getCurrentFocusKey()).toBe(key('r', 'i3'));
+    expect(track().style.transform).toBe(`translateX(${-(410 + 5000)}px)`);
+    await pressKey(KEY.left);
+    await pressKey(KEY.left);
+    expect(getCurrentFocusKey()).toBe(key('r', 'i1'));
+    expect(track().style.transform).toBe('translateX(0px)');
+  });
+
+  it('follows the lead space of new items when the list changes', async () => {
+    // One stable function: only the items change, so only they can tell the row to add up again.
+    const leadOfMarked = (item: Item) => (item.title === 'Boundary' ? 100 : 0);
+    const marked = (list: Item[], index: number) =>
+      list.map((item, i) => (i === index ? { ...item, title: 'Boundary' } : item));
+    // The boundary moves from the second item to the third, and the list gains an item.
+    const a = marked(items(4), 1);
+    const b = marked(items(5), 2);
+    function Swapping() {
+      const [second, setSecond] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setSecond(true)}>
+            swap
+          </button>
+          <TestRow data={second ? b : a} leadSpace={leadOfMarked} />
+        </>
+      );
+    }
+    renderWithSilo(<Swapping />);
+    expect(slotAt('i2').style.left).toBe('305px');
+    expect(slotAt('i3').style.left).toBe('510px');
+    fireEvent.click(screen.getByRole('button', { name: 'swap' }));
+    expect(slotAt('i2').style.left).toBe('205px');
+    expect(slotAt('i3').style.left).toBe('510px');
+    expect(slotAt('i3')).toHaveAttribute('data-nav-rect', '510,0,185,278');
+    expect(slotAt('i4').style.left).toBe('715px');
+    expect(slotAt('i5').style.left).toBe('920px');
+  });
+
+  it('is the same as a row without the prop when the lead space is 0 everywhere', async () => {
+    const { unmount } = renderWithSilo(<TestRow />);
+    await focusAt(key('r', 'i1'));
+    for (let i = 0; i < 8; i += 1) await pressKey(KEY.right);
+    const plain = [slotAt('i9').style.left, track().style.transform];
+    unmount();
+    renderWithSilo(<TestRow leadSpace={noLead} />);
+    await focusAt(key('r', 'i1'));
+    for (let i = 0; i < 8; i += 1) await pressKey(KEY.right);
+    expect([slotAt('i9').style.left, track().style.transform]).toEqual(plain);
+    expect(plain).toEqual(['1640px', 'translateX(-205px)']);
+  });
+});
 
 describe('Row', () => {
   it('decides Left and Right by index, without the library searching; its ends still go to the library', async () => {

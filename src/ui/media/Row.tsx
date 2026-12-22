@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FocusGroup, focusFromPointer, moveFocusTo, type ArrowDirection } from '../../app/nav';
 import { ExploreAllCard } from './Cards';
 import {
@@ -61,6 +61,11 @@ export interface RowProps<T> {
   metrics?: CardMetrics;
   /** The card the focus starts on when `memory` holds none (the episode row starts on the current one). */
   initialIndex?: number;
+  /**
+   * Extra pixels before an item's slot, on top of the normal gap (a group boundary). Must be
+   * stable. The row then shows fewer cards at once, so the focused one is never cut off.
+   */
+  leadSpace?: (item: T) => number;
 }
 
 /**
@@ -88,11 +93,29 @@ function RowImpl<T>({
   visibleCards,
   metrics,
   initialIndex = 0,
+  leadSpace,
 }: RowProps<T>) {
   const count = items.length + (onExploreAll ? 1 : 0);
   const size = metrics ?? shape;
-  const visible = visibleCards ?? rowVisibleCards(size);
   const step = rowStep(size);
+  // The lead space of all items up to and including each index; the explore slot adds none.
+  const leads = useMemo(() => {
+    if (leadSpace === undefined) return null;
+    const sums: number[] = [];
+    let sum = 0;
+    for (const item of items) {
+      sum += leadSpace(item);
+      sums.push(sum);
+    }
+    sums.push(sum);
+    return sums;
+  }, [items, leadSpace]);
+  const placeOf = (index: number) => index * step + (leads?.[index] ?? 0);
+  const totalLead = leads === null ? 0 : leads[leads.length - 1]!;
+  const visible = Math.max(
+    1,
+    (visibleCards ?? rowVisibleCards(size)) - Math.ceil(totalLead / step),
+  );
   const [focused, setFocused] = useState(() =>
     Math.max(0, Math.min(memory?.get(rowId) ?? initialIndex, count - 1)),
   );
@@ -201,7 +224,7 @@ function RowImpl<T>({
           <div
             className="row-track"
             data-testid="row-track"
-            style={{ transform: `translateX(${-effectiveScroll * step}px)`, left: inset }}
+            style={{ transform: `translateX(${-placeOf(effectiveScroll)}px)`, left: inset }}
           >
             {indices.map((index) => {
               const item = items[index];
@@ -210,8 +233,8 @@ function RowImpl<T>({
                 <div
                   className="row-slot"
                   key={key}
-                  style={{ left: index * step }}
-                  data-nav-rect={slotRect(index * step, metrics ?? CARD_SIZE[shape])}
+                  style={{ left: placeOf(index) }}
+                  data-nav-rect={slotRect(placeOf(index), metrics ?? CARD_SIZE[shape])}
                 >
                   <RowCard
                     rowId={rowId}

@@ -2890,6 +2890,84 @@ test('detail page: Cast & Crew leads with the director, a rotated label stands b
   await expect(page.getByRole('button', { name: /Wen Writer/ })).toBeFocused();
 });
 
+/** A fake film's cast with `extra` more actors, so the "Cast & Crew" strip is wider than the screen. */
+async function openWithLongCredits(page: Page, extra: number) {
+  await page.route('**/api/v2/catalog/items/m2*', async (route) => {
+    const response = await route.fetch();
+    const item = await response.json();
+    for (let i = 0; i < extra; i += 1) {
+      item.cast.push({ person_id: `x${i}`, name: `Extra ${i}`, character: '', order: 10 + i });
+    }
+    await route.fulfill({ response, json: item });
+  });
+  const { origin } = await startFakeSilo({ tall: true });
+  await openSecondTitle(page, origin);
+}
+
+test('detail page: a group marker of the Cast & Crew strip has room, and the focus stays inside the row, keyboard only', async ({
+  page,
+}) => {
+  await openWithLongCredits(page, 12);
+  const strip = page.getByTestId('row-cast');
+  const dividers = strip.getByTestId('credit-divider');
+  await expect(dividers).toHaveCount(2);
+  // The marker spans the 120 px between the previous card's right edge and its own card; the
+  // label starts 40 px in and is 24 px wide, the hairline stands 80 px in.
+  const slots = strip.locator('.row-slot');
+  for (const index of [0, 1]) {
+    const divider = dividers.nth(index);
+    const dividerBox = (await divider.boundingBox())!;
+    const label = (await divider.locator('.credit-divider-label').boundingBox())!;
+    const own = (await divider.locator('xpath=..').boundingBox())!;
+    expect(dividerBox.width).toBeCloseTo(120, 1);
+    expect(label.x - dividerBox.x).toBeCloseTo(40, 1);
+    expect(label.width).toBeCloseTo(24, 1);
+    expect(own.x - dividerBox.x).toBeCloseTo(120, 1);
+    const hairline = await divider.evaluate((el) => {
+      const style = el.ownerDocument.defaultView!.getComputedStyle(el, '::after');
+      return [style.left, style.width];
+    });
+    expect(hairline).toEqual(['80px', '1px']);
+  }
+  // The previous card's right edge is the marker's left edge: 185 px art, then 120 px.
+  const first = (await slots.nth(0).boundingBox())!;
+  const second = (await slots.nth(1).boundingBox())!;
+  expect(second.x - (first.x + first.width)).toBeCloseTo(120, 1);
+
+  // The strip's limits are the detail inset (100 px) and the width the row guarantees at its
+  // usual count: 8 cards of the 225 px step less the last gap, 100 + 8 * 225 - 40 = 1860 px.
+  const LEFT_LIMIT = 100;
+  const RIGHT_LIMIT = 100 + 8 * 225 - 40;
+  const focusedSlot = async () => {
+    const box = await page
+      .locator(':focus')
+      .locator('xpath=ancestor::*[contains(@class,"row-slot")]')
+      .boundingBox();
+    return { left: box!.x, right: box!.x + box!.width };
+  };
+  await page.getByRole('button', { name: /Dana Director/ }).focus();
+  await expect(page.getByRole('button', { name: /Dana Director/ })).toBeFocused();
+  let steps = 0;
+  while (steps < 40) {
+    const before = await page.locator(':focus').innerText();
+    steps += 1;
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(150);
+    const box = await focusedSlot();
+    expect(box.left).toBeGreaterThanOrEqual(LEFT_LIMIT - 1);
+    expect(box.right).toBeLessThanOrEqual(RIGHT_LIMIT + 1);
+    // The last card has no right neighbour: the focus stayed.
+    if ((await page.locator(':focus').innerText()) === before) break;
+  }
+  // The director, the writers and the strip's 12 cast cards: far more than fit the screen.
+  expect(steps).toBeGreaterThan(12);
+  for (let step = 1; step < steps; step += 1) await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: /Dana Director/ })).toBeFocused();
+  await page.waitForTimeout(400);
+  const back = (await slots.nth(0).boundingBox())!;
+  expect(back.x).toBeCloseTo(100, 1);
+});
+
 test('detail page: a season shows Besetzung and a Crew row of person cards; a card opens the person page, and Back returns to the same card, keyboard only', async ({
   page,
 }) => {
@@ -4070,7 +4148,9 @@ test('detail page: the focused Play pill grows but does not reach over the next 
   const play = await boxOf(page, 'detail-primary');
   const next = await page.locator('.detail-play + *').boundingBox();
   if (next === null) throw new Error('the button after Play has no box');
-  const layoutWidth = await primary.evaluate((el) => (el as HTMLElement).offsetWidth);
+  const layoutWidth = await primary.evaluate(
+    (el) => (el as unknown as { offsetWidth: number }).offsetWidth,
+  );
   // Still grown, so the scale is not simply gone.
   expect(play.width).toBeGreaterThan(layoutWidth + 1);
   // The 4 px ring stays clear of the neighbour.

@@ -17,7 +17,10 @@ import { DETAIL_INSET } from './layout';
 
 const entryKey = (entry: CreditEntry) => entry.key;
 
-/** Poster-sized cards, but 40 px apart: the divider label of a group stands in the gap. */
+/** The extra room before a group's first card: with the normal gap, 120 px for the marker. */
+const leadSpace = (entry: CreditEntry) => (entry.divider === undefined ? 0 : 80);
+
+/** Poster-sized cards, 40 px apart; a group boundary gets more room (`leadSpace`). */
 const CREDIT_CARDS: CardMetrics = {
   ...CARD_SIZE.poster,
   captionOffset: captionOffset('poster'),
@@ -27,10 +30,10 @@ const CREDIT_CARDS: CardMetrics = {
 
 /**
  * A row of people: the "Cast & Crew" strip of a movie or series (directors, writers, cast, with a
- * rotated label in the gap before each later group), or the "Cast" row or the "Crew" row of a
+ * rotated label in the wider gap before each later group), or the "Cast" row or the "Crew" row of a
  * season or an episode (each its own `rowId`, so each remembers its own card).
  * A card opens its person's page; a credit without a person id has none to open. The divider
- * belongs to the first card of its group, so it scrolls with the row and costs no card slot.
+ * belongs to the first card of its group, so it scrolls with the row and costs no card slot; it stands in the extra space `leadSpace` makes.
  */
 export const CreditRow = memo(function CreditRow({
   rowId,
@@ -84,6 +87,7 @@ export const CreditRow = memo(function CreditRow({
       inset={DETAIL_INSET}
       onRowFocused={onRowFocused}
       renderCard={renderCard}
+      leadSpace={leadSpace}
     />
   );
 });

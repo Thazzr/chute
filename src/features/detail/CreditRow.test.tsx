@@ -16,12 +16,12 @@ const entry = (key: string, divider?: string): CreditEntry => ({
 });
 
 describe('CreditRow', () => {
-  it('puts the cards 225 px apart (185 + 40): the gap holds the divider label of a group', () => {
+  it('puts the cards 225 px apart (185 + 40), and 80 px further before the first card of a group', () => {
     renderWithSilo(
       <CreditRow
         rowId="cast"
         title="Cast & Crew"
-        entries={[entry('a'), entry('b', 'Cast')]}
+        entries={[entry('a'), entry('a2'), entry('b', 'Cast')]}
         memory={new FocusIndexMemory()}
         onRowFocused={() => undefined}
         onOpenPerson={() => undefined}
@@ -29,6 +29,7 @@ describe('CreditRow', () => {
     );
     const slots = screen.getByTestId('row-cast').querySelectorAll<HTMLElement>('.row-slot');
     expect(slots[1]!.style.left).toBe('225px');
+    expect(slots[2]!.style.left).toBe('530px');
   });
 
   it('names the row by its rowId, so the cast row and the crew row of a page are apart', () => {
