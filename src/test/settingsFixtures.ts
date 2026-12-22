@@ -3,6 +3,7 @@
 import { HttpResponse, http } from 'msw';
 import type { SetupServer } from 'msw/node';
 import type { components } from '../api/generated/schema';
+import { BUFFERING_FEATURE } from '../playback/session/bufferingQuality';
 import { BASE_URL } from './apiFixtures';
 
 type S = components['schemas'];
@@ -22,6 +23,8 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'playback.auto_skip_recap': false,
   'playback.auto_skip_credits': false,
   'playback.auto_play_next': true,
+  'playback.show_marker_confidence': false,
+  'playback.show_marker_source': false,
   'playback.next_up_prompt_seconds': 30,
   'playback.preferred_quality': 'auto',
   'playback.max_bitrate_kbps': null,
@@ -87,6 +90,8 @@ const INTRODUCED_IN: Record<string, number> = {
   'playback.auto_skip_recap': 1,
   'playback.auto_skip_credits': 1,
   'playback.auto_play_next': 1,
+  'playback.show_marker_confidence': 24,
+  'playback.show_marker_source': 24,
   'playback.next_up_prompt_seconds': 1,
   'playback.preferred_quality': 1,
   'playback.max_bitrate_kbps': 1,
@@ -220,4 +225,87 @@ export function serveSettingWrites(
     }),
   );
   return writes;
+}
+
+export interface LearnedLimitServe {
+  /** The playback features the server offers; `buffering_quality_v1` unless given. */
+  features?: string[];
+  /** The limit the connection answers with; null (none) unless given. A successful reset clears it. */
+  limit?: { kbps: number; observed_at: string } | null;
+  /** `fail` answers the read with a 500. */
+  capabilities?: 'fail';
+  connection?: 'fail';
+  /** The connection read waits for this before it answers, to look at the state while it is pending. */
+  connectionGate?: Promise<void>;
+  /** The status the reset answers with. */
+  resetStatus?: number;
+  /** The reset waits for this before it answers, to look at the state while it runs. */
+  resetGate?: Promise<void>;
+}
+
+export interface LearnedLimitCalls {
+  capabilities: Request[];
+  connection: Request[];
+  resets: Request[];
+  /** What the next resets answer with; a test may change both between presses. */
+  resetStatus: number;
+  resetGate?: Promise<void>;
+  /** The limit the connection answers with now (a successful reset clears it). */
+  limit: { kbps: number; observed_at: string } | null;
+  /** The reads answer with a 500 while these are set. */
+  failCapabilities: boolean;
+  /** The connection reads wait for this before they answer. */
+  connectionGate?: Promise<void>;
+  failConnection: boolean;
+}
+
+/** Registers the playback endpoints behind the learned-limit row and records the requests. */
+export function serveLearnedLimit(
+  server: SetupServer,
+  options: LearnedLimitServe = {},
+): LearnedLimitCalls {
+  const calls: LearnedLimitCalls = {
+    capabilities: [],
+    connection: [],
+    resets: [],
+    resetStatus: options.resetStatus ?? 204,
+    resetGate: options.resetGate,
+    limit: options.limit ?? null,
+    failCapabilities: options.capabilities === 'fail',
+    failConnection: options.connection === 'fail',
+    connectionGate: options.connectionGate,
+  };
+  server.use(
+    http.get(`${BASE_URL}/api/v2/playback/capabilities`, ({ request }) => {
+      calls.capabilities.push(request.clone());
+      if (calls.failCapabilities) return new HttpResponse(null, { status: 500 });
+      const document: S['PlaybackCapabilities'] = {
+        allowed: true,
+        deliveries: ['original_http'],
+        features: options.features ?? ['playback_plan_v3', BUFFERING_FEATURE],
+        installation_id: '1',
+        protocol_versions: [3],
+        revision: 'rev-1',
+        state: 'available',
+      };
+      return HttpResponse.json(document);
+    }),
+    http.get(`${BASE_URL}/api/v2/playback/connection`, async ({ request }) => {
+      calls.connection.push(request.clone());
+      await calls.connectionGate;
+      if (calls.failConnection) return new HttpResponse(null, { status: 500 });
+      const document: S['PlaybackConnection'] = {
+        connection: 'c1',
+        learned_limit: calls.limit && { ...calls.limit, expires_at: '2099-01-01T00:00:00.000Z' },
+      };
+      return HttpResponse.json(document);
+    }),
+    http.delete(`${BASE_URL}/api/v2/playback/connection/learned-limit`, async ({ request }) => {
+      calls.resets.push(request.clone());
+      await calls.resetGate;
+      if (calls.resetStatus === 204) calls.limit = null;
+      return new HttpResponse(null, { status: calls.resetStatus });
+    }),
+  );
+  return calls;
 }

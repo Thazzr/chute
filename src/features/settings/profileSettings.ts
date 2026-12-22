@@ -183,6 +183,9 @@ export const PROFILE_SETTINGS = {
   'playback.auto_skip_recap': bool(1, false),
   'playback.auto_skip_credits': bool(1, false),
   'playback.auto_play_next': bool(1, true),
+  // The line above the skip pill; the server knows both from revision 24 and they apply per device.
+  'playback.show_marker_confidence': bool(24, false),
+  'playback.show_marker_source': bool(24, false),
   'playback.next_up_prompt_seconds': integer(1, 30, 0, 120),
   'playback.preferred_quality': oneOf(1, QUALITIES, 'auto'),
   'playback.subtitle_appearance': appearance(1),
@@ -383,6 +386,8 @@ const DEVICE_SETTING_KEYS = [
   'playback.auto_skip_recap',
   'playback.auto_skip_credits',
   'playback.auto_play_next',
+  'playback.show_marker_confidence',
+  'playback.show_marker_source',
   'playback.next_up_prompt_seconds',
   'playback.preferred_quality',
   'playback.subtitle_appearance',

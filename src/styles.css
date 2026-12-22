@@ -1173,12 +1173,41 @@ h3 {
   -webkit-line-clamp: 6;
 }
 
-/* The skip pill: bottom right inside the safe area; above the controls while they are open. The
-   fill plays over the 5 s "Watch intro" stays (transform only). */
-.player-skip {
+/* The skip pill's box: bottom right inside the safe area; above the controls while they are open.
+   It holds the pill and, above it, the marker's provenance label, so both move and leave together.
+   The box itself takes no pointer; only the pill does. */
+.player-skip-box {
   position: absolute;
   right: var(--safe-x);
   bottom: var(--safe-y);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.player-skip-box[data-raised='true'] {
+  bottom: calc(var(--safe-y) + 250px);
+}
+
+/* Where the marker came from and how sure its source is: 20 px, on the dark ground the player's
+   other small labels have so it reads over a bright picture. Never focused, never hit. */
+.player-skip-provenance {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 6px 16px;
+  margin: 0;
+  font-size: 20px;
+  color: var(--text-secondary);
+  pointer-events: none;
+  background: rgba(21, 23, 28, 0.85);
+  border-radius: 20px;
+}
+
+/* The fill plays over the 5 s "Watch intro" stays (transform only). */
+.player-skip {
+  position: relative;
   box-sizing: border-box;
   min-width: 260px;
   height: 80px;
@@ -1193,11 +1222,8 @@ h3 {
   border: 2px solid var(--chrome-border);
   border-radius: 40px;
   outline: none;
+  pointer-events: auto;
   transition: transform var(--transition);
-}
-
-.player-skip[data-raised='true'] {
-  bottom: calc(var(--safe-y) + 250px);
 }
 
 .player-skip[data-focused='true'],

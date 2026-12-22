@@ -68,6 +68,55 @@ describe('segmentsOf', () => {
   });
 });
 
+describe('segmentsOf provenance', () => {
+  it('reads confidence, source and provider from the singular objects without a list', () => {
+    const segments = segmentsOf(
+      {
+        intro: { ...marker(10, 60), confidence: 0.82, source: 'online', provider: 'introdb' },
+        credits: { ...marker(5000, 5400), confidence: 0, source: 'scanner' },
+      },
+      false,
+    );
+    expect(segments).toEqual([
+      {
+        kind: 'intro',
+        start: 10,
+        end: 60,
+        confidence: 0.82,
+        source: 'online',
+        provider: 'introdb',
+      },
+      { kind: 'credits', start: 5000, end: 5400, confidence: 0, source: 'scanner' },
+    ]);
+  });
+
+  it('gives each segment of a listed kind that kind’s singular provenance, none without one', () => {
+    const segments = segmentsOf(
+      {
+        marker_segments: [
+          { kind: 'intro', start_seconds: 10, end_seconds: 60 },
+          { kind: 'intro', start_seconds: 1500, end_seconds: 1550 },
+          { kind: 'recap', start_seconds: 0, end_seconds: 5 },
+        ],
+        intro: { ...marker(10, 60), confidence: 0.5, source: 'manual' },
+      },
+      true,
+    );
+    expect(segments.map((s) => [s.kind, s.confidence, s.source])).toEqual([
+      ['recap', undefined, undefined],
+      ['intro', 0.5, 'manual'],
+      ['intro', 0.5, 'manual'],
+    ]);
+  });
+
+  it('leaves a missing confidence missing, never 0', () => {
+    const [segment] = segmentsOf({ intro: { ...marker(1, 2), source: 'scanner' } }, false);
+    expect('confidence' in segment!).toBe(false);
+    expect('provider' in segment!).toBe(false);
+    expect(segment!.source).toBe('scanner');
+  });
+});
+
 describe('activeSegmentIndex', () => {
   const segments: Segment[] = [
     { kind: 'intro', start: 10, end: 60 },

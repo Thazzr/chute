@@ -17,12 +17,25 @@ interface Props {
   filling: boolean;
   /** The overlay is open: the pill stands above its controls. */
   raised: boolean;
+  /** Where the marker came from, as the small line above the pill; null draws no line. */
+  provenance: string | null;
   onActivate(): void;
   onFocus(): void;
 }
 
-/** The round-cornered "Skip intro" button at the bottom right of the picture. */
-export function SkipPillButton({ pill, focused, filling, raised, onActivate, onFocus }: Props) {
+/**
+ * The round-cornered "Skip intro" button at the bottom right of the picture, with the marker's
+ * provenance in a small label right above it when the profile asks for one.
+ */
+export function SkipPillButton({
+  pill,
+  focused,
+  filling,
+  raised,
+  provenance,
+  onActivate,
+  onFocus,
+}: Props) {
   const t = useT();
   const button = useRef<HTMLButtonElement>(null);
 
@@ -35,22 +48,28 @@ export function SkipPillButton({ pill, focused, filling, raised, onActivate, onF
   }, [focused]);
 
   return (
-    <button
-      ref={button}
-      type="button"
-      tabIndex={-1}
-      className="player-skip"
-      data-focus-key="pill"
-      data-focused={focused}
-      data-raised={raised}
-      data-testid="player-skip"
-      onMouseMove={onFocus}
-      onClick={onActivate}
-    >
-      {filling ? <span className="player-skip-fill" data-testid="player-skip-fill" /> : null}
-      <span className="player-skip-text">
-        {pill.mode === 'watch' ? t('player.skip.watchIntro') : t(TEXT[pill.kind])}
-      </span>
-    </button>
+    <div className="player-skip-box" data-raised={raised}>
+      {provenance !== null ? (
+        <p className="player-skip-provenance" data-testid="player-skip-provenance">
+          {provenance}
+        </p>
+      ) : null}
+      <button
+        ref={button}
+        type="button"
+        tabIndex={-1}
+        className="player-skip"
+        data-focus-key="pill"
+        data-focused={focused}
+        data-testid="player-skip"
+        onMouseMove={onFocus}
+        onClick={onActivate}
+      >
+        {filling ? <span className="player-skip-fill" data-testid="player-skip-fill" /> : null}
+        <span className="player-skip-text">
+          {pill.mode === 'watch' ? t('player.skip.watchIntro') : t(TEXT[pill.kind])}
+        </span>
+      </button>
+    </div>
   );
 }

@@ -5,13 +5,21 @@ import type { components } from '../../api/generated/schema';
 export type SegmentKind = 'intro' | 'recap' | 'credits' | 'preview';
 
 /** A skippable stretch of the playing file, in source seconds. */
-export interface Segment {
+export interface Segment extends Provenance {
   kind: SegmentKind;
   start: number;
   end: number;
 }
 
 type Version = components['schemas']['WatchFileVersion'];
+type Marker = components['schemas']['WatchMarker'];
+
+/** Where a marker came from and how sure its source is; every field is absent when unknown. */
+export interface Provenance {
+  confidence?: number;
+  source?: Marker['source'];
+  provider?: string;
+}
 
 /** The marker fields of a file version: the list, and the singular fields older servers send. */
 export type MarkerFields = Pick<
@@ -23,6 +31,13 @@ export type MarkerFields = Pick<
 export const CREDITS_TO_END_SECONDS = 2;
 
 const SINGULAR: readonly SegmentKind[] = ['intro', 'recap', 'credits', 'preview'];
+
+/** Only the fields the server sent; a missing confidence stays missing, it never becomes 0. */
+const provenanceOf = (m: Provenance | undefined): Provenance => ({
+  ...(m?.confidence !== undefined && { confidence: m.confidence }),
+  ...(m?.source !== undefined && { source: m.source }),
+  ...(m?.provider !== undefined && { provider: m.provider }),
+});
 
 const usable = (s: Segment) =>
   Number.isFinite(s.start) && Number.isFinite(s.end) && s.start >= 0 && s.end > s.start;
@@ -37,10 +52,12 @@ export function segmentsOf(markers: Partial<MarkerFields>, hasList: boolean): Se
         kind: m.kind,
         start: m.start_seconds,
         end: m.end_seconds,
+        // The list's entries carry no provenance: a kind takes that of its singular marker.
+        ...provenanceOf(markers[m.kind]),
       }))
     : SINGULAR.flatMap((kind) => {
         const m = markers[kind];
-        return m ? [{ kind, start: m.start_seconds, end: m.end_seconds }] : [];
+        return m ? [{ kind, start: m.start_seconds, end: m.end_seconds, ...provenanceOf(m) }] : [];
       });
   // Source-time order; the sort is stable, so equal starts keep the server's order.
   return found.filter(usable).sort((a, b) => a.start - b.start);

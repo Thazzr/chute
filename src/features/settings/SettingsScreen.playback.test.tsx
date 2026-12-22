@@ -92,6 +92,8 @@ interface PillCase {
   other?: { label: string; value: unknown };
   /** The key has a device scope, so a save may have to drop this TV's own value. */
   device: boolean;
+  /** The key whose absence hides the row, when it is not the row's own. */
+  hiddenWithout?: keyof typeof PROFILE_SETTINGS;
 }
 
 const PILL_CASES: PillCase[] = [
@@ -121,6 +123,28 @@ const PILL_CASES: PillCase[] = [
     pick: { label: 'Automatically', value: 'always' },
     stored: { value: 'never', label: 'Never' },
     device: true,
+  },
+  {
+    name: 'marker confidence',
+    id: 'settings-marker-confidence',
+    key: 'playback.show_marker_confidence',
+    initial: 'Off',
+    pick: { label: 'On', value: true },
+    stored: { value: true, label: 'On' },
+    other: { label: 'Off', value: false },
+    device: true,
+  },
+  {
+    name: 'marker source',
+    id: 'settings-marker-source',
+    key: 'playback.show_marker_source',
+    initial: 'Off',
+    pick: { label: 'On', value: true },
+    stored: { value: true, label: 'On' },
+    other: { label: 'Off', value: false },
+    device: true,
+    // One check for the pair, as the web does it.
+    hiddenWithout: 'playback.show_marker_confidence',
   },
   {
     name: 'skip recaps',
@@ -229,7 +253,7 @@ describe.each(PILL_CASES)('Playback row: $name', (c) => {
   });
 
   it('is hidden when the server does not know the key', async () => {
-    await introducedAt([c.key], 99, async () => {
+    await introducedAt([c.hiddenWithout ?? c.key], 99, async () => {
       await openPlayback();
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByTestId(c.id)).toBeNull();
@@ -252,6 +276,8 @@ describe('Playback section groups', () => {
       'settings-buffering',
       'Skipping',
       'settings-intro-skip',
+      'settings-marker-confidence',
+      'settings-marker-source',
       'settings-recap-skip',
       'settings-credits-skip',
       'Next episode',
@@ -272,7 +298,13 @@ describe('Playback section groups', () => {
 
   it('hides a group’s heading when none of its rows show', async () => {
     await introducedAt(
-      ['playback.intro_skip_mode', 'playback.auto_skip_recap', 'playback.auto_skip_credits'],
+      [
+        'playback.intro_skip_mode',
+        'playback.show_marker_confidence',
+        'playback.show_marker_source',
+        'playback.auto_skip_recap',
+        'playback.auto_skip_credits',
+      ],
       99,
       async () => {
         await openPlayback();
@@ -356,6 +388,49 @@ describe('Playback section groups', () => {
     await pressKey(KEY.down);
     await waitFor(() =>
       expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
+    );
+  });
+
+  it('shows both marker rows only when the server knows the confidence key', async () => {
+    await introducedAt(['playback.show_marker_confidence'], 99, async () => {
+      await openPlayback();
+      await screen.findByTestId('settings-intro-skip');
+      expect(screen.queryByTestId('settings-marker-confidence')).toBeNull();
+      expect(screen.queryByTestId('settings-marker-source')).toBeNull();
+    });
+  });
+
+  it('gives each marker row its own title and hint', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-marker-source');
+    const text = (id: string) => screen.getByTestId(id).closest('.settings-row')!.textContent;
+    expect(text('settings-marker-confidence')).toContain('Show marker confidence');
+    expect(text('settings-marker-confidence')).toContain('how sure the source is');
+    expect(text('settings-marker-confidence')).not.toContain('Show marker source');
+    expect(text('settings-marker-source')).toContain('Show marker source');
+    expect(text('settings-marker-source')).toContain('where the marker came from');
+    expect(text('settings-marker-source')).not.toContain('Show marker confidence');
+  });
+
+  it('walks the Skipping group in order: intro, confidence, source, recap', async () => {
+    await openPlayback();
+    await screen.findByTestId('settings-intro-skip');
+    await pressKey(KEY.right);
+    for (let i = 0; i < 3; i += 1) await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-marker-confidence').getByRole('radio', { name: 'Off' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-marker-source').getByRole('radio', { name: 'Off' })).toHaveFocus(),
+    );
+    await pressKey(KEY.down);
+    await waitFor(() =>
+      expect(row('settings-recap-skip').getByRole('radio', { name: 'Off' })).toHaveFocus(),
     );
   });
 

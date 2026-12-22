@@ -89,6 +89,7 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
 - **Overlay:** hides 5 s after the last key press. Exit at the top left, a full-width scrubber, the title and episode line below it, playback controls in the middle and the menu buttons on the right. Menus open above their button.
 - **Bottom-right corner:** it holds one pill at a time.
   - The skip pill (intro, recap, credits, preview) wins over the buffering prompt.
+  - With the profile's marker switches on, a small label sits right above the skip pill, right-aligned with it, and moves and leaves with it: 20 px text in `--text-secondary` on `rgba(21, 23, 28, 0.85)`, radius 20 px, padding 6 × 16 px, 12 px above the pill, no border, shadow or animation, never focused and never hit by the pointer. It reads the confidence ("90%", German "90 %") and the source ("Detected", "Edited", or the provider's name) joined by " · ", each only when its switch is on and the marker has it; with nothing to say there is no label. It shows for all four kinds and for "Watch intro".
   - A new skip pill takes the focus as it appears, also while the overlay shows, unless a scrub runs, a skip waits for its commit, or a menu or Info is open (user decision 2026-11-17).
   - While the overlay is hidden, the skip pill keeps the focus for as long as it shows, so OK skips during the whole segment. Up or Down then opens the overlay on the pill. Only "Watch intro", which lasts 5 s, shows a fill (user decision 2026-11-17).
   - In the overlay the pill stands above the scrubber's right end: Up from the scrubber reaches it, Down returns to the scrubber, Up goes on to Exit, and Right from the last button of the row reaches it too.
@@ -110,6 +111,7 @@ Two panes inside the screen frame, like Silo's web app (user decision 2026-12-21
 - **Groups:** a section with many rows names its groups with a small heading above the first row of each (Playback: Quality, Skipping, Next episode, Skip intervals). A heading takes no focus, and one whose rows the server does not know is not drawn.
 - **A long list of choices** (the maximum bitrate) opens in the dialog the detail page uses for its choices: it opens on the current value, which carries the check mark; OK picks and closes, Back closes without a change, and the focus returns to the row.
 - **Saving:** a pick is sent at once and the row shows what the server answered, not what was pressed. While the answer is awaited the row takes no second pick; when the write fails, the row keeps its value and a line under it says that it was not saved, until the next write succeeds or the section is left.
+- **A line of information with an action** (the limit learned from buffering, under the buffering row): the fact as the row's name, the scope line, and one button of the pills' look ("Reset"). The row exists only while there is something to show; when it leaves while it holds the focus, the focus goes to the row above it. While the action runs the button is disabled, and a failure is said under the name until the next try.
 - **Height:** both panes reach down to the bottom safe-area margin.
 
 ## Branding from the server

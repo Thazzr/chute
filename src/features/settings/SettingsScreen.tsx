@@ -15,6 +15,7 @@ import {
   getStillWatchingThreshold,
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
+import { LearnedLimitRow, LEARNED_LIMIT_KEY, useLearnedLimit } from './learnedLimit';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import { BitrateRow, PillRow, ProfilePillRow, ScopeLine, type Choice } from './settingsRows';
 import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
@@ -51,6 +52,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     buffering: useServerKnowsSetting('playback.buffering_quality_mode'),
     intro: useServerKnowsSetting('playback.intro_skip_mode'),
     recap: useServerKnowsSetting('playback.auto_skip_recap'),
+    markers: useServerKnowsSetting('playback.show_marker_confidence'),
     credits: useServerKnowsSetting('playback.auto_skip_credits'),
     autoPlay: useServerKnowsSetting('playback.auto_play_next'),
     skipBack: useServerKnowsSetting('player.video_skip_back_seconds'),
@@ -72,7 +74,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     const shown = rows.filter((row): row is SettingsRowData => row !== false);
     return shown.map((row, index) => (index === 0 ? { ...row, heading: t(heading) } : row));
   };
-  const { values } = useProfileSettings();
+  const { values, known: settled } = useProfileSettings();
+  // Asked only once the buffering mode is read: before that it holds its default, not the profile's.
+  const learnedLimit = useLearnedLimit(
+    known.buffering && settled && values['playback.buffering_quality_mode'] !== 'never',
+  );
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
@@ -213,6 +219,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           />
         ),
       },
+      learnedLimit !== null && {
+        focusKey: LEARNED_LIMIT_KEY,
+        element: <LearnedLimitRow limit={learnedLimit} />,
+      },
     ]),
     ...group('settings.group.skipping', [
       known.intro && {
@@ -228,6 +238,31 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               { value: 'ask', label: t('settings.introSkip.ask') },
               { value: 'always', label: t('settings.introSkip.always') },
             ]}
+          />
+        ),
+      },
+      // One check for both: the web asks for the pair together.
+      known.markers && {
+        focusKey: 'settings-marker-confidence',
+        element: (
+          <ProfilePillRow
+            id="settings-marker-confidence"
+            settingKey="playback.show_marker_confidence"
+            title={t('settings.markerConfidence.title')}
+            hint={t('settings.markerConfidence.hint')}
+            choices={onOff}
+          />
+        ),
+      },
+      known.markers && {
+        focusKey: 'settings-marker-source',
+        element: (
+          <ProfilePillRow
+            id="settings-marker-source"
+            settingKey="playback.show_marker_source"
+            title={t('settings.markerSource.title')}
+            hint={t('settings.markerSource.hint')}
+            choices={onOff}
           />
         ),
       },

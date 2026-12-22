@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 // The skip pill on the real PlayerScreen: segments from the watch detail, the profile's skip
 // settings, keys. The session loads with real timers (MSW needs them); then the clock is faked so
 // the 5 s rules run exactly.
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
@@ -21,6 +21,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
+import { SkipPillButton } from './SkipPill';
 import { PILL_MS } from './useSkipPill';
 
 type S = components['schemas'];
@@ -624,6 +625,130 @@ describe('scrubber bands', () => {
   });
 });
 
+describe('the provenance line above the pill', () => {
+  const line = () => screen.queryByTestId('player-skip-provenance');
+  const SHOW = { 'playback.show_marker_source': true, 'playback.show_marker_confidence': true };
+  const singular = {
+    intro: { ...INTRO, start_seconds: 10, end_seconds: 60, confidence: 0.82, source: 'scanner' },
+    recap: { start_seconds: 100, end_seconds: 130, source: 'manual' },
+    credits: {
+      start_seconds: 5300,
+      end_seconds: 5400,
+      confidence: 0.5,
+      source: 'online',
+      provider: 'introdb',
+    },
+    preview: { start_seconds: 200, end_seconds: 230, confidence: 0.1 },
+  } as const;
+  const markers = { list: [INTRO, RECAP, CREDITS, PREVIEW], singular };
+
+  it.each([
+    ['intro', 10, '82% · Detected'],
+    ['recap', 100, 'Edited'],
+    ['credits', 5300, '50% · TheIntroDB'],
+    ['preview', 200, '10%'],
+  ] as const)('shows above the %s pill, in the pill’s box', async (_kind, at, text) => {
+    const { at: seek } = await mount({ ...markers, values: SHOW });
+    seek(at);
+    expect(pill()).not.toBeNull();
+    expect(line()).toHaveTextContent(text);
+    // Above the pill, in the box that moves with it.
+    expect(line()!.nextElementSibling).toBe(pill());
+    expect(line()!.parentElement).toHaveClass('player-skip-box');
+    // Not a stop and not hit by the pointer.
+    expect(line()).not.toHaveAttribute('tabindex');
+    expect(line()).not.toHaveAttribute('data-focus-key');
+  });
+
+  it('shows above "Watch intro" with the provenance of the intro that was skipped', async () => {
+    const { at } = await mount({
+      ...markers,
+      values: { ...SHOW, 'playback.intro_skip_mode': 'always' },
+    });
+    at(10);
+    expect(pill()).toHaveTextContent('Watch intro');
+    expect(line()).toHaveTextContent('82% · Detected');
+  });
+
+  it('on "Watch intro" is the skipped intro’s, not the segment the playhead is in or the first', async () => {
+    const { at } = await mount({
+      list: [
+        { kind: 'recap', start_seconds: 0, end_seconds: 5 },
+        INTRO,
+        { kind: 'credits', start_seconds: 100, end_seconds: 130 },
+      ],
+      singular: {
+        recap: { start_seconds: 0, end_seconds: 5, source: 'manual' },
+        intro: { start_seconds: 10, end_seconds: 60, source: 'scanner' },
+        credits: { start_seconds: 100, end_seconds: 130, source: 'online' },
+      },
+      values: { 'playback.show_marker_source': true, 'playback.intro_skip_mode': 'always' },
+    });
+    at(10);
+    expect(pill()).toHaveTextContent('Watch intro');
+    expect(line()).toHaveTextContent('Detected');
+    // The playhead has moved into the credits, whose source is another: the pill is still the intro's.
+    at(110);
+    expect(pill()).toHaveTextContent('Watch intro');
+    expect(line()).toHaveTextContent('Detected');
+  });
+
+  it('leaves with the pill', async () => {
+    const { at } = await mount({ ...markers, values: SHOW });
+    at(10);
+    expect(line()).not.toBeNull();
+    tap(K.ok);
+    expect(pill()).toBeNull();
+    expect(line()).toBeNull();
+  });
+
+  it('is not drawn while both settings are off', async () => {
+    const { at } = await mount(markers);
+    at(10);
+    expect(pill()).not.toBeNull();
+    expect(line()).toBeNull();
+  });
+
+  it('shows only the part whose setting is on', async () => {
+    const { at } = await mount({ ...markers, values: { 'playback.show_marker_confidence': true } });
+    at(10);
+    expect(line()).toHaveTextContent(/^82%$/);
+  });
+
+  it('is not drawn when the marker has nothing to show', async () => {
+    const { at } = await mount({ list: [INTRO], values: SHOW });
+    at(10);
+    expect(pill()).not.toBeNull();
+    expect(line()).toBeNull();
+  });
+});
+
+describe('the pill’s box', () => {
+  const offer = { mode: 'skip', kind: 'intro', provenance: {} } as const;
+  const box = (raised: boolean) => {
+    render(
+      <SkipPillButton
+        pill={offer}
+        focused={false}
+        filling={false}
+        raised={raised}
+        provenance={null}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+    return screen.getByTestId('player-skip').parentElement!;
+  };
+
+  it('is marked raised while the controls are open, the hook that lifts the pill above them', () => {
+    expect(box(true)).toHaveAttribute('data-raised', 'true');
+  });
+
+  it('is marked not raised while they are closed', () => {
+    expect(box(false)).toHaveAttribute('data-raised', 'false');
+  });
+});
+
 describe('skip pill styles', () => {
   const css = readFileSync('src/styles.css', 'utf-8');
 
@@ -634,6 +759,23 @@ describe('skip pill styles', () => {
     const focused = /\.player-skip\[data-focused='true'\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(focused).toContain('background: var(--focus-fill)');
     expect(focused).toContain('color: var(--focus-content)');
+  });
+
+  it('draws the provenance label at 20 px, muted, on a dark ground, without a pointer or a filter', () => {
+    const rule = /\.player-skip-provenance \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(Number(/font-size: (\d+)px/.exec(rule)?.[1])).toBeGreaterThanOrEqual(20);
+    expect(rule).toContain('color: var(--text-secondary)');
+    expect(rule).toMatch(/background: rgba\(21, 23, 28, 0\.\d+\)/);
+    expect(rule).toContain('pointer-events: none');
+    expect(rule).not.toContain('backdrop-filter');
+    expect(rule).not.toContain('animation');
+  });
+
+  it('raises the box with the pill, and lines the label up with the pill’s right edge', () => {
+    expect(css).toMatch(/\.player-skip-box\[data-raised='true'\] \{[^}]*bottom: calc/);
+    const box = /\.player-skip-box \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(box).toContain('align-items: flex-end');
+    expect(box).toContain('flex-direction: column');
   });
 
   it('animates the fill with a transform only', () => {

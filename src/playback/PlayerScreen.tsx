@@ -40,6 +40,7 @@ import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './o
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
 import { useTrickplay } from './osd/useTrickplay';
+import { provenanceLine } from './skip/provenance';
 import { SkipPillButton } from './skip/SkipPill';
 import { useSkipPill } from './skip/useSkipPill';
 import { PlayerSubtitles } from './subtitles/SubtitleOverlay';
@@ -602,6 +603,17 @@ function PlayingView({
     },
   });
   const skipPill = card.shown || postRoll ? null : skip.pill;
+  // A pill only shows once the profile's values are known, so the two switches are settled here.
+  const skipProvenance = skipPill
+    ? provenanceLine(
+        skipPill.provenance,
+        {
+          showConfidence: settings.values['playback.show_marker_confidence'],
+          showSource: settings.values['playback.show_marker_source'],
+        },
+        t,
+      )
+    : null;
   const skipShowing = skipPill !== null && !popoverOpen;
   const bufferingOffer = playback.buffering.offer;
   const bufferingPill = useBufferingPill({
@@ -965,6 +977,7 @@ function PlayingView({
           focused={controls.focus === 'pill'}
           filling={skipPill.mode === 'watch'}
           raised={controls.visible}
+          provenance={skipProvenance}
           onActivate={skip.activate}
           onFocus={() => controls.setFocus('pill')}
         />

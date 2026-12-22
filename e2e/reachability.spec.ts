@@ -681,6 +681,12 @@ screenTest(
   },
   DIALOG,
 );
+// The learned-limit row sits under the buffering row only when the server offers one.
+screenTest(
+  'settings, playback section with a learned limit',
+  { ...RICH, learnedLimit: true },
+  settingsSection('playback'),
+);
 screenTest('settings, language section', RICH, settingsSection('language'));
 screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(

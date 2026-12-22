@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { activeSegmentIndex, runsToEnd, type Segment, type SegmentKind } from './segments';
+import {
+  activeSegmentIndex,
+  runsToEnd,
+  type Provenance,
+  type Segment,
+  type SegmentKind,
+} from './segments';
 
 /** How long "Watch intro" stays (and its fill runs). */
 export const PILL_MS = 5000;
@@ -7,7 +13,10 @@ export const PILL_MS = 5000;
 export type IntroSkipMode = 'never' | 'ask' | 'always';
 
 /** What the pill offers: skip the segment now playing, or go back to the intro that was skipped. */
-export type SkipPill = { mode: 'skip'; kind: SegmentKind } | { mode: 'watch'; kind: 'intro' };
+export type SkipPill = ({ mode: 'skip'; kind: SegmentKind } | { mode: 'watch'; kind: 'intro' }) & {
+  /** Where the marker of the segment this pill belongs to came from. */
+  provenance: Provenance;
+};
 
 interface Args {
   /** False until the first frame has played and the profile settings are known. */
@@ -35,6 +44,13 @@ export interface SkipPillControl {
   /** Back: hides the visible pill for its segment. False when there was none. */
   dismiss(): boolean;
 }
+
+/** The provenance fields of a segment, without its timing. */
+const provenanceOf = (s: Segment | undefined): Provenance => ({
+  confidence: s?.confidence,
+  source: s?.source,
+  provider: s?.provider,
+});
 
 type Mode = 'never' | 'ask' | 'auto';
 
@@ -88,10 +104,10 @@ export function useSkipPill(args: Args): SkipPillControl {
   let pill: SkipPill | null = null;
   let key: string | null = null;
   if (watch !== null) {
-    pill = { mode: 'watch', kind: 'intro' };
+    pill = { mode: 'watch', kind: 'intro', provenance: provenanceOf(segments[watch]) };
     key = `watch:${watch}`;
   } else if (segment && mode === 'ask' && !dismissed.has(index)) {
-    pill = { mode: 'skip', kind: segment.kind };
+    pill = { mode: 'skip', kind: segment.kind, provenance: provenanceOf(segment) };
     key = `skip:${index}`;
   }
 

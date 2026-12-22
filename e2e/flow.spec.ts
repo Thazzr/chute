@@ -326,6 +326,72 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 10000 }) }]);
 });
 
+test('Settings: Show marker source writes for the profile, and the intro pill then carries the source above it, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    markers: true,
+    playerTracks: true,
+    subtitles: true,
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({
+    timeout: 10_000,
+  });
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
+
+  // Down over bitrate, buffering and Skip intros to the confidence row, then the source row; its
+  // marked pill is Off, Left moves to On and OK saves it.
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    page.getByTestId('settings-quality').getByRole('radio', { name: 'Auto', exact: true }),
+  ).toBeFocused();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(
+    page.getByTestId('settings-marker-confidence').getByRole('radio', { name: 'Aus' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const source = page.getByTestId('settings-marker-source');
+  await expect(source.getByRole('radio', { name: 'Aus' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(source.getByRole('radio', { name: 'An' })).toHaveAttribute('aria-checked', 'true');
+  expect(
+    seen.filter(
+      (e) => e.method === 'PUT' && e.path === '/api/v2/settings/values/playback.show_marker_source',
+    ),
+  ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: true }) }]);
+
+  // Back to the list, Back to Home; the movie plays and enters the intro.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await page
+    .getByRole('button', { name: /Second Title/ })
+    .first()
+    .focus();
+  await pressPlayKey(page);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await armVideo(page);
+  await moveTo(page, 20);
+  await expect(page.getByRole('button', { name: 'Intro überspringen' })).toBeFocused();
+  const line = page.getByTestId('player-skip-provenance');
+  await expect(line).toHaveText('Erkannt');
+  const lineBox = (await line.boundingBox())!;
+  const pillBox = (await page.getByTestId('player-skip').boundingBox())!;
+  expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(pillBox.y + 1);
+  // The focused pill is scaled by 5 %, so its box reaches a few pixels past the label's edge.
+  expect(Math.abs(lineBox.x + lineBox.width - (pillBox.x + pillBox.width))).toBeLessThanOrEqual(12);
+});
+
 test('Settings: subtitle appearance dialog from the avatar menu, change the size, Back lands on its entry and the change was written for the profile', async ({
   page,
 }) => {

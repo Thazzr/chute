@@ -11,6 +11,12 @@ import type { Page, WebSocketRoute } from '@playwright/test';
 // stays). Every instance has its own origin (its own port), which is what the
 // app keys servers and sessions by.
 
+/** The intro every file of a `markers` server has. The list carries no provenance: the singular marker holds the intro's. */
+const INTRO_MARKERS = {
+  marker_segments: [{ kind: 'intro', start_seconds: 10, end_seconds: 60 }],
+  intro: { start_seconds: 10, end_seconds: 60, source: 'scanner', confidence: 0.9 },
+} as const;
+
 /** The remote's Play key (415) on the focused element; the browser has no such key to press. */
 export const pressPlayKey = (page: Page) =>
   page.evaluate(
@@ -179,6 +185,11 @@ export interface FakeOptions {
    * own markers has an intro from 10 s to 60 s, which the player offers to skip.
    */
   markers?: boolean;
+  /**
+   * The server offers `buffering_quality_v1`, and this connection has a learned limit of 4567
+   * kbit/s (the settings' Quality group shows its row); a reset clears it.
+   */
+  learnedLimit?: boolean;
   /** The file of every title without its own versions has two audio and three subtitle tracks and three chapters. */
   playerTracks?: boolean;
   /** With `playerTracks`: the playing plan has its subtitle track on, so the subtitle menu offers the delay row. */
@@ -366,6 +377,7 @@ export async function startFakeSilo(
     }));
   // The values written for the profile through the settings contract; the effective read answers them.
   const writtenSettings = new Map<string, unknown>();
+  let learnedLimit = options.learnedLimit ?? false;
   const settingsUnknown =
     options.titleArt === undefined &&
     options.spoilers === undefined &&
@@ -1006,7 +1018,7 @@ export async function startFakeSilo(
               ...(options.markers
                 ? {
                     duration_seconds: 5400,
-                    marker_segments: [{ kind: 'intro', start_seconds: 10, end_seconds: 60 }],
+                    ...INTRO_MARKERS,
                   }
                 : {}),
             },
@@ -1227,13 +1239,30 @@ export async function startFakeSilo(
             state: 'available',
             allowed: true,
             protocol_versions: [3],
-            features: options.markers
-              ? ['sequenced_progress_v1', 'marker_segments_v1']
-              : ['sequenced_progress_v1'],
+            features: [
+              'sequenced_progress_v1',
+              ...(options.markers ? ['marker_segments_v1'] : []),
+              ...(options.learnedLimit ? ['buffering_quality_v1'] : []),
+            ],
             installation_id: 'install-1',
             deliveries: [],
             revision: 'r',
           });
+        case 'GET /api/v2/playback/connection':
+          return send(200, {
+            connection: 'c1',
+            learned_limit: learnedLimit
+              ? {
+                  kbps: 4567,
+                  observed_at: '2026-10-17T12:00:00.000Z',
+                  expires_at: '2099-01-01T00:00:00.000Z',
+                }
+              : null,
+          });
+        case 'DELETE /api/v2/playback/connection/learned-limit':
+          learnedLimit = false;
+          res.writeHead(204, cors);
+          return res.end();
         case 'POST /api/v2/playback/start':
           return send(201, {
             outcome: 'playable',

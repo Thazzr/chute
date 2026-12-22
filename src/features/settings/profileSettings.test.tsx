@@ -135,6 +135,14 @@ describe('the card overlay settings', () => {
   });
 });
 
+describe('marker provenance settings', () => {
+  it('are off while the server holds nothing for them', () => {
+    const values = settingValuesFrom([]);
+    expect(values['playback.show_marker_confidence']).toBe(false);
+    expect(values['playback.show_marker_source']).toBe(false);
+  });
+});
+
 describe('keysKnownAt', () => {
   it('lists only the keys a manifest revision knows', () => {
     expect(keysKnownAt(0)).toEqual(['playback.auto_skip_intro']);
@@ -145,7 +153,10 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(16)).toContain('ui.title_art');
     expect(keysKnownAt(16)).not.toContain('catalog.hide_unwatched_episode_images');
     expect(keysKnownAt(17)).toContain('catalog.hide_unwatched_episode_images');
-    expect(keysKnownAt(40)).toHaveLength(23);
+    expect(keysKnownAt(23)).not.toContain('playback.show_marker_source');
+    expect(keysKnownAt(24)).toContain('playback.show_marker_confidence');
+    expect(keysKnownAt(24)).toContain('playback.show_marker_source');
+    expect(keysKnownAt(40)).toHaveLength(25);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -379,10 +390,10 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(23);
+    expect(url.searchParams.getAll('keys')).toHaveLength(25);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(23);
+    expect(url.search.match(/keys=/g)).toHaveLength(25);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {
