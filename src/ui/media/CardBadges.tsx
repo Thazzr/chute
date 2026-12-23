@@ -38,8 +38,8 @@ const GLYPH_ICONS: Record<BadgeGlyph, LucideIcon> = {
  * The profile's overlay badges on a card's art: stacks in the corners and rails on the edges, drawn
  * in one look (a dark pill with a light edge, tinted with the badge's accent). Decoration only:
  * not focusable and hidden from assistive technology, the card's own name stays what it was.
- * `raised` lifts the bottom stacks above the progress bar; `without` leaves a position to
- * something else on the card (a label in its top-left corner).
+ * `raised` lifts the bottom stacks above the progress bar; `without` leaves positions to
+ * something else on the card (the marker at the foot of a box set's current film).
  */
 export function CardBadges({
   item,
@@ -48,7 +48,7 @@ export function CardBadges({
 }: {
   item: CatalogItem;
   raised?: boolean;
-  without?: BadgePosition;
+  without?: readonly BadgePosition[];
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -56,7 +56,7 @@ export function CardBadges({
   if (prefs === null) return null;
   const badges = cardBadges(item, prefs, { t, lang });
   const positions = BADGE_POSITIONS.filter(
-    (position) => position !== without && badges[position].length > 0,
+    (position) => !without?.includes(position) && badges[position].length > 0,
   );
   if (positions.length === 0) return null;
   const split = positions.includes('bottom-left') && positions.includes('bottom-right');

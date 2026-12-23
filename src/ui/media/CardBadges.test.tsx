@@ -8,6 +8,7 @@ import { Session } from '../../api/session';
 import { account } from '../../test/apiFixtures';
 import { serveSettings } from '../../test/settingsFixtures';
 import { holdAnswers, signedInSession } from '../../test/spoilerFixtures';
+import { CardBadges } from './CardBadges';
 import { LandscapeCard, PosterCard } from './Cards';
 import type { CatalogItem } from './cardInfo';
 
@@ -27,7 +28,7 @@ const movie = catalogItem({
   overlay_summary: { resolution: '1080p', hdr: 'DV', audio: 'EAC3', release_type: 'BluRay' },
 });
 
-const poster = (item: CatalogItem = movie, props: { badge?: string } = {}) =>
+const poster = (item: CatalogItem = movie, props: { current?: string } = {}) =>
   renderWithSilo(<PosterCard item={item} focusKey="c" onOpen={open} {...props} />, {
     session: signedInSession(),
   });
@@ -149,11 +150,69 @@ describe('card badges', () => {
     expect(stack('right-edge')).toHaveTextContent('1080p2019');
   });
 
-  it('leaves the top-left to a label the card carries, and keeps the other stacks', async () => {
+  it('leaves the bottom corners to the marker of the current card, and keeps the other stacks', async () => {
     serveSettings(server);
-    poster(movie, { badge: 'THIS FILM' });
+    poster(movie, { current: 'THIS FILM' });
+    await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3']));
+    expect(stack('top-left')).toHaveTextContent('1080pDVEAC3');
+    expect(stack('bottom-left')).toBeNull();
+    expect(stack('bottom-right')).toBeNull();
+    expect(screen.getByTestId('card-pill-foot')).toHaveTextContent('THIS FILM');
+  });
+
+  it('draws a bottom-right badge on a card, but not on the current one', async () => {
+    serveSettings(server, {
+      values: { 'ui.card_overlays': document2({ audio: { position: 'bottom-right' } }) },
+    });
+    const plain = poster();
+    await waitFor(() => expect(stack('bottom-right')).toHaveTextContent('EAC3'));
+    plain.unmount();
+
+    poster(movie, { current: 'THIS FILM' });
+    await waitFor(() => expect(stack('top-left')).toHaveTextContent('1080pDV'));
+    expect(stack('bottom-right')).toBeNull();
+  });
+
+  it('keeps the edge rails of the current card', async () => {
+    serveSettings(server, {
+      values: {
+        'ui.card_overlays': document2({
+          resolution: { position: 'left-edge' },
+          audio: { position: 'right-edge' },
+        }),
+      },
+    });
+    poster(movie, { current: 'THIS FILM' });
+    await waitFor(() => expect(stack('left-edge')).not.toBeNull());
+    expect(stack('right-edge')).not.toBeNull();
+  });
+
+  it('leaves out each position of the list it is given, and no other', async () => {
+    serveSettings(server);
+    const view = renderWithSilo(<CardBadges item={movie} without={['top-left', 'bottom-left']} />, {
+      session: signedInSession(),
+    });
+    await waitFor(() => expect(stack('bottom-right')).toBeNull());
+    // Default badges: top-left holds three, bottom-left one; both are out.
+    expect(badgeTexts()).toEqual([]);
+    view.unmount();
+
+    renderWithSilo(<CardBadges item={movie} without={['top-left']} />, {
+      session: signedInSession(),
+    });
     await waitFor(() => expect(badgeTexts()).toEqual(['BluRay']));
-    expect(screen.getByTestId('card-pill-start')).toHaveTextContent('THIS FILM');
+    expect(stack('top-left')).toBeNull();
+  });
+
+  it('draws every position for an empty list, like for no list', async () => {
+    serveSettings(server);
+    const view = renderWithSilo(<CardBadges item={movie} without={[]} />, {
+      session: signedInSession(),
+    });
+    await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay']));
+    view.unmount();
+    renderWithSilo(<CardBadges item={movie} />, { session: signedInSession() });
+    await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay']));
   });
 
   it('shares the width between the bottom corners only when both are in use', async () => {

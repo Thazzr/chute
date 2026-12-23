@@ -765,15 +765,52 @@ describe('DetailScreen: the box set row of a movie', () => {
     expect(calls.boxSets[0]!.query.get('backdrop_width')).toBe('1920');
   });
 
-  it('marks the film on screen with THIS FILM, and only that one', async () => {
+  it('marks the film on screen with THIS FILM and a ring, and only that one', async () => {
     serveDetail(server, withBox);
     setup({ itemId: 'm1' });
     await ready();
     const row = await screen.findByTestId('row-boxset');
-    const pills = within(row).getAllByTestId('card-pill-start');
+    const pills = within(row).getAllByTestId('card-pill-foot');
     expect(pills).toHaveLength(1);
     expect(pills[0]).toHaveTextContent('THIS FILM');
     expect(pills[0]!.closest('button')).toHaveAccessibleName(/First Title/);
+    expect(within(row).queryByTestId('card-pill-start')).toBeNull();
+    const rings = row.querySelectorAll('.card-current-ring');
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.closest('button')).toBe(pills[0]!.closest('button'));
+  });
+
+  it('keeps the top-left badge and the watched tick on the film on screen, and leaves its bottom stacks out', async () => {
+    const detail = (id: string, title: string) =>
+      catalogItem({
+        content_id: id,
+        title,
+        overlay_summary: { resolution: '1080p', release_type: 'BluRay' },
+        user_state: {
+          in_watchlist: false,
+          is_favorite: false,
+          not_interested: false,
+          played: true,
+        },
+      });
+    serveDetail(server, {
+      ...withBox,
+      boxSet: boxSetDetail({
+        items: [detail('f0', 'Prequel'), detail('m1', 'First Title')],
+        movie_count: 2,
+      }),
+    });
+    setup({ itemId: 'm1' });
+    await ready();
+    const row = await screen.findByTestId('row-boxset');
+    await waitFor(() => expect(row.querySelectorAll('.badge-stack-bottom-left')).toHaveLength(1));
+    const current = within(row).getByRole('button', { name: /First Title/ });
+    const other = within(row).getByRole('button', { name: /Prequel/ });
+    expect(current.querySelector('.badge-stack-top-left')).toHaveTextContent('1080p');
+    expect(within(current).getByTestId('watch-status-done')).toBeInTheDocument();
+    expect(current.querySelector('.badge-stack-bottom-left')).toBeNull();
+    expect(other.querySelector('.badge-stack-bottom-left')).toHaveTextContent('BluRay');
+    expect(other.querySelector('.card-current-ring')).toBeNull();
   });
 
   it('ends with Explore all, which opens the box set page with its library, title and backdrop', async () => {

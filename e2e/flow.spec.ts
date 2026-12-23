@@ -3265,7 +3265,7 @@ test('detail page: a movie in a box set shows its row; Explore all opens the box
     'Second Title',
     'Saga Three',
   ]);
-  await expect(row.getByTestId('card-pill-start')).toHaveText('DIESER FILM');
+  await expect(row.getByTestId('card-pill-foot')).toHaveText('DIESER FILM');
   expect(
     seen.some(
       (e) => e.path === '/api/v2/catalog/items/m2/box-set' && e.search.includes('poster_width=195'),
@@ -6660,4 +6660,84 @@ test('player: the control channel shows a server message, follows an administrat
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player-server-ended')).toHaveCount(0);
   await expect(play).toBeVisible();
+});
+
+test('detail page: the marker of the film on screen sits at the foot of its poster and covers no badge, tick or text', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ boxSet: true, badges: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const second = page.getByRole('button', { name: /Second Title/ }).first();
+  await second.waitFor({ timeout: 10_000 });
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Second Title');
+  const row = page.getByTestId('row-boxset');
+  const current = row.getByRole('button', { name: /Second Title/ });
+  const neighbour = row.getByRole('button', { name: /Saga One/ });
+  await expect(current.locator('.badge-stack-top-left')).toBeVisible();
+  await expect(neighbour.locator('.badge-stack-bottom-left')).toBeVisible();
+
+  const rects = await current.evaluate((card) => {
+    const box = (selector: string) => {
+      const el = card.querySelector(selector);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    };
+    const pill = card.querySelector('.card-pill')!;
+    const picture = card.querySelector('.art')!;
+    const ring = card.querySelector('.card-current-ring')!;
+    const style = (el: typeof ring) => card.ownerDocument.defaultView!.getComputedStyle(el);
+    return {
+      art: box('.card-art'),
+      ring: box('.card-current-ring'),
+      pill: box('.card-pill'),
+      tick: box('.watch-status'),
+      topLeft: box('.badge-stack-top-left'),
+      bottomLeft: box('.badge-stack-bottom-left'),
+      bottomRight: box('.badge-stack-bottom-right'),
+      pillOverflow: pill.scrollWidth - pill.clientWidth,
+      shadow: style(ring).boxShadow,
+      ringZ: style(ring).zIndex,
+      pictureZ: style(picture).zIndex,
+      ringAfterPicture:
+        (picture.compareDocumentPosition(ring) & picture.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      ringRadius: style(ring).borderTopLeftRadius,
+      pictureRadius: style(picture).borderTopLeftRadius,
+    };
+  });
+  const art = rects.art!;
+  const pill = rects.pill!;
+  const touches = (a: typeof art, b: typeof art) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  expect(Math.abs((pill.left + pill.right) / 2 - (art.left + art.right) / 2)).toBeLessThanOrEqual(
+    1,
+  );
+  expect(Math.abs(art.bottom - pill.bottom - 10)).toBeLessThanOrEqual(1);
+  expect(pill.left).toBeGreaterThanOrEqual(art.left);
+  expect(pill.right).toBeLessThanOrEqual(art.right);
+  expect(pill.top).toBeGreaterThanOrEqual(art.top);
+  expect(touches(rects.tick!, pill)).toBe(false);
+  expect(touches(rects.topLeft!, pill)).toBe(false);
+  expect(rects.bottomLeft).toBeNull();
+  expect(rects.bottomRight).toBeNull();
+  expect(rects.pillOverflow).toBeLessThanOrEqual(0);
+  expect(rects.shadow).toMatch(/^rgba\(255, 255, 255, 0\.8\) 0px 0px 0px 2px inset$/);
+  // The ring covers the whole art, rounded like the picture.
+  const ring = rects.ring!;
+  for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
+    expect(Math.abs(ring[edge] - art[edge]), `ring, ${edge} edge`).toBeLessThanOrEqual(1);
+  }
+  expect(rects.ringRadius).not.toBe('0px');
+  expect(rects.ringRadius).toBe(rects.pictureRadius);
+  // It paints over the picture: at an equal z-index the later element is on top.
+  expect(rects.ringZ).toMatch(/^\d+$/);
+  expect(Number(rects.ringZ)).toBeGreaterThanOrEqual(Number(rects.pictureZ));
+  expect(rects.ringAfterPicture).toBe(true);
+  await expect(neighbour.locator('.card-current-ring')).toHaveCount(0);
+  await expect(row.locator('.card-current-ring')).toHaveCount(1);
 });

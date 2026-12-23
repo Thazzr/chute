@@ -694,7 +694,7 @@ function DetailBody({
                 onFocused={ctx.onFocused}
                 onOpen={openBoxSetFilm}
                 onPlay={playSimilar}
-                badge={item.content_id === detail.content_id ? t('boxset.thisFilm') : undefined}
+                current={item.content_id === detail.content_id ? t('boxset.thisFilm') : undefined}
               />
             )}
           />

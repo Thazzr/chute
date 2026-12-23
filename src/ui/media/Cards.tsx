@@ -3,6 +3,7 @@ import { Focusable } from '../../app/nav';
 import { onPlayKey } from '../../features/detail/playKey';
 import { useT } from '../../i18n';
 import { Artwork } from './Artwork';
+import type { BadgePosition } from './badges';
 import { CardBadges, ItemWatchStatus } from './CardBadges';
 import {
   boxSetCaption,
@@ -123,6 +124,9 @@ function WideCaption({ item, onDeck }: { item: CatalogItem; onDeck: boolean }) {
   );
 }
 
+/** The current card keeps the bottom edge for its marker: both bottom stacks give way to it. */
+const CURRENT_WITHOUT: readonly BadgePosition[] = ['bottom-left', 'bottom-right'];
+
 /**
  * A poster card: 185x278 in rows, 260x390 in browse grids. The cards are memoised: a focus move
  * redraws nothing in a card (the ring is CSS), so rows and grids skip the ones that did not change.
@@ -135,9 +139,9 @@ export const PosterCard = memo(function PosterCard({
   onFocused,
   autoFocus,
   grid = false,
-  badge,
+  current,
   subtitle,
-}: CardProps & { grid?: boolean; badge?: string; subtitle?: string }) {
+}: CardProps & { grid?: boolean; current?: string; subtitle?: string }) {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const art = posterArt(item);
@@ -157,8 +161,9 @@ export const PosterCard = memo(function PosterCard({
             title={cardTitle(item)}
             protect={protectsCardArt(item, 'poster', spoilers)}
           />
-          {badge ? <CardPill place="start" text={badge} /> : null}
-          <CardBadges item={item} without={badge ? 'top-left' : undefined} />
+          {current ? <span className="card-current-ring" aria-hidden="true" /> : null}
+          {current ? <CardPill place="foot" text={current} /> : null}
+          <CardBadges item={item} without={current ? CURRENT_WITHOUT : undefined} />
           <ItemWatchStatus item={item} />
         </>
       }
@@ -167,8 +172,11 @@ export const PosterCard = memo(function PosterCard({
   );
 });
 
-/** A small label on the picture of a card: top left ("start") or bottom right ("end"). */
-export function CardPill({ place, text }: { place: 'start' | 'end'; text: string }) {
+/**
+ * A small label on the picture of a card: top left ("start"), bottom right ("end") or centred at
+ * the foot ("foot").
+ */
+export function CardPill({ place, text }: { place: 'start' | 'end' | 'foot'; text: string }) {
   return (
     <span className={`card-pill card-pill-${place}`} data-testid={`card-pill-${place}`}>
       {text}

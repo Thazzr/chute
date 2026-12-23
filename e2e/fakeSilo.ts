@@ -80,7 +80,9 @@ export interface FakeOptions {
   longRow?: boolean;
   /**
    * The server has box sets: "Second Title" (m2) is the middle film of the box set "Saga Box Set",
-   * whose first film is played; its page and the movie's row read from the same data.
+   * whose first film is played; its page and the movie's row read from the same data. With
+   * `badges`, the first two films also carry a resolution and a release type, and "Second Title"
+   * is watched too.
    */
   boxSet?: boolean;
   /**
@@ -434,9 +436,21 @@ export async function startFakeSilo(
         year: 2000,
       }))
     : [];
+  // With badges on, the box set's first two films carry a resolution and a release type (a top-left
+  // and a bottom-left badge), and the middle one, the film on screen, is also watched.
+  const sagaBadges = options.badges
+    ? { overlay_summary: { resolution: '2160p', release_type: 'BluRay' } }
+    : {};
   const sagaFilms = [
-    { content_id: 'f1', title: 'Saga One', type: 'movie', year: 2001, played: true },
-    { content_id: 'm2', title: 'Second Title', type: 'movie', year: 2021, played: false },
+    { content_id: 'f1', title: 'Saga One', type: 'movie', year: 2001, played: true, ...sagaBadges },
+    {
+      content_id: 'm2',
+      title: 'Second Title',
+      type: 'movie',
+      year: 2021,
+      played: options.badges === true,
+      ...sagaBadges,
+    },
     { content_id: 'f3', title: 'Saga Three', type: 'movie', year: 2023, played: false },
   ].map(({ played, ...film }) => ({
     ...film,

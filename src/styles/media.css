@@ -201,6 +201,22 @@
   bottom: 10px;
 }
 
+.card-pill-foot {
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* The ring of a box set's current film: inside the card's art, so it shares the art's layer (no
+   layer of its own). Above the picture, under the pill, the badges and the focus ring. */
+.card-current-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+
 /* The profile's overlay badges (CardBadges): stacks in three corners and rails on the two edges,
    all in one look, 20 px text (LG checklist). The top right belongs to .watch-status, so there is
    no stack for it. Nothing here takes focus or the pointer. */

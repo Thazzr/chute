@@ -198,15 +198,35 @@ describe('ExploreAllCard', () => {
   });
 });
 
-describe('PosterCard badge', () => {
-  it('shows a pill on the picture when given a badge, and none otherwise', () => {
-    poster({ badge: 'THIS FILM' });
-    expect(screen.getByTestId('card-pill-start')).toHaveTextContent('THIS FILM');
+describe('PosterCard current', () => {
+  it('shows the marker at the foot of the picture, with a ring, when given a text', () => {
+    poster({ current: 'THIS FILM' });
+    expect(screen.getByTestId('card-pill-foot')).toHaveTextContent('THIS FILM');
+    expect(screen.queryByTestId('card-pill-start')).toBeNull();
+    expect(document.querySelectorAll('.card-current-ring')).toHaveLength(1);
+    expect(document.querySelector('.card-art .card-current-ring')).not.toBeNull();
   });
 
-  it('has no pill without a badge', () => {
+  it('has neither marker nor ring without a text', () => {
     poster();
-    expect(screen.queryByTestId('card-pill-start')).toBeNull();
+    expect(screen.queryByTestId('card-pill-foot')).toBeNull();
+    expect(document.querySelector('.card-current-ring')).toBeNull();
+  });
+
+  it('keeps the watch status of the current card', () => {
+    poster({
+      current: 'THIS FILM',
+      item: catalogItem({
+        ...movie,
+        user_state: {
+          in_watchlist: false,
+          is_favorite: false,
+          not_interested: false,
+          played: true,
+        },
+      }),
+    });
+    expect(screen.getByTestId('watch-status-done')).toBeInTheDocument();
   });
 });
 
