@@ -49,7 +49,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - It reviews the result, writes commit messages and sets tags.
   - It maintains `README.md`, `CLAUDE.md`, `docs/roadmap.md`, `docs/development.md`, `docs/design.md` and the memory.
   - Code and tests go to a subagent as a package, including small review fixes and tooling scripts.
-- **Implementation: subagent `implementer`** (Sonnet, `.claude/agents/implementer.md`). One package per call, with
+- **Implementation: subagent `implementer`** (Opus, `.claude/agents/implementer.md`; user decision 2026-12-23, Sonnet until then). One package per call, with
   - the goal,
   - the files or areas involved,
   - the acceptance criteria,
