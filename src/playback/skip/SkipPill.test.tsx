@@ -752,6 +752,40 @@ describe('the pill’s box', () => {
   });
 });
 
+describe('the pill’s icon', () => {
+  it.each([
+    { name: 'Skip intro', offer: { mode: 'skip', kind: 'intro', provenance: {} } },
+    { name: 'Skip recap', offer: { mode: 'skip', kind: 'recap', provenance: {} } },
+    { name: 'Skip credits', offer: { mode: 'skip', kind: 'credits', provenance: {} } },
+    { name: 'Skip preview', offer: { mode: 'skip', kind: 'preview', provenance: {} } },
+    { name: 'Watch intro', offer: { mode: 'watch', kind: 'intro', provenance: {} } },
+  ] as const)(
+    'is the filled skip symbol after "$name", hidden from the name',
+    ({ name, offer }) => {
+      renderWithSilo(
+        <SkipPillButton
+          pill={offer}
+          focused={false}
+          filling={false}
+          raised={false}
+          provenance={null}
+          onActivate={vi.fn()}
+          onFocus={vi.fn()}
+        />,
+      );
+      const button = screen.getByRole('button', { name });
+      const icon = button.querySelector('svg')!;
+      expect(icon).toHaveClass('lucide-skip-forward', 'player-skip-icon');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon).toHaveAttribute('fill', 'currentColor');
+      // The bar beside the triangle is a line: without a stroke the symbol reads as Play.
+      expect(icon).toHaveAttribute('stroke-width', '1.9');
+      expect(Number(icon.getAttribute('width'))).toBeGreaterThanOrEqual(28);
+      expect(icon.previousElementSibling).toHaveTextContent(name);
+    },
+  );
+});
+
 describe('skip pill styles', () => {
   const css = readFileSync('src/styles.css', 'utf-8');
 
@@ -762,6 +796,15 @@ describe('skip pill styles', () => {
     const focused = /\.player-skip\[data-focused='true'\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(focused).toContain('background: var(--focus-fill)');
     expect(focused).toContain('color: var(--focus-content)');
+  });
+
+  it('sets label and icon in one centred line, both above the fill', () => {
+    const base = /\.player-skip \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(base).toContain('display: inline-flex');
+    expect(base).toContain('align-items: center');
+    expect(base).toContain('justify-content: center');
+    expect(base).toContain('gap: 16px');
+    expect(css).toMatch(/\.player-skip-text,\s*\.player-skip-icon \{[^}]*position: relative/);
   });
 
   it('draws the provenance label at 20 px, muted, on a dark ground, without a pointer or a filter', () => {

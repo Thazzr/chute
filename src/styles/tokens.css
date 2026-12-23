@@ -21,6 +21,12 @@
   /* The bar on the player's server notice (an administrator's message); the warning tone uses --warning. */
   --notice-info: #7cc4f5;
   --danger: #ff453a;
+  /* The player's marked stretches (intro, recap, credits, preview), in the colours of Silo's web
+     player. Bare channels, because the scrubber tints with them and Chromium 79 has no color-mix(). */
+  --segment-intro: 81, 162, 255;
+  --segment-recap: 255, 137, 4;
+  --segment-credits: 194, 122, 255;
+  --segment-preview: 0, 211, 242;
   --progress: #ffffff;
   --progress-track: rgba(0, 0, 0, 0.6);
   --progress-outline: rgba(255, 255, 255, 0.35);

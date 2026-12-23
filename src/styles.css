@@ -657,24 +657,23 @@ h3 {
   flex: none;
   width: 10px;
   height: 10px;
-  background: #fff;
   border-radius: 50%;
 }
 
 .player-preview-dot[data-kind='intro'] {
-  background: #7dd3fc;
+  background: rgb(var(--segment-intro));
 }
 
 .player-preview-dot[data-kind='recap'] {
-  background: #c4b5fd;
+  background: rgb(var(--segment-recap));
 }
 
 .player-preview-dot[data-kind='credits'] {
-  background: #fcd34d;
+  background: rgb(var(--segment-credits));
 }
 
 .player-preview-dot[data-kind='preview'] {
-  background: #6ee7b7;
+  background: rgb(var(--segment-preview));
 }
 
 .player-preview-segment-name {
@@ -1034,23 +1033,26 @@ h3 {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.35);
 }
 
-.player-scrubber-band[data-kind='intro'] {
-  background: rgba(125, 211, 252, 0.4);
+.player-scrubber-band[data-kind='intro'],
+.player-scrubber-pill[data-kind='intro'] {
+  background: rgba(var(--segment-intro), 0.45);
 }
 
-.player-scrubber-band[data-kind='recap'] {
-  background: rgba(196, 181, 253, 0.4);
+.player-scrubber-band[data-kind='recap'],
+.player-scrubber-pill[data-kind='recap'] {
+  background: rgba(var(--segment-recap), 0.45);
 }
 
-.player-scrubber-band[data-kind='credits'] {
-  background: rgba(252, 211, 77, 0.45);
+.player-scrubber-band[data-kind='credits'],
+.player-scrubber-pill[data-kind='credits'] {
+  background: rgba(var(--segment-credits), 0.45);
 }
 
-.player-scrubber-band[data-kind='preview'] {
-  background: rgba(110, 231, 183, 0.4);
+.player-scrubber-band[data-kind='preview'],
+.player-scrubber-pill[data-kind='preview'] {
+  background: rgba(var(--segment-preview), 0.45);
 }
 
 /* The region under the preview time: a 12 px pill with a ring, raised above the track (the
@@ -1060,25 +1062,8 @@ h3 {
   top: 50%;
   height: 12px;
   margin-top: -6px;
-  background: rgba(255, 255, 255, 0.35);
   border-radius: 6px;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
-}
-
-.player-scrubber-pill[data-kind='intro'] {
-  background: rgba(125, 211, 252, 0.4);
-}
-
-.player-scrubber-pill[data-kind='recap'] {
-  background: rgba(196, 181, 253, 0.4);
-}
-
-.player-scrubber-pill[data-kind='credits'] {
-  background: rgba(252, 211, 77, 0.45);
-}
-
-.player-scrubber-pill[data-kind='preview'] {
-  background: rgba(110, 231, 183, 0.4);
 }
 
 /* The error page's one small line: route, error code and a short session id. */
@@ -1216,9 +1201,13 @@ h3 {
 .player-skip {
   position: relative;
   box-sizing: border-box;
+  display: inline-flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
   min-width: 260px;
   height: 80px;
-  padding: 0 40px;
+  padding: 0 32px 0 40px;
   overflow: hidden;
   font: inherit;
   font-size: 28px;
@@ -1250,7 +1239,8 @@ h3 {
   animation: player-skip-fill 5s linear forwards;
 }
 
-.player-skip-text {
+.player-skip-text,
+.player-skip-icon {
   position: relative;
 }
 

@@ -22,6 +22,7 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 | `--error` / `--warning` / `--danger` | `#FF6961` / `#F4C869` / `#FF453A` | messages, sign out |
 | `--notice-info` | `#7CC4F5` | the edge of a server message's card in the player; a warning's card uses `--warning` |
 | `--progress` | fill `#FFFFFF` (or the server accent when it passes the contrast rule) on a track of `rgba(0, 0, 0, 0.6)` with a 1 px `rgba(255, 255, 255, 0.35)` outline, 6 px high, radius 3 px, inset 10 px from the left, right and bottom edge of the artwork | progress on cards and in the player – it must stay visible on bright artwork (TV test 2026-11-09: a 4 px light bar on the edge of bright posters was almost invisible) |
+| `--segment-intro` / `-recap` / `-credits` / `-preview` | `81, 162, 255` / `255, 137, 4` / `194, 122, 255` / `0, 211, 242` (bare channels, drawn at 45 %) | the scrubber's marked stretches and the dot on the preview card, in the colours of Silo's web player (blue, orange, purple, cyan) |
 | `--radius-card` | 16 px | every card and still, as in Silo's web app (`rounded-xl`) |
 | `--font` | Inter (OFL), bundled: Regular 400, Medium 500, SemiBold 600, Bold 700 | everything; tabular digits for timecodes |
 
@@ -90,6 +91,7 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
 - **Overlay:** hides 5 s after the last key press. Exit at the top left, a full-width scrubber, the title and episode line below it, playback controls in the middle and the menu buttons on the right. Menus open above their button.
 - **Bottom-right corner:** it holds one pill at a time.
   - The skip pill (intro, recap, credits, preview) wins over the buffering prompt.
+  - The skip pill carries the web player's symbol after its label (Lucide `SkipForward`, filled, 36 px beside the 28 px text), the same for every kind and for "Watch intro".
   - With the profile's marker switches on, a small label sits right above the skip pill, right-aligned with it, and moves and leaves with it: 20 px text in `--text-secondary` on `rgba(21, 23, 28, 0.85)`, radius 20 px, padding 6 × 16 px, 12 px above the pill, no border, shadow or animation, never focused and never hit by the pointer. It reads the confidence ("90%", German "90 %") and the source ("Detected", "Edited", or the provider's name) joined by " · ", each only when its switch is on and the marker has it; with nothing to say there is no label. It shows for all four kinds and for "Watch intro".
   - A new skip pill takes the focus as it appears, also while the overlay shows, unless a scrub runs, a skip waits for its commit, or a menu or Info is open (user decision 2026-11-17).
   - While the overlay is hidden, the skip pill keeps the focus for as long as it shows, so OK skips during the whole segment. Up or Down then opens the overlay on the pill. Only "Watch intro", which lasts 5 s, shows a fill (user decision 2026-11-17).

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync('src/styles.css', 'utf-8');
+const tokens = readFileSync('src/styles/tokens.css', 'utf-8');
+
+const SEGMENT_KINDS = ['intro', 'recap', 'credits', 'preview'];
 
 // The overlay marks its focus with `data-focused` (PlayerOsd, Scrubber); these checks keep the
 // stylesheet selecting exactly that, so a rename on either side cannot hide the focus again.
@@ -93,12 +96,11 @@ describe('scrub preview and chapter ticks styles', () => {
   });
 
   it('colours the dot of each segment kind like its tint on the track', () => {
-    expect([
-      ...['intro', 'recap', 'credits', 'preview'].map(
-        (kind) =>
-          /background: (#[0-9a-f]{6})/.exec(rule(`.player-preview-dot[data-kind='${kind}']`))![1],
-      ),
-    ]).toEqual(['#7dd3fc', '#c4b5fd', '#fcd34d', '#6ee7b7']);
+    for (const kind of SEGMENT_KINDS) {
+      expect(rule(`.player-preview-dot[data-kind='${kind}']`), kind).toContain(
+        `background: rgb(var(--segment-${kind}));`,
+      );
+    }
   });
 
   it('draws the notch as a 28 by 14 px triangle outside the clipped card', () => {
@@ -204,26 +206,20 @@ describe('overlay layout styles', () => {
     expect(exit).toContain('font-size: var(--fs-tab)');
   });
 
-  it('gives each segment kind its own colour on the scrubber, without a filter', () => {
-    const colours = ['intro', 'recap', 'credits', 'preview'].map((kind) => {
-      const body = rule(`.player-scrubber-band[data-kind='${kind}']`);
-      expect(body, kind).toMatch(/background: rgba\(\d+, \d+, \d+, 0\.4(5)?\)/);
-      expect(body, kind).not.toMatch(/backdrop-filter|filter:|blur\(/);
-      return /background: (rgba\([^)]*\))/.exec(body)![1];
-    });
-    expect(new Set(colours).size).toBe(4);
-    expect(colours).toEqual([
-      'rgba(125, 211, 252, 0.4)',
-      'rgba(196, 181, 253, 0.4)',
-      'rgba(252, 211, 77, 0.45)',
-      'rgba(110, 231, 183, 0.4)',
-    ]);
-    // The pill under the preview time carries the same tint as its stretch.
-    const pillColours = ['intro', 'recap', 'credits', 'preview'].map(
-      (kind) =>
-        /background: (rgba\([^)]*\))/.exec(rule(`.player-scrubber-pill[data-kind='${kind}']`))![1],
+  it('tints each segment kind on the scrubber in the web player’s colour, without a filter', () => {
+    const channels = SEGMENT_KINDS.map(
+      (kind) => new RegExp(`--segment-${kind}: ([^;]*);`).exec(tokens)?.[1],
     );
-    expect(pillColours).toEqual(colours);
+    // Blue, orange, purple and cyan.
+    expect(channels).toEqual(['81, 162, 255', '255, 137, 4', '194, 122, 255', '0, 211, 242']);
+    for (const kind of SEGMENT_KINDS) {
+      // One rule for the stretch and for the pill under the preview time.
+      const body = rule(
+        `.player-scrubber-band[data-kind='${kind}'],\n.player-scrubber-pill[data-kind='${kind}']`,
+      );
+      expect(body, kind).toContain(`background: rgba(var(--segment-${kind}), 0.45);`);
+      expect(body, kind).not.toMatch(/backdrop-filter|filter:|blur\(/);
+    }
     expect(rule('.player-scrubber-buffered')).toContain('rgba(255, 255, 255, 0.3)');
     expect(rule('.player-scrubber-band')).not.toMatch(/backdrop-filter|filter:|blur\(/);
   });

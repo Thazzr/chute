@@ -1,3 +1,4 @@
+import { SkipForward } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useT, type MessageKey } from '../../i18n';
 import type { SkipPill as Pill } from './useSkipPill';
@@ -69,6 +70,7 @@ export function SkipPillButton({
         <span className="player-skip-text">
           {pill.mode === 'watch' ? t('player.skip.watchIntro') : t(TEXT[pill.kind])}
         </span>
+        <SkipForward className="player-skip-icon" size={36} fill="currentColor" strokeWidth={1.9} />
       </button>
     </div>
   );
