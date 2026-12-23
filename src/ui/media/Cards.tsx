@@ -1,5 +1,5 @@
 import { memo, type KeyboardEventHandler, type ReactNode } from 'react';
-import { Focusable } from '../../app/nav';
+import { Focusable, useFocusHeir } from '../../app/nav';
 import { onPlayKey } from '../../features/detail/playKey';
 import { useT } from '../../i18n';
 import { Artwork } from './Artwork';
@@ -55,7 +55,8 @@ export interface FrameProps {
 /**
  * The focusable shell every card shares: a picture box with the focus ring and the shadow (both
  * only fade in, the scale is a transform) and a caption of two or three lines below it. Focus
- * changes only the caption's colour, never its size, so a truncated title does not reflow.
+ * changes only the caption's colour, never its size, so a truncated title does not reflow. A card
+ * that leaves its list while it has the focus hands it to the card that takes its place.
  */
 export function CardFrame({
   focusKey,
@@ -70,6 +71,7 @@ export function CardFrame({
   art,
   caption,
 }: FrameProps) {
+  const noteFocus = useFocusHeir(focusKey);
   return (
     <Focusable
       focusKey={focusKey}
@@ -78,7 +80,10 @@ export function CardFrame({
       aria-label={label}
       onClick={onClick}
       onHold={onHold}
-      onFocused={onFocused}
+      onFocused={() => {
+        noteFocus();
+        onFocused?.();
+      }}
       onKeyDown={onKeyDown}
     >
       <span className="card-art">

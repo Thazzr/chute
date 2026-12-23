@@ -21,7 +21,7 @@ import {
 import { boxSetDetail } from '../../test/boxSetFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import type { PersonTarget } from '../person/personMemory';
 import { DetailMemory, type DetailTarget } from './detailMemory';
@@ -101,7 +101,10 @@ function setup(
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>

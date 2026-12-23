@@ -15,6 +15,7 @@ import {
   restoreViewedEpisode,
   type DetailTarget,
 } from '../features/detail/detailMemory';
+import { CardMenuProvider } from '../features/cardMenu/CardMenu';
 import { DetailScreen } from '../features/detail/DetailScreen';
 import { PersonMemory, type PersonTarget } from '../features/person/personMemory';
 import { PersonScreen } from '../features/person/PersonScreen';
@@ -291,9 +292,14 @@ export function FlowApp({
         </>,
       );
 
-    // The screens that draw cards read the card preferences (badges, spoiler protection) once.
+    // The screens that draw cards read the card preferences (badges, spoiler protection) once, and
+    // share the menu a held OK opens on a title card.
     const provideCards = (content: ReactNode) =>
-      provideProfile(<CardPrefsProvider>{content}</CardPrefsProvider>);
+      provideProfile(
+        <CardPrefsProvider>
+          <CardMenuProvider>{content}</CardMenuProvider>
+        </CardPrefsProvider>,
+      );
     switch (screen.name) {
       case 'servers':
         return (

@@ -188,6 +188,7 @@ describe('cards: spoiler protection', () => {
         rowIndex={0}
         onOpen={open}
         onPlay={open}
+        onHoldCard={open}
         onExploreAll={open}
         onRowFocused={open}
       />

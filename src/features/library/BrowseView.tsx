@@ -88,7 +88,7 @@ export function BrowseView({
 }) {
   const t = useT();
   const lang = useLanguage();
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
   const gridId = `browse:${library.id}:${kind}`;
   const [selection, setSelection] = useState<BrowseSelection>(() =>
@@ -240,6 +240,7 @@ export function BrowseView({
             onFocused={ctx.onFocused}
             onOpen={open}
             onPlay={play}
+            onHold={menu}
           />
         )}
       />

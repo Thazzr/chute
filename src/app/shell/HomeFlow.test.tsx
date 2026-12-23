@@ -10,12 +10,15 @@ import { SettingsScreen } from '../../features/settings/SettingsScreen';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { branding, catalogPage, profile, profileCollection } from '../../test/flowFixtures';
+import { restoreDelayPassed } from '../../test/focusRestore';
+import { pressYellowKey } from '../../test/hold';
 import { homeSection, resumeEpisode, serveHome } from '../../test/homeFixtures';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { cardFocusKey, FocusIndexMemory, gridCardKey } from '../../ui/media';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../nav';
+import { NoticeProvider } from '../notice';
 import { SiloProvider } from '../SiloContext';
 import { ShellScreen } from './ShellScreen';
 import { ShellMemory } from './tabs';
@@ -78,9 +81,14 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
     <QueryClientProvider client={newQueryClient()}>
       <I18nProvider lang="en">
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'shell' }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen>
+                initial={{ name: 'shell' }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>
@@ -259,27 +267,41 @@ describe('Home in the shell', () => {
     expect(screen.queryByTestId('section-grid')).toBeNull();
   });
 
-  it('Back closes the removal question first and leaves the focus on the card', async () => {
-    serve([
-      homeSection('cw', 2, {
-        section_type: 'continue_watching',
-        items: [resumeEpisode('e1'), resumeEpisode('e2')],
-      }),
-    ]);
+  it('Back closes the menu of a card first, and hands the focus to the tab bar only then', async () => {
+    serve([homeSection('a', 2)]);
+    renderHome();
+    await screen.findByTestId('row-a', {}, { timeout: 10_000 });
+    await waitFor(() => expect(homeTab()).toHaveFocus());
+    await pressKey(KEY.down);
+    await pressYellowKey();
+    await screen.findByTestId('card-menu');
+    await pressKey(KEY.back);
+    expect(screen.queryByTestId('card-menu')).toBeNull();
+    expect(getCurrentFocusKey()).toBe(key('a', 'a-1'));
+    // The next Back is the shell's: to the tab bar.
+    await pressKey(KEY.back);
+    expect(homeTab()).toHaveFocus();
+  });
+
+  it('hands the focus to the tab bar when the only card of Home was removed', async () => {
+    const sections = [
+      homeSection('cw', 1, { section_type: 'continue_watching', items: [resumeEpisode('e1')] }),
+    ];
+    serve(sections);
     renderHome();
     await screen.findByTestId('row-cw', {}, { timeout: 10_000 });
     await waitFor(() => expect(homeTab()).toHaveFocus());
     await pressKey(KEY.down);
     expect(getCurrentFocusKey()).toBe(key('cw', 'e1'));
-    fireEvent.keyDown(window, { keyCode: 405 });
+    await pressYellowKey();
+    const menu = await screen.findByTestId('card-menu');
+    fireEvent.click(within(menu).getByRole('button', { name: 'Remove from Continue Watching' }));
     const dialog = await screen.findByTestId('remove-dialog');
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
-    await pressKey(KEY.back);
-    await waitFor(() => expect(screen.queryByTestId('remove-dialog')).toBeNull());
-    expect(getCurrentFocusKey()).toBe(key('cw', 'e1'));
-    expect(screen.queryByTestId('exit-dialog')).toBeNull();
-    // The next Back is the shell's: to the tab bar.
-    await pressKey(KEY.back);
+    sections.pop();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await screen.findByTestId('home-empty');
+    await waitFor(() => expect(homeTab()).toHaveFocus());
+    await restoreDelayPassed();
     expect(homeTab()).toHaveFocus();
   });
 });

@@ -13,7 +13,7 @@ import { episodeOf, itemDetail, seasonOf, serveDetail } from '../../test/detailF
 import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import type { PersonTarget } from '../person/personMemory';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
@@ -71,7 +71,10 @@ function setup(target: DetailTarget, lang: Language = 'en') {
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>

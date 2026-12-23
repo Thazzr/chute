@@ -639,6 +639,61 @@ describe('useBrowseWindow', () => {
     expect(bySeek.get('40')!.searchParams.get('skip_total')).toBe('true');
   });
 
+  it('keeps showing a page under a new cursor until it is read again, but not for another list', async () => {
+    let ids = ['a', 'b'];
+    let wait: Promise<void> | undefined;
+    let reads = 0;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/catalog`, async ({ request }) => {
+        reads += 1;
+        await wait;
+        const seek = new URL(request.url).searchParams.get('seek');
+        return HttpResponse.json(windowPage(ids.map((id) => id + seek)));
+      }),
+    );
+    const { wrapper } = harness('p1');
+    const { result, rerender } = renderHook(
+      ({ selection, cursor }) => useBrowseWindow('lib-1', 'movie', selection, [2, 5], cursor),
+      { wrapper, initialProps: { selection: DEFAULT_BROWSE, cursor: 'wc-1' } },
+    );
+    const shown = () =>
+      [...result.current.pages].map(([n, page]) => [n, page.map((i) => i.content_id)]);
+    await waitFor(() =>
+      expect(shown()).toEqual([
+        [2, ['a80', 'b80']],
+        [5, ['a200', 'b200']],
+      ]),
+    );
+    const before = result.current.version;
+    let release = () => undefined as void;
+    wait = new Promise((resolve) => (release = resolve));
+    ids = ['b'];
+    rerender({ selection: DEFAULT_BROWSE, cursor: 'wc-2' });
+    expect(shown()).toEqual([
+      [2, ['a80', 'b80']],
+      [5, ['a200', 'b200']],
+    ]);
+    release();
+    await waitFor(() =>
+      expect(shown()).toEqual([
+        [2, ['b80']],
+        [5, ['b200']],
+      ]),
+    );
+    expect(result.current.version).not.toBe(before);
+    // The newest of the pages kept stands in, not the first.
+    wait = new Promise(() => undefined);
+    rerender({ selection: DEFAULT_BROWSE, cursor: 'wc-3' });
+    expect(shown()).toEqual([
+      [2, ['b80']],
+      [5, ['b200']],
+    ]);
+    rerender({ selection: { ...DEFAULT_BROWSE, sort: 'year' }, cursor: 'wc-3' });
+    expect(shown()).toEqual([]);
+    // Two pages, four times: none is still on its way when the next test sets up its server.
+    await waitFor(() => expect(reads).toBe(8));
+  });
+
   it('reads nothing until the window cursor is known, and a new cursor or selection reads again with it', async () => {
     const seen = serve('get', '/api/v2/catalog', windowPage(['a']));
     const { wrapper } = harness();

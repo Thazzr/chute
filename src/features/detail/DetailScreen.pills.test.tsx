@@ -23,7 +23,7 @@ import {
   type DetailServe,
 } from '../../test/detailFixtures';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, testDevice } from '../../test/renderFlow';
+import { memoryStorage, testDevice, withCardMenu } from '../../test/renderFlow';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
 import { CardPrefsProvider } from '../../ui/media';
@@ -76,7 +76,10 @@ function setup(target: DetailTarget = { itemId: 'm1' }, lang: Language = 'en') {
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>

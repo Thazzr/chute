@@ -131,8 +131,8 @@ function BoxSetBody({
   // --- Play ---------------------------------------------------------------------------------------
   const play = playTarget(box);
 
-  // --- The films: OK opens a film's page, the Play key plays it -----------------------------------
-  const { open, play: playFilm } = useItemOpener({ onPlay, onOpenDetail });
+  // --- The films: OK opens a film's page, the Play key plays it, a held OK opens its menu ---------
+  const { open, play: playFilm, menu } = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
 
   // --- Vertical scroll: the page moves once, from the hero to the films --------------------------
@@ -177,9 +177,10 @@ function BoxSetBody({
         }}
         onOpen={open}
         onPlay={playFilm}
+        onHold={menu}
       />
     ),
-    [inFilms, open, playFilm],
+    [inFilms, open, playFilm, menu],
   );
   const offset = boxSetScrollOffset(zone, filmsTop);
   const gridId = `boxset:${box.id}`;

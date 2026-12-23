@@ -103,7 +103,7 @@ export function SearchScreen({
   const t = useT();
   const branding = useBranding();
   const capabilities = useSearchCapabilities();
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
 
   const [text, setText] = useState(() => memory.query);
   const [segment, setSegment] = useState<Segment>(() => memory.segment);
@@ -267,9 +267,10 @@ export function SearchScreen({
         }}
         onOpen={openTitle}
         onPlay={playTitle}
+        onHold={menu}
       />
     ),
-    [inGrid, openTitle, playTitle],
+    [inGrid, openTitle, playTitle, menu],
   );
 
   // --- The results column -----------------------------------------------------------------------

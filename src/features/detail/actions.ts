@@ -84,6 +84,13 @@ export function primaryAction(input: {
     : { label: 'detail.play', mode: 'ask', fill, startOverInMenu: false };
 }
 
+/** What the entry that marks a title of this type watched (or unwatched) says. */
+export function watchedLabel(type: string, watched: boolean): MessageKey {
+  if (type === 'season') return watched ? 'detail.markSeasonWatched' : 'detail.markSeasonUnwatched';
+  if (type === 'series') return watched ? 'detail.markSeriesWatched' : 'detail.markSeriesUnwatched';
+  return watched ? 'detail.markWatched' : 'detail.markUnwatched';
+}
+
 /**
  * Whether the title counts as watched for the toggle, and what the More menu offers to undo. A
  * movie with a saved position counts as not watched, even when the server also marks it played (a
@@ -102,14 +109,16 @@ export function watchedState(
     return {
       played,
       hasProgress,
-      label: played ? 'detail.markSeasonUnwatched' : 'detail.markSeasonWatched',
-      unwatchLabel: 'detail.markSeasonUnwatched',
+      label: watchedLabel(kind, !played),
+      unwatchLabel: watchedLabel(kind, false),
     };
   }
   const hasProgress = (kind === 'item' || kind === 'episode') && (state?.position_seconds ?? 0) > 0;
   const played = !hasProgress && (state?.played ?? false);
-  let label: MessageKey;
-  if (kind === 'series') label = played ? 'detail.markSeriesUnwatched' : 'detail.markSeriesWatched';
-  else label = played ? 'detail.markUnwatched' : 'detail.markWatched';
-  return { played, hasProgress, label, unwatchLabel: 'detail.markUnwatched' };
+  return {
+    played,
+    hasProgress,
+    label: watchedLabel(kind, !played),
+    unwatchLabel: 'detail.markUnwatched',
+  };
 }

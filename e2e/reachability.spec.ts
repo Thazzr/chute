@@ -293,6 +293,24 @@ for (const [name, enter, ready] of [
 
 screenTest('home', RICH, async () => undefined);
 
+/** Opens the menu of a title card with the held OK, and lets go. */
+async function holdCard(page: Page, card: Locator) {
+  await card.focus();
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId('card-menu')).toBeVisible();
+  await page.keyboard.up('Enter');
+}
+screenTest(
+  'menu of a Continue Watching card',
+  { ...RICH, cardStates: true },
+  (page) =>
+    holdCard(
+      page,
+      page.getByTestId('row-continue_watching').getByRole('button', { name: /Second Title/ }),
+    ),
+  '[data-testid="card-menu"]',
+);
+
 screenTest(
   'avatar menu',
   RICH,
@@ -433,6 +451,15 @@ screenTest('series recommended', RICH, async (page) => {
   await expect(page.getByTestId('tab-series')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Empfohlen' })).toBeVisible();
 });
+screenTest(
+  'menu of a library card',
+  RICH,
+  async (page) => {
+    await openBrowse(page, 'Filme');
+    await holdCard(page, page.getByTestId('browse').getByRole('button', { name: /First Title/ }));
+  },
+  '[data-testid="card-menu"]',
+);
 screenTest('series browse', RICH, (page) => openBrowse(page, 'Serien'));
 screenTest('series collections', RICH, async (page) => {
   await activate(page, tab(page, 'Serien'));

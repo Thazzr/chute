@@ -24,8 +24,8 @@ export interface CatalogRowProps {
   /** The handlers below must be stable (the row is skipped while its props are the same). */
   onOpen: (item: CatalogItem) => void;
   onPlay: (item: CatalogItem) => void;
-  /** OK held down on a card, or the yellow key; without it OK opens the card on key-down. */
-  onHoldCard?: (item: CatalogItem) => void;
+  /** OK held down on a card, or the yellow key. */
+  onHoldCard: (item: CatalogItem) => void;
   onExploreAll: (rowId: string, title: string) => void;
   onRowFocused: (rowIndex: number) => void;
   onCardFocused?: (item: CatalogItem, shape: CardShape) => void;

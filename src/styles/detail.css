@@ -584,8 +584,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  /* A longer list (the subtitles of a film with many languages) scrolls inside the dialog. */
-  max-height: 600px;
+  /* Eight rows, the longest menu of a card. A longer list (the subtitles of a film with many
+     languages) scrolls inside the dialog, which never gets taller than the window. */
+  max-height: min(684px, calc(100vh - 176px));
   overflow-y: auto;
 }
 

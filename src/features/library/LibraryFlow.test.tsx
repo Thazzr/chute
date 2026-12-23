@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, setFocus, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { ShellScreen } from '../../app/shell/ShellScreen';
 import { ShellMemory } from '../../app/shell/tabs';
 import { SiloProvider } from '../../app/SiloContext';
@@ -29,7 +30,7 @@ import {
 import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { cardFocusKey, FocusIndexMemory, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { SectionGridScreen } from '../home/SectionGridScreen';
@@ -132,9 +133,14 @@ function renderMovies(
     <QueryClientProvider client={newQueryClient()}>
       <I18nProvider lang="en">
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'shell' }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen>
+                initial={{ name: 'shell' }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,

@@ -87,7 +87,7 @@ export function PersonScreen({ target, memory, onPlay, onOpenDetail, onBack }: P
   const exact = titles.data?.pages[0]?.total_exact ?? true;
   const total = titles.data?.pages[0]?.total ?? 0;
 
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
 
   // --- The biography in full ---------------------------------------------------------------------
@@ -139,9 +139,10 @@ export function PersonScreen({ target, memory, onPlay, onOpenDetail, onBack }: P
         }}
         onOpen={open}
         onPlay={play}
+        onHold={menu}
       />
     ),
-    [inGrid, open, play],
+    [inGrid, open, play, menu],
   );
   const offset = personScrollOffset(zone, pillsTop);
   const faded = zone === 'grid';

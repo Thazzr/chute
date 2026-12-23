@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
-import { useContentBack } from '../../app/shell/ShellBack';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { Button } from '../../app/ui';
 import { FocusGroup, focusFromPointer, stackArrows, useKeyFocusWithin } from '../../app/nav';
 import { useT } from '../../i18n';
 import { useSectionTitle } from '../../i18n/sectionTitle';
 import {
-  cardTitle,
   CatalogRow,
   keepAtOrigin,
   RowSkeleton,
-  ROW_ERROR_HEIGHT,
   rowFocusKey,
   rowHeight,
   sectionCardShape,
   type CardShape,
   type CatalogItem,
   type FocusIndexMemory,
+  useActiveRow,
   useRowWindow,
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
@@ -25,16 +23,7 @@ import { HERO_KEY } from './Carousel';
 import { useDedupedSections } from './dedupe';
 import { featuredSlides, firstFeatured } from './featured';
 import { Hero, HeroSkeleton, type Featured } from './Hero';
-import {
-  ROW_ITEM_LIMIT,
-  useDismissItem,
-  useFeaturedSection,
-  useHomeSections,
-  useSectionReader,
-  type DismissSurface,
-  type HomeSection,
-} from './queries';
-import { RemoveDialog } from './RemoveDialog';
+import { ROW_ITEM_LIMIT, useFeaturedSection, useHomeSections, type HomeSection } from './queries';
 import { useItemOpener } from './useItemOpener';
 
 /** With a featured carousel the first rows show under the hero, so they stay mounted. */
@@ -47,48 +36,23 @@ interface RowModel {
   shape: CardShape;
   items: CatalogItem[];
   hasMore: boolean;
-  /** Where a card of the row can be removed from; null for rows that have no such thing. */
-  surface: DismissSurface | null;
-  failed: boolean;
 }
 
-/** A section read again on its own replaces the list's version until the list is read anew. */
-type Override = { kind: 'section'; section: HomeSection } | { kind: 'failed' };
-
-const NO_OVERRIDES: Record<string, Override> = {};
-
-function surfaceOf(sectionType: string): DismissSurface | null {
-  if (sectionType === 'continue_watching') return 'continue_watching';
-  if (sectionType === 'next_up') return 'next_up';
-  return null;
-}
-
-function rowFrom(
-  section: HomeSection,
-  failed: boolean,
-  titleOf: (section: HomeSection) => string,
-): RowModel | null {
-  const base = {
-    id: section.id,
-    title: titleOf(section),
-    shape: sectionCardShape(section.section_type),
-    surface: surfaceOf(section.section_type),
-  };
-  if (failed) return { ...base, items: [], hasMore: false, failed: true };
+function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): RowModel | null {
   // The server cuts the rows already; the client holds the line when it did not.
   const items = section.items.slice(0, ROW_ITEM_LIMIT);
   // An empty section is not shown at all.
   if (items.length === 0) return null;
-  const hasMore = section.has_more === true || section.total_count > items.length;
-  return { ...base, items, hasMore, failed: false };
+  return {
+    id: section.id,
+    title: titleOf(section),
+    shape: sectionCardShape(section.section_type),
+    items,
+    hasMore: section.has_more === true || section.total_count > items.length,
+  };
 }
 
-const heightOf = (row: RowModel) => (row.failed ? ROW_ERROR_HEIGHT : rowHeight(row.shape));
-
-interface PendingRemoval {
-  row: RowModel;
-  item: CatalogItem;
-}
+const NO_SECTIONS: readonly HomeSection[] = [];
 
 export interface HomeScreenProps {
   /** Where each row's focus was when Home was last shown; it outlives this screen. */
@@ -105,34 +69,14 @@ export interface HomeScreenProps {
  * the layout's first featured section (which is not a row) while the focus is in the hero or
  * above it, and shows the card that has the focus while the focus is in the rows; a layout
  * without a featured section has the card mode only. Rows come in server order; an empty section
- * is hidden and a row that cannot be read shows a small error with "Try again" instead. The rows
- * scroll with a transform so the focused row sits just below the hero, and only the rows around
- * it have cards mounted.
+ * is hidden. The rows scroll with a transform so the focused row sits just below the hero, and only
+ * the rows around it have cards mounted.
  */
 export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }: HomeScreenProps) {
   const t = useT();
   const titleOf = useSectionTitle();
-  const { query, rowLimit } = useHomeSections();
-  const readSection = useSectionReader(rowLimit);
-  const dismiss = useDismissItem();
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
-
-  const [overrides, setOverrides] = useState<{ stamp: number; map: Record<string, Override> }>({
-    stamp: 0,
-    map: {},
-  });
-  const activeOverrides = useMemo(
-    () => (overrides.stamp === query.dataUpdatedAt ? overrides.map : NO_OVERRIDES),
-    [overrides, query.dataUpdatedAt],
-  );
-  const setOverride = useCallback(
-    (id: string, override: Override) =>
-      setOverrides((current) => ({
-        stamp: query.dataUpdatedAt,
-        map: { ...(current.stamp === query.dataUpdatedAt ? current.map : {}), [id]: override },
-      })),
-    [query.dataUpdatedAt],
-  );
+  const { query } = useHomeSections();
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
 
   // The first featured section is the hero's carousel, read on its own; it is no row.
   const featuredId = query.data ? firstFeatured(query.data)?.id : undefined;
@@ -155,28 +99,20 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
     }
   }
 
-  // A section read again replaces the list's version; then a card a row above shows is dropped
-  // from the section types the recipes mark. A row that loses all its cards is not drawn.
-  const served = useMemo(
-    () =>
-      (query.data ?? []).map((section) => {
-        const override = activeOverrides[section.id];
-        return override?.kind === 'section' ? override.section : section;
-      }),
-    [query.data, activeOverrides],
-  );
-  const sections = useDedupedSections(served);
+  // A card a row above shows is dropped from the section types the recipes mark. A row that loses all
+  // its cards is not drawn.
+  const sections = useDedupedSections(query.data ?? NO_SECTIONS);
   const rows = useMemo(
     () =>
       sections.flatMap((section) => {
         if (section.id === featuredId) return [];
-        const row = rowFrom(section, activeOverrides[section.id]?.kind === 'failed', titleOf);
+        const row = rowFrom(section, titleOf);
         return row ? [row] : [];
       }),
-    [sections, activeOverrides, titleOf, featuredId],
+    [sections, titleOf, featuredId],
   );
 
-  const [focusedRow, setFocusedRow] = useState(() => rowMemory.get(LAST_ROW_KEY) ?? 0);
+  const [activeRow, setFocusedRow] = useActiveRow(rows, () => rowMemory.get(LAST_ROW_KEY) ?? 0);
   const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
     null,
   );
@@ -185,7 +121,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   const focusWithin = useKeyFocusWithin(setInRows);
   // The stage moves up while the focus is in the rows, so the top bar leaves with it.
   useBarAway(inRows);
-  const activeRow = Math.min(focusedRow, Math.max(0, rows.length - 1));
   // The rows that have cards; the others are an empty strip of the same height.
   const mountedRows = useRowWindow(activeRow, rows.length);
   const card = useMemo(() => {
@@ -202,64 +137,12 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
 
   const offset = carouselMode
     ? 0
-    : rows.slice(0, activeRow).reduce((sum, row) => sum + heightOf(row), 0);
+    : rows.slice(0, activeRow).reduce((sum, row) => sum + rowHeight(row.shape), 0);
 
-  const retry = async (row: RowModel) => {
-    try {
-      setOverride(row.id, { kind: 'section', section: await readSection(row.id) });
-    } catch {
-      setOverride(row.id, { kind: 'failed' });
-    }
-  };
-
-  // Removal from Continue Watching / Next Up.
-  const [pending, setPending] = useState<PendingRemoval | null>(null);
-  const pendingRef = useRef(pending);
-  useEffect(() => {
-    pendingRef.current = pending;
-  });
-  const closeRemoval = useCallback(() => {
-    setPending(null);
-    dismiss.reset();
-  }, [dismiss]);
-  useContentBack(() => {
-    if (!pendingRef.current) return false;
-    closeRemoval();
-    return true;
-  });
-
-  const confirmRemoval = () => {
-    const surface = pending?.row.surface;
-    if (!pending || !surface) return;
-    const { row, item } = pending;
-    dismiss.mutate(
-      { surface, item },
-      {
-        onSuccess: () => {
-          closeRemoval();
-          // The card leaves at once; the row is then read again for what the server now holds.
-          const source = query.data?.find((section) => section.id === row.id);
-          if (source) {
-            setOverride(row.id, {
-              kind: 'section',
-              section: {
-                ...source,
-                items: row.items.filter((card) => card.content_id !== item.content_id),
-              },
-            });
-          }
-          void retry(row);
-        },
-      },
-    );
-  };
-
-  const rowsRef = useRef(rows);
   const openRef = useRef(open);
   const playRef = useRef(play);
   const exploreRef = useRef(onExploreSection);
   useEffect(() => {
-    rowsRef.current = rows;
     openRef.current = open;
     playRef.current = play;
     exploreRef.current = onExploreSection;
@@ -278,18 +161,12 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
       if (!focusFromPointer()) setFocusedRow(index);
       rowMemory.set(LAST_ROW_KEY, index);
     },
-    [rowMemory],
+    [rowMemory, setFocusedRow],
   );
   const cardFocused = useCallback(
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
     [],
   );
-  // Only the rows a card can be removed from get this handler, and it is always called with an item
-  // of the row the card stands in, so the item itself tells which row that is.
-  const askRemoval = useCallback((item: CatalogItem) => {
-    const row = rowsRef.current.find((candidate) => candidate.items.includes(item));
-    if (row) setPending({ row, item });
-  }, []);
 
   let body;
   if (query.isPending) {
@@ -327,11 +204,10 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
         saveLastFocusedChild
         className="home-stage"
         data-rows={inRows}
-        // Up and Down go from the hero to the rows and from row to row by index (a failed row
-        // stops at its Try again button).
+        // Up and Down go from the hero to the rows and from row to row by index.
         onArrow={stackArrows([
           ...(featured?.kind === 'slides' || featured?.kind === 'error' ? [HERO_KEY] : []),
-          ...rows.map((row) => (row.failed ? `home-retry:${row.id}` : rowFocusKey(row.id))),
+          ...rows.map((row) => rowFocusKey(row.id)),
         ])}
       >
         <Hero
@@ -347,7 +223,8 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
         >
           <FocusGroup
             focusKey="home-rows"
-            enterable
+            // The last row can go while it has the focus: the hero takes it then, not an empty box.
+            enterable={rows.length > 0}
             saveLastFocusedChild
             preferredChildFocusKey={rows[activeRow] ? rowFocusKey(rows[activeRow].id) : undefined}
             className="home-rows-inner"
@@ -357,32 +234,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
             {rows.map((row, index) => {
               // With a carousel the first rows stay mounted too: they show under the hero.
               const near = mountedRows.has(index) || (featured !== null && index < CAROUSEL_ROWS);
-              if (row.failed) {
-                return (
-                  <section
-                    key={row.id}
-                    className="row-section row-error"
-                    style={{ height: ROW_ERROR_HEIGHT }}
-                    data-testid={`row-${row.id}`}
-                  >
-                    <h2 className="row-title" data-testid="row-title">
-                      {row.title}
-                    </h2>
-                    <div className="row-error-body">
-                      <p className="error" role="alert">
-                        {t('home.sectionError')}
-                      </p>
-                      <Button
-                        focusKey={`home-retry:${row.id}`}
-                        onFocused={() => rowFocused(index)}
-                        onClick={() => void retry(row)}
-                      >
-                        {t('common.retry')}
-                      </Button>
-                    </div>
-                  </section>
-                );
-              }
               return (
                 <CatalogRow
                   key={row.id}
@@ -397,8 +248,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
                   rowIndex={index}
                   onOpen={openCard}
                   onPlay={playCardKey}
-                  // The yellow key, or OK held down, asks about removing the card.
-                  onHoldCard={row.surface ? askRemoval : undefined}
+                  onHoldCard={menu}
                   onExploreAll={exploreRow}
                   onRowFocused={rowFocused}
                   onCardFocused={cardFocused}
@@ -418,16 +268,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
       data-featured={featured !== null || query.isPending}
     >
       {body}
-      {pending?.row.surface ? (
-        <RemoveDialog
-          surface={pending.row.surface}
-          title={cardTitle(pending.item)}
-          busy={dismiss.isPending}
-          failed={dismiss.isError}
-          onCancel={closeRemoval}
-          onConfirm={confirmRemoval}
-        />
-      ) : null}
     </section>
   );
 }

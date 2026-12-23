@@ -49,6 +49,11 @@ export interface FakeOptions {
    * as when the profile's PIN changed or the login ended; later ones are served.
    */
   rejectProfileTokenOnce?: boolean;
+  /**
+   * Home's movies carry the profile's state and what removing them from Continue Watching needs, and
+   * the server remembers which of them were marked watched or removed.
+   */
+  cardStates?: boolean;
   /** Puts a series ("A Show") first in the Recently Added row. */
   series?: boolean;
   /** Adds a series library with a collection to the library list (the Series tab then has content). */
@@ -583,6 +588,8 @@ export async function startFakeSilo(
     : {};
   let polls = 0;
   let translated = false;
+  const watched = new Set<string>();
+  const dismissed = new Set<string>();
   let profileTokenRejected = false;
   const server = createServer((req: IncomingMessage, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -1238,6 +1245,29 @@ export async function startFakeSilo(
             (_match, id: string) => `/api/v2/library/lib-${id === '3' ? 2 : 1}/`,
           )
         : url.pathname;
+      const cardWrite = /^\/api\/v2\/(?:watched|home\/dismissals\/continue_watching)\/(\w+)$/.exec(
+        route,
+      );
+      if (options.cardStates && cardWrite && req.method !== 'GET') {
+        const list = route.includes('/dismissals/') ? dismissed : watched;
+        if (req.method === 'DELETE') list.delete(cardWrite[1]!);
+        else list.add(cardWrite[1]!);
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
+      /** What the profile has done with a movie of Home. */
+      const cardState = (id: string) =>
+        options.cardStates
+          ? {
+              user_state: {
+                in_watchlist: false,
+                is_favorite: false,
+                not_interested: false,
+                played: watched.has(id),
+              },
+            }
+          : {};
       switch (`${req.method} ${route}`) {
         case 'GET /api/v2/system/info':
           return send(200, { api_major: 2, server_version: 'fake' });
@@ -1622,6 +1652,9 @@ export async function startFakeSilo(
                     duration_seconds: 5400,
                     item_source: 'in_progress',
                     overview: 'The second title, half way through.',
+                    ...(options.cardStates
+                      ? { progress_updated_at: '2026-01-02T03:04:05.000Z', ...cardState('m2') }
+                      : {}),
                     ...(options.heroArt ? { backdrop_url: '/img/bd-card.svg' } : {}),
                     ...(options.badges ? { overlay_summary: { resolution: '2160p' } } : {}),
                   },
@@ -1651,8 +1684,8 @@ export async function startFakeSilo(
                         item_source: 'in_progress',
                       }))
                     : []),
-                ],
-                total_count: withRewatch ? 2 : 1,
+                ].filter((item) => !dismissed.has(item.content_id)),
+                total_count: (withRewatch ? 2 : 1) - dismissed.size,
               },
               {
                 id: 'recently_added',
@@ -1707,8 +1740,15 @@ export async function startFakeSilo(
                           },
                         }
                       : {}),
+                    ...cardState('m1'),
                   },
-                  { content_id: 'm3', title: 'Third Title', type: 'movie', year: 2020 },
+                  {
+                    content_id: 'm3',
+                    title: 'Third Title',
+                    type: 'movie',
+                    year: 2020,
+                    ...cardState('m3'),
+                  },
                 ],
                 total_count: 40,
               },

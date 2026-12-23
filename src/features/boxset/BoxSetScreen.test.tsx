@@ -4,13 +4,14 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { boxSetDetail, serveBoxSet, type BoxSetServe } from '../../test/boxSetFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import type { StartIntent } from '../../playback/resume';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
@@ -80,9 +81,14 @@ function setup(
     <QueryClientProvider client={options.queryClient ?? newQueryClient()}>
       <I18nProvider lang={options.lang ?? 'en'}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'boxSet', target }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen>
+                initial={{ name: 'boxSet', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,

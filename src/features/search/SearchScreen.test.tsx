@@ -11,6 +11,7 @@ import {
   useBackHandler,
   type NavApi,
 } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { spySpatialSearch } from '../../app/nav/testing';
 import { ShellBackContext, type ContentBack } from '../../app/shell/ShellBack';
 import { BarAwayStore, ShellBarContext } from '../../app/shell/ShellBar';
@@ -21,7 +22,7 @@ import { boxSetSummary } from '../../test/boxSetFixtures';
 import { branding } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import {
   episodeMatch,
   matches,
@@ -151,11 +152,16 @@ function setup(
     <QueryClientProvider client={queryClient ?? newQueryClient()}>
       <I18nProvider lang={lang}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <ShellBarContext.Provider value={barStore}>
-              <Navigator<Screen> initial={{ name: 'search' }} renderScreen={renderScreen} />
-            </ShellBarContext.Provider>
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <ShellBarContext.Provider value={barStore}>
+                <Navigator<Screen>
+                  initial={{ name: 'search' }}
+                  renderScreen={withCardMenu(renderScreen)}
+                />
+              </ShellBarContext.Provider>
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,

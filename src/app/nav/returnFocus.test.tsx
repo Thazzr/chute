@@ -4,7 +4,14 @@ import { flushSync } from 'react-dom';
 import { describe, expect, it } from 'vitest';
 import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
-import { Focusable, FocusGroup, getCurrentFocusKey, setFocus, useReturnFocus } from '.';
+import {
+  Focusable,
+  FocusGroup,
+  getCurrentFocusKey,
+  setFocus,
+  useFocusHeir,
+  useReturnFocus,
+} from '.';
 
 function Overlay({
   name,
@@ -179,5 +186,38 @@ describe('useReturnFocus', () => {
     });
     await restoreDelayPassed();
     expect(screen.getByText('preferred')).toHaveFocus();
+  });
+});
+
+describe('useFocusHeir', () => {
+  function Item({ id }: { id: string }) {
+    const noteFocus = useFocusHeir(id);
+    return (
+      <Focusable focusKey={id} onFocused={noteFocus}>
+        {id}
+      </Focusable>
+    );
+  }
+
+  it('hands the focus to the list the element left, not to where its screen would start', async () => {
+    const Lists = ({ second }: { second: string[] }) => (
+      <FocusGroup focusKey="lists" saveLastFocusedChild={false} preferredChildFocusKey="first">
+        <FocusGroup focusKey="first" enterable>
+          <Item id="a1" />
+        </FocusGroup>
+        <FocusGroup focusKey="second" enterable>
+          {second.map((id) => (
+            <Item key={id} id={id} />
+          ))}
+        </FocusGroup>
+      </FocusGroup>
+    );
+    const { rerender } = render(<Lists second={['b1', 'b2']} />);
+    await act(() => setFocus('b1'));
+    rerender(<Lists second={['b2']} />);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(screen.getByText('b2')).toHaveFocus();
+    await restoreDelayPassed();
+    expect(screen.getByText('b2')).toHaveFocus();
   });
 });

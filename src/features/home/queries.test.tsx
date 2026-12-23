@@ -13,19 +13,18 @@ import { SiloProvider } from '../../app/SiloContext';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
-import { stubPixelRatio } from '../../test/pixelRatio';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
 import {
   GRID_PAGE_SIZE,
   ROW_ITEM_LIMIT,
   itemLimitFor,
+  dismissSurface,
   useDismissItem,
   useFeaturedSection,
   useHomeCapabilities,
   useHomeSections,
-  useSectionLimits,
+  useSectionLimit,
   useSectionPages,
-  useSectionReader,
 } from './queries';
 
 type S = components['schemas'];
@@ -134,16 +133,16 @@ describe('constants and itemLimitFor', () => {
   });
 });
 
-describe('useSectionLimits', () => {
-  it('reads the limits from the cache only, per kind, and none before the capabilities are cached', () => {
+describe('useSectionLimit', () => {
+  it('reads the limit from the cache only, and none before the capabilities are cached', () => {
     const { wrapper, client } = harness();
-    const { result } = renderHook(() => useSectionLimits(), { wrapper });
-    expect(result.current()).toEqual({ sectionLimit: undefined, rowLimit: undefined });
+    const { result } = renderHook(() => useSectionLimit(), { wrapper });
+    expect(result.current()).toBeUndefined();
     client.setQueryData(
       CAPABILITIES_KEY,
       homeCapabilities({ section_item_limit_max: 7, row_item_limit_max: 100 }),
     );
-    expect(result.current()).toEqual({ sectionLimit: 7, rowLimit: 20 });
+    expect(result.current()).toBe(7);
   });
 });
 
@@ -199,7 +198,7 @@ describe('useHomeSections', () => {
     );
   });
 
-  it('carries the cached section limit and reports the row limit', async () => {
+  it('carries the cached section limit, not the one of a single row', async () => {
     const seen = serve('get', '/api/v2/home/sections', { sections: [] });
     const { wrapper, client } = harness('p1');
     client.setQueryData(
@@ -209,16 +208,6 @@ describe('useHomeSections', () => {
     const { result } = renderHook(() => useHomeSections(), { wrapper });
     await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
     expect(paramsOf(seen[0]!.url)).toEqual({ item_limit: '12', ...ROW_IMAGES });
-    expect(result.current.rowLimit).toBe(8);
-  });
-
-  it('has no row limit when the capabilities did not say one', async () => {
-    serve('get', '/api/v2/home/capabilities', homeCapabilities());
-    serve('get', '/api/v2/home/sections', { sections: [] });
-    const { wrapper } = harness();
-    const { result } = renderHook(() => useHomeSections(), { wrapper });
-    expect(result.current.rowLimit).toBeUndefined();
-    await waitFor(() => expect(result.current.rowLimit).toBe(20));
   });
 
   it('keys a signed-out read with an empty profile', async () => {
@@ -249,45 +238,33 @@ describe('image widths of the section reads', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(paramsOf(seen[0]!.url)).toEqual({ backdrop_width: '1920' });
   });
-
-  it.each([1, 2])(
-    'asks the section reader for the small card backdrop at ratio %s',
-    async (ratio) => {
-      stubPixelRatio(ratio);
-      const seen = serve('get', '/api/v2/home/sections/s1/items', homeSection('s1', 1));
-      const { wrapper } = harness();
-      const { result } = renderHook(() => useSectionReader(undefined), { wrapper });
-      await result.current('s1');
-      expect(paramsOf(seen[0]!.url).backdrop_width).toBe('300');
-    },
-  );
 });
 
-describe('useSectionReader', () => {
-  it('reads one section again with the row limit and the image query', async () => {
-    const seen = serve('get', '/api/v2/home/sections/s1/items', homeSection('s1', 2));
-    const { wrapper } = harness('p1');
-    const { result } = renderHook(() => useSectionReader(9), { wrapper });
-    const section = await result.current('s1');
-    expect(section.id).toBe('s1');
-    expect(section.items).toHaveLength(2);
-    expect(paramsOf(seen[0]!.url)).toEqual({ item_limit: '9', ...ROW_IMAGES });
-    expect(seen[0]!.profile).toBe('p1');
-  });
+describe('dismissSurface', () => {
+  const card = (over: Partial<S['CatalogItem']>) => dismissSurface(catalogItem(over));
 
-  it('sends no limit when none is known', async () => {
-    const seen = serve('get', '/api/v2/home/sections/s1/items', homeSection('s1', 1));
-    const { wrapper } = harness();
-    const { result } = renderHook(() => useSectionReader(undefined), { wrapper });
-    await result.current('s1');
-    expect(paramsOf(seen[0]!.url)).toEqual(ROW_IMAGES);
-  });
-
-  it('throws a SiloApiError when the read fails', async () => {
-    serve('get', '/api/v2/home/sections/s1/items', null, { fail: true });
-    const { wrapper } = harness();
-    const { result } = renderHook(() => useSectionReader(undefined), { wrapper });
-    await expect(result.current('s1')).rejects.toBeInstanceOf(SiloApiError);
+  it.each([
+    [
+      'a started title',
+      { item_source: 'in_progress', progress_updated_at: 'x' },
+      'continue_watching',
+    ],
+    ['a card with a progress date alone', { progress_updated_at: 'x' }, 'continue_watching'],
+    ['a next episode', { item_source: 'next_up', series_id: 's' }, 'next_up'],
+    [
+      'a next episode with a progress date',
+      { item_source: 'next_up', series_id: 's', progress_updated_at: 'x' },
+      'next_up',
+    ],
+    [
+      'a next episode of an unknown series',
+      { item_source: 'next_up', progress_updated_at: 'x' },
+      null,
+    ],
+    ['a started title without a progress date', { item_source: 'in_progress' }, null],
+    ['any other card', {}, null],
+  ])('%s', (_name, over, surface) => {
+    expect(card(over)).toBe(surface);
   });
 });
 
@@ -308,18 +285,46 @@ describe('useDismissItem', () => {
     expect(seen[0]!.profile).toBe('p1');
   });
 
-  it('drops the series from Next Up, falling back to the item itself', async () => {
+  it('drops the series from Next Up', async () => {
     const seen = serve('put', '/api/v2/home/dismissals/next_up/:id', null);
     const { wrapper } = harness();
     const { result } = renderHook(() => useDismissItem(), { wrapper });
     await act(() => result.current.mutateAsync({ surface: 'next_up', item: resumed }));
-    const noSeries = catalogItem({ content_id: 'm-9' });
-    await act(() => result.current.mutateAsync({ surface: 'next_up', item: noSeries }));
-    expect(seen.map((s) => s.url.pathname)).toEqual([
-      '/api/v2/home/dismissals/next_up/ep-1',
-      '/api/v2/home/dismissals/next_up/m-9',
+    expect(seen.map((s) => s.url.pathname)).toEqual(['/api/v2/home/dismissals/next_up/ep-1']);
+    expect(seen.map((s) => s.body)).toEqual([{ series_id: 'ser-1' }]);
+  });
+
+  it('takes the card out of the rows Home holds at once, but not the same title on the other surface', async () => {
+    serve('put', '/api/v2/home/dismissals/continue_watching/ep-1', null);
+    const { wrapper, client } = harness('p1');
+    const other = catalogItem({ content_id: 'ep-2' });
+    const upNext = { ...resumed, item_source: 'next_up' };
+    const key = ['home', 'sections', BASE_URL, 'p1'];
+    client.setQueryData(key, [
+      homeSection('cw', 2, { items: [resumed, other] }),
+      homeSection('nu', 1, { items: [upNext] }),
     ]);
-    expect(seen.map((s) => s.body)).toEqual([{ series_id: 'ser-1' }, { series_id: 'm-9' }]);
+    const { result } = renderHook(() => useDismissItem(), { wrapper });
+    await act(() => result.current.mutateAsync({ surface: 'continue_watching', item: resumed }));
+    const [cw, nu] = client.getQueryData<S['Section'][]>(key)!;
+    expect(cw!.items).toEqual([other]);
+    // The row has no more than it shows, so it gets no "Explore all" for the card that left.
+    expect(cw!.total_count).toBe(1);
+    expect(nu!.items).toEqual([upNext]);
+    expect(nu!.total_count).toBe(1);
+  });
+
+  it('leaves the rows alone when the server refuses', async () => {
+    serve('put', '/api/v2/home/dismissals/next_up/ep-1', null, { fail: true });
+    const { wrapper, client } = harness('p1');
+    const key = ['home', 'sections', BASE_URL, 'p1'];
+    const sections = [homeSection('cw', 1, { items: [resumed] })];
+    client.setQueryData(key, sections);
+    const { result } = renderHook(() => useDismissItem(), { wrapper });
+    await act(() =>
+      result.current.mutateAsync({ surface: 'next_up', item: resumed }).catch(() => undefined),
+    );
+    expect(client.getQueryData(key)).toBe(sections);
   });
 
   it('throws a SiloApiError when the server refuses', async () => {

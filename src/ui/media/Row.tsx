@@ -170,7 +170,8 @@ function RowImpl<T>({
     [count, rowId],
   );
 
-  const focusedItem = items[focused];
+  // A list that got shorter: the last card stands in for one past the end.
+  const focusedItem = items[Math.min(focused, count - 1)];
   const focusedKey = focusedItem === undefined ? EXPLORE_KEY : getKey(focusedItem);
   const stripHeight = cardBlockHeight(size) + 2 * STRIP_PADDING;
   const indices = mounted

@@ -82,6 +82,7 @@ function Screen({ rows }: { rows: { id: string; items: CatalogItem[] }[] }) {
           rowIndex={index}
           onOpen={open}
           onPlay={open}
+          onHoldCard={open}
           onExploreAll={explore}
           onRowFocused={rowFocused}
           onCardFocused={cardFocused}

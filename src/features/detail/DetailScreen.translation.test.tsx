@@ -18,7 +18,7 @@ import {
   type DetailServe,
 } from '../../test/detailFixtures';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen } from './DetailScreen';
 import { CardPrefsProvider } from '../../ui/media';
@@ -49,7 +49,7 @@ function setup(target: DetailTarget, queryClient: QueryClient = newQueryClient()
             <CardPrefsProvider>
               <Navigator
                 initial={{ name: 'detail', target }}
-                renderScreen={(current, nav) => (
+                renderScreen={withCardMenu((current, nav) => (
                   <DetailScreen
                     target={current.target}
                     memory={memory.of(current)}
@@ -59,7 +59,7 @@ function setup(target: DetailTarget, queryClient: QueryClient = newQueryClient()
                     onOpenBoxSet={() => undefined}
                     onBack={() => nav.pop()}
                   />
-                )}
+                ))}
               />
             </CardPrefsProvider>
           </NoticeProvider>

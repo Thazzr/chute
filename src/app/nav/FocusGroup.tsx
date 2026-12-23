@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, type HTMLAttributes, type React
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowHandler } from './arrows';
+import { markGroup } from './groups';
 import { getCurrentFocusKey } from './init';
 
 export interface FocusGroupProps extends HTMLAttributes<HTMLDivElement> {
@@ -98,6 +99,7 @@ export function FocusGroup({
     saveLastFocusedChild,
     preferredChildFocusKey,
   });
+  useEffect(() => markGroup(ref.current!, focusKey), [ref, focusKey]);
   useEffect(() => {
     within.current?.(hasFocusedChild);
   }, [hasFocusedChild]);

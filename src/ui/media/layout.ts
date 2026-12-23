@@ -102,9 +102,6 @@ export function rowHeight(shape: CardShape | CardMetrics): number {
   return ROW_TITLE_HEIGHT + 2 * STRIP_PADDING + cardBlockHeight(shape) + ROW_SPACING;
 }
 
-/** The compact inline error that replaces a row that failed to load. */
-export const ROW_ERROR_HEIGHT = ROW_TITLE_HEIGHT + 2 * STRIP_PADDING + 75 + ROW_SPACING;
-
 export const GRID_COLUMNS = 6;
 const GRID_CAPTION_OFFSET = 16;
 const GRID_ROW_GAP = 57;

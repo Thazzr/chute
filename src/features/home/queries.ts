@@ -3,6 +3,7 @@ import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
 import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
+import { refreshCards } from '../cardMenu/refreshCards';
 
 export type HomeSection = components['schemas']['Section'];
 export type HomeItem = components['schemas']['CatalogItem'];
@@ -31,19 +32,16 @@ const homeCapabilitiesKey = (baseUrl: string) => ['home', 'capabilities', baseUr
  * already in the cache when the request goes out. The rows never wait for them (the read can take
  * long or never answer), so the limit is not part of any row's query key either.
  */
-export function useSectionLimits(): () => { sectionLimit?: number; rowLimit?: number } {
+export function useSectionLimit(): () => number | undefined {
   const queryClient = useQueryClient();
   const { baseUrl } = useSilo();
   return () => {
     const capabilities = queryClient.getQueryData<HomeCapabilities>(homeCapabilitiesKey(baseUrl));
-    return {
-      sectionLimit: itemLimitFor(capabilities?.section_item_limit_max),
-      rowLimit: itemLimitFor(capabilities?.row_item_limit_max),
-    };
+    return itemLimitFor(capabilities?.section_item_limit_max);
   };
 }
 
-/** What the server accepts as `item_limit`, for the list of sections and for one section. */
+/** What the server accepts as `item_limit`. */
 export function useHomeCapabilities() {
   const { client, baseUrl } = useSilo();
   return useQuery({
@@ -68,25 +66,23 @@ export function useHomeCapabilities() {
 export function useHomeSections() {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
-  const capabilities = useHomeCapabilities();
-  const limits = useSectionLimits();
+  useHomeCapabilities();
   // No limit known (yet, or the read failed) means the rows are cut to 20 cards on the client.
-  const rowLimit = itemLimitFor(capabilities.data?.row_item_limit_max);
+  const limit = useSectionLimit();
 
   const query = useQuery({
     queryKey: ['home', 'sections', baseUrl, profileId],
     queryFn: async () => {
-      const { sectionLimit } = limits();
       const { data, error, response } = await client.GET('/api/v2/home/sections', {
         params: {
-          query: { item_limit: sectionLimit, ...rowImageQuery() },
+          query: { item_limit: limit(), ...rowImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);
       return data.sections;
     },
   });
-  return { query, rowLimit, profileId };
+  return { query, profileId };
 }
 
 /**
@@ -110,24 +106,19 @@ export function useFeaturedSection(sectionId: string | undefined) {
   });
 }
 
-/** Reads one section again (after a removal, or "Try again"); throws when the read fails. */
-export function useSectionReader(rowLimit: number | undefined) {
-  const { client } = useSilo();
-  return async (sectionId: string): Promise<HomeSection> => {
-    const { data, error, response } = await client.GET('/api/v2/home/sections/{id}/items', {
-      params: {
-        path: { id: sectionId },
-        query: { item_limit: rowLimit, ...rowImageQuery() },
-      },
-    });
-    if (!data) throw toApiError(error, response);
-    return data;
-  };
+/**
+ * Where a card can be removed from, by the card itself and not by the row it stands in, as the web
+ * decides it; null for a card of neither kind.
+ */
+export function dismissSurface(item: HomeItem): DismissSurface | null {
+  if (item.item_source === 'next_up') return item.series_id ? 'next_up' : null;
+  return item.progress_updated_at ? 'continue_watching' : null;
 }
 
 /** Hides a card from Continue Watching or Next Up (a series is dropped from both). */
 export function useDismissItem() {
   const { client } = useSilo();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ surface, item }: { surface: DismissSurface; item: HomeItem }) => {
       const { error, response } = await client.PUT('/api/v2/home/dismissals/{surface}/{item_id}', {
@@ -138,11 +129,27 @@ export function useDismissItem() {
         body:
           surface === 'continue_watching'
             ? { progress_updated_at: item.progress_updated_at }
-            : { series_id: item.series_id ?? item.content_id },
+            : { series_id: item.series_id },
       });
       if (!response.ok) throw toApiError(error, response);
     },
+    onSuccess: (_data, { surface, item }) => {
+      // The card leaves Home at once; everything is then read again for what the server now holds.
+      queryClient.setQueriesData<HomeSection[]>({ queryKey: ['home', 'sections'] }, (sections) =>
+        sections?.map((section) => withoutCard(section, surface, item)),
+      );
+      void refreshCards(queryClient);
+    },
   });
+}
+
+/** The section without the card; the same title on another surface (Next Up) stays. */
+function withoutCard(section: HomeSection, surface: DismissSurface, card: HomeItem): HomeSection {
+  const items = section.items.filter(
+    (item) => item.content_id !== card.content_id || dismissSurface(item) !== surface,
+  );
+  const total_count = section.total_count - (section.items.length - items.length);
+  return { ...section, items, total_count };
 }
 
 /**

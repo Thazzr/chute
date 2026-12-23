@@ -207,7 +207,8 @@ export function Grid<T>({
     },
     [columns, gridId],
   );
-  const focusedItem = items[focused];
+  // A list that got shorter: the last card stands in for one past the end.
+  const focusedItem = items[Math.min(focused, count - 1)];
 
   const {
     top: windowTop,

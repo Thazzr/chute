@@ -12,6 +12,7 @@ import {
   rowFocusKey,
   rowHeight,
   sectionCardShape,
+  useActiveRow,
   type CardShape,
   type CatalogItem,
 } from '../../ui/media';
@@ -120,7 +121,7 @@ export function RecommendedView({
   const t = useT();
   const titleOf = useSectionTitle();
   const query = useLibrarySections(library.id);
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   // The first featured section is the hero's carousel, read on its own; it is no row. A mixed
   // library's carousel shows only the tab's kind.
   const featuredId = query.data ? firstFeatured(query.data)?.id : undefined;
@@ -149,7 +150,8 @@ export function RecommendedView({
     () => libraryRows(sections, library, kind, titleOf, featuredId),
     [sections, library, kind, titleOf, featuredId],
   );
-  const [focusedRow, setFocusedRow] = useState(
+  const [activeRow, setFocusedRow] = useActiveRow(
+    rows,
     () => memory.indices.get(lastRowKey(library, kind)) ?? 0,
   );
   const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
@@ -158,7 +160,6 @@ export function RecommendedView({
   // Whether the focus is on something in the rows (not in the hero or above it).
   const [inRows, setInRows] = useState(false);
   const focusWithin = useKeyFocusWithin(setInRows);
-  const activeRow = Math.min(focusedRow, Math.max(0, rows.length - 1));
   // The hero shows the focused card while the focus is in the rows, else its carousel.
   const carouselMode = featured !== null && !inRows;
   const heroCard = carouselMode ? null : focusedCard;
@@ -196,7 +197,7 @@ export function RecommendedView({
       if (!focusFromPointer()) setFocusedRow(index);
       memoryIndices.set(lastRowKey(latest.current.library, latest.current.kind), index);
     },
-    [memoryIndices],
+    [memoryIndices, setFocusedRow],
   );
 
   if (query.isPending) {
@@ -254,7 +255,8 @@ export function RecommendedView({
       >
         <FocusGroup
           focusKey="library-rows"
-          enterable
+          // The last row can go while it has the focus: the hero takes it then, not an empty box.
+          enterable={rows.length > 0}
           saveLastFocusedChild
           preferredChildFocusKey={rows[activeRow] ? rowFocusKey(rows[activeRow].id) : undefined}
           className="library-rows-inner"
@@ -281,6 +283,7 @@ export function RecommendedView({
               rowIndex={index}
               onOpen={openCard}
               onPlay={playCardKey}
+              onHoldCard={menu}
               onExploreAll={exploreRow}
               onRowFocused={rowFocused}
               onCardFocused={cardFocused}

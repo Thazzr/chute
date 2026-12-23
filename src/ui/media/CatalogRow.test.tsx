@@ -9,7 +9,7 @@ import { CatalogRow } from './CatalogRow';
 import type { CardShape } from './layout';
 import { cardFocusKey } from './Row';
 
-function renderRow(shape: CardShape, onHoldCard?: (item: CatalogItem) => void) {
+function renderRow(shape: CardShape, onHoldCard: (item: CatalogItem) => void = vi.fn()) {
   const items = [
     catalogItem({ content_id: 'a1', title: 'First', type: 'episode', series_title: 'First' }),
     catalogItem({ content_id: 'a2', title: 'Second', type: 'episode', series_title: 'Second' }),

@@ -21,7 +21,7 @@ import {
   type DetailServe,
 } from '../../test/detailFixtures';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, testDevice } from '../../test/renderFlow';
+import { memoryStorage, testDevice, withCardMenu } from '../../test/renderFlow';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
 import { CardPrefsProvider } from '../../ui/media';
@@ -91,7 +91,10 @@ function setup(
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>
@@ -454,7 +457,7 @@ describe('the watched toggle', () => {
     await waitFor(() => expect(button('Mark Watched')).toBeEnabled());
   });
 
-  it('leaves the state alone when the request fails', async () => {
+  it('leaves the state alone and says so when the request fails', async () => {
     serveDetail(server, movieServe());
     const writes = serveUserActions(server, { fail: () => true });
     setup();
@@ -462,7 +465,7 @@ describe('the watched toggle', () => {
     fireEvent.click(button('Mark Watched'));
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() => expect(button('Mark Watched')).toBeEnabled());
-    expect(screen.queryByTestId('notice')).toBeNull();
+    expect(await screen.findByTestId('notice')).toHaveTextContent('Failed to update watched state');
   });
 
   it('offers Mark Unwatched in the More menu for a movie with progress, and it clears the progress', async () => {
@@ -488,7 +491,9 @@ describe('the favourite heart', () => {
   const heart = () => button(/^(Favorite|Unfavorite)$/);
 
   it('adds a favourite with PUT, shows it at once and says so', async () => {
-    serveDetail(server, movieServe());
+    // The page is read again after the write, so the server has to know of it.
+    let is_favorite = false;
+    serveDetail(server, { item: () => itemDetail({ user_state: userState({ is_favorite }) }) });
     const held = gate();
     const writes = serveUserActions(server, { gate: held.promise });
     setup();
@@ -499,6 +504,7 @@ describe('the favourite heart', () => {
     await waitFor(() => expect(heart()).toHaveAttribute('aria-pressed', 'true'));
     expect(heart().querySelector('.detail-heart')).toHaveAttribute('data-filled', 'true');
     expect(writes).toEqual([{ method: 'PUT', group: 'favorites', id: 'm1', body: undefined }]);
+    is_favorite = true;
     await act(async () => held.release());
     await waitFor(() =>
       expect(screen.getByTestId('notice')).toHaveTextContent('Added to favorites'),
@@ -909,8 +915,12 @@ describe('the More menu', () => {
   });
 
   it('marks Not Interested with PUT and takes it back with DELETE, both without a notice', async () => {
-    serveDetail(server, movieServe());
+    // The page is read again after each write, so the server has to know of them.
     const writes = serveUserActions(server);
+    serveDetail(server, {
+      item: () =>
+        itemDetail({ user_state: userState({ not_interested: writes[0] && !writes[1] }) }),
+    });
     const { queryClient } = setup();
     // The write is answered and its callbacks have run: a notice would be there now.
     const answered = async () => {
@@ -1044,9 +1054,12 @@ describe('round 2: what the first tests left open', () => {
     setup({ itemId: 'm1' }, queryClient);
     await ready();
     const held = gate();
+    let reads = 0;
     server.use(
       http.get(itemUrl, async () => {
-        await held.promise;
+        reads += 1;
+        // The read that follows the write stays open: only the older one could undo the heart.
+        await (reads === 1 ? held.promise : new Promise(() => undefined));
         return HttpResponse.json(itemDetail({ user_state: userState() }));
       }),
     );
@@ -1110,6 +1123,21 @@ describe('round 2: what the first tests left open', () => {
       expect(entry.querySelector(`svg.${hidden}`)).toBeNull();
     },
   );
+
+  it('takes Not Interested back and says so when the request fails', async () => {
+    serveDetail(server, movieServe());
+    serveUserActions(server, { fail: () => true });
+    setup();
+    await ready();
+    fireEvent.click(button('More actions'));
+    const menu = await screen.findByTestId('more-menu');
+    fireEvent.click(within(menu).getByRole('button', { name: 'Not Interested' }));
+    expect(await screen.findByTestId('notice')).toHaveTextContent(
+      'Failed to update Not interested',
+    );
+    fireEvent.click(button('More actions'));
+    expect(await screen.findByRole('button', { name: 'Not Interested' })).toBeInTheDocument();
+  });
 
   it('closes the More menu after Not Interested', async () => {
     serveDetail(server, movieServe());

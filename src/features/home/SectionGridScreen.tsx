@@ -41,7 +41,7 @@ export function SectionGridScreen({
 }: SectionGridScreenProps) {
   const t = useT();
   const pages = useSectionPages(sectionId, library);
-  const { open, play } = useItemOpener({ onPlay, onOpenDetail });
+  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   const items = useMemo(() => pages.data?.pages.flatMap((page) => page.items) ?? [], [pages.data]);
 
   let body;
@@ -89,6 +89,7 @@ export function SectionGridScreen({
             onFocused={ctx.onFocused}
             onOpen={open}
             onPlay={play}
+            onHold={menu}
           />
         )}
       />

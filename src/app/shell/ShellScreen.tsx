@@ -181,7 +181,8 @@ export function ShellScreen({
     const id = setTimeout(() => setRendered(true), 0);
     return () => clearTimeout(id);
   }, []);
-  // Content with a popup of its own (Home's removal question) takes Back before the shell does.
+  // Content with a way back of its own (a library's panel, Search's results) takes Back before the
+  // shell does.
   const contentBack = useRef<ContentBack | null>(null);
   const registerContentBack = useCallback((handler: ContentBack | null) => {
     contentBack.current = handler;

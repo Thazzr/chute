@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -12,7 +13,7 @@ import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { movies, personOf, servePerson, shows, type PersonServe } from '../../test/personFixtures';
 import { stubPixelRatio } from '../../test/pixelRatio';
 import { serveSettings } from '../../test/settingsFixtures';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
@@ -84,9 +85,14 @@ function setup(
     <QueryClientProvider client={options.queryClient ?? newQueryClient()}>
       <I18nProvider lang="en">
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'person', target }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen>
+                initial={{ name: 'person', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,

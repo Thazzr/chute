@@ -26,19 +26,27 @@ export function openItem(item: CatalogItem, targets: OpenTargets): void {
 }
 
 /**
+ * What playing an item starts: what it points at (a series' or season's target episode,
+ * `play_content_id`), else the item itself. A series or season without a target has nothing to play.
+ */
+export function playTarget(item: CatalogItem): CatalogItem | undefined {
+  const type = item.type.trim().toLowerCase();
+  const id =
+    item.play_content_id ?? (type === 'series' || type === 'season' ? undefined : item.content_id);
+  return id === undefined ? undefined : { ...item, content_id: id };
+}
+
+/**
  * "Play" of a featured slide, and the remote's Play key on any card (in place of the web's play
- * button). It plays what the item points at (a series' or season's target episode,
- * `play_content_id`) and resumes where it left off without asking, like the web's watch route,
- * which has no prompt either. A series or season without a target has nothing to play and opens
- * its page, as the web does for such titles.
+ * button). It plays the item's target (`playTarget`) and resumes where it left off without asking,
+ * like the web's watch route, which has no prompt either. A title without a target opens its page,
+ * as the web does for such titles.
  */
 export function playCard(item: CatalogItem, targets: OpenTargets): void {
-  const type = item.type.trim().toLowerCase();
-  const playable =
-    item.play_content_id ?? (type === 'series' || type === 'season' ? undefined : item.content_id);
-  if (playable === undefined) {
+  const target = playTarget(item);
+  if (target === undefined) {
     openItem(item, targets);
     return;
   }
-  targets.play({ ...item, content_id: playable }, { kind: 'resume' });
+  targets.play(target, { kind: 'resume' });
 }

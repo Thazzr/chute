@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { StartIntent } from '../../playback/resume';
 import type { CatalogItem } from '../../ui/media';
+import { useCardMenu } from '../cardMenu/CardMenu';
 import type { DetailTarget } from '../detail/detailMemory';
 import { openItem, playCard } from './openItem';
 
@@ -13,11 +14,12 @@ export interface ItemHandlers {
 /**
  * `open` is what a card does on OK (see `openItem`); a featured slide's "More Info" does the same.
  * `play` is what the remote's Play key does on a card and what a slide's "Play" does (see
- * `playCard`).
+ * `playCard`). `menu` is what OK held down on a title card does; it never changes.
  */
 export function useItemOpener({ onPlay, onOpenDetail }: ItemHandlers): {
   open: (item: CatalogItem) => void;
   play: (item: CatalogItem) => void;
+  menu: (item: CatalogItem) => void;
 } {
   const open = useCallback(
     (item: CatalogItem) => openItem(item, { play: onPlay, openDetail: onOpenDetail }),
@@ -27,5 +29,5 @@ export function useItemOpener({ onPlay, onOpenDetail }: ItemHandlers): {
     (item: CatalogItem) => playCard(item, { play: onPlay, openDetail: onOpenDetail }),
     [onPlay, onOpenDetail],
   );
-  return { open, play };
+  return { open, play, menu: useCardMenu(onPlay) };
 }

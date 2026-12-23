@@ -18,8 +18,9 @@ import {
   serveUserActions,
   type DetailServe,
 } from '../../test/detailFixtures';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { spoilerValues } from '../../test/spoilerFixtures';
 import { PORTRAIT_HASH, stubCanvas } from '../../test/thumbhashFixtures';
 import { DetailMemory, type DetailTarget } from './detailMemory';
@@ -81,7 +82,10 @@ function setup(target: DetailTarget, options: { lang?: Language; queryClient?: Q
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>
@@ -1012,7 +1016,20 @@ describe('DetailScreen: More Episodes on an episode page', () => {
   });
 
   it('tells where the sibling sits in the season, so its page replaces this one and the page below can land on it', async () => {
-    serveEpisode();
+    serveEpisode(
+      {},
+      {
+        // Every episode's page knows its season, or the new page would have no row to start in.
+        item: (id) =>
+          id === 's1'
+            ? itemDetail({ content_id: 's1', type: 'series', versions: [] })
+            : episodePage({
+                content_id: id,
+                title: `Page of ${id}`,
+                episode_number: Number(id.slice(1)),
+              }),
+      },
+    );
     const { onOpenDetail } = setup({ itemId: 'e2' });
     await row();
     await pressKey(KEY.down);
@@ -1025,8 +1042,14 @@ describe('DetailScreen: More Episodes on an episode page', () => {
       itemId: 'e3',
       fromSibling: { index: 2 },
     });
-    // The new page starts on its own card in the row, not on Play.
+    // The new page starts on its own card in the row, not on Play. The page before it had the focus
+    // on a card of the same key, so the check waits for the new page's row.
+    await waitFor(() => expect(screen.getByTestId('detail-title')).toHaveTextContent('Page of e3'));
+    await row();
     await focusKeyIs(ROW_KEY('e3'));
+    expect(document.querySelector(`[data-focus-key="${ROW_KEY('e3')}"]`)).toHaveFocus();
+    await restoreDelayPassed();
+    expect(getCurrentFocusKey()).toBe(ROW_KEY('e3'));
   });
 
   it('remembers a card far along a long row when the page comes back from its page', async () => {

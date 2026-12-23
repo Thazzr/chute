@@ -86,38 +86,16 @@ export function ActionRow({
   // Only a movie and a series are in the viewer's lists; a season and an episode are not.
   const inLists = kind === 'item' || kind === 'series';
   const setWatched = useSetWatched();
-  const setFlag = useSetUserFlag(detail.content_id);
+  const setFlag = useSetUserFlag();
   const setRating = useSetRating(detail.content_id);
   const favorite = detail.user_state?.is_favorite ?? false;
   const inWatchlist = detail.user_state?.in_watchlist ?? false;
   const notInterested = detail.user_state?.not_interested ?? false;
   const rating = detail.user_rating ?? null;
 
-  const markWatched = (played: boolean) =>
-    setWatched.mutate(
-      { id: detail.content_id, played },
-      { onSuccess: () => notify(t(played ? 'detail.markedWatched' : 'detail.markedUnwatched')) },
-    );
-  const flag = (which: UserFlag, on: boolean, done: string | null, failed: string | null) =>
-    setFlag.mutate(
-      { flag: which, on },
-      {
-        onSuccess: () => {
-          if (done) notify(done);
-        },
-        onError: () => {
-          if (failed) notify(failed);
-        },
-      },
-    );
-  const toggleWatchlist = () =>
-    flag(
-      'in_watchlist',
-      !inWatchlist,
-      t(inWatchlist ? 'detail.watchlistRemoved' : 'detail.watchlistAdded'),
-      t('detail.watchlistFailed'),
-    );
-  const toggleNotInterested = () => flag('not_interested', !notInterested, null, null);
+  const markWatched = (played: boolean) => setWatched.mutate({ id: detail.content_id, played });
+  const flag = (which: UserFlag, on: boolean) =>
+    setFlag.mutate({ id: detail.content_id, flag: which, on });
   const commitRating = (score: number) => {
     setPicking(null);
     // The score that is already set clears the rating, like on the web.
@@ -171,7 +149,7 @@ export function ActionRow({
       ),
       onSelect: () => {
         closeDialog();
-        toggleWatchlist();
+        flag('in_watchlist', !inWatchlist);
       },
     });
   }
@@ -182,7 +160,7 @@ export function ActionRow({
       icon: <ThumbsDown size={28} aria-hidden="true" />,
       onSelect: () => {
         closeDialog();
-        toggleNotInterested();
+        flag('not_interested', !notInterested);
       },
     });
   }
@@ -268,14 +246,7 @@ export function ActionRow({
               aria-label={t(favorite ? 'detail.unfavorite' : 'detail.favorite')}
               aria-pressed={favorite}
               onFocused={onFocused}
-              onClick={() =>
-                flag(
-                  'is_favorite',
-                  !favorite,
-                  t(favorite ? 'detail.favoritesRemoved' : 'detail.favoritesAdded'),
-                  t('detail.favoritesFailed'),
-                )
-              }
+              onClick={() => flag('is_favorite', !favorite)}
             >
               <Heart size={36} aria-hidden="true" className="detail-heart" data-filled={favorite} />
             </Button>

@@ -13,7 +13,7 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { itemDetail, serveDetail } from '../../test/detailFixtures';
 import { FakeAudio } from '../../test/fakeAudio';
 import { KEY, pressKey } from '../../test/keys';
-import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
 import { setThemeMusicForTests, ThemeMusicController } from './themeMusic';
@@ -154,7 +154,10 @@ function setup(target: DetailTarget = { itemId: 'm1' }) {
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
             <CardPrefsProvider>
-              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+              <Navigator<Screen>
+                initial={{ name: 'detail', target }}
+                renderScreen={withCardMenu(renderScreen)}
+              />
             </CardPrefsProvider>
           </NoticeProvider>
         </SiloProvider>

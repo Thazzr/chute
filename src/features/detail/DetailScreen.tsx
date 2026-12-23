@@ -340,7 +340,11 @@ function DetailBody({
       onPlay({ contentId: item.content_id, title: item.title, intent }),
     [onPlay],
   );
-  const { open: openSimilar, play: playSimilar } = useItemOpener({
+  const {
+    open: openSimilar,
+    play: playSimilar,
+    menu: cardMenu,
+  } = useItemOpener({
     onPlay: playItem,
     onOpenDetail,
   });
@@ -687,6 +691,7 @@ function DetailBody({
                 onFocused={ctx.onFocused}
                 onOpen={openBoxSetFilm}
                 onPlay={playSimilar}
+                onHold={cardMenu}
                 current={item.content_id === detail.content_id ? t('boxset.thisFilm') : undefined}
               />
             )}
@@ -712,6 +717,7 @@ function DetailBody({
                 onFocused={ctx.onFocused}
                 onOpen={openSimilar}
                 onPlay={playSimilar}
+                onHold={cardMenu}
               />
             )}
           />

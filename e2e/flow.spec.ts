@@ -1386,11 +1386,10 @@ test('Season page to episode 1, then Weitere Folgen to episodes 2 and 3: Back le
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
 });
 
-test('Home: OK held on a Continue Watching card asks about removing it, and the held key does not answer the question', async ({
-  page,
-}) => {
-  const { origin } = await startFakeSilo();
-  await page.goto(`${distIndexUrl}?server=${origin}`);
+/** Home, signed in, with the cards' states on the server and the focus on its first card. */
+async function toHomeCard(page: Page, options: FakeOptions = {}) {
+  const fake = await startFakeSilo({ cardStates: true, ...options });
+  await page.goto(`${distIndexUrl}?server=${fake.origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -1399,40 +1398,102 @@ test('Home: OK held on a Continue Watching card asks about removing it, and the 
   });
   await expect(page.getByTestId('row-continue_watching')).toBeVisible();
   await page.keyboard.press('ArrowDown');
-  const card = page.getByRole('button', { name: /Second Title/ });
+  const card = page
+    .getByTestId('row-continue_watching')
+    .getByRole('button', { name: /Second Title/ });
   await expect(card).toBeFocused();
+  return { ...fake, card };
+}
+
+test('Home: OK held on a card opens its menu, the held key chooses nothing, and marking it watched shows on the card', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page);
+  await page.keyboard.press('ArrowDown');
+  const card = page.getByRole('button', { name: /First Title/ });
+  await expect(card).toBeFocused();
+  await expect(card.getByTestId('watch-status-done')).toHaveCount(0);
 
   await page.keyboard.down('Enter');
-  const cancel = page.getByRole('button', { name: 'Abbrechen' });
-  await expect(cancel).toBeFocused();
-  await expect(page.getByTestId('remove-dialog')).toContainText('Second Title');
-  // Still down: a second `down` of the same key is a repeat, like the remote's. It would press Cancel.
+  const menu = page.getByTestId('card-menu');
+  await expect(menu).toContainText('First Title');
+  await expect(menu.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+  // Still down: a second `down` of the same key is a repeat, like the remote's. It would press Play.
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
-  await expect(cancel).toBeFocused();
+  await expect(menu.getByRole('button', { name: 'Abspielen' })).toBeFocused();
 
-  // A new press answers: Cancel closes the question and the focus is on the card again.
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('button', { name: 'Als gesehen markieren' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('remove-dialog')).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
+  await expect(card.getByTestId('watch-status-done')).toBeVisible();
+  await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/m1')).toBe(true);
+  // The arrow keys go on from the card.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+test('Home: the menu of a Continue Watching card resumes it without asking, and Back lands on the card', async ({
+  page,
+}) => {
+  const { seen, card } = await toHomeCard(page);
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Fortsetzen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/playback/start')).toBe(true);
+  const start = seen.find((e) => e.path === '/api/v2/playback/start');
+  // 22:30, minus the default rewind of 7 s.
+  expect(JSON.parse(start?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
   await expect(card).toBeFocused();
 });
 
-test('Home: the pointer held on a Continue Watching card asks about removing it, and the release does not answer the question', async ({
+test('Home: the menu asks about removing a Continue Watching card; Cancel keeps it, Remove hands the focus on', async ({
   page,
 }) => {
-  const { origin } = await startFakeSilo();
-  await page.goto(`${distIndexUrl}?server=${origin}`);
-  await expect(page.getByLabel('Serveradresse')).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  const { card } = await toHomeCard(page);
+  const ask = async () => {
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId('card-menu')).toBeVisible();
+    await page.keyboard.up('Enter');
+    // The last of eight entries, the longest menu there is: seen without scrolling, or the pointer
+    // could not get to it.
+    const remove = page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' });
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
+    await expect(remove).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('remove-dialog')).toContainText('Second Title');
+    await expect(page.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+  };
+  await ask();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
-    timeout: 10_000,
-  });
-  // The arrow key scrolls the row into view; the pointer scrolls nothing.
-  await page.keyboard.press('ArrowDown');
-  const card = page.getByRole('button', { name: /Second Title/ });
+  await expect(page.getByTestId('remove-dialog')).toHaveCount(0);
   await expect(card).toBeFocused();
+
+  await ask();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Entfernen', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  // It was the only card of its row: the row goes with it, and the next one has the focus.
+  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+test('Home: the pointer held on a card opens its menu, the release chooses nothing, and a click on an entry does', async ({
+  page,
+}) => {
+  // The arrow key has scrolled the row into view; the pointer scrolls nothing.
+  const { seen, card } = await toHomeCard(page);
   // Waits until the card stands still and does nothing else: the page slides to the row first.
   await card.hover({ trial: true });
 
@@ -1441,20 +1502,18 @@ test('Home: the pointer held on a Continue Watching card asks about removing it,
   await page.mouse.move(at.x, at.y - 40);
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await page.mouse.down();
-  const question = page.getByTestId('remove-dialog');
-  await expect(question).toContainText('Second Title');
-  const cancel = page.getByRole('button', { name: 'Abbrechen' });
-  await expect(cancel).toBeFocused();
+  const menu = page.getByTestId('card-menu');
+  await expect(menu).toContainText('Second Title');
   await page.mouse.up();
-  // Longer than a click needs to close the question or to open the card's page.
+  // Longer than a click needs to choose an entry or to open the card's page.
   await page.waitForTimeout(300);
-  await expect(question).toBeVisible();
-  await expect(cancel).toBeFocused();
+  await expect(menu).toBeVisible();
 
-  // A click of its own answers: Cancel closes the question and the card is still there.
-  await cancel.click();
-  await expect(question).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Als gesehen markieren' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
   await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/m2')).toBe(true);
 });
 
 test('Home: a sibling hop from a Continue Watching episode replaces its page, and Back lands on Home on the original card', async ({

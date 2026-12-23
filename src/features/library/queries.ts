@@ -1,10 +1,16 @@
 import { useCallback } from 'react';
-import { useInfiniteQuery, useMutation, useQueries, useQuery } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
 import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
-import { GRID_PAGE_SIZE, useHomeCapabilities, useSectionLimits } from '../home/queries';
+import { GRID_PAGE_SIZE, useHomeCapabilities, useSectionLimit } from '../home/queries';
 import {
   contentRatings,
   filterGroups,
@@ -86,15 +92,14 @@ export function useLibrarySections(libraryId: string) {
   const profileId = session.get()?.profileId ?? '';
   // Started here so a later request can use the limit; the rows never wait for it.
   useHomeCapabilities();
-  const limits = useSectionLimits();
+  const limit = useSectionLimit();
   return useQuery({
     queryKey: ['library', 'sections', baseUrl, profileId, libraryId],
     queryFn: async () => {
-      const limit = limits().sectionLimit;
       const { data, error, response } = await client.GET('/api/v2/library/{id}/sections', {
         params: {
           path: { id: libraryId },
-          query: { item_limit: limit, ...rowImageQuery() },
+          query: { item_limit: limit(), ...rowImageQuery() },
         },
       });
       if (!data) throw toApiError(error, response);
@@ -179,8 +184,10 @@ export function useBrowsePages(libraryId: string, kind: LibraryKind, selection: 
  * of every page before it. `windowCursor` is the `window_cursor` of the list's first read: sent as
  * `cursor` with each `seek`, it pins the pages to the list as that read saw it, so titles added
  * meanwhile do not shift them (silo web's `useCatalogWindow` does the same with page 0's cursor).
- * Nothing is read until it is known, and a new one (the first read repeated) keys new pages. The result maps each loaded page to its titles. A server returns a
- * full page except at the end of the list, so a page's titles sit at consecutive positions.
+ * Nothing is read until it is known, and a new one (the first read repeated) keys new pages; until
+ * those arrive the page read last at the same place stands in, so the cards in view, and the focus
+ * on one of them, stay. The result maps each loaded page to its titles. A server returns a full page
+ * except at the end of the list, so a page's titles sit at consecutive positions.
  */
 export function useBrowseWindow(
   libraryId: string,
@@ -191,11 +198,22 @@ export function useBrowseWindow(
 ): { pages: Map<number, CatalogItem[]>; version: string } {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
+  const queryClient = useQueryClient();
   const { groupsJson, sort, ratings, keyParts } = browseRead(libraryId, kind, selection);
+  const listKey = ['library', 'browse-window', baseUrl, profileId, ...keyParts];
   const results = useQueries({
     queries: pageIndices.map((page) => ({
-      queryKey: ['library', 'browse-window', baseUrl, profileId, ...keyParts, windowCursor, page],
+      queryKey: [...listKey, windowCursor, page],
       enabled: windowCursor !== undefined,
+      placeholderData: () =>
+        queryClient
+          .getQueryCache()
+          .findAll({
+            queryKey: listKey,
+            predicate: ({ queryKey }) => queryKey[queryKey.length - 1] === page,
+          })
+          .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)
+          .pop()?.state.data as CatalogItem[] | undefined,
       queryFn: async () => {
         const { data, error, response } = await client.GET('/api/v2/catalog', {
           params: {
@@ -224,7 +242,11 @@ export function useBrowseWindow(
     if (result.data) pages.set(pageIndices[i]!, result.data);
   });
   // Changes when a page arrives or is read again, so a caller can memoise what it builds from it.
-  return { pages, version: results.map((result) => result.dataUpdatedAt).join(',') };
+  // A page that stands in has no time of its own.
+  const version = results.map(
+    (result, i) => `${pageIndices[i]}:${result.data ? result.dataUpdatedAt : '-'}`,
+  );
+  return { pages, version: version.join(',') };
 }
 
 /**

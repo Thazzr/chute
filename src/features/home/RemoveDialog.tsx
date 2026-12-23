@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
-import { Focusable, FocusGroup, setFocus, useReturnFocus } from '../../app/nav';
+import { Focusable, FocusGroup, setFocus, useBackHandler, useReturnFocus } from '../../app/nav';
 import { useT } from '../../i18n';
 import type { DismissSurface } from './queries';
 
 const CANCEL_KEY = 'remove-cancel';
 
 /**
- * "Remove {title} from Continue Watching?" over Home. Cancel has the focus first and the arrow keys cannot
- * leave the dialog; the screen routes Back to `onCancel`, and the focus returns to the card.
+ * "Remove {title} from Continue Watching?", asked by the menu of a title card. Cancel has the focus
+ * first and the arrow keys cannot leave the dialog; Back cancels, and the focus returns to the card.
  */
 export function RemoveDialog({
   surface,
@@ -26,6 +26,7 @@ export function RemoveDialog({
   onConfirm: () => void;
 }) {
   const t = useT();
+  useBackHandler(onCancel);
   useReturnFocus();
 
   useEffect(() => {
