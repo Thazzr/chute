@@ -8,9 +8,13 @@ import type { components } from '../../api/generated/schema';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import { useT, type MessageKey } from '../../i18n';
+import type { CatalogItem } from '../../ui/media';
+import { clearsShow } from '../cardMenu/entries';
 import { refreshCards } from '../cardMenu/refreshCards';
 import type { ItemDetail } from './info';
 import { itemDetailKey } from './queries';
+import type { PersonalList } from '../lists/lists';
+import { takeOffList } from '../lists/queries';
 
 /** The flags of `user_state` a viewer can switch on and off. */
 export type UserFlag = 'is_favorite' | 'in_watchlist' | 'not_interested';
@@ -81,9 +85,15 @@ const FLAG_TEXTS: Record<
   not_interested: { failed: 'detail.notInterestedFailed' },
 };
 
+/** The list of the viewer's that a flag stands for. */
+const FLAG_LISTS: Partial<Record<UserFlag, PersonalList>> = {
+  is_favorite: 'favorites',
+  in_watchlist: 'watchlist',
+};
+
 /**
- * Switches a flag of a title (favourite, watchlist, not interested) on or off. Its detail page shows
- * the new state while the request runs and takes it back if the request fails.
+ * Switches a flag of a title (favourite, watchlist, not interested) on or off. Its detail page and
+ * the list it leaves show the new state while the request runs and take it back if it fails.
  */
 export function useSetUserFlag() {
   const { client, baseUrl, session } = useSilo();
@@ -112,7 +122,9 @@ export function useSetUserFlag() {
     onMutate: async ({ id, flag, on }) => {
       const key = itemDetailKey(baseUrl, session.get()?.profileId ?? '', id);
       await queryClient.cancelQueries({ queryKey: key });
+      const list = on ? undefined : FLAG_LISTS[flag];
       return {
+        putBack: list && (await takeOffList(queryClient, list, id)),
         undo: showOnItem(
           queryClient,
           key,
@@ -129,11 +141,43 @@ export function useSetUserFlag() {
     },
     onError: (_error, { flag }, context) => {
       context?.undo();
+      context?.putBack?.();
       notify(t(FLAG_TEXTS[flag].failed));
     },
     onSuccess: (_data, { flag, on }) => {
       const { done } = FLAG_TEXTS[flag];
       if (done) notify(t(on ? done.on : done.off));
+      void refreshCards(queryClient);
+    },
+  });
+}
+
+/**
+ * Takes a title off the viewer's history, and with it its watched state and its position: of the
+ * whole show for a series or a season, as Silo's web app does. The title leaves the shown list at
+ * once and comes back if the request fails.
+ */
+export function useRemoveFromHistory() {
+  const { client } = useSilo();
+  const queryClient = useQueryClient();
+  const t = useT();
+  const notify = useNotify();
+  return useMutation({
+    mutationFn: async (item: CatalogItem) => {
+      const { error, response } = await client.POST('/api/v2/history/remove', {
+        body: {
+          targets: [{ content_id: item.content_id, scope: clearsShow(item) ? 'show' : 'item' }],
+        },
+      });
+      if (!response.ok) throw toApiError(error, response);
+    },
+    onMutate: (item) => takeOffList(queryClient, 'history', item.content_id),
+    onError: (_error, _item, putBack) => {
+      putBack?.();
+      notify(t('history.remove.failed'));
+    },
+    onSuccess: () => {
+      notify(t('history.remove.done'));
       void refreshCards(queryClient);
     },
   });

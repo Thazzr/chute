@@ -1,10 +1,11 @@
 import type { MessageKey } from '../../i18n';
 import { LibraryMemory } from '../../features/library/libraryMemory';
+import { ListsMemory } from '../../features/lists/listsMemory';
 import { SearchMemory } from '../../features/search/searchMemory';
 import { FocusIndexMemory } from '../../ui/media/scroll';
 
 /** The places of the library: the tabs of the top bar, in their order. */
-export const TAB_IDS = ['home', 'movies', 'series', 'forYou', 'calendar'] as const;
+export const TAB_IDS = ['home', 'movies', 'series', 'forYou', 'calendar', 'yourStuff'] as const;
 /** What the shell can show: one of the places, or the search behind the bar's magnifier. */
 export type TabId = (typeof TAB_IDS)[number] | 'search';
 
@@ -14,6 +15,7 @@ export const TAB_LABELS: Record<TabId, MessageKey> = {
   series: 'shell.tab.series',
   forYou: 'shell.tab.forYou',
   calendar: 'shell.tab.calendar',
+  yourStuff: 'shell.tab.yourStuff',
   search: 'shell.tab.search',
 };
 
@@ -46,6 +48,8 @@ export class ShellMemory {
   readonly rows = new FocusIndexMemory();
   /** The library, sub-view, Browse choices and focus of the Movies and Series tabs. */
   readonly library = new LibraryMemory();
+  /** The view, sorts, types and focused cards of the viewer's own lists. */
+  readonly lists = new ListsMemory();
   /** The text, segment and focused cards of the search. */
   readonly search = new SearchMemory();
 
@@ -78,6 +82,7 @@ export class ShellMemory {
     this.focus = {};
     this.rows.clear();
     this.library.reset();
+    this.lists.reset();
     this.search.reset();
   }
 }

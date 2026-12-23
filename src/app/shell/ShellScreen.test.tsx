@@ -154,7 +154,7 @@ function setup(
 const tab = (name: string) => screen.getByRole('button', { name });
 const avatar = () => screen.getByRole('button', { name: /Profile menu for/ });
 const shown = () =>
-  (['home', 'movies', 'series', 'forYou', 'calendar', 'search'] as TabId[]).find(
+  (['home', 'movies', 'series', 'forYou', 'calendar', 'yourStuff', 'search'] as TabId[]).find(
     (id) => screen.queryByTestId(`tab-${id}`) !== null,
   );
 
@@ -181,7 +181,7 @@ async function goToTab(key: number, times: number, id: TabId) {
 }
 
 describe('ShellScreen keys', () => {
-  it('opens with the Home tab focused and selected; the tabs are the five places, and the magnifier, the clock and the avatar stand after them', async () => {
+  it('opens with the Home tab focused and selected; the tabs are the six places, and the magnifier, the clock and the avatar stand after them', async () => {
     serve();
     setup();
     await ready();
@@ -190,7 +190,7 @@ describe('ShellScreen keys', () => {
       within(tabs)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Home', 'Movies', 'Series', 'For You', 'Calendar']);
+    ).toEqual(['Home', 'Movies', 'Series', 'For You', 'Calendar', 'Your Stuff']);
     expect(Array.from(tabs.nextElementSibling!.children)).toEqual([
       tab('Search'),
       screen.getByTestId('topbar-clock'),
@@ -206,7 +206,7 @@ describe('ShellScreen keys', () => {
     serve();
     setup();
     await ready();
-    const order = ['Movies', 'Series', 'For You', 'Calendar', 'Search'];
+    const order = ['Movies', 'Series', 'For You', 'Calendar', 'Your Stuff', 'Search'];
     for (const name of order) {
       await pressKey(KEY.right);
       expect(tab(name)).toHaveFocus();
@@ -217,7 +217,7 @@ describe('ShellScreen keys', () => {
     expect(avatar()).toHaveFocus();
     await pressKey(KEY.left);
     expect(tab('Search')).toHaveFocus();
-    for (const name of ['Calendar', 'For You', 'Series', 'Movies', 'Home']) {
+    for (const name of ['Your Stuff', 'Calendar', 'For You', 'Series', 'Movies', 'Home']) {
       await pressKey(KEY.left);
       expect(tab(name)).toHaveFocus();
     }
@@ -286,7 +286,7 @@ describe('ShellScreen keys', () => {
     serve();
     setup();
     await ready();
-    for (let i = 0; i < 6; i++) await pressKey(KEY.right);
+    for (let i = 0; i < 7; i++) await pressKey(KEY.right);
     expect(avatar()).toHaveFocus();
     await pressKey(KEY.back);
     expect(tab('Home')).toHaveFocus();
@@ -514,7 +514,7 @@ describe('ShellScreen tab content', () => {
 
 describe('ShellScreen avatar menu', () => {
   async function openMenu() {
-    for (let i = 0; i < 6; i++) await pressKey(KEY.right);
+    for (let i = 0; i < 7; i++) await pressKey(KEY.right);
     expect(avatar()).toHaveFocus();
     await pressKey(KEY.enter);
     await screen.findByTestId('avatar-menu');
@@ -697,7 +697,7 @@ describe('ShellScreen avatar menu', () => {
 
 describe('ShellScreen kids profile', () => {
   async function openMenu() {
-    for (let i = 0; i < 6; i++) await pressKey(KEY.right);
+    for (let i = 0; i < 7; i++) await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await screen.findByTestId('avatar-menu');
   }
@@ -747,7 +747,7 @@ describe('ShellScreen kids profile', () => {
 
 describe('ShellScreen profile at launch', () => {
   async function openMenu() {
-    for (let i = 0; i < 6; i++) await pressKey(KEY.right);
+    for (let i = 0; i < 7; i++) await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await screen.findByTestId('avatar-menu');
   }
@@ -929,7 +929,7 @@ describe('ShellScreen branding', () => {
 describe('ShellScreen search', () => {
   async function openSearch() {
     await ready();
-    await goToTab(KEY.right, 5, 'search');
+    await goToTab(KEY.right, 6, 'search');
   }
 
   it('OK on the magnifier opens the search and marks the magnifier, not a tab, as selected', async () => {
@@ -939,7 +939,7 @@ describe('ShellScreen search', () => {
     await ready();
     expect(tab('Search')).not.toHaveAttribute('aria-current');
     expect(tab('Search')).toHaveAttribute('data-selected', 'false');
-    for (let i = 0; i < 5; i += 1) await move(KEY.right);
+    for (let i = 0; i < 6; i += 1) await move(KEY.right);
     expect(tab('Search')).toHaveFocus();
     // The focus alone opens nothing.
     expect(shown()).toBe('home');
@@ -964,7 +964,7 @@ describe('ShellScreen search', () => {
     serve();
     setup();
     await ready();
-    for (let i = 0; i < 5; i += 1) await move(KEY.right);
+    for (let i = 0; i < 6; i += 1) await move(KEY.right);
     expect(tab('Search')).toHaveFocus();
     await move(KEY.down);
     expect(screen.getByRole('button', { name: /Home One/ })).toHaveFocus();

@@ -492,20 +492,23 @@ for (const size of [
   { width: 1920, height: 1080 },
   { width: 1280, height: 720 },
 ]) {
-  test(`the top bar holds its widest labels side by side, the server's name giving way, at ${size.width} px`, async ({
+  test(`the top bar holds its widest labels side by side, the server's name giving way to them, at ${size.width} px`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
     await widestTopBar(page);
-    const items = await barItems(page);
+    // Where there is no room for it the name is not drawn at all, and the server keeps its mark.
+    const named = size.width === 1920;
+    const items = (await barItems(page)).filter((item) => item.width > 0);
     expect(items.map((item) => item.name)).toEqual([
       'server-badge',
-      'server-name',
+      ...(named ? ['server-name'] : []),
       'shell-tab-home',
       'shell-tab-movies',
       'shell-tab-series',
       'shell-tab-forYou',
       'shell-tab-calendar',
+      'shell-tab-yourStuff',
       'shell-tab-search',
       'topbar-clock',
       'shell-avatar',
@@ -519,16 +522,21 @@ for (const size of [
       );
     });
     // Every label fits on one line; only the server's name is cut, and something of it still shows.
-    const name = items[1]!;
-    expect(name.text.width).toBeGreaterThan(name.width);
-    expect(name.width).toBeGreaterThan(40);
-    for (const item of items.slice(2)) {
+    // The mark keeps its shape; where the name has no room, not even a stub of it is drawn.
+    expect(items[0]!.width).toBe(48);
+    await expect(page.getByTestId('server-name')).toHaveCSS('display', named ? 'block' : 'none');
+    if (named) {
+      const name = items[1]!;
+      expect(name.text.width).toBeGreaterThan(name.width);
+      expect(name.width).toBeGreaterThan(40);
+    }
+    const [magnifier, clock, avatar] = items.slice(-3);
+    for (const item of items.filter(({ name }) => !name!.startsWith('server-'))) {
       expect(item.text.width, item.name!).toBeLessThanOrEqual(item.width);
       expect(item.text.height, item.name!).toBeLessThan(60);
     }
 
     // The magnifier and the avatar are full targets of one size; the clock can be read.
-    const [magnifier, clock, avatar] = items.slice(7);
     expect(magnifier!.width).toBeGreaterThanOrEqual(75);
     expect(magnifier!.height).toBeGreaterThanOrEqual(75);
     expect([avatar!.width, avatar!.height]).toEqual([magnifier!.width, magnifier!.height]);
@@ -588,7 +596,7 @@ test('the magnifier looks different at rest, selected, focused, and both, and is
     ring: 'none',
     size: 'none',
   });
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.locator('[data-focus-key="shell-tab-search"]')).toBeFocused();
   expect(await look('shell-tab-search')).toEqual({
     fill: 'rgba(0, 0, 0, 0)',
@@ -608,3 +616,58 @@ test('the magnifier looks different at rest, selected, focused, and both, and is
   expect(await look('shell-tab-search')).toEqual({ fill: FILL, ring: ACCENT, size: 'none' });
   expect(await look('shell-avatar')).toEqual({ fill: FILL, ring: RING, size: GROWN });
 });
+
+for (const size of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+]) {
+  test(`Your Stuff: the views and the tools with their longest texts share one row inside the safe area, at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const { origin } = await startFakeSilo({ lists: true });
+    await page.goto(`${distIndexUrl}?server=${origin}`);
+    await expect(page.getByLabel('Serveradresse')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+      timeout: 10_000,
+    });
+    const activate = async (target: Locator) => {
+      await target.focus();
+      await page.keyboard.press('Enter');
+    };
+    await activate(page.getByRole('button', { name: 'Deine Inhalte', exact: true }));
+    // The sort with the longest name; it brings the type of the episodes with it.
+    await activate(page.getByRole('button', { name: /^Sortierung/ }));
+    await activate(page.getByRole('menuitemradio', { name: 'Ausstrahlung der neuesten Folge' }));
+    const sort = page.getByRole('button', { name: /^Sortierung/ });
+    await expect(sort).toHaveText('Sortierung · Ausstrahlung der neuesten Folge');
+    await expect(page.getByTestId('browse-count')).toHaveCount(1);
+    const box = (target: Locator) =>
+      target.evaluate((el) => {
+        const { left, right, height } = el.getBoundingClientRect();
+        return { left, right, height };
+      });
+    // Neither button keeps the size of the focus.
+    await page.keyboard.press('ArrowDown');
+    await page.getByRole('tab', { name: 'Favoriten' }).focus();
+    const type = page.getByRole('button', { name: 'Folgen', exact: true });
+    await expect.poll(async () => (await box(sort)).height).toBe(75);
+    const [views, sortBox, typeBox] = [
+      await box(page.getByTestId('view-pills')),
+      await box(sort),
+      await box(type),
+    ];
+    expect(sortBox.left).toBeGreaterThanOrEqual(views.right + 10);
+    expect(typeBox.left).toBe(sortBox.right + 12);
+    expect(typeBox.right).toBe(size.width - 80);
+    expect(typeBox.height).toBe(75);
+    // The name is cut only where it has to be.
+    const cut = await sort
+      .locator('.lib-tool-name')
+      .evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(cut).toBe(size.width === 1280);
+    await expect(page.getByTestId('browse-count')).toBeVisible({ visible: size.width === 1920 });
+  });
+}

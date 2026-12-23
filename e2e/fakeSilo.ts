@@ -65,6 +65,11 @@ export interface FakeOptions {
    * the same for the watched state of the series' episodes.
    */
   cardStates?: boolean;
+  /**
+   * The viewer has favourites, a watchlist and a history of three titles each, and the server keeps
+   * what is added to them and removed; without it the three lists are empty.
+   */
+  lists?: boolean;
   /** The second episode of the series' first season is half way through (1350 s of 2700 s). */
   episodeInProgress?: boolean;
   /** Puts a series ("A Show") first in the Recently Added row. */
@@ -602,6 +607,14 @@ export async function startFakeSilo(
   let polls = 0;
   let translated = false;
   const watched = new Set<string>();
+  /** The viewer's own lists, each in its own order; a list that is not wanted is empty. */
+  const lists: Record<string, string[]> = options.lists
+    ? {
+        favorites: ['m2', 'm4', 's1'],
+        watchlist: ['m3', 's1', 'm1'],
+        history: ['s1', 'm1', 'm6'],
+      }
+    : { favorites: [], watchlist: [], history: [] };
   const dismissed = new Set<string>();
   let profileTokenRejected = false;
   const server = createServer((req: IncomingMessage, res) => {
@@ -635,6 +648,8 @@ export async function startFakeSilo(
           url.pathname.endsWith('/translate-description') ||
           url.pathname.startsWith('/api/v2/audio-prefs/') ||
           url.pathname === '/api/v2/playback/bandwidth-probe/results' ||
+          url.pathname === '/api/v2/catalog/query' ||
+          url.pathname === '/api/v2/history/remove' ||
           url.pathname.startsWith('/api/v2/settings/values/')
             ? requestBody
             : '',
@@ -1295,6 +1310,15 @@ export async function startFakeSilo(
               },
             }
           : {};
+      const flagWrite = /^\/api\/v2\/(favorites|watchlist)\/(\w+)$/.exec(route);
+      if (options.lists && flagWrite) {
+        const [, list, id] = flagWrite as unknown as [string, string, string];
+        const others = lists[list]!.filter((entry) => entry !== id);
+        lists[list] = req.method === 'PUT' ? [id, ...others] : others;
+        res.writeHead(204, cors);
+        res.end();
+        return;
+      }
       switch (`${req.method} ${route}`) {
         case 'GET /api/v2/system/info':
           return send(200, { api_major: 2, server_version: 'fake' });
@@ -1784,6 +1808,48 @@ export async function startFakeSilo(
               },
             ],
           });
+        case 'POST /api/v2/catalog/query': {
+          const query = JSON.parse(requestBody) as {
+            source: string;
+            sort?: string;
+            order?: string;
+            type?: string;
+          };
+          const series = { id: 's1', title: 'A Show', year: 2020 };
+          const items = lists[query.source]!.map((id) => ({
+            content_id: id,
+            type: id === 's1' ? 'series' : 'movie',
+            ...(id === 's1' ? { play_content_id: 'e11' } : {}),
+            title: [series, ...MOVIES].find((entry) => entry.id === id)!.title,
+            year: [series, ...MOVIES].find((entry) => entry.id === id)!.year,
+            user_state: {
+              in_watchlist: lists.watchlist!.includes(id),
+              is_favorite: lists.favorites!.includes(id),
+              not_interested: false,
+              played: lists.history!.includes(id),
+            },
+          })).filter(({ type }) => !query.type || query.type === 'video' || query.type === type);
+          if (query.sort === 'title') {
+            const direction = query.order === 'desc' ? -1 : 1;
+            items.sort((a, b) => a.title.localeCompare(b.title) * direction);
+          }
+          return send(200, {
+            items,
+            total: items.length,
+            total_exact: true,
+            window_cursor: 'w',
+            page: { has_more: false },
+          });
+        }
+        case 'POST /api/v2/history/remove': {
+          const { targets } = JSON.parse(requestBody) as { targets: { content_id: string }[] };
+          lists.history = lists.history!.filter(
+            (id) => !targets.some((target) => target.content_id === id),
+          );
+          res.writeHead(204, cors);
+          res.end();
+          return;
+        }
         case 'GET /api/v2/catalog':
           // A text search: the titles that contain the text, "Saga One" and "Saga Three" for "sag".
           if (url.searchParams.has('q')) {

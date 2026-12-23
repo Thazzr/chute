@@ -15,7 +15,7 @@ import {
   type StatusValue,
 } from './browse';
 import { useOverlayBack } from './OverlayBack';
-import { DIALOG_KEY_PREFIX } from './SortList';
+import { DIALOG_KEY_PREFIX } from './PanelList';
 import type { CatalogFilters } from './queries';
 
 const facetKey = (facet: Facet) => `${DIALOG_KEY_PREFIX}facet-${facet}`;

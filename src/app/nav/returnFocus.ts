@@ -88,6 +88,18 @@ export function useFocusLoan(focusKey: string, place: FocusPlace): void {
 }
 
 /**
+ * For a list the viewer comes back to: when the card they left it from is no longer in it, `standIn`
+ * names the element that gets the focus in its place. It gets the key of the element the screen is
+ * waiting for, and must be stable while the list is the same.
+ */
+export function useReturnStandIn(standIn: (focusKey: string) => string | undefined): void {
+  const frame = useContext(FrameContext);
+  useEffect(() => {
+    frame?.replaceReturn(standIn);
+  }, [frame, standIn]);
+}
+
+/**
  * For an element of a list that can leave it while it has the focus (a card whose title was marked
  * watched): the focus goes at once to the place it left. The library would do that too, but 300 ms
  * later, and until then no key works. Returns what the element calls when it gets the focus.

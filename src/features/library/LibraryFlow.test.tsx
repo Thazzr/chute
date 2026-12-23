@@ -242,6 +242,15 @@ describe('Back in a library tab', () => {
     expect(getCurrentFocusKey()).toBe('lib-view:browse');
   });
 
+  it('goes from the avatar to Home, not to the sub-view pills', async () => {
+    serve();
+    renderMovies();
+    await screen.findByText('Row lib-1-rec');
+    await focus('shell-avatar');
+    await pressKey(KEY.back);
+    await waitFor(() => expect(tab('Home')).toHaveFocus());
+  });
+
   it('closes the sort list first, back onto the Sort pill', async () => {
     serve();
     renderMovies({ view: 'browse' });

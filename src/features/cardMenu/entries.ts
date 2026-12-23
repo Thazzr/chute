@@ -6,6 +6,7 @@ import { watchedLabel } from '../detail/actions';
 import type { Episode, Season } from '../detail/info';
 import type { UserFlag } from '../detail/itemActions';
 import { playTarget } from '../home/openItem';
+import type { PersonalList } from '../lists/lists';
 import { dismissSurface, dropsShow, type Dismissal, type DismissSurface } from '../home/queries';
 
 export type CardAction =
@@ -15,7 +16,9 @@ export type CardAction =
   | { kind: 'watched'; played: boolean }
   | { kind: 'flag'; flag: UserFlag; on: boolean }
   /** Removes the card from Continue Watching or Next Up. */
-  | { kind: 'remove'; surface: DismissSurface };
+  | { kind: 'remove'; surface: DismissSurface }
+  /** Takes the title off the history, after a question. */
+  | { kind: 'forget' };
 
 export interface CardEntry {
   label: MessageKey;
@@ -63,8 +66,9 @@ const FLAG_LABELS: Record<UserFlag, { on: MessageKey; off: MessageKey }> = {
  * it for its card menu; the first two stand for the web card's play button. A card without
  * `user_state` says nothing about lists, so it offers none of their entries. `playable` is false for a
  * card that cannot play although it names what it stands for (an episode without a readable file).
+ * `list` is the viewer's own list the card stands in, if any.
  */
-export function cardEntries(item: CatalogItem, playable = true): CardEntry[] {
+export function cardEntries(item: CatalogItem, playable = true, list?: PersonalList): CardEntry[] {
   const type = item.type.trim().toLowerCase();
   const single = type === 'movie' || type === 'episode';
   const listed = type === 'movie' || type === 'series';
@@ -118,7 +122,15 @@ export function cardEntries(item: CatalogItem, playable = true): CardEntry[] {
       action: { kind: 'remove', surface },
     });
   }
+  if (list === 'history') {
+    entries.push({ label: 'card.menu.removeFromHistory', action: { kind: 'forget' } });
+  }
   return entries;
+}
+
+/** Whether taking the card off the history clears its whole show: a series or a season does. */
+export function clearsShow(item: CatalogItem): boolean {
+  return ['series', 'season'].includes(item.type.trim().toLowerCase());
 }
 
 /** What the notice about a removed card says: where it left, as Silo's web app decides it. */

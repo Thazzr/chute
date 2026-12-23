@@ -6,7 +6,8 @@ import { episodeOf, rollup, seasonOf } from '../../test/detailFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import type { CatalogItem } from '../../ui/media';
 import type { Episode, Season } from '../detail/info';
-import { cardEntries, episodeItem, removedText, seasonItem } from './entries';
+import type { PersonalList } from '../lists/lists';
+import { cardEntries, clearsShow, episodeItem, removedText, seasonItem } from './entries';
 
 type State = components['schemas']['CatalogItemUserState'];
 
@@ -134,6 +135,63 @@ describe('cardEntries', () => {
     ['a series with neither a state nor anything to play', { type: 'series' }, []],
   ])('%s', (_name, item, expected) => {
     expect(labels(item)).toEqual(expected);
+  });
+
+  it.each<[PersonalList, string, Partial<CatalogItem>, string[]]>([
+    ...(['favorites', 'watchlist'] as const).map(
+      (list): [PersonalList, string, Partial<CatalogItem>, string[]] => [
+        list,
+        'a movie',
+        { type: 'movie', user_state: state({ is_favorite: true, in_watchlist: true }) },
+        [
+          'Play',
+          'Mark Watched',
+          'Remove from Favorites',
+          'Remove from Watchlist',
+          'Not Interested',
+        ],
+      ],
+    ),
+    [
+      'history',
+      'a watched movie',
+      { type: 'movie', user_state: state({ played: true }) },
+      ['Play', 'Play from Beginning', 'Mark Unwatched', ...LISTS, 'Remove from History'],
+    ],
+    [
+      'history',
+      'a movie of Continue Watching',
+      { type: 'movie', ...inProgress, user_state: state() },
+      [
+        'Resume',
+        'Play from Beginning',
+        'Mark Watched',
+        'Mark Unwatched',
+        ...LISTS,
+        REMOVE_CW,
+        'Remove from History',
+      ],
+    ],
+    [
+      'history',
+      'a watched episode',
+      { type: 'episode', user_state: state({ played: true }) },
+      ['Play', 'Play from Beginning', 'Mark Unwatched', 'Remove from History'],
+    ],
+    // Whatever the server says of it, a title of the history can leave it.
+    ['history', 'a series without a state', { type: 'series' }, ['Remove from History']],
+  ])('in the %s: %s', (list, _name, item, expected) => {
+    const entries = cardEntries(catalogItem({ content_id: 'x', ...item }), true, list);
+    expect(entries.map(({ label }) => en[label])).toEqual(expected);
+  });
+
+  it.each([
+    ['movie', false],
+    ['episode', false],
+    ['season', true],
+    [' Series ', true],
+  ])('leaving the history clears the whole show for a %s: %s', (type, whole) => {
+    expect(clearsShow(catalogItem({ type }))).toBe(whole);
   });
 
   it('plays what the card points at, and names the state each entry sets', () => {

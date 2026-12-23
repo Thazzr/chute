@@ -149,7 +149,7 @@ describe('Home in the shell', () => {
       renderHome({ strict });
       await screen.findByTestId('row-a', {}, { timeout: 10_000 });
       await waitFor(() => expect(homeTab()).toHaveFocus());
-      for (let i = 0; i < 6; i += 1) await pressKey(KEY.right);
+      for (let i = 0; i < 7; i += 1) await pressKey(KEY.right);
       await pressKey(KEY.enter);
       await screen.findByTestId('avatar-menu');
       await pressKey(KEY.down);
@@ -202,7 +202,7 @@ describe('Home in the shell', () => {
     renderHome();
     await screen.findByTestId('row-a', {}, { timeout: 10_000 });
     await waitFor(() => expect(homeTab()).toHaveFocus());
-    for (let i = 0; i < 6; i += 1) await pressKey(KEY.right);
+    for (let i = 0; i < 7; i += 1) await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await screen.findByTestId('avatar-menu');
     await pressKey(KEY.down);

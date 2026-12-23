@@ -12,6 +12,7 @@ export {
   focusPlace,
   returnFocusTo,
   useFocusHeir,
+  useReturnStandIn,
   useFocusLoan,
   useReturnFocus,
 } from './returnFocus';

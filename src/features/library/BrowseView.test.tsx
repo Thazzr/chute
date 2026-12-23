@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -33,7 +34,7 @@ afterAll(() => server.close());
 const GRID = 'browse:lib-1:movie';
 const card = (id: string) => gridCardKey(GRID, id);
 
-function setup(memory = new LibraryMemory()) {
+function setup(memory = new LibraryMemory(), queryClient?: QueryClient) {
   memory.selectView('movie', 'browse');
   const session = new Session(memoryStorage());
   session.set({
@@ -54,7 +55,7 @@ function setup(memory = new LibraryMemory()) {
       onExploreSection={vi.fn()}
       onOpenCollection={vi.fn()}
     />,
-    { session },
+    { session, queryClient },
   );
   return { memory, onOpenDetail, onPlay, ...view };
 }
@@ -295,6 +296,36 @@ describe('Browse sort', () => {
     await pressKey(KEY.enter);
     await waitFor(() => expect(lastRead(calls).get('sort')).toBe('year'));
     expect(memory.browseOf('movie', 'lib-1').descending).toBe(false);
+  });
+
+  it('starts at the first title again in an order that was read before', async () => {
+    const calls = serveLibrary(server, {
+      browse: () => ({
+        items: titles('Title', 40),
+        total: 40,
+        total_exact: true,
+        window_cursor: 'w',
+      }),
+    });
+    // As in the app, the first order stays in the cache while the other one is shown.
+    setup(undefined, new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await firstRead(calls);
+    await posterShown('Title1');
+    const choose = async (sort: string) => {
+      await focus('browse-sort');
+      await pressKey(KEY.enter);
+      await screen.findByTestId('sort-list');
+      await focus(`lib-dialog-sort-${sort}`);
+      await pressKey(KEY.enter);
+    };
+    const offset = () => screen.getByTestId('grid-track').style.transform;
+    await choose('year');
+    await focus(card('Title1'));
+    for (let i = 0; i < 4; i += 1) await pressKey(KEY.down);
+    expect(offset()).not.toMatch(/\(-?0px\)/);
+    await choose('title');
+    await waitFor(() => expect(offset()).toMatch(/\(-?0px\)/));
+    await posterShown('Title1');
   });
 
   it('keeps the arrow keys inside the list', async () => {
@@ -1125,6 +1156,31 @@ describe('Browse alphabet rail', () => {
     await waitFor(() => expect(screen.queryAllByTestId('card-skeleton').length).toBeGreaterThan(0));
     await posterShown('Title401');
     expect(screen.queryAllByTestId('card-skeleton')).toHaveLength(0);
+  });
+
+  it('reads by position only near the end of the list, never on page by page', async () => {
+    const calls = serveLibrary(server, {
+      ...positioned(600),
+      letters: indexOf(
+        [
+          { letter: 'A', position: 0 },
+          { letter: 'Z', position: 594 },
+        ],
+        600,
+      ),
+    });
+    setup();
+    await firstRead(calls);
+    await waitFor(() => expect(letter('Z')).not.toBeDisabled());
+    await focus('alpha:Z');
+    await pressKey(KEY.enter);
+    await posterShown('Title595');
+    await pressKey(KEY.left);
+    expect(getCurrentFocusKey()).toBe(card('Title595'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(calls.browse.filter((query) => query.has('cursor') && !query.has('seek'))).toEqual([]);
   });
 
   it('is restored with the next visit: the grid shows the same place, by position', async () => {

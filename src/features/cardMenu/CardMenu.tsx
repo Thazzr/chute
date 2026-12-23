@@ -8,16 +8,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, Eye, Heart, Play, Plus, RotateCcw, ThumbsDown, X } from 'lucide-react';
+import { Check, Eye, Heart, Play, Plus, RotateCcw, ThumbsDown, Trash2, X } from 'lucide-react';
 import { focusPlace, type FocusPlace } from '../../app/nav';
 import { ActionNotice } from '../../app/notice';
 import { useT } from '../../i18n';
 import type { StartIntent } from '../../playback/resume';
 import { cardTitle, type CatalogItem } from '../../ui/media';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
-import { useSetUserFlag, useSetWatched } from '../detail/itemActions';
+import { useRemoveFromHistory, useSetUserFlag, useSetWatched } from '../detail/itemActions';
 import { useDismissItem, useUndoDismissal, type Dismissal } from '../home/queries';
-import { cardEntries, removedText, type CardAction, type CardEntry } from './entries';
+import type { PersonalList } from '../lists/lists';
+import { cardEntries, clearsShow, removedText, type CardAction, type CardEntry } from './entries';
 
 /** Opens the player for an item, the way the screen of the card does it. */
 type PlayItem = (item: CatalogItem, intent: StartIntent) => void;
@@ -34,7 +35,7 @@ interface Removed {
 }
 
 const CardMenuContext = createContext<
-  ((item: CatalogItem, play: PlayItem, playable?: boolean) => void) | null
+  ((item: CatalogItem, play: PlayItem, playable?: boolean, list?: PersonalList) => void) | null
 >(null);
 
 function icon(action: CardAction): ReactNode {
@@ -52,6 +53,8 @@ function icon(action: CardAction): ReactNode {
       return action.on ? <Plus {...look} /> : <Check {...look} />;
     case 'remove':
       return <X {...look} />;
+    case 'forget':
+      return <Trash2 {...look} />;
   }
 }
 
@@ -73,12 +76,18 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const undo = useUndoDismissal();
   const [removed, setRemoved] = useState<Removed | null>(null);
+  const removeFromHistory = useRemoveFromHistory();
+  // The card whose removal from the history waits for an answer.
+  const [forgetting, setForgetting] = useState<CatalogItem | null>(null);
 
-  const open = useCallback((item: CatalogItem, play: PlayItem, playable?: boolean) => {
-    const entries = cardEntries(item, playable);
-    // A card that offers nothing (a series without watch data or anything to play) has no menu.
-    if (entries.length > 0) setMenu({ item, play, entries });
-  }, []);
+  const open = useCallback(
+    (item: CatalogItem, play: PlayItem, playable?: boolean, list?: PersonalList) => {
+      const entries = cardEntries(item, playable, list);
+      // A card that offers nothing (a series without watch data or anything to play) has no menu.
+      if (entries.length > 0) setMenu({ item, play, entries });
+    },
+    [],
+  );
 
   const run = (item: CatalogItem, play: PlayItem, action: CardAction) => {
     switch (action.kind) {
@@ -101,6 +110,8 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
           ),
         });
       }
+      case 'forget':
+        return setForgetting(item);
     }
   };
   const choose = (item: CatalogItem, play: PlayItem, action: CardAction) => {
@@ -108,6 +119,10 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
     // One task later the focus is on the card again: Back from the player then lands on it, and the
     // notice about a removed card gives the focus back to its place.
     setTimeout(() => run(item, play, action), 0);
+  };
+  const forget = (item: CatalogItem) => {
+    setForgetting(null);
+    removeFromHistory.mutate(item);
   };
   const undoRemoval = async ({ dismissal, done }: Removed) => {
     // In order: a removal that is still on its way would arrive after its undo. One that failed has
@@ -132,6 +147,29 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
           onClose={() => setMenu(null)}
         />
       ) : null}
+      {forgetting ? (
+        <ChoiceDialog
+          testId="history-remove"
+          label={cardTitle(forgetting)}
+          title={t(clearsShow(forgetting) ? 'history.remove.titleShow' : 'history.remove.title')}
+          description={t(
+            clearsShow(forgetting) ? 'history.remove.bodyShow' : 'history.remove.body',
+          )}
+          choices={[
+            {
+              key: 'history-remove:cancel',
+              label: t('history.remove.cancel'),
+              onSelect: () => setForgetting(null),
+            },
+            {
+              key: 'history-remove:confirm',
+              label: t('history.remove.confirm'),
+              onSelect: () => forget(forgetting),
+            },
+          ]}
+          onClose={() => setForgetting(null)}
+        />
+      ) : null}
       {removed ? (
         <ActionNotice
           key={removed.dismissal.item.content_id}
@@ -148,9 +186,9 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
 
 /**
  * The `onHold` of a screen's cards. It never changes, so the memoised rows and cards that get
- * it are not drawn again; `play` may be a new function on every render.
+ * it are not drawn again; `play` may be a new function on every render. `list` as in `cardEntries`.
  */
-export function useCardMenu(play: PlayItem): OpenMenu {
+export function useCardMenu(play: PlayItem, list?: PersonalList): OpenMenu {
   const open = useContext(CardMenuContext);
   if (!open) throw new Error('A card menu needs a CardMenuProvider');
   const latest = useRef(play);
@@ -158,7 +196,8 @@ export function useCardMenu(play: PlayItem): OpenMenu {
     latest.current = play;
   });
   return useMemo(
-    () => (item, playable) => open(item, (...request) => latest.current(...request), playable),
-    [open],
+    () => (item, playable) =>
+      open(item, (...request) => latest.current(...request), playable, list),
+    [open, list],
   );
 }

@@ -5,6 +5,7 @@ import type { DetailTarget } from '../../features/detail/detailMemory';
 import { HomeScreen } from '../../features/home/HomeScreen';
 import { keepAtOrigin } from '../../ui/media';
 import { LibraryScreen } from '../../features/library/LibraryScreen';
+import { ListsScreen } from '../../features/lists/ListsScreen';
 import type { CollectionTarget, ExploreTarget } from '../../features/library/targets';
 import type { BoxSetTarget } from '../../features/boxset/boxSetMemory';
 import type { PersonTarget } from '../../features/person/personMemory';
@@ -64,11 +65,12 @@ export interface ShellScreenProps {
   offer?: { name: string; onAnswer: (automatic: boolean) => void } | null;
 }
 
-/** Home, the library tabs and Search clip and scroll their own content; the others flow with the page. */
+/** Home, the library tabs, the viewer's lists and Search clip and scroll their own content; the others flow with the page. */
 const CONTENT_CLASS: Partial<Record<TabId, string>> = {
   home: 'shell-content shell-content-home',
   movies: 'shell-content shell-content-library',
   series: 'shell-content shell-content-library',
+  yourStuff: 'shell-content shell-content-library',
   search: 'shell-content shell-content-library',
 };
 
@@ -115,6 +117,8 @@ function TabContent({
           onOpenCollection={onOpenCollection}
         />
       );
+    case 'yourStuff':
+      return <ListsScreen memory={memory.lists} onPlay={onPlay} onOpenDetail={onOpenDetail} />;
     case 'search':
       return (
         <SearchScreen

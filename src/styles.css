@@ -1929,11 +1929,24 @@ html {
   outline: none;
 }
 
-/* In a 1280 px window the five German labels, the clock and the buttons leave no room for the server
-   otherwise. */
+/* In a 1280 px window the six German labels, the clock and the buttons leave the server its mark
+   alone, and that only with less room around and between them all. */
 @media (max-width: 1600px) {
+  .topbar {
+    gap: 16px;
+  }
+
+  .topbar-name {
+    display: none;
+  }
+
+  .tabs,
+  .topbar-end {
+    gap: 4px;
+  }
+
   .tab {
-    padding: 0 16px;
+    padding: 0 9px;
   }
 }
 

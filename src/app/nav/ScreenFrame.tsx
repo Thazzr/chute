@@ -12,6 +12,11 @@ export interface FrameApi {
    * the viewer has acted by then.
    */
   awaitReturn(focusKey: string): void;
+  /**
+   * While the element the viewer came from has not appeared: `standIn` names the one that takes its
+   * place because it is gone, or nothing when it is not known to be.
+   */
+  replaceReturn(standIn: (focusKey: string) => string | undefined): void;
 }
 
 export const FrameContext = createContext<FrameApi | null>(null);
@@ -70,8 +75,8 @@ export function ScreenFrame({
     };
   }, []);
 
-  const api = useMemo<FrameApi>(
-    () => ({
+  const api = useMemo<FrameApi>(() => {
+    const frame: FrameApi = {
       onMounted(key, autoFocus) {
         if (pending.current === key) {
           pending.current = null;
@@ -137,9 +142,16 @@ export function ScreenFrame({
         pending.current = key;
         acted.current = false;
       },
-    }),
-    [frameKey],
-  );
+      replaceReturn(standIn) {
+        const key = pending.current === null ? undefined : standIn(pending.current);
+        if (key === undefined) return;
+        pending.current = key;
+        // It has appeared already; from here on it is the element the viewer came from.
+        frame.onMounted(key, false);
+      },
+    };
+    return frame;
+  }, [frameKey]);
 
   return (
     <FocusGroup focusKey={frameKey} boundary className="screen-frame" data-blocked={blocked}>

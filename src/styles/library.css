@@ -67,11 +67,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   height: 75px;
 }
 
+/* Where the row is too narrow for both, the switch keeps its width and the tools give way. */
 .library-tools {
-  flex: none;
+  min-width: 0;
 }
 
 /* Skeletons and grids fill the body; the grid scrolls inside it with a transform. The viewport
@@ -294,8 +296,27 @@
   transition: transform var(--transition);
 }
 
+.browse-tools .lib-tool {
+  flex: none;
+}
+
+/* The sort is the tool with the long names; a name that does not fit ends in an ellipsis. */
 .browse-tools .lib-tool-sort {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-right: 12px;
+}
+
+.lib-tool-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A 1280 px window has no room for the count beside the views and the buttons. */
+@media (max-width: 1600px) {
+  .browse-count {
+    display: none;
+  }
 }
 
 .browse-tools .btn:focus {

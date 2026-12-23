@@ -179,7 +179,8 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
   await expect(page.getByRole('button', { name: 'Zur Startseite' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('button', { name: 'Für dich', exact: true })).toBeFocused();
-  // Calendar, the magnifier, then the avatar; OK opens its menu, Back closes it.
+  // Calendar, Your Stuff, the magnifier, then the avatar; OK opens its menu, Back closes it.
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -211,7 +212,7 @@ test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewat
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
 
   // The avatar menu: Switch profile, Profile at launch, then Settings.
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();
@@ -275,7 +276,7 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -371,7 +372,7 @@ test('Settings: the Language & Subtitles section sets the subtitle language thro
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -443,7 +444,7 @@ test('Settings: Show marker source writes for the profile, and the intro pill th
   await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({
     timeout: 10_000,
   });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -505,7 +506,7 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
 
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
@@ -604,7 +605,7 @@ test('Settings: the app language comes from the profile, is written at once, sur
 
   const openSettings = async (home: string, menu: RegExp, settings: string) => {
     await expect(page.getByRole('button', { name: home, exact: true })).toBeFocused();
-    for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('button', { name: menu })).toBeFocused();
     await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowDown');
@@ -953,7 +954,7 @@ test('Settings: the Appearance section writes the title art for this TV, then fo
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -1056,7 +1057,7 @@ async function openSettingsFromHome(page: Page, origin: string) {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -1140,7 +1141,7 @@ test('Settings: the Home & Libraries section writes the Home preferences and goe
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -1870,7 +1871,7 @@ const OVERLAYS: Record<string, (page: Page) => Promise<{ opener: Locator; entry:
   },
   'the avatar menu': async (page) => {
     await openHome(page, {});
-    for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
     return {
       opener: page.getByRole('button', { name: /Profilmenü für/ }),
       entry: page.getByRole('menuitem', { name: 'Profil wechseln' }),
@@ -2198,7 +2199,7 @@ test('profiles: picker with a PIN profile, create a kids profile, choose it, ope
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
 
   // A kids profile has no Switch server and no Sign out in the avatar menu.
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Profilmenü für Mia' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();
@@ -2413,7 +2414,7 @@ const serverRow = (page: Page, name: string) => page.locator('button.server', { 
 // its menu: "Switch server" is the fourth item.
 async function openServerListFromShell(page: Page) {
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();
@@ -4136,7 +4137,7 @@ test('a screen taller than the window scrolls the document to the focused elemen
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();
@@ -4178,7 +4179,7 @@ test('Settings: the rows scroll with the focus and back up to the section headin
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -4226,7 +4227,7 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -4268,8 +4269,8 @@ test('search: type with the on-screen keyboard, results with a box set, open a t
   });
 
   // The magnifier follows the last tab; Down from it lands on the keyboard, on "a".
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Deine Inhalte', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Suche', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -4365,7 +4366,7 @@ test('search: the magnifier opens it, Right leads on to the avatar, Back from th
   const home = page.getByRole('button', { name: 'Start', exact: true });
   const magnifier = page.getByRole('button', { name: 'Suche', exact: true });
   const avatar = page.getByRole('button', { name: /Profilmenü für/ });
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await expect(magnifier).toBeFocused();
   await expect(magnifier).not.toHaveAttribute('aria-current');
   await page.keyboard.press('Enter');
@@ -4405,7 +4406,7 @@ test('search: OK on a box set card opens the box set, and Back lands on that car
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('osk-a')).toBeFocused();
@@ -4453,7 +4454,7 @@ test('search: a query wider than the field keeps its end and the caret in view',
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   // "m" is in the second row, sixth column.
@@ -4590,7 +4591,7 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -6335,7 +6336,7 @@ test('floating top bar on Search: nothing of the page lies under the tabs at res
 }) => {
   await openHome(page, { crowded: true });
   await restPointerOnBar(page);
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('search-hint')).toBeVisible();
   await expectBarShown(page, true);
@@ -6605,7 +6606,7 @@ async function openShowNextUp(page: Page, origin: string) {
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -7337,4 +7338,120 @@ test('detail page: the marker of the film on screen sits at the foot of its post
   expect(rects.ringAfterPicture).toBe(true);
   await expect(neighbour.locator('.card-current-ring')).toHaveCount(0);
   await expect(row.locator('.card-current-ring')).toHaveCount(1);
+});
+
+test('Your Stuff: the three lists, a title and back onto its card, one off the watchlist and one off the history, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ lists: true, series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  const view = (name: string) => page.getByRole('tab', { name, exact: true });
+  const card = (name: RegExp) => page.getByTestId('browse').getByRole('button', { name });
+  const count = page.getByTestId('browse-count');
+  /** The types the app can open, which "Alle Medien" asks for. */
+  const openable = {
+    match: 'any',
+    rules: ['movie', 'series', 'season', 'episode'].map((value) => ({
+      field: 'type',
+      op: 'is',
+      value,
+    })),
+  };
+  /** The bodies the server got under a path. */
+  const bodies = (path: string): unknown[] =>
+    seen.filter((entry) => entry.path === path).map((entry) => JSON.parse(entry.body!) as unknown);
+  const lastRead = () => bodies('/api/v2/catalog/query').pop();
+  /** Opens the menu of the focused card with the held OK and goes down to an entry. */
+  const choose = async (name: string) => {
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId('card-menu')).toBeVisible();
+    await page.keyboard.up('Enter');
+    const entries = page.getByTestId('card-menu').getByRole('button');
+    await expect(entries.first()).toBeFocused();
+    const at = (await entries.allTextContents()).indexOf(name);
+    for (let i = 1; i <= at; i += 1) {
+      await press('ArrowDown');
+      await expect(entries.nth(i)).toBeFocused();
+    }
+    await expect(entries.nth(at)).toHaveText(name);
+    await press('Enter');
+  };
+
+  // The sixth tab, last before the magnifier; it opens on the favourites.
+  for (let i = 0; i < 5; i += 1) await press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Deine Inhalte', exact: true })).toBeFocused();
+  await press('Enter');
+  await expect(count).toHaveText('3 Ergebnisse');
+  expect(lastRead()).toEqual({ source: 'favorites', limit: 40, groups: [openable] });
+
+  // A title of the favourites and back onto its card.
+  await press('ArrowDown');
+  await expect(view('Favoriten')).toBeFocused();
+  await press('ArrowDown', 'ArrowRight', 'ArrowRight');
+  await expect(card(/A Show/)).toBeFocused();
+  await press('Enter');
+  await expect(page.getByTestId('detail-title')).toBeVisible();
+  await press('Escape');
+  await expect(card(/A Show/)).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(card(/A Show/)).toBeFocused();
+
+  // The watchlist by title: the first one leaves, and the next has the focus.
+  await press('Escape');
+  await expect(view('Favoriten')).toBeFocused();
+  await press('ArrowRight', 'Enter');
+  await expect(view('Merkliste')).toHaveAttribute('aria-selected', 'true');
+  await expect(count).toHaveText('3 Ergebnisse');
+  await press('ArrowRight', 'ArrowRight');
+  await expect(page.getByRole('button', { name: /^Sortierung/ })).toBeFocused();
+  await press('Enter', 'ArrowDown', 'Enter');
+  await expect(page.getByRole('button', { name: 'Sortierung · Titel' })).toBeFocused();
+  await expect
+    .poll(lastRead)
+    .toEqual({ source: 'watchlist', sort: 'title', order: 'asc', limit: 40, groups: [openable] });
+  // Until the answer is drawn there is no card for Down to land on.
+  await expect(page.getByTestId('browse').locator('.card').first()).toContainText('A Show');
+  await press('ArrowDown');
+  await expect(card(/A Show/)).toBeFocused();
+  await choose('Von der Merkliste entfernen');
+  await expect(card(/A Show/)).toHaveCount(0);
+  await expect(count).toHaveText('2 Ergebnisse');
+  await expect(card(/First Title/)).toBeFocused();
+  await expect(page.getByTestId('notice')).toBeVisible();
+  expect(seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/watchlist/s1')).toBe(true);
+
+  // The history asks first; Back keeps the title, the second button takes it off.
+  await press('Escape', 'ArrowRight', 'Enter');
+  await expect(view('Verlauf')).toHaveAttribute('aria-selected', 'true');
+  await expect(count).toHaveText('3 Ergebnisse');
+  await press('ArrowDown');
+  await expect(card(/A Show/)).toBeFocused();
+  const dialog = page.getByTestId('history-remove');
+  await choose('Aus dem Verlauf entfernen');
+  await expect(dialog).toContainText('Wiedergabedaten der Serie entfernen?');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+  await press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(card(/A Show/)).toBeFocused();
+  await choose('Aus dem Verlauf entfernen');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+  await press('ArrowDown');
+  await expect(dialog.getByRole('button', { name: 'Entfernen' })).toBeFocused();
+  await press('Enter');
+  await expect(card(/A Show/)).toHaveCount(0);
+  await expect(count).toHaveText('2 Ergebnisse');
+  await expect(card(/First Title/)).toBeFocused();
+  await expect(page.getByTestId('notice')).toHaveText('Wiedergabedaten entfernt');
+  expect(bodies('/api/v2/history/remove')).toEqual([
+    { targets: [{ content_id: 's1', scope: 'show' }] },
+  ]);
 });

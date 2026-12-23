@@ -32,6 +32,7 @@ import {
   serveUserActions,
 } from '../test/detailFixtures';
 import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
+import { listed, serveLists } from '../test/listsFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
   allStopped,
@@ -501,7 +502,7 @@ describe('FlowApp', () => {
     signedIn(BASE_URL, 'p1');
     flow();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
-    for (let i = 0; i < 5; i++) await pressKey(KEY.right);
+    for (let i = 0; i < 6; i++) await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await screen.findByTestId('search-keyboard');
     for (const char of 'sag') fireEvent.click(screen.getByTestId(`osk-${char}`));
@@ -1268,6 +1269,55 @@ describe('FlowApp', () => {
       expect(usersAtDrop.filter((users) => users > 0)).toEqual([]);
     },
   );
+
+  it("keeps a profile's own lists, and the view it had open, from the next profile", async () => {
+    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+    const lists = serveLists(server, { favorites: [listed('a')], history: [listed('h')] });
+    signedIn(BASE_URL, 'p1');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider lang="en">
+          <FlowApp
+            launch={{ probe: false, transport: null, server: '' }}
+            registry={registry}
+            device={testDevice}
+            storage={storage}
+          />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const cached = () =>
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .filter((q) => q.queryKey[1] === 'list');
+    const sources = () => lists.reads.map(({ source }) => source);
+    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'History' }));
+    await screen.findByRole('button', { name: /Title h/ });
+    // Another tab and back: the view is still the history.
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Your Stuff' }));
+    expect(await screen.findByRole('tab', { name: 'History' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await waitFor(() => expect(sources()).toEqual(['favorites', 'history', 'history']));
+    expect(cached().length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Sam/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    // The next profile starts at the first view, and nothing of the last one is left.
+    expect(await screen.findByRole('tab', { name: 'Favorites' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await screen.findByRole('button', { name: /Title a/ });
+    expect(cached().map((q) => q.queryKey[4])).toEqual(['p2']);
+  });
 
   it('empties the profile, library and catalog caches when the session ends', async () => {
     serveData();
