@@ -251,6 +251,34 @@ describe('SearchScreen: the keyboard', () => {
     expect(screen.queryByTestId('search-text')).toBeNull();
   });
 
+  /** OK on the focused key, held for `repeats` repeats and released. */
+  async function holdKey(repeats: number) {
+    for (let i = 0; i <= repeats; i += 1) {
+      fireEvent.keyDown(document.activeElement!, { keyCode: KEY.enter, repeat: i > 0 });
+      await sleep(5);
+    }
+    fireEvent.keyUp(document.activeElement!, { keyCode: KEY.enter });
+    await sleep(5);
+  }
+
+  it('deletes one character per repeat while OK is held on Delete, until the key is released or the text is empty', async () => {
+    const { memory } = setup();
+    type('sagas');
+    await focusOn(key('delete'));
+    await holdKey(2);
+    expect(memory.query).toBe('sa');
+    await holdKey(4);
+    expect(memory.query).toBe('');
+    expect(getCurrentFocusKey()).toBe(key('delete'));
+  });
+
+  it('types a letter once, however long OK is held on it', async () => {
+    const { memory } = setup();
+    await focusOn(key('b'));
+    await holdKey(3);
+    expect(memory.query).toBe('b');
+  });
+
   it('moves by index with the arrow keys, without the library searching', async () => {
     setup();
     await focusKeyIs(key('a'));

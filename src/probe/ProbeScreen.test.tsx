@@ -168,6 +168,18 @@ describe('ProbeScreen keys', () => {
     expect(items[1]).toHaveTextContent('ArrowDown (code 40) → down');
   });
 
+  it('lists the repeats of a held OK', () => {
+    renderScreen(() => Promise.resolve(makeReport()));
+    press(13, 'Enter');
+    for (let i = 0; i < 2; i += 1) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Enter', keyCode: 13, repeat: true });
+    }
+    const items = within(screen.getByTestId('key-list')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(
+      Array.from({ length: 3 }, () => 'Enter (code 13) → enter'),
+    );
+  });
+
   it('does not scroll for other keys', () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
     renderScreen(() => Promise.resolve(makeReport()));

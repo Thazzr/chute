@@ -31,7 +31,7 @@ import type { StartIntent } from '../playback/resume';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider, FocusIndexMemory } from '../ui/media';
 import type { Launch } from './launch';
-import { Navigator, useNavigator, type NavApi } from './nav';
+import { KeepOkRepeats, Navigator, useNavigator, type NavApi } from './nav';
 import { NoticeProvider, QuietNotices } from './notice';
 import { ServerRegistry } from './servers';
 import { ShellMemory, ShellScreen } from './shell';
@@ -501,6 +501,7 @@ export function FlowApp({
           <>
             {/* The player has its own bar and notices where the app's would stand. */}
             <QuietNotices />
+            <KeepOkRepeats />
             <PlayerScreen
               contentId={screen.contentId}
               title={screen.title}

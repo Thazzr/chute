@@ -1,4 +1,11 @@
-// OK held down on an element: one press machine for the whole app. An element with an `onHold`
+// OK held down. A remote repeats a held key, and by the first repeat the focus may be on what the
+// press opened, so a repeat of OK activates nothing, on any screen: it is swallowed here, before the
+// library or a focused button sees it. Two let the repeats of their own presses through: a screen that
+// reads them itself (`KeepOkRepeats`: the player), and an element that asks for them (`repeatOk`:
+// the Delete of the search keyboard and of the PIN pad). A text field keeps Enter to itself
+// (`guardTextField` in init.ts runs first).
+//
+// The rest is OK held on an element: one press machine for the whole app. An element with an `onHold`
 // (Focusable.tsx) registers here; the window's listeners look up the focused one (a key) or the one
 // under the cursor (the pointer), so a render or a new handler during the press changes nothing about
 // the press itself.
@@ -8,6 +15,7 @@
 // (1570 ms in another one) with the button still down, `pointerup` and `mouseup` at the release after
 // 3000 ms, and no `click`. So the press is read from the mouse events: the pointer events report an
 // end that is none. A short press ends in the usual `click`, which stays the browser's own.
+import { useLayoutEffect } from 'react';
 import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { getPlatform } from '../../platform';
 import { focusKeyAt } from './pointed';
@@ -33,12 +41,15 @@ let waiting: {
   by: 'key' | 'pointer';
   timer: ReturnType<typeof setTimeout>;
 } | null = null;
-/**
- * The latest press of OK began on a hold target. It outlives `waiting`: the repeats of a press that
- * was held or dropped must not act on whatever has the focus by then. Every press sets it anew and a
- * repeat always follows its press, so the release has nothing to reset.
- */
-let ours = false;
+/** The elements on which a held OK repeats. */
+const repeaters = new Set<string>();
+
+/** The element that had the focus when the latest press began. */
+let pressedOn: string | null = null;
+/** A screen that reads OK's repeats itself is mounted ... */
+let screenRepeats = false;
+/** ... and was when the latest press began: a press from before must act on nothing in it. */
+let pressRepeats = false;
 /**
  * The pointer's latest press became a hold, so the `click` of its release must reach nothing, be it
  * the element or what `onHold` put under the cursor. A desktop browser sends that click, the TV does
@@ -73,12 +84,14 @@ function onKeyDown(e: KeyboardEvent): void {
   const key = getPlatform().mapKey(e);
   if (key !== 'enter' && key !== 'yellow') return;
   const focusKey = getCurrentFocusKey();
-  const target = targets.get(focusKey);
   if (e.repeat) {
-    // A repeat never starts a press: OK pressed on another element that led here is still that one.
-    if (key === 'enter' && (ours || target)) swallow(e);
+    const onElement = pressedOn === focusKey && repeaters.has(focusKey);
+    if (!pressRepeats && !onElement) swallow(e);
     return;
   }
+  pressedOn = focusKey;
+  pressRepeats = screenRepeats;
+  const target = targets.get(focusKey);
   if (key === 'yellow') {
     if (!target) return;
     e.preventDefault();
@@ -89,7 +102,6 @@ function onKeyDown(e: KeyboardEvent): void {
   // A keydown that is not a repeat is a new press, whatever became of the last one: a TV that
   // sent no keyup must not leave OK dead.
   forget();
-  ours = target !== undefined;
   if (!target) return;
   swallow(e);
   wait(focusKey, target, 'key');
@@ -148,9 +160,32 @@ export function startHoldTracking(): () => void {
   };
 }
 
+/**
+ * A screen that reads OK's repeats itself: the player, which steps its subtitle delay with them, and
+ * the probe, which lists them. It gets those of the presses that begin while this is mounted; the OK
+ * that opened the screen stays one press until it is released.
+ */
+export function KeepOkRepeats() {
+  // A layout effect: the repeats end with the screen, before the next key can reach what follows it.
+  useLayoutEffect(() => {
+    screenRepeats = true;
+    return () => {
+      screenRepeats = false;
+      pressRepeats = false;
+    };
+  }, []);
+  return null;
+}
+
 /** The element lost the focus or is gone: its press ends in nothing, neither a tap nor a hold. */
 export function dropHold(focusKey: string): void {
   if (waiting?.focusKey === focusKey) forget();
+}
+
+/** Lets a held OK repeat on the element; returns the function that undoes it. */
+export function registerRepeat(focusKey: string): () => void {
+  repeaters.add(focusKey);
+  return () => void repeaters.delete(focusKey);
 }
 
 /** Makes OK on the element act on release or as a hold; returns the function that undoes it. */

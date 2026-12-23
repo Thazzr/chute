@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Focusable, useWheelSuspended } from '../app/nav';
+import { Focusable, KeepOkRepeats, useWheelSuspended } from '../app/nav';
 import { useT } from '../i18n';
 import { getPlatform, type RemoteKey } from '../platform';
 import {
@@ -68,6 +68,8 @@ export function ProbeScreen({ probe = runProbe }: { probe?: () => Promise<ProbeR
 
   return (
     <main className="platform">
+      {/* The key list shows everything the remote sends. */}
+      <KeepOkRepeats />
       <Header report={report} />
       <Focusable
         focusKey="probe-rerun"

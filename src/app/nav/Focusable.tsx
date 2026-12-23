@@ -9,7 +9,7 @@ import {
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowDirection } from './arrows';
-import { dropHold, registerHold } from './hold';
+import { dropHold, registerHold, registerRepeat } from './hold';
 import { FrameContext } from './ScreenFrame';
 import { getCurrentFocusKey, setFocus, setFocusFromPointer } from './init';
 
@@ -37,6 +37,11 @@ interface HoldOption {
   onHold?: () => void;
 }
 
+interface RepeatOption {
+  /** A held OK clicks the element again with every repeat of the key; anywhere else it clicks once. */
+  repeatOk?: boolean;
+}
+
 /**
  * Joins one element to the spatial navigation: OK clicks it, the Magic Remote pointer and DOM
  * focus move the shared focus state to it, so 5-way keys continue from wherever the pointer is.
@@ -47,7 +52,8 @@ function useNavItem<E extends HTMLElement>({
   disabled,
   onFocused,
   onHold,
-}: ItemOptions & HoldOption) {
+  repeatOk,
+}: ItemOptions & HoldOption & RepeatOption) {
   const frame = useContext(FrameContext);
   const tracker = useContext(FocusTrackerContext);
   const arrow = useContext(ArrowContext);
@@ -87,6 +93,8 @@ function useNavItem<E extends HTMLElement>({
     });
   }, [holdable, focusKey]);
 
+  useEffect(() => (repeatOk ? registerRepeat(focusKey) : undefined), [repeatOk, focusKey]);
+
   // Registered after useFocusable's own effect, so the element is known to the service here.
   useEffect(() => {
     const wantsFocus = Boolean(autoFocus) && !disabled;
@@ -111,7 +119,8 @@ export interface FocusableProps
   extends
     Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'autoFocus' | 'onMouseMove' | 'onFocus'>,
     ItemOptions,
-    HoldOption {}
+    HoldOption,
+    RepeatOption {}
 
 /** A button that takes part in 5-way navigation. */
 export function Focusable({
@@ -120,6 +129,7 @@ export function Focusable({
   disabled,
   onFocused,
   onHold,
+  repeatOk,
   type,
   ...rest
 }: FocusableProps) {
@@ -129,6 +139,7 @@ export function Focusable({
     disabled,
     onFocused,
     onHold,
+    repeatOk,
   });
   return (
     <button

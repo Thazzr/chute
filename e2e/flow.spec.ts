@@ -1778,6 +1778,77 @@ test('Movies: Browse filtered by two content ratings with the remote, then Back 
   await expect(page.getByRole('button', { name: /Fourth Title/ })).toBeFocused();
 });
 
+/** Walks to a control that opens an overlay and returns it with the overlay's first focused entry. */
+const OVERLAYS: Record<string, (page: Page) => Promise<{ opener: Locator; entry: Locator }>> = {
+  'the More menu of a page': async (page) => {
+    await openSecondTitle(page, (await startFakeSilo()).origin);
+    await expect(page.getByTestId('detail-primary')).toBeFocused();
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
+    return {
+      opener: page.getByRole('button', { name: 'Weitere Aktionen' }),
+      entry: page.getByTestId('more-menu').getByRole('button').first(),
+    };
+  },
+  'the avatar menu': async (page) => {
+    await openHome(page, {});
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+    return {
+      opener: page.getByRole('button', { name: /Profilmenü für/ }),
+      entry: page.getByRole('menuitem', { name: 'Profil wechseln' }),
+    };
+  },
+  'the sort list': async (page) => {
+    await openHome(page, {});
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('row-title')).toHaveText(['Empfohlen für dich']);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('browse')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    return {
+      opener: page.getByRole('button', { name: 'Sortierung · Titel' }),
+      entry: page.getByRole('menuitemradio', { name: /^Titel/ }),
+    };
+  },
+  'a choice of the settings': async (page) => {
+    await openSettingsFromHome(
+      page,
+      (await startFakeSilo({ rewatch: true, subtitles: true })).origin,
+    );
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    return {
+      opener: page.getByTestId('settings-bitrate'),
+      entry: page.getByRole('radio', { name: 'Kein Limit' }),
+    };
+  },
+};
+
+for (const [name, walk] of Object.entries(OVERLAYS)) {
+  test(`OK held on the control that opens it presses nothing in ${name}, and a new press does`, async ({
+    page,
+  }) => {
+    const { opener, entry } = await walk(page);
+    await expect(opener).toBeFocused();
+    await page.keyboard.down('Enter');
+    await expect(entry).toBeFocused();
+    // Still down: every further `down` of the same key is a repeat, like the remote's.
+    for (let i = 0; i < 5; i += 1) {
+      await page.keyboard.down('Enter');
+      await page.waitForTimeout(60);
+      await expect(entry).toBeFocused();
+    }
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(100);
+    await expect(entry).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(entry).toHaveCount(0);
+  });
+}
+
 test('Browse: the focus stays on Filter and on Sort after their lists were closed with Back', async ({
   page,
 }) => {

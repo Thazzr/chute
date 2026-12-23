@@ -414,9 +414,11 @@ h3 {
   border-radius: 12px;
 }
 
-/* With a button: the text still lets the pointer through, the button takes it. */
+/* With a button: the text still lets the pointer through, the button takes it. As wide as its
+   content, up to the safe area, so that the text stays on one line beside the button. */
 .notice-action {
   display: flex;
+  max-width: calc(100% - 100px - var(--safe-x));
   gap: 28px;
   align-items: center;
   padding: 12px 12px 12px 28px;

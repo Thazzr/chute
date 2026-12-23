@@ -34,6 +34,7 @@ import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtur
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
   playableDecision,
+  playbackPlan,
   servePlayback,
   terminalDecision,
   watchDetail,
@@ -753,6 +754,185 @@ describe('FlowApp', () => {
       restoreMedia();
     }
   });
+
+  it('leaves the player its held OK: every repeat steps the subtitle delay and toggles play, and none acts on the page that follows', async () => {
+    serveData();
+    const track = {
+      track_id: 'sub:0',
+      combined_index: 0,
+      source: 'embedded',
+      forced: false,
+      default: false,
+      hearing_impaired: false,
+      delivery: 'sidecar',
+      language: 'de',
+    };
+    const calls = servePlayback(server, {
+      start: [
+        playableDecision(
+          playbackPlan({
+            selected_tracks: {
+              audio: { id: 'file:file-1:audio:0', index: 0 },
+              subtitle: { id: 'sub:0', index: 0 },
+            },
+            subtitle: { mode: 'sidecar', inventory: [track] },
+          }),
+        ),
+      ],
+      watch: watchDetail({
+        effective_subtitle_mode: 'always',
+        effective_subtitle_language: 'de',
+        effective_subtitle_track_signature: {
+          source: 'embedded',
+          language: 'de',
+          forced: false,
+          hearing_impaired: false,
+        },
+      }),
+    });
+    serveDetail(server, {
+      item: (id) => itemDetail({ content_id: id, title: `Detail of ${id}`, versions: [] }),
+    });
+    const restoreMedia = installFakeMedia();
+    const key = (keyCode: number, repeat = false) =>
+      act(async () => {
+        fireEvent.keyDown(document.activeElement ?? window, { keyCode, repeat });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const osdFocused = (name: string) =>
+      document.querySelector(`[data-focus-key="${name}"]`)?.getAttribute('data-focused') === 'true';
+    try {
+      signedIn(BASE_URL, 'p1');
+      flow();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+      await screen.findByRole('button', { name: /^Title of/ });
+      await pressKey(KEY.down);
+      await pressKey(KEY.enter);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus());
+      await pressKey(KEY.enter);
+      await screen.findByTestId('player');
+      await waitFor(() => expect(calls.start).toHaveLength(1));
+      const video = document.querySelector('video')!;
+      const state = fakeVideo(video);
+      state.duration = 5400;
+      fireEvent.playing(video);
+
+      // OK with the overlay hidden, then held.
+      const pause = vi.spyOn(video, 'pause');
+      const play = vi.spyOn(video, 'play');
+      const toggles = () => pause.mock.calls.length + play.mock.calls.length;
+      await key(KEY.enter);
+      expect(toggles()).toBe(1);
+      await key(KEY.enter, true);
+      await key(KEY.enter, true);
+      expect(toggles()).toBe(3);
+
+      // The delay's plus in the subtitles menu.
+      for (let i = 0; i < 7 && !osdFocused('subtitles'); i += 1) await key(KEY.right);
+      await key(KEY.enter);
+      await screen.findByTestId('player-menu-subtitles');
+      await waitFor(() => expect(getCurrentFocusKey()).toMatch(/^player-menu-/));
+      await key(KEY.down);
+      await key(KEY.right);
+      await waitFor(() => expect(getCurrentFocusKey()).toBe('player-menu-delay-plus'));
+      await key(KEY.enter);
+      await key(KEY.enter, true);
+      await key(KEY.enter, true);
+      expect(screen.getByTestId('menu-delay-value')).toHaveTextContent('+300 ms');
+
+      // Exit with OK, which stays down: Play has the focus on the page and is not pressed.
+      await key(KEY.back);
+      await waitFor(() => expect(screen.queryByTestId('player-menu-subtitles')).toBeNull());
+      await key(KEY.up);
+      await key(KEY.up);
+      expect(osdFocused('close')).toBe(true);
+      await key(KEY.enter);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus());
+      for (let i = 0; i < 3; i += 1) await key(KEY.enter, true);
+      expect(screen.getByTestId('detail-title')).toBeInTheDocument();
+      expect(screen.queryByTestId('player-loading')).toBeNull();
+      expect(calls.start).toHaveLength(1);
+    } finally {
+      restoreMedia();
+    }
+  });
+
+  it.each([
+    ['the resume prompt', 90],
+    ['no prompt', 0],
+  ])(
+    "OK held on Play opens the player and presses nothing in it (%s); the next press is the player's own",
+    async (_name, position) => {
+      serveData();
+      const calls = servePlayback(server, {
+        watch: watchDetail({ user_data: watchUserData({ position_seconds: position }) }),
+      });
+      // A series whose episodes cannot be read: the page has no watch state to go by, so the player
+      // decides whether to ask.
+      serveDetail(server, {
+        item: (id) =>
+          itemDetail({
+            content_id: id,
+            type: 'series',
+            title: `Detail of ${id}`,
+            versions: [],
+            play_content_id: 'e11',
+          }),
+        seasons: [seasonOf(1)],
+        episodes: () => 'fail',
+      });
+      const restoreMedia = installFakeMedia();
+      const ok = (repeat = false) =>
+        act(async () => {
+          fireEvent.keyDown(document.activeElement ?? window, { keyCode: KEY.enter, repeat });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      const release = () => fireEvent.keyUp(window, { keyCode: KEY.enter });
+      const hold = async () => {
+        for (let i = 0; i < 3; i += 1) await ok(true);
+      };
+      try {
+        signedIn(BASE_URL, 'p1');
+        flow();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+        await screen.findByRole('button', { name: /^Title of/ });
+        await pressKey(KEY.down);
+        await pressKey(KEY.enter);
+        await waitFor(() => expect(screen.getByTestId('detail-primary')).toHaveFocus());
+        await ok();
+        if (position > 0) {
+          await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Resume from 1:30' })).toHaveFocus(),
+          );
+          await hold();
+          expect(screen.getByTestId('resume-prompt')).toBeInTheDocument();
+          expect(calls.start).toHaveLength(0);
+          release();
+          // The press that answers the prompt is one of the player's.
+          await ok();
+        }
+        await screen.findByTestId('player');
+        await waitFor(() => expect(calls.start).toHaveLength(1));
+        const video = document.querySelector('video')!;
+        fakeVideo(video).duration = 5400;
+        fireEvent.playing(video);
+        const pause = vi.spyOn(video, 'pause');
+        const play = vi.spyOn(video, 'play');
+        const toggles = () => pause.mock.calls.length + play.mock.calls.length;
+        if (position === 0) {
+          await hold();
+          expect(toggles()).toBe(0);
+        }
+        release();
+        await ok();
+        await ok(true);
+        await ok(true);
+        expect(toggles()).toBe(3);
+      } finally {
+        restoreMedia();
+      }
+    },
+  );
 
   it('counts an episode that started by itself towards the still-watching gate: the next end screen counts nothing down', async () => {
     // One automatic advance is allowed; the next episode then waits for the viewer.

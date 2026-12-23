@@ -1,9 +1,12 @@
 import { act, fireEvent, render } from '@testing-library/react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatform } from '../../platform';
 import { KEY } from '../../test/keys';
 import {
   Focusable,
+  FocusableInput,
+  KeepOkRepeats,
   destroyNavigation,
   focusFromPointer,
   getCurrentFocusKey,
@@ -213,8 +216,7 @@ describe('OK on an element with onHold', () => {
     down(KEY.enter);
     await pass(0);
     expect(onPlain).toHaveBeenCalledTimes(1);
-    // The new press belongs to "plain", where OK acts on every key-down as it always did.
-    down(KEY.enter, true);
+    down(KEY.enter);
     await pass(0);
     expect(onPlain).toHaveBeenCalledTimes(2);
   });
@@ -511,6 +513,204 @@ describe('OK on an element without onHold', () => {
     up(KEY.enter);
     expect(onPlain).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('the repeats of OK', () => {
+  /** A button that opens a dialog, whose first entry takes the focus. */
+  function Opener({ onEntry }: { onEntry: () => void }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <main>
+        <Focusable focusKey="opener" autoFocus onClick={() => setOpen(true)}>
+          open
+        </Focusable>
+        {open ? (
+          <div role="dialog">
+            <Focusable focusKey="entry" autoFocus onClick={onEntry}>
+              entry
+            </Focusable>
+          </div>
+        ) : null}
+      </main>
+    );
+  }
+
+  /** Presses OK on the opener, and the focus is on the entry of the dialog. */
+  async function openWithOk(kept = false) {
+    vi.useFakeTimers();
+    const onEntry = vi.fn();
+    const ui = (keeps: boolean) => (
+      <>
+        {keeps ? <KeepOkRepeats /> : null}
+        <Opener onEntry={onEntry} />
+      </>
+    );
+    const view = render(ui(kept));
+    await pass(50);
+    down(KEY.enter);
+    await pass(50);
+    expect(getCurrentFocusKey()).toBe('entry');
+    return { onEntry, keep: (keeps: boolean) => view.rerender(ui(keeps)) };
+  }
+
+  it('do not press the first entry of the dialog the press has opened; a new press does', async () => {
+    const { onEntry } = await openWithOk();
+    for (let i = 0; i < 5; i += 1) {
+      // Cancelled, so the browser does not click the focused button by itself either.
+      expect(down(KEY.enter, true)).toBe(false);
+      await pass(50);
+    }
+    expect(onEntry).not.toHaveBeenCalled();
+    up(KEY.enter);
+    await pass(50);
+    expect(onEntry).not.toHaveBeenCalled();
+    down(KEY.enter);
+    await pass(50);
+    expect(onEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('do not press the element again that has the focus; a new press does', async () => {
+    const { onPlain } = await setup();
+    await act(() => setFocus('plain'));
+    down(KEY.enter);
+    for (let i = 0; i < 5; i += 1) {
+      await pass(50);
+      expect(down(KEY.enter, true)).toBe(false);
+    }
+    expect(onPlain).toHaveBeenCalledTimes(1);
+    up(KEY.enter);
+    down(KEY.enter);
+    await pass(50);
+    expect(onPlain).toHaveBeenCalledTimes(2);
+  });
+
+  it('are left to a text field', async () => {
+    vi.useFakeTimers();
+    render(<FocusableInput focusKey="field" autoFocus aria-label="field" />);
+    await pass(50);
+    expect(document.activeElement).toBeInstanceOf(HTMLInputElement);
+    // Not cancelled: the field does with it what the browser does there.
+    expect(down(KEY.enter, true)).toBe(true);
+  });
+
+  it('press what has the focus while a screen keeps them, and no longer once that is gone', async () => {
+    const { onEntry, keep } = await openWithOk(true);
+    down(KEY.enter, true);
+    await pass(50);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(onEntry).toHaveBeenCalledTimes(2);
+    keep(false);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(onEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('end in the commit in which the screen that keeps them goes', async () => {
+    vi.useFakeTimers();
+    const onClick = vi.fn();
+    /** The next screen, which a repeat reaches before anything can run after the commit. */
+    function RepeatAtOnce() {
+      useLayoutEffect(() => void down(KEY.enter, true), []);
+      return null;
+    }
+    const ui = (gone: boolean) => (
+      <>
+        {gone ? <RepeatAtOnce /> : <KeepOkRepeats />}
+        <Focusable focusKey="button" autoFocus onClick={onClick}>
+          button
+        </Focusable>
+      </>
+    );
+    const view = render(ui(false));
+    await pass(50);
+    down(KEY.enter);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(onClick).toHaveBeenCalledTimes(2);
+    view.rerender(ui(true));
+    await pass(50);
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('of a press from before press nothing on a screen that keeps them; those of the next press do', async () => {
+    const { onEntry, keep } = await openWithOk();
+    keep(true);
+    expect(down(KEY.enter, true)).toBe(false);
+    await pass(50);
+    expect(onEntry).not.toHaveBeenCalled();
+    up(KEY.enter);
+    down(KEY.enter);
+    await pass(50);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(onEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('press nothing on a second screen that keeps them when the first one goes during the press', async () => {
+    const { onEntry, keep } = await openWithOk(true);
+    keep(false);
+    keep(true);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(onEntry).not.toHaveBeenCalled();
+  });
+
+  /** "again" repeats and has the focus; "plain" and "too" beside it, of which only "too" repeats. */
+  async function repeating() {
+    vi.useFakeTimers();
+    const clicks: string[] = [];
+    const ui = (repeatOk: boolean) => (
+      <main>
+        <Focusable
+          focusKey="again"
+          autoFocus
+          repeatOk={repeatOk}
+          onClick={() => clicks.push('again')}
+        >
+          again
+        </Focusable>
+        <Focusable focusKey="plain" onClick={() => clicks.push('plain')}>
+          plain
+        </Focusable>
+        <Focusable focusKey="too" repeatOk onClick={() => clicks.push('too')}>
+          too
+        </Focusable>
+      </main>
+    );
+    const view = render(ui(true));
+    await pass(50);
+    return { clicks, view, repeats: (on: boolean) => view.rerender(ui(on)) };
+  }
+
+  it('click an element that asks for them, until it does no more', async () => {
+    const { clicks, repeats } = await repeating();
+    down(KEY.enter);
+    for (let i = 0; i < 2; i += 1) {
+      await pass(50);
+      down(KEY.enter, true);
+    }
+    await pass(50);
+    expect(clicks).toEqual(['again', 'again', 'again']);
+    repeats(false);
+    down(KEY.enter, true);
+    await pass(50);
+    expect(clicks).toHaveLength(3);
+  });
+
+  it.each(['plain', 'too'])(
+    'press nothing once the pointer has moved the focus on (to "%s")',
+    async (next) => {
+      const { clicks, view } = await repeating();
+      down(KEY.enter);
+      fireEvent.mouseMove(view.getByText(next));
+      await pass(50);
+      expect(getCurrentFocusKey()).toBe(next);
+      down(KEY.enter, true);
+      await pass(50);
+      expect(clicks).toEqual(['again']);
+    },
+  );
 });
 
 describe('stopping the navigation', () => {

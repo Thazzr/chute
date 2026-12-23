@@ -304,6 +304,74 @@ for (const size of [
   });
 }
 
+/** Where a notice with a button lies, how many lines its text has, and how high it is with one. */
+const actionNoticeBox = (notice: Locator) =>
+  notice.evaluate((el) => {
+    const { left, right, height } = el.getBoundingClientRect();
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el.querySelector('p')!);
+    const rects: { top: number }[] = Array.from(range.getClientRects());
+    const style = el.ownerDocument.defaultView!.getComputedStyle(el);
+    const frame = [
+      style.paddingTop,
+      style.paddingBottom,
+      style.borderTopWidth,
+      style.borderBottomWidth,
+    ].reduce((sum: number, value: string) => sum + parseFloat(value), 0);
+    const button = el.querySelector('button')!.getBoundingClientRect().height;
+    return {
+      left,
+      right,
+      height,
+      lines: new Set(rects.map((rect) => rect.top)).size,
+      oneLine: button + frame,
+    };
+  });
+
+for (const size of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+]) {
+  test(`the notice with Undo keeps its longest text on one line inside the safe area, at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const { origin } = await startFakeSilo({ rewatch: true, cardStates: true });
+    await page.goto(`${distIndexUrl}?server=${origin}`);
+    await expect(page.getByLabel('Serveradresse')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    // An episode takes its show out of both rows, which is what the longest text says.
+    const card = page.getByRole('button', { name: /A Show/ });
+    await card.waitFor({ timeout: 10_000 });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await expect(card).toBeFocused();
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId('card-menu')).toBeVisible();
+    await page.keyboard.up('Enter');
+    await page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' }).focus();
+    await page.keyboard.press('Enter');
+    const notice = page.getByTestId('notice');
+    await expect(notice.locator('p')).toHaveText(
+      'Aus „Weiterschauen“ und „Nächste Folgen“ entfernt',
+    );
+    const expectOneLine = async () => {
+      const box = await actionNoticeBox(notice);
+      expect(box.lines).toBe(1);
+      expect(box.height).toBeCloseTo(box.oneLine, 1);
+      expect(box.left).toBeGreaterThanOrEqual(size.width * 0.05);
+      expect(box.right).toBeLessThanOrEqual(size.width * 0.95);
+      return box.right - box.left;
+    };
+    await expectOneLine();
+    // That text ends a few pixels short of the 1000 px a plain notice may have. A slightly longer
+    // one, as another title or font would make it, needs more and still fits the safe area.
+    await notice.locator('p').evaluate((el) => el.append(' jetzt'));
+    expect(await expectOneLine()).toBeGreaterThan(1000);
+  });
+}
+
 const removalWrites = (seen: { method: string; path: string }[]) =>
   seen.filter((e) => e.path.includes('/dismissals/')).map((e) => e.method);
 
@@ -343,8 +411,12 @@ test('the play disc is a round target of at least 75 px in the middle of the pic
 
   // A poster is the narrowest card.
   const card = page.locator('.card-poster:focus');
+  // Waits until the card stands still, and leaves the pointer in its middle, on the disc, which grows.
+  // Off the card the disc goes; the one that comes back has not been under the cursor.
   await card.hover({ trial: true });
   const art = (await card.locator('.card-art').boundingBox())!;
+  await page.mouse.move(art.x + 12, art.y - 30);
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
   await page.mouse.move(art.x + 12, art.y + 40);
   await page.mouse.move(art.x + 16, art.y + 44, { steps: 3 });
   const disc = card.getByTestId('card-play');

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { BASE_URL, account, problem } from '../../test/apiFixtures';
 import { profile, profileCollection } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import { ProfilesScreen } from './ProfilesScreen';
 
 const server = setupServer();
@@ -283,6 +284,33 @@ describe('PIN entry', () => {
     typeDigits('3');
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(bodies).toEqual([{ pin: '123' }]));
+  });
+
+  it('deletes one digit per repeat while OK is held on Delete, and takes a held digit once', async () => {
+    listProfiles(two);
+    setup();
+    await openPin();
+    const dots = () => screen.getByTestId('pin-dots').textContent;
+    /** OK on the key, held for `repeats` repeats and released. */
+    const hold = async (id: string, repeats: number) => {
+      await act(async () => void (await setFocus(`pin-${id}`)));
+      for (let i = 0; i <= repeats; i += 1) {
+        await act(async () => {
+          fireEvent.keyDown(document.activeElement!, { keyCode: KEY.enter, repeat: i > 0 });
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        });
+      }
+      fireEvent.keyUp(document.activeElement!, { keyCode: KEY.enter });
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+    };
+    await hold('7', 3);
+    expect(dots()).toBe('•');
+    typeDigits('1234');
+    await hold('delete', 2);
+    expect(dots()).toBe('••');
+    await hold('delete', 4);
+    expect(dots()).toBe('–');
+    expect(getCurrentFocusKey()).toBe('pin-delete');
   });
 
   it('shows the Delete key as a backspace icon, named by aria-label, without text', async () => {

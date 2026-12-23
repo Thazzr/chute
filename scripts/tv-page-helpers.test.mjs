@@ -21,11 +21,12 @@ function watchKeys(onDown) {
     seen.push(`${e.type} ${e.keyCode}${e.repeat ? ' repeat' : ''}`);
     if (e.type === 'keydown') onDown?.(e.keyCode);
   };
-  window.addEventListener('keydown', listener);
-  window.addEventListener('keyup', listener);
+  // In the capture phase: the app's navigation lets no repeat of OK through to the bubble phase.
+  window.addEventListener('keydown', listener, true);
+  window.addEventListener('keyup', listener, true);
   cleanups.push(() => {
-    window.removeEventListener('keydown', listener);
-    window.removeEventListener('keyup', listener);
+    window.removeEventListener('keydown', listener, true);
+    window.removeEventListener('keyup', listener, true);
   });
   return seen;
 }

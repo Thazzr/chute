@@ -50,7 +50,7 @@ export interface FakeOptions {
    */
   rejectProfileTokenOnce?: boolean;
   /**
-   * Home's movies carry the profile's state and what removing them from Continue Watching needs, and
+   * Home's movies (and the `rewatch` episode) carry the profile's state and what removing them from Continue Watching needs, and
    * the server remembers which of them were marked watched or removed.
    */
   cardStates?: boolean;
@@ -1671,6 +1671,9 @@ export async function startFakeSilo(
                           position_seconds: 600,
                           duration_seconds: 2700,
                           item_source: 'in_progress',
+                          ...(options.cardStates
+                            ? { progress_updated_at: '2026-01-01T03:04:05.000Z' }
+                            : {}),
                         },
                       ]
                     : []),

@@ -28,9 +28,14 @@ const settle = (ms = 20) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** Longer than the navigation library waits before it restores a focus it believes lost. */
 const RESTORE = 400;
 
-function press(keyCode: number, options: { repeat?: boolean } = {}) {
-  act(() => void fireEvent.keyDown(document.activeElement ?? window, { keyCode, ...options }));
-  return settle();
+/** False when the browser's own action was cancelled. */
+async function press(keyCode: number, options: { repeat?: boolean } = {}) {
+  let left = true;
+  act(() => {
+    left = fireEvent.keyDown(document.activeElement ?? window, { keyCode, ...options });
+  });
+  await settle();
+  return left;
 }
 async function tap(keyCode: number) {
   await press(keyCode);
@@ -297,7 +302,7 @@ describe('a held key', () => {
     gone();
     for (let i = 0; i < 4; i += 1) {
       await settle(100);
-      await press(key, { repeat: true });
+      expect(await press(key, { repeat: true })).toBe(false);
     }
     expect(screen.queryByTestId('exit-dialog')).toBeNull();
     expect(screen.getByText('c3')).toHaveFocus();

@@ -59,18 +59,22 @@ export function ActionNotice({
   useEffect(() => {
     let open = true;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!CLOSING_KEYS.has(getPlatform().mapKey(e))) return;
       if (!e.repeat) {
-        if (!open) window.removeEventListener('keydown', onKeyDown, true);
-        if (!open || !CLOSING_KEYS.has(getPlatform().mapKey(e))) return;
+        if (!open) {
+          window.removeEventListener('keydown', onKeyDown, true);
+          return;
+        }
         latest.current();
       }
-      // A repeat belongs to a press from before: the OK that chose the menu's entry must not press
-      // the button too, and the press that closed the notice must not go on to move the focus.
+      // A repeat belongs to a press from before: the one that closed the notice must not go on to
+      // move the focus. (OK's repeats reach nothing anyway, see nav/hold.ts.)
       e.stopPropagation();
       e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown, true);
-    // The listener outlives the notice until the next press, for the repeats of the one that closed it.
+    // The listener outlives the notice until the next press of such a key, for the repeats of the one
+    // that closed it.
     return () => {
       open = false;
     };

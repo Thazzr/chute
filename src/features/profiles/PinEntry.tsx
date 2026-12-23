@@ -117,6 +117,8 @@ export function PinEntry({
                 focusKey={`pin-${key}`}
                 className="pad-key"
                 aria-label={t('pin.delete')}
+                // Held, it clears the entry digit by digit.
+                repeatOk
                 onClick={() => setPin((p) => p.slice(0, -1))}
               >
                 <BackspaceIcon />

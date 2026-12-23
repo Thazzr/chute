@@ -37,6 +37,8 @@ const Key = memo(function Key({ spec, onPress, onFocused }: KeyProps) {
       data-testid={`osk-${spec.id}`}
       onClick={() => onPress(spec)}
       onFocused={() => onFocused(spec)}
+      // Held, it clears the text character by character.
+      repeatOk={spec.kind === 'delete'}
     >
       {spec.kind === 'delete' ? <BackspaceIcon /> : null}
       {words ?? spec.id}
