@@ -27,6 +27,12 @@
 // own kind (`AuditResult.leftDialog`), on every screen, with or without a scope. A key that closes
 // the dialog leaves none open and is fine.
 //
+// After the walk, Back is pressed once in every overlay (a dialog or a menu) the focus was in, and the
+// focus has to stay where that put it (`AuditResult.unsettled`): the same element once the navigation
+// library's delayed restore is over, and one the arrow keys still move away from. Back is tried in
+// overlays only, because elsewhere it leaves the screen, and once per overlay, because OK is never
+// pressed here and the overlay therefore has one opener.
+//
 // Alongside, a report-only direction check (it never fails a test): dead directions next to an
 // element, skipped nearer neighbours and moves whose reverse does not return.
 //
@@ -44,6 +50,11 @@ const CARDS_EXPANDED = 4;
 const RUN_LIMIT = 60;
 /** The audit of one screen fails when it needs more key presses than this (a runaway walk). */
 const PRESS_LIMIT = 1200;
+/**
+ * How long the focus is watched after Back closed an overlay. The navigation library restores a focus
+ * it believes lost 300 ms after the element went; this is past it.
+ */
+const RESTORE_WAIT_MS = 400;
 /** The longest known key path the walk takes from where it stands before it hovers or reloads. */
 const PATH_LIMIT = 6;
 
@@ -95,6 +106,8 @@ export interface AuditItem {
 
 /** An element as the reports print it. */
 export const describeItem = (item: AuditItem) => `${item.role} "${item.name}"`;
+/** The focus as the reports print it. */
+const describeFocus = (item: AuditItem | null) => (item ? describeItem(item) : 'nothing visible');
 
 /** One finding of the report-only direction check. */
 export interface DirectionFinding {
@@ -111,6 +124,8 @@ interface Observation {
   nothingFocused: boolean;
   /** A modal dialog is open and the focused element is not inside it. */
   outsideDialog: boolean;
+  /** The innermost dialog or menu that holds the focus, by its test id or name; null outside one. */
+  overlay: string | null;
   items: AuditItem[];
 }
 
@@ -208,11 +223,13 @@ const OBSERVE = `(async (args) => {
   const modals = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) =>
     el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
   );
+  const overlay = active && active.closest('[role="dialog"], [role="menu"]');
   const nothingFocused = !active || active === document.body;
   return {
     focus: (activeUsable && byElement.get(active)) || null,
     nothingFocused,
     outsideDialog: !nothingFocused && modals.length > 0 && !modals.some((el) => el.contains(active)),
+    overlay: overlay ? overlay.getAttribute('data-testid') || nameOf(overlay) : null,
     items,
   };
 })`;
@@ -246,6 +263,14 @@ const FOCUS = `(async (args) => {
   return document.activeElement === el;
 })`;
 
+// Runs in the page: takes the focus off the focused element and gives it back, so that the app hears of
+// it and its navigation stands on that element again.
+const REFOCUS = `(() => {
+  const el = document.activeElement;
+  el.blur();
+  el.focus({ preventScroll: true });
+})()`;
+
 export interface Screen {
   name: string;
   /** Selector of the dialog or panel the screen is; elements outside it are not part of it. */
@@ -269,6 +294,12 @@ export interface AuditResult {
   left: string[];
   /** Key presses after which a modal dialog was open and the focus was outside it. */
   leftDialog: string[];
+  /** Overlays after whose close by Back the focus did not stay, or no arrow key moved it any more. */
+  unsettled: string[];
+  /** How many overlays were closed by Back to see that. */
+  closed: number;
+  /** Overlays the check could not finish: not reached again, or no arrow key leads off the opener. */
+  unprobed: number;
   /** Report-only: where the keys do not do what the layout suggests. */
   directions: DirectionFinding[];
 }
@@ -286,10 +317,9 @@ interface Node {
 
 export async function auditScreen(page: Page, screen: Screen): Promise<AuditResult> {
   const settleMs = 30;
-  const observe = async (): Promise<Observation> =>
-    (await page.evaluate(
-      `(${OBSERVE})(${JSON.stringify({ scope: screen.scope ?? null, settleMs })})`,
-    )) as Observation;
+  const observeIn = async (scope: string | null): Promise<Observation> =>
+    (await page.evaluate(`(${OBSERVE})(${JSON.stringify({ scope, settleMs })})`)) as Observation;
+  const observe = () => observeIn(screen.scope ?? null);
 
   const seen = new Map<string, AuditItem>();
   const reached = new Set<string>();
@@ -302,6 +332,11 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
   const lost: string[] = [];
   const left: string[] = [];
   const leftDialog: string[] = [];
+  /** The first node the walk met in each overlay. */
+  const overlays = new Map<string, Node>();
+  const unsettled: string[] = [];
+  let closed = 0;
+  let unprobed = 0;
   let current: string | null = null;
 
   const directions: DirectionFinding[] = [];
@@ -401,6 +436,8 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     };
     nodes.set(id, node);
     stack.push(node);
+    const overlay = last?.overlay;
+    if (overlay && !overlays.has(overlay)) overlays.set(overlay, node);
     return node;
   };
 
@@ -489,6 +526,51 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     }
   };
 
+  /** Presses the arrow keys in turn until one moves the focus off `id`. */
+  const arrowMoves = async (id: string): Promise<boolean> => {
+    for (const key of ARROWS) {
+      presses += 1;
+      await page.keyboard.press(key);
+      if ((await observeIn(null)).focus?.id !== id) return true;
+    }
+    return false;
+  };
+
+  /**
+   * Closes the overlay `node` is in with Back and checks that the focus stays where that put it. It
+   * looks at the whole page (the overlay may be the screen's scope), so nothing it sees counts for
+   * the walk.
+   */
+  const checkClose = async (node: Node) => {
+    if (!(await goTo(node))) {
+      unprobed += 1;
+      return;
+    }
+    const before = await observeIn(null);
+    presses += 1;
+    await page.keyboard.press('Escape');
+    // Wherever the focus is now, the walk has to find its own way back.
+    current = null;
+    const early = await observeIn(null);
+    if (early.focus?.id === before.focus?.id) return;
+    closed += 1;
+    await page.waitForTimeout(RESTORE_WAIT_MS);
+    const late = await observeIn(null);
+    const keys = [...node.path, 'Back'].join(', ');
+    const at = `from ${describeItem(node.item)} (keys: ${keys}) the focus was on ${describeFocus(early.focus)}`;
+    if (!late.focus || late.focus.id !== early.focus?.id) {
+      unsettled.push(`${at} and went to ${describeFocus(late.focus)}`);
+      return;
+    }
+    if (await arrowMoves(late.focus.id)) return;
+    // Dead keys, or an element no key leads away from: they were dead when they work once the focus
+    // has been set again.
+    await page.evaluate(REFOCUS);
+    if (await arrowMoves(late.focus.id)) {
+      unsettled.push(`${at}, and no arrow key moved the focus until it was set again`);
+    } else unprobed += 1;
+  };
+
   const next = (node: Node): Arrow | undefined => ARROWS.find((key) => !node.tried.has(key));
   const expandable = (node: Node): boolean => node.failures < 2 && next(node) !== undefined;
 
@@ -541,6 +623,8 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     discover(id, node, key);
   }
 
+  for (const node of overlays.values()) await checkClose(node);
+
   // A screen with one interactive element has nowhere to arrive from.
   if (seen.size === 1) for (const id of seen.keys()) reached.add(id);
 
@@ -584,6 +668,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     lost: [...new Set(lost)],
     left: [...new Set(left)],
     leftDialog: [...new Set(leftDialog)],
+    unsettled,
+    closed,
+    unprobed,
     directions,
   };
 }
@@ -602,16 +689,18 @@ export interface KnownGap {
  */
 export function auditFailures(
   screen: string,
-  result: Pick<AuditResult, 'unreached' | 'lost' | 'leftDialog'>,
+  result: Pick<AuditResult, 'unreached' | 'lost' | 'leftDialog' | 'unsettled'>,
   knownGaps: readonly KnownGap[],
 ): { unexpected: string[]; fixed: string[] } {
   const gaps = knownGaps.filter((gap) => gap.screen === screen).map((gap) => gap.element);
   // A key press that leaves nothing focused is a gap of its own kind (no key works from there), and
-  // so is one that moves the focus behind a modal dialog that stays open.
+  // so are one that moves the focus behind a modal dialog that stays open and a focus that does not
+  // stay where closing an overlay put it.
   const found = [
     ...result.unreached.map(describeItem),
     ...result.lost.map((press) => `focus lost: ${press}`),
     ...result.leftDialog.map((press) => `focus left the open dialog: ${press}`),
+    ...result.unsettled.map((close) => `focus did not settle on "${screen}": ${close}`),
   ];
   return {
     unexpected: found.filter((entry) => !gaps.includes(entry)),
