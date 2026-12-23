@@ -1,11 +1,17 @@
 import { createContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { FocusGroup } from './FocusGroup';
 import { NAV_KEYS, doesFocusableExist, getCurrentFocusKey, isInside, setFocus } from './init';
+import { focusIsLent } from './lentFocus';
 
 /** What a focusable element tells the screen it sits in. */
 export interface FrameApi {
   onMounted(focusKey: string, autoFocus: boolean): void;
   onUnmounted(focusKey: string): void;
+  /**
+   * The element with this key has left, and may come back: it gets the focus when it does, unless
+   * the viewer has acted by then.
+   */
+  awaitReturn(focusKey: string): void;
 }
 
 export const FrameContext = createContext<FrameApi | null>(null);
@@ -90,6 +96,8 @@ export function ScreenFrame({
         }
         if (autoFocus) {
           if (claim.current?.kind === 'strong') return;
+          // Whoever has the focus on loan gives it back to its place, not to what appears meanwhile.
+          if (focusIsLent()) return;
           // A late autofocus upgrades a plain claim only while the focus is not elsewhere on the
           // screen: once the viewer moved, or a dialog of the screen took the focus, it stays
           // there. Focus outside the screen (the menu that opened it) is no such choice.
@@ -124,6 +132,10 @@ export function ScreenFrame({
         // run again, and the second run must find the target as the first one did.
         if (restored.current === key) pending.current = key;
         if (claim.current?.key === key) claim.current = null;
+      },
+      awaitReturn(key) {
+        pending.current = key;
+        acted.current = false;
       },
     }),
     [frameKey],

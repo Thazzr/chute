@@ -25,7 +25,8 @@ export interface FocusGroupProps extends HTMLAttributes<HTMLDivElement> {
    * root element, and the reachability audit (e2e/audit.ts) fails on an arrow key that leaves it: a
    * modal dialog with `aria-modal="true"`, any other overlay with `data-focus-trap`. Those are the
    * menus: `aria-modal` is not valid on `role="menu"`, and the player's menus are dialogs that are
-   * not modal (Left and Right close them and go on to the next button).
+   * not modal (Left and Right close them and go on to the next button), and the notice with a
+   * button (src/app/notice), which every arrow key closes.
    */
   boundary?: boolean;
   /** Focus another child when the focused one disappears; off for dialogs that restore it themselves. */

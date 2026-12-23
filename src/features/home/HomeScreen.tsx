@@ -117,8 +117,10 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
     null,
   );
   // Whether the focus is on something in the rows (not in the hero or above it).
-  const [inRows, setInRows] = useState(false);
-  const focusWithin = useKeyFocusWithin(setInRows);
+  const [focusInRows, setFocusInRows] = useState(false);
+  const focusWithin = useKeyFocusWithin(setFocusInRows);
+  // The last row can go while the focus is on loan from it (nav/lentFocus.ts): nobody is there then.
+  const inRows = focusInRows && rows.length > 0;
   // The stage moves up while the focus is in the rows, so the top bar leaves with it.
   useBarAway(inRows);
   // The rows that have cards; the others are an empty strip of the same height.

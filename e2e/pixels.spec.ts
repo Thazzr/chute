@@ -83,14 +83,8 @@ const drawnOnTop = (notice: Locator) =>
     return hit === el;
   });
 
-/**
- * Raises a notice on the page of "First Title", opened from Home's second row, and goes Back to
- * its card. The page's clock stands still from the notice on: it stays for as long as a test needs.
- */
-async function noticeOverHome(page: Page) {
-  await page.clock.install();
-  const { origin } = await startFakeSilo({ tall: true });
-  // Of the row's titles the fake server has no page: they get the one of "Second Title".
+/** Of the second row's titles the fake server has no page: they get the one of "Second Title". */
+async function serveRowTitles(page: Page) {
   for (const [id, title] of [
     ['m1', 'First Title'],
     ['m3', 'Third Title'],
@@ -102,6 +96,16 @@ async function noticeOverHome(page: Page) {
       await route.fulfill({ response, json: { ...item, content_id: id, title } });
     });
   }
+}
+
+/**
+ * Raises a notice on the page of "First Title", opened from Home's second row, and goes Back to
+ * its card. The page's clock stands still from the notice on: it stays for as long as a test needs.
+ */
+async function noticeOverHome(page: Page) {
+  await page.clock.install();
+  const { origin } = await startFakeSilo({ tall: true });
+  await serveRowTitles(page);
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -250,6 +254,76 @@ test('the pointer goes through a notice: a click on it opens the card that lies 
   // The page of the title loads in real time again.
   await page.clock.resume();
   await expect(page.getByTestId('detail-title')).toHaveText('Third Title');
+});
+
+/** Home at the given window, just after "Second Title" was removed with its menu. */
+async function removedFromHome(page: Page) {
+  const { origin, seen } = await startFakeSilo({ tall: true, cardStates: true });
+  await serveRowTitles(page);
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const card = page
+    .getByTestId('row-continue_watching')
+    .getByRole('button', { name: /Second Title/ });
+  await card.waitFor({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await expect(card).toBeFocused();
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId('card-menu')).toBeVisible();
+  await page.keyboard.up('Enter');
+  await page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' }).focus();
+  await page.keyboard.press('Enter');
+  const undo = page.getByRole('button', { name: 'Rückgängig' });
+  await expect(undo).toBeFocused();
+  await expect(card).toHaveCount(0);
+  return { undo, card, seen };
+}
+
+for (const size of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+]) {
+  test(`the notice with Undo stands where a plain one does, its button is a full target, and the page stays on its rows, at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const { undo } = await removedFromHome(page);
+    const { left, bottom } = await noticeBox(page.getByTestId('notice'));
+    expect({ left, bottom }).toEqual({ left: 100, bottom: size.height - 54 });
+    const button = await undo.evaluate((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      const { fontSize } = el.ownerDocument.defaultView!.getComputedStyle(el);
+      return { width, height, font: parseFloat(fontSize) };
+    });
+    expect(button.width).toBeGreaterThanOrEqual(75);
+    expect(button.height).toBeGreaterThanOrEqual(75);
+    expect(button.font).toBeGreaterThanOrEqual(20);
+    await expect(page.locator('.home-stage')).toHaveAttribute('data-rows', 'true');
+  });
+}
+
+const removalWrites = (seen: { method: string; path: string }[]) =>
+  seen.filter((e) => e.path.includes('/dismissals/')).map((e) => e.method);
+
+test('a click on the text of the notice with Undo opens the card that lies under it, and the notice goes with the page', async ({
+  page,
+}) => {
+  const { seen } = await removedFromHome(page);
+  const text = (await page.getByTestId('notice').getByText('entfernt').boundingBox())!;
+  await page.mouse.click(text.x + text.width / 2, text.y + text.height / 2);
+  await expect(page.getByTestId('detail-title')).toBeVisible();
+  await expect(page.getByTestId('notice')).toHaveCount(0);
+  expect(removalWrites(seen)).toEqual(['PUT']);
+});
+
+test('a click on the button of the notice with Undo brings the card back', async ({ page }) => {
+  const { undo, card, seen } = await removedFromHome(page);
+  await undo.click();
+  await expect(page.getByTestId('notice')).toHaveCount(0);
+  await expect(card).toBeFocused();
+  expect(removalWrites(seen)).toEqual(['PUT', 'DELETE']);
 });
 
 test('the play disc is a round target of at least 75 px in the middle of the picture, and grows under the cursor', async ({

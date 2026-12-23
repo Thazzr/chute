@@ -6,9 +6,22 @@
 // to the opener. The library takes the group for the one that holds the focus and schedules a
 // restore on the group above, which lands on that group's preferred child, or on the group itself,
 // a moment later: the focus left the opener by itself.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { enterNearest, groupsAround } from './groups';
 import { cancelFocusRestore, doesFocusableExist, getCurrentFocusKey, setFocus } from './init';
+import { lendFocus } from './lentFocus';
+import { FrameContext } from './ScreenFrame';
+
+/** Where the focus is: the element, and the groups around it for when it is gone. */
+export interface FocusPlace {
+  key: string;
+  groups: readonly Element[];
+}
+
+export function focusPlace(): FocusPlace {
+  const key = getCurrentFocusKey();
+  return { key, groups: groupsAround(key) };
+}
 
 function giveBack(focusKeys: readonly string[], groups: readonly Element[]): void {
   const target = focusKeys.find(doesFocusableExist);
@@ -41,10 +54,7 @@ export function returnFocusTo(...focusKeys: string[]): void {
  */
 export function useReturnFocus(...fallbackKeys: string[]): void {
   // Read once, while the overlay is mounting: its own elements take the focus in effects.
-  const [previous] = useState(() => {
-    const key = getCurrentFocusKey();
-    return { key, groups: groupsAround(key) };
-  });
+  const [previous] = useState(focusPlace);
   // A ref: a fallback that changes while the overlay is open must not end the effect below early.
   const fallbacks = useRef(fallbackKeys);
   useEffect(() => {
@@ -54,6 +64,27 @@ export function useReturnFocus(...fallbackKeys: string[]): void {
     () => () => giveBack([previous.key, ...fallbacks.current], previous.groups),
     [previous],
   );
+}
+
+/**
+ * For an overlay whose element `focusKey` has the focus on loan (see lentFocus.ts) from a card that
+ * leaves its list: when the overlay closes, the focus goes to the card if it is still or again
+ * there, else to the place it left. A card that comes back only later gets it then, unless the
+ * viewer has done something in the meantime. `place` is read by the caller before the card leaves.
+ */
+export function useFocusLoan(focusKey: string, place: FocusPlace): void {
+  const frame = useContext(FrameContext);
+  useEffect(() => {
+    const endLoan = lendFocus(focusKey);
+    void setFocus(focusKey);
+    return () => {
+      endLoan();
+      // The pointer can have taken the focus elsewhere; it stays there.
+      if (getCurrentFocusKey() !== focusKey) return;
+      giveBack([place.key], place.groups);
+      frame?.awaitReturn(place.key);
+    };
+  }, [focusKey, place, frame]);
 }
 
 /**

@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { components } from '../../api/generated/schema';
 import { getCurrentFocusKey, HOLD_OK_MS, Navigator, setFocus } from '../../app/nav';
 import { NoticeProvider } from '../../app/notice';
+import { BarAwayStore, ShellBarContext } from '../../app/shell/ShellBar';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL } from '../../test/apiFixtures';
@@ -59,7 +60,7 @@ const movie = (id: string, overrides: Partial<CatalogItem> = {}) =>
 
 /** Home as the server has it: a test changes `rows` and the next read shows it. */
 function serveRows(first: Record<string, CatalogItem[]>, section_type = 'recently_added') {
-  const home = { rows: first, reads: 0, dismissals: [] as { path: string; body: unknown }[] };
+  const home = { rows: first, reads: 0 };
   server.use(
     http.get(`${BASE_URL}/api/v2/home/capabilities`, () => new HttpResponse(null, { status: 500 })),
     http.get(`${BASE_URL}/api/v2/home/sections`, () => {
@@ -68,13 +69,6 @@ function serveRows(first: Record<string, CatalogItem[]>, section_type = 'recentl
         homeSection(id, items.length, { items, section_type }),
       );
       return HttpResponse.json({ sections });
-    }),
-    http.put(`${BASE_URL}/api/v2/home/dismissals/:surface/:id`, async ({ params, request }) => {
-      home.dismissals.push({
-        path: `${String(params.surface)}/${String(params.id)}`,
-        body: await request.json(),
-      });
-      return new HttpResponse(null, { status: 204 });
     }),
   );
   return home;
@@ -220,6 +214,63 @@ describe('opening and closing', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => renderOutside(<Lost />)).toThrow('CardMenuProvider');
     quiet.mockRestore();
+  });
+});
+
+describe('the page under the menu', () => {
+  it.each([
+    ['Home', '.home-stage'],
+    ["a library's Recommended view", '.library-stage'],
+  ])('%s stays on its rows and follows the focus again after it', async (where, stage) => {
+    const featured = homeSection('feat', 2, { featured: true, item_limit: 5 });
+    const sections = [featured, homeSection('a', 1, { items: [movie('m1')] })];
+    const bar = new BarAwayStore();
+    const handlers = { onPlay: vi.fn(), onOpenDetail: vi.fn(), onExploreSection: vi.fn() };
+    if (where === 'Home') {
+      serveRows({});
+      server.use(
+        http.get(`${BASE_URL}/api/v2/home/sections`, () => HttpResponse.json({ sections })),
+        http.get(`${BASE_URL}/api/v2/home/sections/feat/items`, () => HttpResponse.json(featured)),
+      );
+    } else serveLibrary(server, { sections: { 'lib-1': sections } });
+    renderWithSilo(
+      <ShellBarContext.Provider value={bar}>
+        {where === 'Home' ? (
+          <HomeScreen rowMemory={new FocusIndexMemory()} {...handlers} />
+        ) : (
+          <LibraryScreen
+            kind="movie"
+            memory={new LibraryMemory()}
+            onOpenCollection={vi.fn()}
+            {...handlers}
+          />
+        )}
+      </ShellBarContext.Provider>,
+      { session: signedInSession() },
+    );
+    const poster = await screen.findByRole('button', { name: /Movie m1/ });
+    await screen.findByRole('button', { name: 'Play' });
+    await act(async () => void (await setFocus(poster.getAttribute('data-focus-key')!)));
+    const page = document.querySelector(stage)!;
+    await waitFor(() => expect(page).toHaveAttribute('data-rows', 'true'));
+    const moves: (string | null)[] = [];
+    const observer = new MutationObserver(() => moves.push(page.getAttribute('data-rows')));
+    observer.observe(page, { attributeFilter: ['data-rows'] });
+    await holdOk();
+    const menu = screen.getByTestId('card-menu');
+    await pressKey(KEY.down);
+    expect(within(menu).getAllByRole('button')[1]).toHaveFocus();
+    expect(page).toHaveAttribute('data-rows', 'true');
+    expect(bar.isAway()).toBe(true);
+    await pressKey(KEY.back);
+    await focusStays(poster.getAttribute('data-focus-key')!);
+    expect(bar.isAway()).toBe(true);
+    observer.disconnect();
+    // Not for a moment either: the page would start to slide.
+    expect(moves).toEqual([]);
+    await act(async () => void (await setFocus('hero')));
+    await waitFor(() => expect(page).toHaveAttribute('data-rows', 'false'));
+    expect(bar.isAway()).toBe(false);
   });
 });
 
@@ -443,106 +494,6 @@ describe('the entries that change the title', () => {
     await act(async () => release());
     expect(await screen.findByTestId('notice')).toHaveTextContent('Added to favorites');
     expect(queryClient.getQueryState(['library', 'sections'])?.isInvalidated).toBe(true);
-  });
-});
-
-describe('removing from Continue Watching and Next Up', () => {
-  it('asks, sends the card with its progress date, and the next card has the focus at once', async () => {
-    const home = serveRows({ a: ['e1', 'e2', 'e3'].map((id) => resumeEpisode(id)) });
-    setupHome();
-    await pick(await openMenu('e2'), 'Remove from Continue Watching');
-    const dialog = await screen.findByTestId('remove-dialog');
-    // An episode is removed with its whole show: the dialog names the series.
-    expect(dialog).toHaveTextContent('Remove Show e2 from Continue Watching?');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
-    const reads = home.reads;
-    home.rows = { a: [resumeEpisode('e1'), resumeEpisode('e3')] };
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(screen.queryByTestId('remove-dialog')).toBeNull());
-    expect(home.dismissals).toEqual([
-      { path: 'continue_watching/e2', body: { progress_updated_at: '2026-01-02T03:04:05.000Z' } },
-    ]);
-    expect(document.querySelector(`[data-focus-key="${card('e2')}"]`)).toBeNull();
-    await focusIs(card('e3'));
-    await focusStays(card('e3'));
-    expect(home.reads).toBe(reads + 1);
-  });
-
-  it('goes by the card, not by its row: a Next Up card by its series', async () => {
-    const next = resumeEpisode('n1', { item_source: 'next_up', position_seconds: undefined });
-    const home = serveRows({ a: [resumeEpisode('e1'), next] });
-    setupHome();
-    await pick(await openMenu('n1'), 'Remove from Next Up');
-    const dialog = await screen.findByTestId('remove-dialog');
-    expect(dialog).toHaveTextContent('Remove Show n1 from Next Up?');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(home.dismissals).toHaveLength(1));
-    expect(home.dismissals[0]).toEqual({ path: 'next_up/n1', body: { series_id: 'series-n1' } });
-  });
-
-  it.each([
-    ['Cancel', async () => void fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
-    ['Back', () => pressKey(KEY.back)],
-  ])('%s sends nothing and gives the focus back to the card', async (_name, close) => {
-    const home = serveRows({ a: [resumeEpisode('e1'), resumeEpisode('e2')] });
-    setupHome();
-    await pick(await openMenu('e2'), 'Remove from Continue Watching');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
-    await close();
-    await waitFor(() => expect(screen.queryByTestId('remove-dialog')).toBeNull());
-    expect(screen.queryByTestId('exit-dialog')).toBeNull();
-    await focusIs(card('e2'));
-    await focusStays(card('e2'));
-    expect(home.dismissals).toEqual([]);
-  });
-
-  it('takes no second answer while the request runs', async () => {
-    let release = () => undefined as void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    let requests = 0;
-    serveRows({ a: [resumeEpisode('e1'), resumeEpisode('e2')] });
-    server.use(
-      http.put(`${BASE_URL}/api/v2/home/dismissals/:surface/:id`, async () => {
-        requests += 1;
-        await gate;
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    setupHome();
-    await pick(await openMenu('e1'), 'Remove from Continue Watching');
-    const remove = await screen.findByRole('button', { name: 'Remove' });
-    await act(async () => void (await setFocus('remove-confirm')));
-    await waitFor(() => expect(remove).toHaveFocus());
-    await pressKey(KEY.enter);
-    await waitFor(() => expect(requests).toBe(1));
-    expect(remove).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    await pressKey(KEY.enter);
-    fireEvent.click(remove);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByTestId('remove-dialog')).toBeInTheDocument();
-    await act(async () => release());
-    await waitFor(() => expect(screen.queryByTestId('remove-dialog')).toBeNull());
-    expect(requests).toBe(1);
-  });
-
-  it('stays open and says so when the server refuses, and forgets it for the next card', async () => {
-    serveRows({ a: [resumeEpisode('e1'), resumeEpisode('e2')] });
-    server.use(
-      http.put(
-        `${BASE_URL}/api/v2/home/dismissals/:surface/:id`,
-        () => new HttpResponse(null, { status: 500 }),
-      ),
-    );
-    setupHome();
-    await pick(await openMenu('e1'), 'Remove from Continue Watching');
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
-    const dialog = screen.getByTestId('remove-dialog');
-    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    await pressKey(KEY.back);
-    await pick(await openMenu('e2'), 'Remove from Continue Watching');
-    const again = await screen.findByTestId('remove-dialog');
-    expect(within(again).queryByRole('alert')).toBeNull();
   });
 });
 

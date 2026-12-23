@@ -1,7 +1,7 @@
 // The Home reads and the section grid, pinned request by request: path, query, header, cache key,
 // paging and the mapping of the answer. A failed read must throw a SiloApiError.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
@@ -9,11 +9,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { components } from '../../api/generated/schema';
 import { SiloApiError } from '../../api/problem';
 import { Session } from '../../api/session';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
+import { I18nProvider } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
+import { useLibrarySections } from '../library/queries';
 import {
   GRID_PAGE_SIZE,
   ROW_ITEM_LIMIT,
@@ -25,6 +28,7 @@ import {
   useHomeSections,
   useSectionLimit,
   useSectionPages,
+  useUndoDismissal,
 } from './queries';
 
 type S = components['schemas'];
@@ -63,9 +67,11 @@ function harness(profileId: string | null = 'p1') {
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-        {children}
-      </SiloProvider>
+      <I18nProvider lang="en">
+        <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
+          <NoticeProvider>{children}</NoticeProvider>
+        </SiloProvider>
+      </I18nProvider>
     </QueryClientProvider>
   );
   return { wrapper, client, session };
@@ -87,7 +93,7 @@ const failure = () =>
 
 /** Answers one route with `answer` (or a 500) and records what came in. */
 function serve(
-  method: 'get' | 'put',
+  method: 'get' | 'put' | 'delete',
   path: string,
   answer: Reply | ((seen: Seen[]) => Reply),
   options: { fail?: boolean } = {},
@@ -95,14 +101,14 @@ function serve(
   const seen: Seen[] = [];
   const handler = async ({ request }: { request: Request }) => {
     let body: unknown;
-    if (method === 'put') body = await request.json();
+    if (method !== 'get') body = await request.text().then((text) => text && JSON.parse(text));
     seen.push({
       url: new URL(request.url),
       profile: request.headers.get('X-Profile-Id'),
       body,
     });
     if (options.fail) return failure();
-    if (method === 'put') return new HttpResponse(null, { status: 204 });
+    if (method !== 'get') return new HttpResponse(null, { status: 204 });
     return HttpResponse.json(typeof answer === 'function' ? answer(seen) : answer);
   };
   server.use(http[method](`${BASE_URL}${path}`, handler));
@@ -294,37 +300,182 @@ describe('useDismissItem', () => {
     expect(seen.map((s) => s.body)).toEqual([{ series_id: 'ser-1' }]);
   });
 
-  it('takes the card out of the rows Home holds at once, but not the same title on the other surface', async () => {
-    serve('put', '/api/v2/home/dismissals/continue_watching/ep-1', null);
+  const other = catalogItem({ content_id: 'ep-2' });
+  const upNext = { ...resumed, item_source: 'next_up' };
+  /** Everything that can hold the card: Home's rows, a library's, and a row's full list. */
+  function lists(client: QueryClient) {
+    const rows = ['home', 'library'].map((of) => [of, 'sections', BASE_URL, 'p1']);
+    for (const key of rows) {
+      client.setQueryData(key, [
+        homeSection('cw', 2, { items: [resumed, other] }),
+        homeSection('nu', 1, { items: [upNext] }),
+      ]);
+    }
+    const pages = ['home', 'section-pages', BASE_URL, 'p1', 'cw', '', ''];
+    client.setQueryData(pages, {
+      pages: [catalogPage([other]), catalogPage([resumed, upNext])],
+      pageParams: [undefined, 'c2'],
+    });
+    return { keys: [...rows, pages], rows, pages };
+  }
+
+  it('takes the card out of every list before the server answers, but not the same title on the other surface', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.put(`${BASE_URL}/api/v2/home/dismissals/continue_watching/ep-1`, async () => {
+        await gate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
     const { wrapper, client } = harness('p1');
-    const other = catalogItem({ content_id: 'ep-2' });
-    const upNext = { ...resumed, item_source: 'next_up' };
-    const key = ['home', 'sections', BASE_URL, 'p1'];
-    client.setQueryData(key, [
-      homeSection('cw', 2, { items: [resumed, other] }),
-      homeSection('nu', 1, { items: [upNext] }),
-    ]);
+    const { rows, pages } = lists(client);
     const { result } = renderHook(() => useDismissItem(), { wrapper });
-    await act(() => result.current.mutateAsync({ surface: 'continue_watching', item: resumed }));
-    const [cw, nu] = client.getQueryData<S['Section'][]>(key)!;
-    expect(cw!.items).toEqual([other]);
-    // The row has no more than it shows, so it gets no "Explore all" for the card that left.
-    expect(cw!.total_count).toBe(1);
-    expect(nu!.items).toEqual([upNext]);
-    expect(nu!.total_count).toBe(1);
+    act(() => result.current.mutate({ surface: 'continue_watching', item: resumed }));
+    await waitFor(() =>
+      expect(client.getQueryData<S['Section'][]>(rows[0]!)![0]!.items).toEqual([other]),
+    );
+    expect(result.current.isPending).toBe(true);
+    for (const key of rows) {
+      const [cw, nu] = client.getQueryData<S['Section'][]>(key)!;
+      expect(cw!.items).toEqual([other]);
+      // The row has no more than it shows, so it gets no "Explore all" for the card that left.
+      expect(cw!.total_count).toBe(1);
+      expect(nu!.items).toEqual([upNext]);
+      expect(nu!.total_count).toBe(1);
+    }
+    const list = client.getQueryData<{ pages: S['CatalogBrowseCollection'][] }>(pages)!;
+    expect(list.pages.map((page) => page.items)).toEqual([[other], [upNext]]);
+    await act(async () => release());
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 
-  it('leaves the rows alone when the server refuses', async () => {
-    serve('put', '/api/v2/home/dismissals/next_up/ep-1', null, { fail: true });
+  it.each([
+    [
+      'Home',
+      '/api/v2/home/sections',
+      () => ({ sections: [homeSection('cw', 2, { items: [resumed, other] })] }),
+      () => {
+        const { query } = useHomeSections();
+        return { ...query, items: query.data?.[0]?.items };
+      },
+    ],
+    [
+      'a library',
+      '/api/v2/library/lib-1/sections',
+      () => ({ sections: [homeSection('cw', 2, { items: [resumed, other] })] }),
+      () => {
+        const query = useLibrarySections('lib-1');
+        return { ...query, items: query.data?.[0]?.items };
+      },
+    ],
+    [
+      "a row's full list",
+      '/api/v2/catalog',
+      () => catalogPage([resumed, other]),
+      () => {
+        const query = useSectionPages('cw');
+        return { ...query, items: query.data?.pages[0]?.items };
+      },
+    ],
+  ])(
+    'does not let an answer from before the removal bring the card back to %s',
+    async (_name, path, body, useList) => {
+      let release = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let answer = () => undefined as void;
+      const put = new Promise<void>((resolve) => (answer = resolve));
+      let reads = 0;
+      server.use(
+        http.get(`${BASE_URL}/api/v2/home/capabilities`, () => failure()),
+        http.get(`${BASE_URL}${path}`, async () => {
+          reads += 1;
+          if (reads === 2) await gate;
+          return HttpResponse.json(body());
+        }),
+        http.put(`${BASE_URL}/api/v2/home/dismissals/continue_watching/ep-1`, async () => {
+          await put;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const { wrapper } = harness('p1');
+      const { result } = renderHook(() => ({ list: useList(), dismiss: useDismissItem() }), {
+        wrapper,
+      });
+      await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+      act(() => void result.current.list.refetch());
+      await waitFor(() => expect(reads).toBe(2));
+      act(() => result.current.dismiss.mutate({ surface: 'continue_watching', item: resumed }));
+      await waitFor(() => expect(result.current.list.items).toEqual([other]));
+      await act(async () => {
+        release();
+        await tick();
+      });
+      expect(result.current.dismiss.isPending).toBe(true);
+      expect(result.current.list.items).toEqual([other]);
+      await act(async () => answer());
+      await waitFor(() => expect(result.current.dismiss.isSuccess).toBe(true));
+    },
+  );
+
+  describe('drops the whole show', () => {
+    const show = { type: 'episode', series_id: 'show' };
+    const progress = { progress_updated_at: '2026-01-02T03:04:05.000Z' };
+    const first = catalogItem({ content_id: 's1', ...show, ...progress });
+    const second = catalogItem({ content_id: 's2', ...show, ...progress });
+    const next = catalogItem({ content_id: 's3', ...show, item_source: 'next_up' });
+    const whole = catalogItem({ content_id: 'show', type: 'series', ...progress });
+    /** The same show where no dismissal reaches: among the new titles. */
+    const added = catalogItem({ content_id: 's1', ...show });
+    const stranger = catalogItem({ content_id: 't1', ...show, series_id: 'else', ...progress });
+    const film = catalogItem({ content_id: 'm1', ...progress });
+
+    it.each([
+      ['an episode of Continue Watching', 'continue_watching', first],
+      ['an episode of Next Up', 'next_up', next],
+      ['a series', 'continue_watching', whole],
+    ] as const)('of %s from both surfaces, in every list', async (_name, surface, item) => {
+      serve('put', '/api/v2/home/dismissals/:surface/:id', null);
+      const { wrapper, client } = harness('p1');
+      const rows = ['home', 'library'].map((of) => [of, 'sections', BASE_URL, 'p1']);
+      for (const key of rows) {
+        client.setQueryData(key, [
+          homeSection('cw', 5, { items: [first, stranger, second, film, whole] }),
+          homeSection('nu', 1, { items: [next] }),
+          homeSection('new', 1, { items: [added] }),
+        ]);
+      }
+      const pages = ['home', 'section-pages', BASE_URL, 'p1', 'cw', '', ''];
+      client.setQueryData(pages, {
+        pages: [catalogPage([first, stranger]), catalogPage([second, next, added])],
+        pageParams: [undefined, 'c2'],
+      });
+      const { result } = renderHook(() => useDismissItem(), { wrapper });
+      await act(() => result.current.mutateAsync({ surface, item }));
+      for (const key of rows) {
+        const sections = client.getQueryData<S['Section'][]>(key)!;
+        expect(sections.map((section) => section.items)).toEqual([[stranger, film], [], [added]]);
+        expect(sections.map((section) => section.total_count)).toEqual([2, 0, 1]);
+      }
+      const list = client.getQueryData<{ pages: S['CatalogBrowseCollection'][] }>(pages)!;
+      expect(list.pages.map((page) => page.items)).toEqual([[stranger], [added]]);
+    });
+  });
+
+  it('puts the lists back as they were when the server refuses, says so and has them read again', async () => {
+    serve('put', '/api/v2/home/dismissals/continue_watching/ep-1', null, { fail: true });
     const { wrapper, client } = harness('p1');
-    const key = ['home', 'sections', BASE_URL, 'p1'];
-    const sections = [homeSection('cw', 1, { items: [resumed] })];
-    client.setQueryData(key, sections);
+    const { keys } = lists(client);
+    const before = keys.map((key) => client.getQueryData(key));
     const { result } = renderHook(() => useDismissItem(), { wrapper });
     await act(() =>
-      result.current.mutateAsync({ surface: 'next_up', item: resumed }).catch(() => undefined),
+      result.current
+        .mutateAsync({ surface: 'continue_watching', item: resumed })
+        .catch(() => undefined),
     );
-    expect(client.getQueryData(key)).toBe(sections);
+    expect(keys.map((key) => client.getQueryData(key))).toEqual(before);
+    expect(screen.getByTestId('notice')).toHaveTextContent('It could not be removed. Try again.');
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('throws a SiloApiError when the server refuses', async () => {
@@ -334,6 +485,37 @@ describe('useDismissItem', () => {
     await expect(
       act(() => result.current.mutateAsync({ surface: 'next_up', item: resumed })),
     ).rejects.toBeInstanceOf(SiloApiError);
+  });
+});
+
+describe('useUndoDismissal', () => {
+  const item = catalogItem({ content_id: 'ep-1', series_id: 'ser-1' });
+
+  it.each(['continue_watching', 'next_up'] as const)(
+    'takes the removal from %s back, without a body, and has the lists read again',
+    async (surface) => {
+      const seen = serve('delete', '/api/v2/home/dismissals/:surface/:id', null);
+      const { wrapper, client } = harness('p1');
+      const key = ['home', 'sections', BASE_URL, 'p1'];
+      client.setQueryData(key, []);
+      const { result } = renderHook(() => useUndoDismissal(), { wrapper });
+      await act(() => result.current.mutateAsync({ surface, item }));
+      expect(seen.map((s) => [s.url.pathname, s.body, s.profile])).toEqual([
+        [`/api/v2/home/dismissals/${surface}/ep-1`, '', 'p1'],
+      ]);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(screen.queryByTestId('notice')).toBeNull();
+    },
+  );
+
+  it('says so when the server refuses, and throws a SiloApiError', async () => {
+    serve('delete', '/api/v2/home/dismissals/next_up/ep-1', null, { fail: true });
+    const { wrapper } = harness();
+    const { result } = renderHook(() => useUndoDismissal(), { wrapper });
+    await expect(
+      act(() => result.current.mutateAsync({ surface: 'next_up', item })),
+    ).rejects.toBeInstanceOf(SiloApiError);
+    expect(await screen.findByTestId('notice')).toHaveTextContent('Failed to undo removal');
   });
 });
 

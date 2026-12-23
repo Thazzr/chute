@@ -332,6 +332,26 @@ screenTest(
   '[data-testid="card-menu"]',
 );
 
+// Every arrow key closes it, so each look at it starts from Home again. It stays 6 s, and the walk
+// presses its key right after it has opened.
+screenTest(
+  'notice with Undo',
+  { ...RICH, cardStates: true },
+  async (page, origin) => {
+    await holdCard(
+      page,
+      page.getByTestId('row-continue_watching').getByRole('button', { name: /Second Title/ }),
+    );
+    const readAgain = page.waitForResponse((r) => r.url().includes('/api/v2/home/sections'));
+    await activate(page, page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' }));
+    await expect(byKey(page, 'notice-action')).toBeFocused();
+    await readAgain;
+    // The server forgets the removal, so that the card is there again for the next look.
+    await page.request.delete(`${origin}/api/v2/home/dismissals/continue_watching/m2`);
+  },
+  '[data-testid="notice"]',
+);
+
 screenTest(
   'avatar menu',
   RICH,

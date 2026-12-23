@@ -69,6 +69,7 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 - **Loading:** skeletons shaped like the layout they replace; a spinner only inside buttons and the player.
 - **Play disc:** under the pointer, and only from its movement, a title card that can play shows a round disc in the middle of its picture: `#E8E8EC` with a `#141417` Play symbol, 88 px (the symbol 42 % of it), growing to 1.1 while the cursor is on it. A click on it plays, a click beside it opens the page; a key press takes it away. It is no stop for the arrow keys and exists only on the card that shows it. Its size, opacity and colours are custom properties on `.card` (`--card-play-*`).
 - **Notices:** what an action did or could not do is said in one line at the bottom left inside the safe area (raised surface, hairline border, body size), over every screen and its dialogs, for 4 s; a new notice takes the place of the one shown. It is no control: it never takes the focus and lets the pointer through. The player shows none (it has its own notices) and takes a shown one away when it opens.
+  - **A notice with a button** ("Removed from Continue Watching", "Undo") stands in the same place for 6 s. Its button is a full target and has the focus; the text beside it still lets the pointer through. An arrow key, Back, the end of its time or a plain notice close it, and the focus goes to where it came from. It is a dialog that is not modal, named by its text, and the page behind it does not move.
 
 ## Icon and mark
 

@@ -1455,36 +1455,52 @@ test('Home: the menu of a Continue Watching card resumes it without asking, and 
   await expect(card).toBeFocused();
 });
 
-test('Home: the menu asks about removing a Continue Watching card; Cancel keeps it, Remove hands the focus on', async ({
+/** Removes the focused Continue Watching card with the last entry of its menu. */
+async function removeCard(page: Page) {
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId('card-menu')).toBeVisible();
+  await page.keyboard.up('Enter');
+  // The last of eight entries, the longest menu there is: seen without scrolling, or the pointer
+  // could not get to it.
+  const remove = page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' });
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Aus „Weiterschauen“ entfernt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeFocused();
+  // It was the only card of its row: the row goes with it.
+  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+}
+const dismissals = (seen: { method: string; path: string }[]) =>
+  seen.filter((e) => e.path.includes('/dismissals/')).map((e) => `${e.method} ${e.path}`);
+
+test('Home: a card removed with its menu comes back with Undo and has the focus again', async ({
   page,
 }) => {
-  const { card } = await toHomeCard(page);
-  const ask = async () => {
-    await page.keyboard.down('Enter');
-    await expect(page.getByTestId('card-menu')).toBeVisible();
-    await page.keyboard.up('Enter');
-    // The last of eight entries, the longest menu there is: seen without scrolling, or the pointer
-    // could not get to it.
-    const remove = page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' });
-    await expect(remove).toBeInViewport({ ratio: 1 });
-    for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
-    await expect(remove).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.getByTestId('remove-dialog')).toContainText('Second Title');
-    await expect(page.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
-  };
-  await ask();
+  const { seen, card } = await toHomeCard(page);
+  await removeCard(page);
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('remove-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveCount(0);
   await expect(card).toBeFocused();
-
-  await ask();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Entfernen', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  // It was the only card of its row: the row goes with it, and the next one has the focus.
-  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+  expect(dismissals(seen)).toEqual([
+    'PUT /api/v2/home/dismissals/continue_watching/m2',
+    'DELETE /api/v2/home/dismissals/continue_watching/m2',
+  ]);
+  // The arrow keys go on from the card.
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+});
+
+test('Home: a removed card stays away when the notice runs out, and the next row has the focus', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page);
+  await removeCard(page);
+  await expect(page.getByTestId('notice')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+  expect(dismissals(seen)).toEqual(['PUT /api/v2/home/dismissals/continue_watching/m2']);
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Third Title/ })).toBeFocused();
 });

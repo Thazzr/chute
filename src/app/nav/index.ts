@@ -8,7 +8,15 @@ export { HOLD_OK_MS } from './hold';
 export { NAV_RECT_ATTR, TRANSFORM_SCROLLED_ATTR } from './adapter';
 export { focusFromPointer } from './origin';
 export { usePointed } from './pointed';
-export { returnFocusTo, useFocusHeir, useReturnFocus } from './returnFocus';
+export {
+  focusPlace,
+  returnFocusTo,
+  useFocusHeir,
+  useFocusLoan,
+  useReturnFocus,
+} from './returnFocus';
+export type { FocusPlace } from './returnFocus';
+export { lendFocus } from './lentFocus';
 export { useKeyFocusWithin } from './keyFocusWithin';
 export { ExitDialog } from './ExitDialog';
 export { Focusable, FocusableInput, FocusTrackerContext } from './Focusable';

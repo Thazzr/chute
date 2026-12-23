@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '../../api/generated/schema';
+import de from '../../i18n/de.json';
 import en from '../../i18n/en.json';
 import { catalogItem } from '../../test/flowFixtures';
 import type { CatalogItem } from '../../ui/media';
-import { cardEntries } from './entries';
+import { cardEntries, removedText } from './entries';
 
 type State = components['schemas']['CatalogItemUserState'];
 
@@ -149,5 +150,32 @@ describe('cardEntries', () => {
       { kind: 'watched', played: false },
       { kind: 'remove', surface: 'continue_watching' },
     ]);
+  });
+});
+
+describe('removedText', () => {
+  const BOTH = [
+    'Removed from Continue Watching and Next Up',
+    'Aus „Weiterschauen“ und „Nächste Folgen“ entfernt',
+  ];
+  it.each([
+    ['episode', 'continue_watching', BOTH],
+    ['episode', 'next_up', BOTH],
+    ['series', 'continue_watching', BOTH],
+    ['series', 'next_up', BOTH],
+    [' Episode ', 'next_up', BOTH],
+    [
+      'movie',
+      'continue_watching',
+      ['Removed from Continue Watching', 'Aus „Weiterschauen“ entfernt'],
+    ],
+    ['movie', 'next_up', ['Removed from Next Up', 'Aus „Nächste Folgen“ entfernt']],
+  ] as const)('for a %s of %s', (type, surface, texts) => {
+    const key = removedText({ surface, item: catalogItem({ type }) });
+    expect([en[key], de[key]]).toEqual(texts);
+  });
+
+  it('names the Next Up row in the menu as the row names itself', () => {
+    expect(de['card.menu.removeFromNextUp']).toBe(`Aus „${de['section.title.nextUp']}“ entfernen`);
   });
 });

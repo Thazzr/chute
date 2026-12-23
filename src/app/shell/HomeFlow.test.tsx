@@ -293,13 +293,17 @@ describe('Home in the shell', () => {
     await waitFor(() => expect(homeTab()).toHaveFocus());
     await pressKey(KEY.down);
     expect(getCurrentFocusKey()).toBe(key('cw', 'e1'));
+    expect(screen.getByTestId('topbar')).toHaveAttribute('data-hidden', 'true');
     await pressYellowKey();
     const menu = await screen.findByTestId('card-menu');
     fireEvent.click(within(menu).getByRole('button', { name: 'Remove from Continue Watching' }));
-    const dialog = await screen.findByTestId('remove-dialog');
     sections.pop();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await screen.findByTestId('home-empty');
+    // Nothing is left on Home, and the notice still keeps the focus.
+    await restoreDelayPassed();
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+    expect(screen.getByTestId('topbar')).toHaveAttribute('data-hidden', 'false');
+    await pressKey(KEY.back);
     await waitFor(() => expect(homeTab()).toHaveFocus());
     await restoreDelayPassed();
     expect(homeTab()).toHaveFocus();

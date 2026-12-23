@@ -414,6 +414,23 @@ h3 {
   border-radius: 12px;
 }
 
+/* With a button: the text still lets the pointer through, the button takes it. */
+.notice-action {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  padding: 12px 12px 12px 28px;
+}
+
+.notice-action p {
+  margin: 0;
+}
+
+.notice-action .btn {
+  margin: 0;
+  pointer-events: auto;
+}
+
 /* Player: full-screen video; everything on top is plain text and a transform-only bar. */
 .player {
   position: fixed;

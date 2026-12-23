@@ -4,7 +4,7 @@ import type { CatalogItem } from '../../ui/media';
 import { watchedLabel } from '../detail/actions';
 import type { UserFlag } from '../detail/itemActions';
 import { playTarget } from '../home/openItem';
-import { dismissSurface, type DismissSurface } from '../home/queries';
+import { dismissSurface, dropsShow, type Dismissal, type DismissSurface } from '../home/queries';
 
 export type CardAction =
   /** Plays the item, from where it was left. */
@@ -12,7 +12,7 @@ export type CardAction =
   | { kind: 'beginning'; target: CatalogItem }
   | { kind: 'watched'; played: boolean }
   | { kind: 'flag'; flag: UserFlag; on: boolean }
-  /** Asks about removing the card from Continue Watching or Next Up. */
+  /** Removes the card from Continue Watching or Next Up. */
   | { kind: 'remove'; surface: DismissSurface };
 
 export interface CardEntry {
@@ -86,4 +86,12 @@ export function cardEntries(item: CatalogItem): CardEntry[] {
     });
   }
   return entries;
+}
+
+/** What the notice about a removed card says: where it left, as Silo's web app decides it. */
+export function removedText({ surface, item }: Dismissal): MessageKey {
+  if (dropsShow(item)) return 'home.remove.removedFromBoth';
+  return surface === 'next_up'
+    ? 'home.remove.removedFromNextUp'
+    : 'home.remove.removedFromContinueWatching';
 }

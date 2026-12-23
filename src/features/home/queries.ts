@@ -1,12 +1,21 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
+import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
+import { useT } from '../../i18n';
 import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
 import { refreshCards } from '../cardMenu/refreshCards';
 
 export type HomeSection = components['schemas']['Section'];
 export type HomeItem = components['schemas']['CatalogItem'];
+type SectionPages = InfiniteData<components['schemas']['CatalogBrowseCollection']>;
 export type DismissSurface = 'continue_watching' | 'next_up';
 
 /** A Home row shows at most this many cards; "Explore all" opens the rest. */
@@ -115,12 +124,32 @@ export function dismissSurface(item: HomeItem): DismissSurface | null {
   return item.progress_updated_at ? 'continue_watching' : null;
 }
 
-/** Hides a card from Continue Watching or Next Up (a series is dropped from both). */
+/** A card and the surface it is removed from. */
+export interface Dismissal {
+  surface: DismissSurface;
+  item: HomeItem;
+}
+
+/** The reads that hold a card as a row of Home or of a library, and as a row's full list. */
+const ROW_READS = [
+  ['home', 'sections'],
+  ['library', 'sections'],
+] as const;
+const PAGE_READS = ['home', 'section-pages'] as const;
+
+/**
+ * Hides a card from Continue Watching or Next Up; an episode or a series drops its whole show from
+ * both. What the server will hide leaves the rows and their full lists at once, before it has
+ * answered; a refusal puts it back and says so. Either way the lists are then read again for what
+ * the server holds.
+ */
 export function useDismissItem() {
   const { client } = useSilo();
   const queryClient = useQueryClient();
+  const t = useT();
+  const notify = useNotify();
   return useMutation({
-    mutationFn: async ({ surface, item }: { surface: DismissSurface; item: HomeItem }) => {
+    mutationFn: async ({ surface, item }: Dismissal) => {
       const { error, response } = await client.PUT('/api/v2/home/dismissals/{surface}/{item_id}', {
         params: {
           path: { surface, item_id: item.content_id },
@@ -133,23 +162,74 @@ export function useDismissItem() {
       });
       if (!response.ok) throw toApiError(error, response);
     },
-    onSuccess: (_data, { surface, item }) => {
-      // The card leaves Home at once; everything is then read again for what the server now holds.
-      queryClient.setQueriesData<HomeSection[]>({ queryKey: ['home', 'sections'] }, (sections) =>
-        sections?.map((section) => withoutCard(section, surface, item)),
+    onMutate: async (dismissal) => {
+      const reads = [...ROW_READS, PAGE_READS];
+      // An answer from before the removal would bring the card back.
+      await Promise.all(reads.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+      const before = reads.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
+      const stays = (item: HomeItem) => !isDismissed(item, dismissal);
+      for (const queryKey of ROW_READS) {
+        queryClient.setQueriesData<HomeSection[]>({ queryKey }, (sections) =>
+          sections?.map((section) => {
+            const items = section.items.filter(stays);
+            const total_count = section.total_count - (section.items.length - items.length);
+            return { ...section, items, total_count };
+          }),
+        );
+      }
+      queryClient.setQueriesData<SectionPages>({ queryKey: PAGE_READS }, (list) =>
+        list
+          ? {
+              ...list,
+              pages: list.pages.map((page) => ({ ...page, items: page.items.filter(stays) })),
+            }
+          : list,
       );
+      return () => before.forEach(([key, data]) => queryClient.setQueryData(key, data));
+    },
+    onError: (_error, _dismissal, putBack) => {
+      putBack?.();
+      notify(t('home.remove.failed'));
+    },
+    onSettled: () => {
       void refreshCards(queryClient);
     },
   });
 }
 
-/** The section without the card; the same title on another surface (Next Up) stays. */
-function withoutCard(section: HomeSection, surface: DismissSurface, card: HomeItem): HomeSection {
-  const items = section.items.filter(
-    (item) => item.content_id !== card.content_id || dismissSurface(item) !== surface,
-  );
-  const total_count = section.total_count - (section.items.length - items.length);
-  return { ...section, items, total_count };
+/** Whether the server drops the whole show of a dismissed card, from both surfaces. */
+export function dropsShow(card: HomeItem): boolean {
+  return ['episode', 'series'].includes(card.type.trim().toLowerCase());
+}
+
+const showOf = (item: HomeItem) => item.series_id ?? item.content_id;
+
+/** What a dismissal hides. A card on neither surface (a title among the new ones) always stays. */
+function isDismissed(item: HomeItem, { surface, item: card }: Dismissal): boolean {
+  const on = dismissSurface(item);
+  if (dropsShow(card)) return on !== null && showOf(item) === showOf(card);
+  return on === surface && item.content_id === card.content_id;
+}
+
+/** Takes a removal back. The card returns with the lists, which are read again. */
+export function useUndoDismissal() {
+  const { client } = useSilo();
+  const queryClient = useQueryClient();
+  const t = useT();
+  const notify = useNotify();
+  return useMutation({
+    mutationFn: async ({ surface, item }: Dismissal) => {
+      const { error, response } = await client.DELETE(
+        '/api/v2/home/dismissals/{surface}/{item_id}',
+        { params: { path: { surface, item_id: item.content_id } } },
+      );
+      if (!response.ok) throw toApiError(error, response);
+    },
+    onSuccess: () => {
+      void refreshCards(queryClient);
+    },
+    onError: () => notify(t('home.remove.undoFailed')),
+  });
 }
 
 /**

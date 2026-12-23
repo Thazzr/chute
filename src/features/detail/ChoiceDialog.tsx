@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import {
   FocusGroup,
   focusFromPointer,
+  lendFocus,
   moveFocusTo,
   setFocus,
   useBackHandler,
@@ -57,12 +58,15 @@ export function ChoiceDialog({
   note?: { text: string; busy?: boolean };
   onClose: () => void;
 }) {
+  const groupKey = `detail-dialog-${testId}`;
   const startKey = initialKey ?? choices[0]!.key;
   const list = useRef<HTMLDivElement>(null);
   const options = choices.some((choice) => choice.checked !== undefined);
 
   useBackHandler(onClose);
   useReturnFocus();
+  // The page behind stays as it is: the focus comes back to it.
+  useEffect(() => lendFocus(groupKey), [groupKey]);
   useEffect(() => {
     void setFocus(startKey);
     // Once per mount: the dialog claims the focus when it opens.
@@ -91,7 +95,7 @@ export function ChoiceDialog({
   return (
     <div className="dialog-backdrop">
       <FocusGroup
-        focusKey={`detail-dialog-${testId}`}
+        focusKey={groupKey}
         boundary
         autoRestoreFocus={false}
         onArrow={onArrow}

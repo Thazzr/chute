@@ -9,17 +9,26 @@ import {
   type ReactNode,
 } from 'react';
 import { Check, Eye, Heart, Play, Plus, RotateCcw, ThumbsDown, X } from 'lucide-react';
+import { focusPlace, type FocusPlace } from '../../app/nav';
+import { ActionNotice } from '../../app/notice';
 import { useT } from '../../i18n';
 import type { StartIntent } from '../../playback/resume';
 import { cardTitle, type CatalogItem } from '../../ui/media';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { useSetUserFlag, useSetWatched } from '../detail/itemActions';
-import { useDismissItem, type DismissSurface } from '../home/queries';
-import { RemoveDialog } from '../home/RemoveDialog';
-import { cardEntries, type CardAction } from './entries';
+import { useDismissItem, useUndoDismissal, type Dismissal } from '../home/queries';
+import { cardEntries, removedText, type CardAction } from './entries';
 
 /** Opens the player for an item, the way the screen of the card does it. */
 type PlayItem = (item: CatalogItem, intent: StartIntent) => void;
+
+/** A card that was removed, as long as the notice offers to undo it. */
+interface Removed {
+  dismissal: Dismissal;
+  /** Whether the server took it. */
+  done: Promise<boolean>;
+  place: FocusPlace;
+}
 
 const CardMenuContext = createContext<((item: CatalogItem, play: PlayItem) => void) | null>(null);
 
@@ -53,9 +62,8 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
   const setFlag = useSetUserFlag();
   const dismiss = useDismissItem();
   const [menu, setMenu] = useState<{ item: CatalogItem; play: PlayItem } | null>(null);
-  const [removing, setRemoving] = useState<{ surface: DismissSurface; item: CatalogItem } | null>(
-    null,
-  );
+  const undo = useUndoDismissal();
+  const [removed, setRemoved] = useState<Removed | null>(null);
 
   const open = useCallback((item: CatalogItem, play: PlayItem) => {
     // A card that offers nothing (a series without watch data or anything to play) has no menu.
@@ -72,20 +80,29 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
         return setWatched.mutate({ id: item.content_id, played: action.played });
       case 'flag':
         return setFlag.mutate({ id: item.content_id, flag: action.flag, on: action.on });
-      case 'remove':
-        return setRemoving({ surface: action.surface, item });
+      case 'remove': {
+        const dismissal = { surface: action.surface, item };
+        return setRemoved({
+          dismissal,
+          place: focusPlace(),
+          done: dismiss.mutateAsync(dismissal).then(
+            () => true,
+            () => false,
+          ),
+        });
+      }
     }
   };
   const choose = (item: CatalogItem, play: PlayItem, action: CardAction) => {
     setMenu(null);
     // One task later the focus is on the card again: Back from the player then lands on it, and the
-    // removal question gives the focus back to it.
+    // notice about a removed card gives the focus back to its place.
     setTimeout(() => run(item, play, action), 0);
   };
-
-  const closeRemoval = () => {
-    setRemoving(null);
-    dismiss.reset();
+  const undoRemoval = async ({ dismissal, done }: Removed) => {
+    // In order: a removal that is still on its way would arrive after its undo. One that failed has
+    // put the card back itself.
+    if (await done) undo.mutate(dismissal);
   };
 
   return (
@@ -105,14 +122,14 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
           onClose={() => setMenu(null)}
         />
       ) : null}
-      {removing ? (
-        <RemoveDialog
-          surface={removing.surface}
-          title={cardTitle(removing.item)}
-          busy={dismiss.isPending}
-          failed={dismiss.isError}
-          onCancel={closeRemoval}
-          onConfirm={() => dismiss.mutate(removing, { onSuccess: closeRemoval })}
+      {removed ? (
+        <ActionNotice
+          key={removed.dismissal.item.content_id}
+          text={t(removedText(removed.dismissal))}
+          label={t('home.remove.undo')}
+          place={removed.place}
+          onAction={() => void undoRemoval(removed)}
+          onClose={() => setRemoved(null)}
         />
       ) : null}
     </CardMenuContext.Provider>

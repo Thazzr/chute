@@ -158,8 +158,10 @@ export function RecommendedView({
     null,
   );
   // Whether the focus is on something in the rows (not in the hero or above it).
-  const [inRows, setInRows] = useState(false);
-  const focusWithin = useKeyFocusWithin(setInRows);
+  const [focusInRows, setFocusInRows] = useState(false);
+  const focusWithin = useKeyFocusWithin(setFocusInRows);
+  // The last row can go while the focus is on loan from it (nav/lentFocus.ts): nobody is there then.
+  const inRows = focusInRows && rows.length > 0;
   // The hero shows the focused card while the focus is in the rows, else its carousel.
   const carouselMode = featured !== null && !inRows;
   const heroCard = carouselMode ? null : focusedCard;

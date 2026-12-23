@@ -17,6 +17,11 @@ interface NoticeApi {
   notify: (text: string) => void;
   /** On: takes the shown notice away and drops new ones, until it is off again. */
   setQuiet: (quiet: boolean) => void;
+  /**
+   * A notice with a button is on screen, in place of the plain one. `close` is called when a plain
+   * one is shown next, also when the one with the button has gone by then.
+   */
+  showAction: (close: () => void) => void;
 }
 
 const NoticeContext = createContext<NoticeApi | null>(null);
@@ -34,14 +39,21 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [notice]);
   const quiet = useRef(false);
+  const closeAction = useRef<(() => void) | null>(null);
   const api = useMemo<NoticeApi>(
     () => ({
       notify: (text) => {
-        if (!quiet.current) setNotice({ text });
+        if (quiet.current) return;
+        closeAction.current?.();
+        setNotice({ text });
       },
       setQuiet: (next) => {
         quiet.current = next;
         if (next) setNotice(null);
+      },
+      showAction: (close) => {
+        setNotice(null);
+        closeAction.current = close;
       },
     }),
     [],
@@ -54,7 +66,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function useNoticeApi(): NoticeApi {
+export function useNoticeApi(): NoticeApi {
   const api = useContext(NoticeContext);
   if (!api) throw new Error('A notice needs a NoticeProvider');
   return api;
