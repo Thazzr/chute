@@ -119,7 +119,7 @@ async function expectAudit(page: Page, screen: Screen) {
         `${describe(item)} testid=${item.testId} box=${JSON.stringify(item.box)} id=${item.id}`,
     );
     console.log(
-      `[${screen.name}] presses=${result.presses} seen=${result.seen.length} reached=${result.reached.size} lost=${JSON.stringify(result.lost)}\n  unreached:\n    ${detail.join('\n    ')}`,
+      `[${screen.name}] presses=${result.presses} reloads=${result.reloads} seen=${result.seen.length} reached=${result.reached.size} lost=${JSON.stringify(result.lost)} left=${JSON.stringify(result.left)}\n  unreached:\n    ${detail.join('\n    ')}`,
     );
   }
   printDirections(screen.name, result.directions);
@@ -668,8 +668,12 @@ const settingsSection = (section: string) => async (page: Page) => {
   await activate(page, page.getByTestId(`settings-nav-${section}`));
   await expect(page.getByTestId(`settings-pane-${section}`).locator(':focus')).toHaveCount(1);
 };
+// The whole screen is walked once (`settings`): the section list and every section's rows. The
+// variants below add rows only in one section (a value the server offers, a reset row) and walk just
+// that section's pane. Starting with the focus inside a section's rows adds nothing to the walk of
+// the whole screen, which reaches every row from the list.
+const pane = (section: string) => `[data-testid="settings-pane-${section}"]`;
 screenTest('settings', RICH, openSettings);
-screenTest('settings, playback section', RICH, settingsSection('playback'));
 screenTest(
   'settings bitrate dialog',
   RICH,
@@ -697,9 +701,8 @@ screenTest(
   'settings, playback section with a learned limit',
   { ...RICH, learnedLimit: true },
   settingsSection('playback'),
+  pane('playback'),
 );
-screenTest('settings, language section', RICH, settingsSection('language'));
-screenTest('settings, appearance section', RICH, settingsSection('appearance'));
 screenTest(
   'settings, appearance section with its own title art value',
   { ...RICH, titleArt: true },
@@ -710,10 +713,16 @@ screenTest(
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('settings-title-art-reset')).toBeVisible();
   },
+  pane('appearance'),
 );
 // The libraries group needs the server's three libraries (numeric ids).
 const HOME_LIBRARIES: FakeOptions = { ...RICH, homeLibraries: true };
-screenTest('settings, Home & Libraries section', HOME_LIBRARIES, settingsSection('home'));
+screenTest(
+  'settings, Home & Libraries section',
+  HOME_LIBRARIES,
+  settingsSection('home'),
+  pane('home'),
+);
 screenTest(
   'settings, Home & Libraries section with its own values',
   HOME_LIBRARIES,
@@ -729,14 +738,15 @@ screenTest(
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('settings-new-episodes-first-reset')).toBeVisible();
   },
+  pane('home'),
 );
-// The Connection section exists only where the server offers speed tests.
+// The Connection section exists only where the server offers speed tests. It is walked with the whole
+// screen, because its entry in the section list is on no other walk.
 screenTest(
   'settings, Connection section',
   { ...RICH, speedTest: true },
   settingsSection('connection'),
 );
-screenTest('settings, TV section', RICH, settingsSection('tv'));
 screenTest(
   'settings language dialog',
   RICH,

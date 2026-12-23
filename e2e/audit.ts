@@ -5,15 +5,22 @@
 // focus; an edge is "this arrow key moves the focus from A to B". From each node every arrow key is
 // pressed once. To press the next key on a node the walk has left, it first goes back to it:
 // along a known key path from where it stands, else by hovering it with the mouse (the app's
-// pointer path sets the focus without scrolling), else by reloading the screen and replaying the
-// shortest known key path from its start. OK is never pressed here: sub-screens are opened by the
-// screen's own `open` and audited as screens of their own.
+// pointer path sets the focus without scrolling), else by a DOM focus() on its element (or, when
+// the element is not mounted, on the nearest mounted node of its own key path, followed by the
+// rest of that path), else by reloading the screen and replaying the shortest known key path from
+// its start. OK is never pressed here: sub-screens are opened by the screen's own `open` and
+// audited as screens of their own.
 //
 // What counts as reached: an element the focus ARRIVED at by an arrow key. The element that holds
 // the focus when the screen opens is not reached by that alone (a screen whose only way in is the
 // focus it grabs would pass); it has to be reached again from somewhere else, unless it is the
-// only interactive element of the screen. A hover back to a known node (or a reload) only positions
-// the walk and never counts.
+// only interactive element of the screen. A hover or a DOM focus() back to a known node (or a
+// reload) only positions the walk and never counts: the walk's own keys decide what is reached, so
+// an element that only a script can focus is still reported.
+//
+// With a `scope` the walk stays inside that element: a key that moves the focus out of it is
+// recorded as leaving (`AuditResult.left`) and not followed; the walk comes back with a focus() on
+// the node it needs.
 //
 // Alongside, a report-only direction check (it never fails a test): dead directions next to an
 // element, skipped nearer neighbours and moves whose reverse does not return.
@@ -211,6 +218,19 @@ const LOCATE = `(async (args) => {
   return hit && el.contains(hit) ? { x, y } : null;
 })`;
 
+// Runs in the page: puts the focus on the element with this key, without scrolling (the app moves
+// its own views); true when it holds the focus afterwards. The element can be a whole page away, so
+// it waits until the app has slid it into view: the next key must not start from the old layout.
+const FOCUS = `(async (args) => {
+  const el = document.querySelector('[data-focus-key="' + args.key + '"]');
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const slides = document.getAnimations().filter((one) => one instanceof CSSTransition);
+  await Promise.allSettled(slides.map((one) => one.finished));
+  return document.activeElement === el;
+})`;
+
 export interface Screen {
   name: string;
   /** Selector of the dialog or panel the screen is; elements outside it are not part of it. */
@@ -226,8 +246,12 @@ export interface AuditResult {
   /** Interactive elements no arrow key reached (a row or grid counts once, as its first card). */
   unreached: AuditItem[];
   presses: number;
+  /** How often the walk had to reload the screen (`start()` after the first look) to get back. */
+  reloads: number;
   /** Key presses that left nothing in the screen focused. */
   lost: string[];
+  /** Key presses that moved the focus out of the screen's `scope` (not followed). */
+  left: string[];
   /** Report-only: where the keys do not do what the layout suggests. */
   directions: DirectionFinding[];
 }
@@ -236,6 +260,8 @@ interface Node {
   item: AuditItem;
   /** The keys that lead here from the screen's start. */
   path: Arrow[];
+  /** The nodes along that path, the screen's first node up to this node's parent. */
+  trail: string[];
   tried: Set<Arrow>;
   /** A node the walk failed to come back to twice: its remaining keys are dropped. */
   failures: number;
@@ -255,7 +281,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
   const groups = new Map<string, { expanded: number; runRight: boolean; runDown: boolean }>();
   const stack: Node[] = [];
   let presses = 0;
+  let reloads = 0;
   const lost: string[] = [];
+  const left: string[] = [];
   let current: string | null = null;
 
   const directions: DirectionFinding[] = [];
@@ -315,6 +343,10 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     // A press that leaves the focus where it was arrives nowhere.
     current = record(obs, obs.focus?.id !== before);
     if (beforeObs?.focus) checkMove(beforeObs, key, obs);
+    if (screen.scope && before !== null && obs.focus === null && !obs.nothingFocused) {
+      const from = seen.get(before)!;
+      left.push(`${key} from ${label(from)}`);
+    }
     // An arrow key that leaves nothing focused strands the viewer, unless the next key brings the
     // focus back (the player's overlay hides after a while, and a key shows it again).
     if (before !== null && obs.nothingFocused) {
@@ -340,6 +372,7 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     const node: Node = {
       item,
       path: from && key ? [...from.path, key] : [],
+      trail: from ? [...from.trail, from.item.id] : [],
       tried: new Set(),
       failures: 0,
     };
@@ -373,6 +406,17 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     return null;
   };
 
+  /** Positions the walk on `id` with a DOM focus(); like a hover it never counts as reached. */
+  const focusDirect = async (id: string): Promise<boolean> => {
+    if (!id.startsWith('k:')) return false;
+    const focused = (await page.evaluate(
+      `(${FOCUS})(${JSON.stringify({ key: id.slice(2) })})`,
+    )) as boolean;
+    if (!focused) return false;
+    current = record(await observe(), false);
+    return current === id;
+  };
+
   const goTo = async (node: Node): Promise<boolean> => {
     const id = node.item.id;
     if (current === id) return true;
@@ -392,6 +436,18 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
         if (current === id) return true;
       }
     }
+    // A DOM focus() on the node, or on the nearest ancestor of its path that is mounted (a settings
+    // row whose section is not open), spares the reload; the keys left on the path are pressed. When
+    // they lead elsewhere (a key of the walk changed what the screen shows), the ancestors further
+    // up lead there too, so only the reload is left.
+    for (let depth = node.trail.length; depth >= 0; depth -= 1) {
+      const target = depth === node.trail.length ? id : node.trail[depth]!;
+      if (!(await focusDirect(target))) continue;
+      for (const key of node.path.slice(depth)) await press(key);
+      if (current === id) return true;
+      break;
+    }
+    reloads += 1;
     await start();
     for (const key of node.path) await press(key);
     return current === id;
@@ -501,7 +557,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     reached,
     unreached,
     presses,
+    reloads,
     lost: [...new Set(lost)],
+    left: [...new Set(left)],
     directions,
   };
 }
