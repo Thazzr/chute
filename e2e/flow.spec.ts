@@ -1516,6 +1516,66 @@ test('Home: the pointer held on a card opens its menu, the release chooses nothi
   expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/m2')).toBe(true);
 });
 
+/** Home with the pointer beside the centre of the first card's picture, and where that centre is. */
+async function toPointedCard(page: Page) {
+  const { seen, card } = await toHomeCard(page);
+  // Waits until the card stands still, and leaves the pointer on it: off the card again, the disc goes.
+  await card.hover({ trial: true });
+  const art = (await card.locator('.card-art').boundingBox())!;
+  const centre = { x: art.x + art.width / 2, y: art.y + art.height / 2 };
+  await page.mouse.move(art.x + 30, art.y - 30);
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await expect(card).toBeFocused();
+  const beside = { x: art.x + 30, y: centre.y };
+  await page.mouse.move(beside.x, beside.y - 20);
+  await page.mouse.move(beside.x, beside.y, { steps: 4 });
+  await expect(card.getByTestId('card-play')).toBeVisible();
+  return { seen, card, centre, beside };
+}
+
+test('Home: under the pointer a card shows the play disc, and a click on it resumes without asking', async ({
+  page,
+}) => {
+  const { seen, card, centre } = await toPointedCard(page);
+  await expect(page.getByTestId('card-play')).toHaveCount(1);
+  await page.mouse.move(centre.x, centre.y, { steps: 4 });
+  await page.mouse.click(centre.x, centre.y);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('resume-prompt')).toHaveCount(0);
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/playback/start')).toBe(true);
+  const start = seen.find((e) => e.path === '/api/v2/playback/start');
+  // 22:30, minus the default rewind of 7 s: where the Play key and the menu resume it, too.
+  expect(JSON.parse(start?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(card).toBeFocused();
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+});
+
+test('Home: a click beside the play disc opens the page and plays nothing', async ({ page }) => {
+  const { seen, beside } = await toPointedCard(page);
+  await page.mouse.click(beside.x, beside.y);
+  await expect(page.getByTestId('detail-title')).toHaveText('Second Title');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  expect(seen.some((e) => e.path === '/api/v2/playback/start')).toBe(false);
+});
+
+test('Home: a key press takes the play disc away, and only a moving pointer brings one back', async ({
+  page,
+}) => {
+  const { beside } = await toPointedCard(page);
+  // Down slides the next row under the resting pointer.
+  await page.keyboard.press('ArrowDown');
+  const next = page.getByRole('button', { name: /First Title/ });
+  await expect(next).toBeFocused();
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await expect(next).toBeFocused();
+  await page.mouse.move(beside.x + 4, beside.y, { steps: 2 });
+  await expect(page.getByTestId('card-play')).toHaveCount(1);
+});
+
 test('Home: a sibling hop from a Continue Watching episode replaces its page, and Back lands on Home on the original card', async ({
   page,
 }) => {

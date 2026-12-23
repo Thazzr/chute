@@ -7,6 +7,7 @@ export { HELD_STEP_MS, whenNavIdle } from './arrowPace';
 export { HOLD_OK_MS } from './hold';
 export { NAV_RECT_ATTR, TRANSFORM_SCROLLED_ATTR } from './adapter';
 export { focusFromPointer } from './origin';
+export { usePointed } from './pointed';
 export { returnFocusTo, useFocusHeir, useReturnFocus } from './returnFocus';
 export { useKeyFocusWithin } from './keyFocusWithin';
 export { ExitDialog } from './ExitDialog';

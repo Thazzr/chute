@@ -1,6 +1,7 @@
 import { memo, type KeyboardEventHandler, type ReactNode } from 'react';
 import { Focusable, useFocusHeir } from '../../app/nav';
 import { onPlayKey } from '../../features/detail/playKey';
+import { playTarget } from '../../features/home/openItem';
 import { useT } from '../../i18n';
 import { Artwork } from './Artwork';
 import type { BadgePosition } from './badges';
@@ -19,6 +20,7 @@ import {
   type CatalogItem,
 } from './cardInfo';
 import type { CardShape } from './layout';
+import { PlayDisc } from './PlayDisc';
 import { useSpoilerSettings } from './CardPrefs';
 import { protectsCardArt } from './spoilers';
 import { useMediaUrl } from './useMediaUrl';
@@ -28,7 +30,7 @@ export interface CardProps {
   /** Must be stable: focus memory finds the card by it. */
   focusKey: string;
   onOpen: (item: CatalogItem) => void;
-  /** The remote's Play key on the card; without it the key does nothing. */
+  /** The remote's Play key on the card, and a click on its play disc; without it there is neither. */
   onPlay?: (item: CatalogItem) => void;
   /** OK held down on the card, or the yellow key; without it OK opens on key-down. */
   onHold?: (item: CatalogItem) => void;
@@ -47,6 +49,8 @@ export interface FrameProps {
   onFocused?: () => void;
   /** Keys the card handles itself (the remote's Play key plays the card). */
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+  /** With it the card shows a play disc under the pointer, and a click on the disc calls this. */
+  onPlayDisc?: () => void;
   autoFocus?: boolean;
   art: ReactNode;
   caption?: ReactNode;
@@ -67,6 +71,7 @@ export function CardFrame({
   onHold,
   onFocused,
   onKeyDown,
+  onPlayDisc,
   autoFocus,
   art,
   caption,
@@ -90,6 +95,7 @@ export function CardFrame({
         {art}
         <span className="card-shadow" aria-hidden="true" />
         <span className="card-ring" aria-hidden="true" />
+        {onPlayDisc ? <PlayDisc focusKey={focusKey} onPlay={onPlayDisc} /> : null}
       </span>
       {caption ? <span className="card-caption">{caption}</span> : null}
     </Focusable>
@@ -156,13 +162,15 @@ export const PosterCard = memo(function PosterCard({
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const art = posterArt(item);
+  const play = onPlay ? () => onPlay(item) : undefined;
   return (
     <CardFrame
       focusKey={focusKey}
       variant={grid ? 'grid' : 'poster'}
       onClick={() => onOpen(item)}
       onHold={onHold ? () => onHold(item) : undefined}
-      onKeyDown={onPlay ? onPlayKey(() => onPlay(item)) : undefined}
+      onKeyDown={play ? onPlayKey(play) : undefined}
+      onPlayDisc={playTarget(item) ? play : undefined}
       onFocused={onFocused}
       autoFocus={autoFocus}
       art={
@@ -255,7 +263,7 @@ export const BoxSetCard = memo(function BoxSetCard({
  * A wide card, 315x177, for Continue Watching and Next Up: a progress bar along the bottom edge
  * shows how far the profile got, and three lines under it say what it is and how much is left.
  * `onDeck` is the end screen's version: no badges and no watch state on the picture, and the lines
- * in the web's On Deck wording.
+ * in the web's On Deck wording. It has no play disc either: OK anywhere on that card plays it.
  */
 export const LandscapeCard = memo(function LandscapeCard({
   item,
@@ -270,6 +278,7 @@ export const LandscapeCard = memo(function LandscapeCard({
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const art = landscapeArt(item);
+  const play = onPlay ? () => onPlay(item) : undefined;
   const fraction = watchedFraction(item);
   return (
     <CardFrame
@@ -277,7 +286,8 @@ export const LandscapeCard = memo(function LandscapeCard({
       variant="landscape"
       onClick={() => onOpen(item)}
       onHold={onHold ? () => onHold(item) : undefined}
-      onKeyDown={onPlay ? onPlayKey(() => onPlay(item)) : undefined}
+      onKeyDown={play ? onPlayKey(play) : undefined}
+      onPlayDisc={!onDeck && playTarget(item) ? play : undefined}
       onFocused={onFocused}
       autoFocus={autoFocus}
       art={

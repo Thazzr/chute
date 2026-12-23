@@ -251,3 +251,40 @@ test('the pointer goes through a notice: a click on it opens the card that lies 
   await page.clock.resume();
   await expect(page.getByTestId('detail-title')).toHaveText('Third Title');
 });
+
+test('the play disc is a round target of at least 75 px in the middle of the picture, and grows under the cursor', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ posters: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+
+  // A poster is the narrowest card.
+  const card = page.locator('.card-poster:focus');
+  await card.hover({ trial: true });
+  const art = (await card.locator('.card-art').boundingBox())!;
+  await page.mouse.move(art.x + 12, art.y + 40);
+  await page.mouse.move(art.x + 16, art.y + 44, { steps: 3 });
+  const disc = card.getByTestId('card-play');
+  await expect(disc).toBeVisible();
+  const box = (await disc.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(75);
+  expect(box.width).toBeCloseTo(box.height, 1);
+  expect(Math.abs(box.x + box.width / 2 - (art.x + art.width / 2))).toBeLessThan(1);
+  expect(Math.abs(box.y + box.height / 2 - (art.y + art.height / 2))).toBeLessThan(1);
+  await expect(disc).toHaveCSS('border-radius', '50%');
+
+  const scale = () =>
+    disc.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).transform);
+  expect(await scale()).toBe('none');
+  await page.mouse.move(art.x + art.width / 2, art.y + art.height / 2, { steps: 3 });
+  await expect.poll(scale).toBe('matrix(1.1, 0, 0, 1.1, 0, 0)');
+});

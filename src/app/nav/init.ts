@@ -15,6 +15,7 @@ import { startArrowPace } from './arrowPace';
 import { startHoldTracking } from './hold';
 import { NAV_KEYS } from './keys';
 import { clearPointerFocus, markPointerFocus, startOriginTracking } from './origin';
+import { startPointedTracking } from './pointed';
 import { startWheelNavigation } from './wheel';
 
 /** Options of the service (key handling, layout measuring); tests pass a fake layout. */
@@ -67,6 +68,7 @@ export function initNavigation(options: NavigationOptions = {}): void {
   setKeyMap(NAV_KEYS);
   // Before the guard and the library: the listeners run in the order they were added.
   const stopOrigin = startOriginTracking();
+  const stopPointed = startPointedTracking();
   window.addEventListener('keydown', guardTextField, true);
   const stopHold = startHoldTracking();
   const stopWheel = startWheelNavigation();
@@ -74,6 +76,7 @@ export function initNavigation(options: NavigationOptions = {}): void {
     stopWheel();
     stopHold();
     stopPace();
+    stopPointed();
     stopOrigin();
     window.removeEventListener('keydown', guardTextField, true);
     destroy();

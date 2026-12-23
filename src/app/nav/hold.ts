@@ -10,6 +10,7 @@
 // end that is none. A short press ends in the usual `click`, which stays the browser's own.
 import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { getPlatform } from '../../platform';
+import { focusKeyAt } from './pointed';
 
 /**
  * OK held this long is a hold, not a tap. The test TV's remote counts a key as held, and sends its
@@ -99,12 +100,6 @@ function onKeyUp(e: KeyboardEvent): void {
   const { target } = waiting;
   forget();
   target.click();
-}
-
-/** The focus key of the element under the cursor. */
-function focusKeyAt(e: MouseEvent): string | null {
-  if (!(e.target instanceof Element)) return null;
-  return e.target.closest('[data-focus-key]')?.getAttribute('data-focus-key') ?? null;
 }
 
 function onMouseDown(e: MouseEvent): void {

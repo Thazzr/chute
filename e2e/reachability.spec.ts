@@ -293,6 +293,27 @@ for (const [name, enter, ready] of [
 
 screenTest('home', RICH, async () => undefined);
 
+test('a card that shows its play disc under the pointer', async ({ page }) => {
+  const { origin } = await startFakeSilo(RICH, page);
+  const name = 'play disc';
+  const result = await auditScreen(page, {
+    name,
+    scope: '[data-testid="row-continue_watching"]',
+    // The audit's first look sees the disc; its own hovers bring it back during the walk.
+    open: async () => {
+      await toHome(page, origin);
+      const card = page.getByTestId('row-continue_watching').locator('.card').first();
+      await card.focus();
+      await card.hover();
+      await expect(page.getByTestId('card-play')).toBeVisible();
+    },
+  });
+  expect(auditFailures(name, result, []).unexpected).toEqual([]);
+  expect(result.reached.size).toBeGreaterThan(0);
+  // Every stop the audit saw is a card or a control of the row, none the disc.
+  expect(result.seen.filter((item) => !item.id.startsWith('k:'))).toEqual([]);
+});
+
 /** Opens the menu of a title card with the held OK, and lets go. */
 async function holdCard(page: Page, card: Locator) {
   await card.focus();

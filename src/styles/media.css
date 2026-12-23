@@ -15,6 +15,13 @@
   background: none;
   border: 0;
   outline: none;
+
+  /* The play disc under the pointer (.card-play), in the colours of Silo's web client. */
+  --card-play-size: 88px;
+  --card-play-opacity: 1;
+  --card-play-fill: #e8e8ec;
+  --card-play-symbol: #141417;
+  --card-play-hover-scale: 1.1;
 }
 
 .card-poster {
@@ -215,6 +222,47 @@
   z-index: 1;
   border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+
+/* The play disc, only in the page while the pointer is on the card (PlayDisc.tsx). It has a layer of
+   its own and lies above everything else on the art: whatever overlapped it from above would need a
+   layer too, and the art would be rastered again. */
+.card-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--card-play-size);
+  height: var(--card-play-size);
+  margin: calc(var(--card-play-size) / -2) 0 0 calc(var(--card-play-size) / -2);
+  color: var(--card-play-symbol);
+  background: var(--card-play-fill);
+  border-radius: 50%;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  opacity: var(--card-play-opacity);
+  transition: transform var(--transition);
+  animation: card-play-in var(--transition);
+  will-change: transform, opacity;
+}
+
+.card-play:hover {
+  transform: scale(var(--card-play-hover-scale));
+}
+
+/* A triangle centred by its box looks shifted to the left. */
+.card-play-symbol {
+  width: 42%;
+  height: 42%;
+  margin-left: 3%;
+}
+
+@keyframes card-play-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The profile's overlay badges (CardBadges): stacks in three corners and rails on the two edges,
