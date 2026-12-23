@@ -85,7 +85,7 @@ interface CardContext {
 }
 
 /**
- * The content of the Search tab: a query field with an on-screen keyboard on the left, and on the
+ * The content of the search screen: a query field with an on-screen keyboard on the left, and on the
  * right the segments, the box sets and people that match, the number of results and the titles.
  * Typing searches 300 ms after the last key; the keyboard keeps the focus while it does. The
  * results are a column of blocks that scrolls so the focused block is on screen: with the focus

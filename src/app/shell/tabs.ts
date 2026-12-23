@@ -3,8 +3,10 @@ import { LibraryMemory } from '../../features/library/libraryMemory';
 import { SearchMemory } from '../../features/search/searchMemory';
 import { FocusIndexMemory } from '../../ui/media/scroll';
 
-export const TAB_IDS = ['home', 'movies', 'series', 'forYou', 'calendar', 'search'] as const;
-export type TabId = (typeof TAB_IDS)[number];
+/** The places of the library: the tabs of the top bar, in their order. */
+export const TAB_IDS = ['home', 'movies', 'series', 'forYou', 'calendar'] as const;
+/** What the shell can show: one of the places, or the search behind the bar's magnifier. */
+export type TabId = (typeof TAB_IDS)[number] | 'search';
 
 export const TAB_LABELS: Record<TabId, MessageKey> = {
   home: 'shell.tab.home',
@@ -28,7 +30,7 @@ export const tabKey = (tab: TabId): string => `${TAB_KEY_PREFIX}${tab}`;
 export function tabOfKey(focusKey: string): TabId | null {
   if (!focusKey.startsWith(TAB_KEY_PREFIX)) return null;
   const id = focusKey.slice(TAB_KEY_PREFIX.length);
-  return (TAB_IDS as readonly string[]).includes(id) ? (id as TabId) : null;
+  return id === 'search' || (TAB_IDS as readonly string[]).includes(id) ? (id as TabId) : null;
 }
 
 /**
@@ -44,7 +46,7 @@ export class ShellMemory {
   readonly rows = new FocusIndexMemory();
   /** The library, sub-view, Browse choices and focus of the Movies and Series tabs. */
   readonly library = new LibraryMemory();
-  /** The text, segment and focused cards of the Search tab. */
+  /** The text, segment and focused cards of the search. */
   readonly search = new SearchMemory();
 
   /** Whether the shell opens with the avatar focused (it does after the settings screen). */

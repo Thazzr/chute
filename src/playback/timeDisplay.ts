@@ -1,3 +1,4 @@
+import { formatWallClock, type TimeFormat } from '../i18n/clock';
 import type { Language } from '../i18n/translate';
 import { getPlatform, type KeyValueStore } from '../platform';
 import { formatClock } from './format';
@@ -7,9 +8,6 @@ import { formatClock } from './format';
 export const TIME_MODES = ['combined', 'position', 'remaining', 'endsAt'] as const;
 export type TimeMode = (typeof TIME_MODES)[number];
 export const TIME_MODE_DEFAULT: TimeMode = 'combined';
-
-/** The profile setting `ui.time_format`. `auto` follows the app language: German 24 h, English 12 h. */
-export type TimeFormat = 'auto' | '12h' | '24h';
 
 const STORAGE_KEY = 'chute.settings.timeDisplay';
 
@@ -29,16 +27,6 @@ export function setTimeMode(mode: TimeMode, store: KeyValueStore = getPlatform()
   } catch {
     // Storage can be unavailable; the setting then simply does not stick.
   }
-}
-
-const two = (n: number) => String(n).padStart(2, '0');
-
-/** "15:26" or "3:26 PM" for a wall-clock moment. */
-export function formatWallClock(date: Date, format: TimeFormat, lang: Language): string {
-  const twelve = format === '12h' || (format === 'auto' && lang === 'en');
-  if (!twelve) return `${two(date.getHours())}:${two(date.getMinutes())}`;
-  const hours = date.getHours() % 12 || 12;
-  return `${hours}:${two(date.getMinutes())} ${date.getHours() < 12 ? 'AM' : 'PM'}`;
 }
 
 /** The pieces of the clock for a position; a piece is null when the mode or the data lacks it. */

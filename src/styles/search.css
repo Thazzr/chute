@@ -1,4 +1,4 @@
-/* The Search tab (docs/design.md): the query field and the on-screen keyboard on the left, the
+/* The search screen (docs/design.md): the query field and the on-screen keyboard on the left, the
    results in a column from x 736 (its cards start at x 760, 24 px in, so a focused card's scale is
    not clipped). Sizes are CSS pixels on the 1920x1080 layout and must match
    src/features/search/layout.ts. Only transform and opacity animate. */

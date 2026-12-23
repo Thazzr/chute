@@ -179,7 +179,7 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
   await expect(page.getByRole('button', { name: 'Zur Startseite' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('button', { name: 'Für dich', exact: true })).toBeFocused();
-  // Calendar, Search, then the avatar; OK opens its menu, Back closes it.
+  // Calendar, the magnifier, then the avatar; OK opens its menu, Back closes it.
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -2409,7 +2409,7 @@ test('the bundled Inter font loads under file://', async ({ page }) => {
 // The list row of a server (its Remove button's name starts with the same words).
 const serverRow = (page: Page, name: string) => page.locator('button.server', { hasText: name });
 
-// From the Home tab to the avatar (Home, Movies, Series, For you, Calendar, Search, avatar), then
+// From the Home tab to the avatar (Home, Movies, Series, For you, Calendar, magnifier, avatar), then
 // its menu: "Switch server" is the fourth item.
 async function openServerListFromShell(page: Page) {
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
@@ -4267,8 +4267,10 @@ test('search: type with the on-screen keyboard, results with a box set, open a t
     timeout: 10_000,
   });
 
-  // The Search tab is the last one; Down lands on the keyboard, on "a".
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  // The magnifier follows the last tab; Down from it lands on the keyboard, on "a".
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Suche', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('search-hint')).toContainText('Finde Filme, Serien und Personen');
@@ -4356,6 +4358,42 @@ test('search: type with the on-screen keyboard, results with a box set, open a t
   await expect(page.getByTestId('search-field')).toContainText('Suchen');
 });
 
+test('search: the magnifier opens it, Right leads on to the avatar, Back from the keyboard lands on the magnifier and the next Back on Home, keyboard only', async ({
+  page,
+}) => {
+  await openHome(page, {});
+  const home = page.getByRole('button', { name: 'Start', exact: true });
+  const magnifier = page.getByRole('button', { name: 'Suche', exact: true });
+  const avatar = page.getByRole('button', { name: /Profilmenü für/ });
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(magnifier).toBeFocused();
+  await expect(magnifier).not.toHaveAttribute('aria-current');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('search-hint')).toBeVisible();
+  await expect(magnifier).toHaveAttribute('aria-current', 'page');
+  await expect(home).not.toHaveAttribute('aria-current');
+
+  // The clock between the two is no stop.
+  await page.keyboard.press('ArrowRight');
+  await expect(avatar).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(magnifier).toBeFocused();
+
+  // Up from the keyboard's left edge, far from the magnifier, and Back both land on it.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('osk-a')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(magnifier).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('osk-a')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(magnifier).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(home).toBeFocused();
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(home).toHaveAttribute('aria-current', 'page');
+});
+
 test('search: OK on a box set card opens the box set, and Back lands on that card with the query and results as they were', async ({
   page,
 }) => {
@@ -4398,6 +4436,10 @@ test('search: OK on a box set card opens the box set, and Back lands on that car
   await expect(page.getByTestId('search-text')).toHaveText('sag');
   await expect(page.getByTestId('search-count')).toHaveText('2 Ergebnisse');
   await expect(card).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Suche', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
 });
 
 test('search: a query wider than the field keeps its end and the caret in view', async ({

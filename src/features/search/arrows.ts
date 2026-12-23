@@ -1,4 +1,4 @@
-// Where the arrow keys lead in the Search tab: along the keyboard, from its right edge into the
+// Where the arrow keys lead in the search screen: along the keyboard, from its right edge into the
 // results and back, and up and down the blocks of the results.
 import { moveFocusTo, type ArrowHandler } from '../../app/nav';
 import { gridFocusKey, rowFocusKey } from '../../ui/media';

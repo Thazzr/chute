@@ -181,18 +181,20 @@ async function goToTab(key: number, times: number, id: TabId) {
 }
 
 describe('ShellScreen keys', () => {
-  it('opens with the Home tab focused and selected, and lists the tabs and the avatar', async () => {
+  it('opens with the Home tab focused and selected; the tabs are the five places, and the magnifier, the clock and the avatar stand after them', async () => {
     serve();
     setup();
     await ready();
-    const names = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(names.slice(0, 6)).toEqual([
-      'Home',
-      'Movies',
-      'Series',
-      'For You',
-      'Calendar',
-      'Search',
+    const tabs = screen.getByRole('navigation', { name: 'Sections' });
+    expect(
+      within(tabs)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Home', 'Movies', 'Series', 'For You', 'Calendar']);
+    expect(Array.from(tabs.nextElementSibling!.children)).toEqual([
+      tab('Search'),
+      screen.getByTestId('topbar-clock'),
+      avatar(),
     ]);
     expect(tab('Home')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByTestId('avatar')).toHaveTextContent('A');
@@ -200,7 +202,7 @@ describe('ShellScreen keys', () => {
     expect(screen.getByRole('button', { name: /Home One/ })).not.toHaveFocus();
   });
 
-  it('Left and Right move across the tabs and the avatar and stop at both ends', async () => {
+  it('Left and Right move across the tabs, the magnifier and the avatar, pass the clock, and stop at both ends', async () => {
     serve();
     setup();
     await ready();
@@ -215,8 +217,10 @@ describe('ShellScreen keys', () => {
     expect(avatar()).toHaveFocus();
     await pressKey(KEY.left);
     expect(tab('Search')).toHaveFocus();
-    for (let i = 0; i < 5; i++) await pressKey(KEY.left);
-    expect(tab('Home')).toHaveFocus();
+    for (const name of ['Calendar', 'For You', 'Series', 'Movies', 'Home']) {
+      await pressKey(KEY.left);
+      expect(tab(name)).toHaveFocus();
+    }
     await pressKey(KEY.left);
     expect(tab('Home')).toHaveFocus();
   });
@@ -922,11 +926,89 @@ describe('ShellScreen branding', () => {
   });
 });
 
-describe('ShellScreen search tab', () => {
+describe('ShellScreen search', () => {
   async function openSearch() {
     await ready();
     await goToTab(KEY.right, 5, 'search');
   }
+
+  it('OK on the magnifier opens the search and marks the magnifier, not a tab, as selected', async () => {
+    serve();
+    serveSearch(server, { capabilities: {} });
+    setup();
+    await ready();
+    expect(tab('Search')).not.toHaveAttribute('aria-current');
+    expect(tab('Search')).toHaveAttribute('data-selected', 'false');
+    for (let i = 0; i < 5; i += 1) await move(KEY.right);
+    expect(tab('Search')).toHaveFocus();
+    // The focus alone opens nothing.
+    expect(shown()).toBe('home');
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(shown()).toBe('search'));
+    expect(tab('Search')).toHaveAttribute('aria-current', 'page');
+    expect(tab('Search')).toHaveAttribute('data-selected', 'true');
+    expect(tab('Home')).not.toHaveAttribute('aria-current');
+    expect(tab('Search')).toHaveFocus();
+  });
+
+  it('a click on the magnifier opens the search', async () => {
+    serve();
+    serveSearch(server, { capabilities: {} });
+    setup();
+    await ready();
+    await act(async () => void fireEvent.click(tab('Search')));
+    expect(shown()).toBe('search');
+  });
+
+  it('Down from the magnifier enters the content that is shown, and Up from there lands on the selected tab', async () => {
+    serve();
+    setup();
+    await ready();
+    for (let i = 0; i < 5; i += 1) await move(KEY.right);
+    expect(tab('Search')).toHaveFocus();
+    await move(KEY.down);
+    expect(screen.getByRole('button', { name: /Home One/ })).toHaveFocus();
+    await move(KEY.up);
+    expect(tab('Home')).toHaveFocus();
+  });
+
+  it('is still shown, with the magnifier selected and focused, when the shell comes back from another screen', async () => {
+    serve();
+    serveSearch(server, { capabilities: {} });
+    // The focus was last on the Home tab, so that nothing but the memory names the magnifier.
+    const first = setup();
+    await ready();
+    first.unmount();
+    const memory = new ShellMemory();
+    memory.selectTab('search');
+    setup({ memory });
+    await waitFor(() => expect(tab('Search')).toHaveFocus());
+    expect(shown()).toBe('search');
+    expect(tab('Search')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('is still shown, with the magnifier selected and the avatar focused, after the settings', async () => {
+    serve();
+    serveSearch(server, { capabilities: {} });
+    const memory = new ShellMemory();
+    memory.selectTab('search');
+    memory.expectAvatarReturn();
+    setup({ memory });
+    await waitFor(() => expect(avatar()).toHaveFocus());
+    expect(shown()).toBe('search');
+    expect(tab('Search')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('Back on the magnifier goes to Home, without the exit popup', async () => {
+    serve();
+    serveSearch(server, { capabilities: {} });
+    setup();
+    await openSearch();
+    await pressKey(KEY.back);
+    await waitFor(() => expect(shown()).toBe('home'));
+    expect(tab('Home')).toHaveFocus();
+    expect(screen.queryByTestId('exit-dialog')).not.toBeInTheDocument();
+  });
 
   it('shows the keyboard and the hint instead of the placeholder', async () => {
     serve();
@@ -938,7 +1020,7 @@ describe('ShellScreen search tab', () => {
     expect(await screen.findByText('Search Test Server')).toBeInTheDocument();
   });
 
-  it('Down from the tab lands on "a" the first time and on the last key used later', async () => {
+  it('Down from the magnifier lands on "a" the first time and on the last key used later', async () => {
     serve();
     serveSearch(server, { capabilities: {} });
     setup();

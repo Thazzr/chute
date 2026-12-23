@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getDeviceIdentity, type DeviceIdentity } from '../api/deviceIdentity';
 import type { Session } from '../api/session';
@@ -125,8 +126,14 @@ function startScreen(
   return entryScreen(registry, prefs, servers[0]!.origin);
 }
 
-/** Drops everything fetched for the open profile; the next one starts clean. */
-function forgetProfileData(queryClient: QueryClient): void {
+/**
+ * Leaves the open profile: `show` puts another screen in the place of its screens, and everything
+ * fetched for it is dropped; the next one starts clean. The screens go first: an element that has
+ * just drawn hands its query to React Query again in an effect a moment later, which would bring a
+ * query of the old profile back after it was dropped.
+ */
+function leaveProfile(queryClient: QueryClient, show: () => void): void {
+  flushSync(show);
   for (const key of [
     'libraries',
     'catalog',
@@ -155,9 +162,10 @@ function ProfileLockedWatcher({
   useEffect(
     () =>
       session?.on('profileLocked', () => {
-        forgetProfileData(queryClient);
-        onLocked();
-        reset({ name: 'profiles', autoSelect: false });
+        leaveProfile(queryClient, () => {
+          onLocked();
+          reset({ name: 'profiles', autoSelect: false });
+        });
       }),
     [session, queryClient, reset, onLocked],
   );
@@ -413,10 +421,11 @@ export function FlowApp({
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
             onSwitchProfile={() => {
-              setOffer(null);
               session.update({ profileId: undefined, profileToken: undefined });
-              forgetProfileData(queryClient);
-              nav.reset({ name: 'profiles', autoSelect: false });
+              leaveProfile(queryClient, () => {
+                setOffer(null);
+                nav.reset({ name: 'profiles', autoSelect: false });
+              });
             }}
             // Every server keeps its own session; the list only changes which one is shown.
             onSwitchServer={() => nav.push({ name: 'servers' })}

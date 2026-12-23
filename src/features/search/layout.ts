@@ -1,4 +1,4 @@
-// Sizes of the Search tab (docs/design.md), in CSS pixels on the 1920x1080 layout. They must match
+// Sizes of the search screen (docs/design.md), in CSS pixels on the 1920x1080 layout. They must match
 // src/styles/search.css. The keyboard sits left, the results in a column from x 736 (the cards
 // start 24 px further in, at x 760, so a focused card's scale is not clipped).
 import { gridMetrics, rowHeight } from '../../ui/media';

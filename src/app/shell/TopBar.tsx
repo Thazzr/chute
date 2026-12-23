@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
 import { useT } from '../../i18n';
 import { ServerMark } from '../../features/branding/components';
 import { initialOf } from '../../features/branding/branding';
 import { useBranding } from '../../features/branding/queries';
 import { FocusGroup, Focusable, useKeyFocusWithin } from '../nav';
+import { BarClock } from './BarClock';
 import { useBarHeld, useContentAway, useReportBarHidden } from './ShellBar';
 import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
 
 /**
- * Server mark and name on the left, the tabs, and the avatar of the selected profile on the
- * right. Left and Right walk the tabs and the avatar; entering the bar from below lands on the
- * selected tab.
+ * Server mark and name on the left, the tabs, and on the right the magnifier that opens the search,
+ * the time of day and the avatar of the selected profile. Left and Right walk the tabs, the
+ * magnifier and the avatar; entering the bar from below lands on the selected tab, or on the
+ * magnifier while the search is shown.
  *
  * The bar floats over the content and leaves while the content is `away` from its top. It stays,
  * or comes back, while a key has put the focus on it and while the pointer is on it; the pointer
@@ -30,12 +33,12 @@ export function TopBar({
   onAvatar,
 }: {
   selected: TabId;
-  /** The tab that takes the focus when the shell opens. */
+  /** The tab (or the magnifier) that takes the focus when the shell opens. */
   initialTab: TabId;
   /** The avatar, not a tab, takes the focus when the shell opens (coming back from Settings). */
   focusAvatar?: boolean;
   profileName: string;
-  /** OK or a click on a tab: its content shows; focus alone never does. */
+  /** OK or a click on a tab or the magnifier: its content shows; focus alone never does. */
   onTabPick: (tab: TabId) => void;
   onAvatar: () => void;
 }) {
@@ -54,6 +57,13 @@ export function TopBar({
   }, []);
   const hidden = away && !keyFocused && !pointerOn && !held;
   useReportBarHidden(hidden);
+  const opens = (tab: TabId) => ({
+    focusKey: tabKey(tab),
+    autoFocus: !focusAvatar && tab === initialTab,
+    'aria-current': tab === selected ? ('page' as const) : undefined,
+    'data-selected': tab === selected,
+    onClick: () => onTabPick(tab),
+  });
   return (
     <>
       <FocusGroup
@@ -77,24 +87,22 @@ export function TopBar({
         </div>
         <nav className="tabs" aria-label={t('shell.tabs')}>
           {TAB_IDS.map((tab) => (
-            <Focusable
-              key={tab}
-              focusKey={tabKey(tab)}
-              autoFocus={!focusAvatar && tab === initialTab}
-              className="tab"
-              aria-current={tab === selected ? 'page' : undefined}
-              data-selected={tab === selected}
-              onClick={() => onTabPick(tab)}
-            >
+            <Focusable key={tab} className="tab" {...opens(tab)}>
               {t(TAB_LABELS[tab])}
             </Focusable>
           ))}
         </nav>
         <div className="topbar-end">
+          <Focusable className="bar-button" aria-label={t(TAB_LABELS.search)} {...opens('search')}>
+            <span className="search-symbol" aria-hidden="true">
+              <Search size={30} strokeWidth={2.25} />
+            </span>
+          </Focusable>
+          <BarClock />
           <Focusable
             focusKey={AVATAR_KEY}
             autoFocus={focusAvatar}
-            className="avatar-button"
+            className="bar-button"
             aria-label={t('shell.avatar', { name: profileName })}
             aria-haspopup="menu"
             onClick={onAvatar}

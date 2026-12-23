@@ -1855,11 +1855,28 @@ html {
   flex: 1;
   align-items: center;
   gap: 16px;
+}
+
+/* Only the server's name gives way when room runs out. */
+.topbar-brand {
   min-width: 0;
 }
 
 .topbar-end {
+  gap: 8px;
   justify-content: flex-end;
+}
+
+/* One width for every time in both formats (the widest is "12:55 PM"), so that nothing beside the
+   clock moves when it changes. */
+.topbar-clock {
+  width: 120px;
+  font-size: var(--fs-card-title);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  text-shadow: var(--bar-text-shadow);
 }
 
 .topbar-name {
@@ -1912,6 +1929,14 @@ html {
   outline: none;
 }
 
+/* In a 1280 px window the five German labels, the clock and the buttons leave no room for the server
+   otherwise. */
+@media (max-width: 1600px) {
+  .tab {
+    padding: 0 16px;
+  }
+}
+
 .tab[data-selected='true'] {
   color: var(--text);
   background: var(--chrome-selected);
@@ -1932,7 +1957,8 @@ html {
   border-color: var(--focus-fill);
 }
 
-.avatar-button {
+/* The round buttons at the bar's right end: the magnifier and the avatar. */
+.bar-button {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -1947,19 +1973,49 @@ html {
   outline: none;
 }
 
-.avatar-button .avatar {
+.bar-button > span {
   font-size: var(--fs-card-title);
   transition: transform var(--transition);
 }
 
-.avatar-button:hover .avatar {
+/* As the avatar's circle, but empty at rest: the fill is the mark of the shown screen. */
+.search-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+}
+
+.bar-button:hover .search-symbol {
+  background: var(--chrome);
+}
+
+/* The selected tab's look in a circle: its fill, and the accent as a small extra at the foot. */
+.bar-button[data-selected='true'] .search-symbol {
+  color: var(--text);
+  background: var(--chrome-selected);
+  box-shadow: inset 0 -4px 0 var(--accent, rgba(255, 255, 255, 0.1));
+}
+
+.bar-button:hover .avatar,
+.bar-button[data-selected='true']:hover .search-symbol {
   background: rgba(255, 255, 255, 0.24);
 }
 
 /* A white ring inside the circle and a larger circle; not colour alone. */
-.avatar-button:focus .avatar {
+.bar-button:focus > span {
   box-shadow: inset 0 0 0 4px var(--focus-ring);
   transform: scale(1.1);
+}
+
+/* Focused and selected: the accent stays, inside the ring. */
+.bar-button[data-selected='true']:focus .search-symbol {
+  box-shadow:
+    inset 0 0 0 4px var(--focus-ring),
+    inset 0 -8px 0 var(--accent, rgba(255, 255, 255, 0.1));
 }
 
 .shell-content {

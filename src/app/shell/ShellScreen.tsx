@@ -132,8 +132,9 @@ function TabContent({
 }
 
 /**
- * The frame after a profile is chosen: a top bar with the tabs and the avatar menu, and the
- * content of the selected tab below it.
+ * The frame after a profile is chosen: a top bar with the tabs, the magnifier of the search and the
+ * avatar menu, and the content of the selected tab below it. The search is a tab like the others
+ * here; only the bar draws it as a symbol.
  *
  * Focus rules: Down enters the content, Up from its first row returns to the selected tab. A tab
  * shows its content only when it is activated (OK or a click); focus and hover only move the

@@ -1214,35 +1214,60 @@ describe('FlowApp', () => {
     await waitFor(() => expect(entry).toHaveFocus());
   });
 
-  it('drops the settings the old profile read when the profile is switched', async () => {
-    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
-    signedIn(BASE_URL, 'p1');
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <I18nProvider lang="en">
-          <FlowApp
-            launch={{ probe: false, transport: null, server: '' }}
-            registry={registry}
-            device={testDevice}
-            storage={storage}
-          />
-        </I18nProvider>
-      </QueryClientProvider>,
-    );
-    await screen.findByRole('button', { name: /Title of/ });
-    queryClient.setQueryData(['settings', 'effective', BASE_URL, 'p1', 'ui.title_art'], {});
-    const settingsQueries = () =>
-      queryClient
-        .getQueryCache()
-        .getAll()
-        .filter((q) => q.queryKey[0] === 'settings');
-    expect(settingsQueries().length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
-    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
-    expect(settingsQueries()).toHaveLength(0);
-  });
+  it.each([
+    [
+      'is switched',
+      async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+      },
+    ],
+    ['is locked by the server', async (session: Session) => act(() => session.lockProfile())],
+  ])(
+    'drops the settings the old profile read when the profile %s, once nothing on screen uses them',
+    async (_, leave) => {
+      serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+      serveSettings(server);
+      const session = signedIn(BASE_URL, 'p1');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <I18nProvider lang="en">
+            <FlowApp
+              launch={{ probe: false, transport: null, server: '' }}
+              registry={registry}
+              device={testDevice}
+              storage={storage}
+            />
+          </I18nProvider>
+        </QueryClientProvider>,
+      );
+      await screen.findByRole('button', { name: /Title of/ });
+      const settingsQueries = () =>
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.queryKey[0] === 'settings');
+      const read = () =>
+        queryClient
+          .getQueriesData({ queryKey: ['settings', 'effective', BASE_URL, 'p1'] })
+          .filter(([, values]) => values !== undefined);
+      await waitFor(() => expect(read()).toHaveLength(1));
+      // A query dropped under a mounted element comes back with that element's next effect. When
+      // that runs is up to React, so what is checked is that no element is left at the drop.
+      const usersAtDrop: number[] = [];
+      queryClient.getQueryCache().subscribe(({ type, query }) => {
+        if (type === 'removed' && query.queryKey[0] === 'settings') {
+          usersAtDrop.push(query.getObserversCount());
+        }
+      });
+      await leave(session);
+      expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
+      expect(settingsQueries()).toHaveLength(0);
+      expect(usersAtDrop.length).toBeGreaterThan(0);
+      expect(usersAtDrop.filter((users) => users > 0)).toEqual([]);
+    },
+  );
 
   it('empties the profile, library and catalog caches when the session ends', async () => {
     serveData();

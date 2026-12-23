@@ -434,3 +434,177 @@ test('the play disc is a round target of at least 75 px in the middle of the pic
   await page.mouse.move(art.x + art.width / 2, art.y + art.height / 2, { steps: 3 });
   await expect.poll(scale).toBe('matrix(1.1, 0, 0, 1.1, 0, 0)');
 });
+
+/** Home with everything in the top bar as wide as it gets: German tabs, a long server name, `12:55 PM`. */
+async function widestTopBar(page: Page) {
+  await page.clock.install({ time: new Date(2026, 11, 23, 12, 55, 10) });
+  // An option that turns the settings contract on; the 12-hour format is laid over its answer.
+  const { origin } = await startFakeSilo({ titleArt: true });
+  await page.route('**/api/v2/settings/values/effective*', async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { items: { key: string; value: unknown }[] };
+    const items = answer.items.map((item) =>
+      item.key === 'ui.time_format' ? { ...item, value: '12h' } : item,
+    );
+    await route.fulfill({ response, json: { ...answer, items } });
+  });
+  await page.route('**/api/v2/theme/branding', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    const server_name = 'The Extraordinarily Long Family Media Server Name';
+    await route.fulfill({ response, json: { ...answer, server_name } });
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('server-name')).toContainText('Extraordinarily');
+  await expect(page.getByTestId('topbar-clock')).toHaveText('12:55 PM');
+}
+
+/** What the bar's items take up, and how wide and high their text is, from left to right in the document. */
+const barItems = (page: Page) =>
+  page
+    .locator('.topbar-brand > *, .topbar .tab, .topbar .bar-button, .topbar-clock')
+    .evaluateAll((items) =>
+      items.map((el) => {
+        const { left, right, width, height } = el.getBoundingClientRect();
+        const range = el.ownerDocument.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const { fontSize } = el.ownerDocument.defaultView!.getComputedStyle(el);
+        return {
+          name: el.getAttribute('data-focus-key') ?? el.getAttribute('data-testid'),
+          left,
+          right,
+          width,
+          height,
+          text: { width: text.width, height: text.height },
+          font: parseFloat(fontSize),
+        };
+      }),
+    );
+
+for (const size of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+]) {
+  test(`the top bar holds its widest labels side by side, the server's name giving way, at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await widestTopBar(page);
+    const items = await barItems(page);
+    expect(items.map((item) => item.name)).toEqual([
+      'server-badge',
+      'server-name',
+      'shell-tab-home',
+      'shell-tab-movies',
+      'shell-tab-series',
+      'shell-tab-forYou',
+      'shell-tab-calendar',
+      'shell-tab-search',
+      'topbar-clock',
+      'shell-avatar',
+    ]);
+    // Side by side, and inside the bar's 88 px at either end.
+    expect(items[0]!.left).toBe(88);
+    expect(items[items.length - 1]!.right).toBe(size.width - 88);
+    items.slice(1).forEach((item, i) => {
+      expect(item.left, `${item.name} after ${items[i]!.name}`).toBeGreaterThanOrEqual(
+        items[i]!.right,
+      );
+    });
+    // Every label fits on one line; only the server's name is cut, and something of it still shows.
+    const name = items[1]!;
+    expect(name.text.width).toBeGreaterThan(name.width);
+    expect(name.width).toBeGreaterThan(40);
+    for (const item of items.slice(2)) {
+      expect(item.text.width, item.name!).toBeLessThanOrEqual(item.width);
+      expect(item.text.height, item.name!).toBeLessThan(60);
+    }
+
+    // The magnifier and the avatar are full targets of one size; the clock can be read.
+    const [magnifier, clock, avatar] = items.slice(7);
+    expect(magnifier!.width).toBeGreaterThanOrEqual(75);
+    expect(magnifier!.height).toBeGreaterThanOrEqual(75);
+    expect([avatar!.width, avatar!.height]).toEqual([magnifier!.width, magnifier!.height]);
+    expect(clock!.font).toBeGreaterThanOrEqual(20);
+  });
+}
+
+test('nothing in the top bar moves when the clock changes, not even from 12:59 PM to 1:00 PM', async ({
+  page,
+}) => {
+  await widestTopBar(page);
+  const boxes = async () =>
+    (await barItems(page)).map(({ name, left, right }) => [name, left, right]);
+  const before = await boxes();
+  await page.clock.runFor(5 * 60_000);
+  await expect(page.getByTestId('topbar-clock')).toHaveText('1:00 PM');
+  expect(await boxes()).toEqual(before);
+});
+
+test('the magnifier looks different at rest, selected, focused, and both, and is focused like the avatar', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  const look = async (key: string) => {
+    const face = page.locator(`[data-focus-key="${key}"] > span`);
+    // The transition to the focused size has ended.
+    const read = () =>
+      face.evaluate((el) => {
+        const style = el.ownerDocument.defaultView!.getComputedStyle(el);
+        return { fill: style.backgroundColor, ring: style.boxShadow, size: style.transform };
+      });
+    await expect
+      .poll(async () => (await read()).size)
+      .toMatch(/^(none|matrix\(1\.1, 0, 0, 1\.1, 0, 0\))$/);
+    return read();
+  };
+  const FILL = 'rgba(255, 255, 255, 0.14)';
+  const ACCENT = 'rgb(229, 160, 13) 0px -4px 0px 0px inset';
+  const ACCENT_INSIDE = 'rgb(229, 160, 13) 0px -8px 0px 0px inset';
+  const RING = 'rgba(255, 255, 255, 0.7) 0px 0px 0px 4px inset';
+  const GROWN = 'matrix(1.1, 0, 0, 1.1, 0, 0)';
+  await expect
+    .poll(() =>
+      page.evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--accent')`),
+    )
+    .toBe('#e5a00d');
+
+  expect(await look('shell-tab-search')).toEqual({
+    fill: 'rgba(0, 0, 0, 0)',
+    ring: 'none',
+    size: 'none',
+  });
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-focus-key="shell-tab-search"]')).toBeFocused();
+  expect(await look('shell-tab-search')).toEqual({
+    fill: 'rgba(0, 0, 0, 0)',
+    ring: RING,
+    size: GROWN,
+  });
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('search-hint')).toBeVisible();
+  expect(await look('shell-tab-search')).toEqual({
+    fill: FILL,
+    ring: `${RING}, ${ACCENT_INSIDE}`,
+    size: GROWN,
+  });
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-focus-key="shell-avatar"]')).toBeFocused();
+  await expect.poll(async () => (await look('shell-tab-search')).size).toBe('none');
+  expect(await look('shell-tab-search')).toEqual({ fill: FILL, ring: ACCENT, size: 'none' });
+  expect(await look('shell-avatar')).toEqual({ fill: FILL, ring: RING, size: GROWN });
+});

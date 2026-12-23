@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
-import { timeParts, type TimeFormat, type TimeMode } from '../timeDisplay';
+import type { TimeFormat } from '../../i18n/clock';
+import { timeParts, type TimeMode } from '../timeDisplay';
 import { isPopover, type OsdMenu } from '../menus/usePanelState';
 import {
   AudioLines,

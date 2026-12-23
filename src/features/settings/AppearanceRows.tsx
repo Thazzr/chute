@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLanguage, useT } from '../../i18n';
+import { formatWallClock } from '../../i18n/clock';
 import { formatCalendarDate } from '../../i18n/dates';
-import { formatWallClock } from '../../playback/timeDisplay';
 import { useOverlayConfig } from '../../ui/media/CardPrefs';
 import { useProfileSettingWriter } from './profileSettingWriter';
 import { useProfileSetting, useProfileSettings } from './profileSettings';
