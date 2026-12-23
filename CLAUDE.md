@@ -15,8 +15,8 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - **References** (read for behaviour, do not copy code):
   - `Silo-Server/silo-server`: API docs in `docs/*-api.md` and `docs/architecture/`, the OpenAPI file `contracts/api/v2/openapi.json`, and the React web client in `web/src`.
   - `Silo-Server/silo-roku`: the native Roku client. Its `docs/spec.md` is the best reference for how a TV client behaves.
-  - `wjbeckett/hopper-webos` ("Hopper"): another webOS client for Silo. Its `docs/PERFORMANCE.md`, `docs/DECISIONS.md` and the webOS notes in its `CLAUDE.md` record findings from a webOS 22 TV. A finding from there counts here once our own TV or a test confirms it.
-  - All three are AGPL-3.0-or-later (Silo's two are owned by Silo Media L.L.C.). **No code is copied from them.** The store build should carry only code this project owns, so that distributing it under LG's store terms cannot conflict with someone else's copyleft. Reading them to understand the API and the behaviour is fine.
+  - Both are AGPL-3.0-or-later and owned by Silo Media L.L.C. **No code is copied from them**, nor from any other project whose licence does not fit MPL-2.0. The store build should carry only code this project owns, so that distributing it under LG's store terms cannot conflict with someone else's copyleft. Reading them to understand the API and the behaviour is fine.
+  - **A device finding from outside** (another project's notes, a forum post, LG's guides) counts here once our own TV or a test confirms it.
 - **Test server and dev account:** both are named in `CLAUDE.local.md`. The test server is the user's real server. Work only with the dev account, which has no admin rights, never with the user's main account.
 - **Test device:** an LG TV from model year 2021 or later in Developer Mode. The user sets it up once with `ares-setup-device`; only the user types its passphrase.
 
