@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { LAUNCH_LABELS, LAUNCH_MODES, type LaunchMode } from '../../features/profiles/launchPrefs';
-import { Focusable, FocusGroup, doesFocusableExist, setFocus } from '../nav';
+import { Focusable, FocusGroup, returnFocusTo, setFocus } from '../nav';
 import { AVATAR_KEY, MENU_KEY_PREFIX } from './tabs';
 
 const FIRST_ITEM = `${MENU_KEY_PREFIX}profile`;
@@ -58,12 +58,7 @@ export function AvatarMenu({
     // Only a change of view moves the focus; choosing a mode must not pull it back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
-  useEffect(
-    () => () => {
-      if (doesFocusableExist(AVATAR_KEY)) void setFocus(AVATAR_KEY);
-    },
-    [],
-  );
+  useEffect(() => () => returnFocusTo(AVATAR_KEY), []);
 
   return (
     <div

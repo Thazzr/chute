@@ -13,6 +13,7 @@ import { movies, personOf, servePerson, shows, type PersonServe } from '../../te
 import { stubPixelRatio } from '../../test/pixelRatio';
 import { serveSettings } from '../../test/settingsFixtures';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { PersonMemory, type PersonEntryMemory, type PersonTarget } from './personMemory';
@@ -220,6 +221,18 @@ describe('PersonScreen: the header', () => {
     expect(onBack).not.toHaveBeenCalled();
     expect(screen.getByTestId('person-header')).toBeInTheDocument();
   });
+
+  it.each(['back', 'enter'] as const)(
+    'keeps the focus on More after the full text was closed (%s), and Down goes on from there',
+    async (closeWith) => {
+      serveMovies(1, { person: personOf({ bio: 'Ada was an actor. '.repeat(60).trim() }) });
+      setup();
+      await ready();
+      await focusKeyIs('person-pill:all');
+      await pressKey(KEY.up);
+      await expectSynopsisReturnsTo('person-more', 'person-pill:all', closeWith);
+    },
+  );
 
   it('reads the person plainly: no prefetch flag, and nothing but the person and its titles', async () => {
     const calls = serveMovies(2);

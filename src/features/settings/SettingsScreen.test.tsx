@@ -9,7 +9,9 @@ import {
 } from '../../playback/upnext/stillWatching';
 import { getTimeMode, setTimeMode } from '../../playback/timeDisplay';
 import { Session } from '../../api/session';
+import { getCurrentFocusKey } from '../../app/nav';
 import { BASE_URL, account } from '../../test/apiFixtures';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
@@ -753,6 +755,10 @@ describe('SettingsScreen subtitle appearance row', () => {
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('subtitle-dialog')).toBeNull());
     await waitFor(() => expect(row).toHaveFocus());
+    // The navigation's own state: a restore onto the screen leaves the DOM focus on the row, and the
+    // arrow keys start from nowhere.
+    await restoreDelayPassed();
+    expect(getCurrentFocusKey()).toBe('settings-subtitles');
   });
 
   it('closes only the dialog on Back, not the screen under it', async () => {

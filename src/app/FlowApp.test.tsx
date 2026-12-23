@@ -38,6 +38,7 @@ import { serveSettings } from '../test/settingsFixtures';
 import { boxSetSummary, serveBoxSet } from '../test/boxSetFixtures';
 import { personMatch, serveSearch } from '../test/searchFixtures';
 import { servePerson } from '../test/personFixtures';
+import { restoreDelayPassed } from '../test/focusRestore';
 import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
@@ -1670,6 +1671,8 @@ describe('FlowApp profile at launch', () => {
       await screen.findByTestId('launch-offer');
       fireEvent.keyDown(window, { keyCode: 461 });
       await waitFor(() => expect(screen.queryByTestId('launch-offer')).not.toBeInTheDocument());
+      await restoreDelayPassed();
+      expect(getCurrentFocusKey()).toBe('shell-tab-home');
       expect(stored().mode).toBe('every');
     });
 

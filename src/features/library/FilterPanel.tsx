@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Focusable,
-  FocusGroup,
-  doesFocusableExist,
-  getCurrentFocusKey,
-  setFocus,
-} from '../../app/nav';
+import { Focusable, FocusGroup, getCurrentFocusKey, setFocus, useReturnFocus } from '../../app/nav';
 import { useT } from '../../i18n';
 import {
   DECADES,
@@ -85,7 +79,7 @@ export function FilterPanel({
   onApply: (filters: FilterSelection) => void;
 }) {
   const t = useT();
-  const [previous] = useState(() => getCurrentFocusKey());
+  useReturnFocus();
   const [draft, setDraft] = useState<FilterSelection>(filters);
   // The facet whose values are shown; null shows the list of facets.
   const [open, setOpen] = useState<Facet | null>(null);
@@ -106,9 +100,6 @@ export function FilterPanel({
   useEffect(() => {
     landedOn.current = firstKey;
     void setFocus(firstKey);
-    return () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    };
     // The focus goes to the first row when the panel opens, not whenever the facets arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -14,6 +14,7 @@ import {
 import { homeSection, serveHome } from '../../test/homeFixtures';
 import { serveLibrary, type LibraryCalls } from '../../test/libraryFixtures';
 import { cardFocusKey } from '../../ui/media';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import { matches, serveSearch } from '../../test/searchFixtures';
 import { getCurrentFocusKey, setFocus } from '../nav';
@@ -544,6 +545,8 @@ describe('ShellScreen avatar menu', () => {
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('avatar-menu')).not.toBeInTheDocument());
     expect(avatar()).toHaveFocus();
+    await restoreDelayPassed();
+    expect(avatar()).toHaveFocus();
     // Back closed the menu only: no exit popup, the shell is as it was.
     expect(screen.queryByTestId('exit-dialog')).not.toBeInTheDocument();
     expect(shown()).toBe('home');
@@ -650,6 +653,9 @@ describe('ShellScreen avatar menu', () => {
     await waitFor(() => expect(screen.queryByTestId('signout-dialog')).not.toBeInTheDocument());
     expect(screen.getByTestId('avatar-menu')).toBeInTheDocument();
     expect(screen.queryByTestId('exit-dialog')).not.toBeInTheDocument();
+    // The focus stays on the menu's entry, not on the tab bar behind the open menu.
+    await restoreDelayPassed();
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus();
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('avatar-menu')).not.toBeInTheDocument());
     expect(session.get()).not.toBeNull();

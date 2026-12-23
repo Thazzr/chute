@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import {
   Focusable,
   FocusGroup,
   SelfFocusing,
-  doesFocusableExist,
   focusFromPointer,
   getCurrentFocusKey,
   moveFocusTo,
   setFocus,
   useBackHandler,
+  useReturnFocus,
   type ArrowHandler,
 } from '../../app/nav';
 import { useT, type MessageKey } from '../../i18n';
@@ -258,9 +258,8 @@ export function SubtitleAppearanceDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { appearance: look, change, reset } = useSubtitleAppearance();
   const body = useRef<HTMLDivElement>(null);
-  // What had the focus before the dialog opened; read once, while the dialog is mounting.
-  const [previous] = useState(() => getCurrentFocusKey());
   useBackHandler(onClose);
+  useReturnFocus();
 
   const rows = ROWS.filter((row) => !row.boxOnly || look.backgroundStyle === 'box');
   const styleKey = rowKey('style');
@@ -274,12 +273,6 @@ export function SubtitleAppearanceDialog({ onClose }: { onClose: () => void }) {
     // Once per mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(
-    () => () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    },
-    [previous],
-  );
   // A style that hides the background rows (set on another device, or by a read that came in late)
   // must not leave the focus on one of them.
   const boxRows = look.backgroundStyle === 'box';

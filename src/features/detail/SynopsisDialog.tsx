@@ -2,9 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   Focusable,
   FocusGroup,
-  doesFocusableExist,
-  getCurrentFocusKey,
   setFocus,
+  useReturnFocus,
   type ArrowDirection,
 } from '../../app/nav';
 import { useT } from '../../i18n';
@@ -31,14 +30,11 @@ export function SynopsisDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const [previous] = useState(() => getCurrentFocusKey());
+  useReturnFocus();
 
   useEffect(() => {
     void setFocus(CLOSE_KEY);
-    return () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    };
-  }, [previous]);
+  }, []);
 
   // --- Scrolling the text -----------------------------------------------------------------------
   const boxRef = useRef<HTMLDivElement>(null);

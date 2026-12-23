@@ -6,6 +6,7 @@ export type { ArrowDirection, ArrowHandler } from './arrows';
 export { HELD_STEP_MS, whenNavIdle } from './arrowPace';
 export { NAV_RECT_ATTR, TRANSFORM_SCROLLED_ATTR } from './adapter';
 export { focusFromPointer } from './origin';
+export { returnFocusTo, useReturnFocus } from './returnFocus';
 export { useKeyFocusWithin } from './keyFocusWithin';
 export { ExitDialog } from './ExitDialog';
 export { Focusable, FocusableInput, FocusTrackerContext } from './Focusable';

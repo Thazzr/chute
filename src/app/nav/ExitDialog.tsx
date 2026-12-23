@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
 import { getPlatform } from '../../platform';
 import { Focusable } from './Focusable';
 import { FocusGroup } from './FocusGroup';
-import { doesFocusableExist, getCurrentFocusKey, setFocus } from './init';
+import { useReturnFocus } from './returnFocus';
 
 /**
  * "Exit the app?" over the current screen. Cancel has the focus first and the arrow keys cannot
@@ -13,15 +12,7 @@ import { doesFocusableExist, getCurrentFocusKey, setFocus } from './init';
  */
 export function ExitDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
-  // What had the focus before the dialog opened; read once, while the dialog is mounting.
-  const [previous] = useState(() => getCurrentFocusKey());
-
-  useEffect(
-    () => () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    },
-    [previous],
-  );
+  useReturnFocus();
 
   return (
     <div className="dialog-backdrop">

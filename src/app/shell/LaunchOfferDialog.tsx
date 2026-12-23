@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useT } from '../../i18n';
-import { Focusable, FocusGroup, doesFocusableExist, getCurrentFocusKey, setFocus } from '../nav';
+import { Focusable, FocusGroup, setFocus, useReturnFocus } from '../nav';
 
 /**
  * "Open {name} automatically next time?" over the first screen after the picker. Yes makes the
@@ -17,16 +17,11 @@ export function LaunchOfferDialog({
   onAnswer: (automatic: boolean) => void;
 }) {
   const t = useT();
-  // Read once, while the dialog is mounting.
-  const [previous] = useState(() => getCurrentFocusKey());
+  useReturnFocus(fallbackFocusKey);
 
   useEffect(() => {
     void setFocus('launch-offer-yes');
-    return () => {
-      const target = previous && doesFocusableExist(previous) ? previous : fallbackFocusKey;
-      if (doesFocusableExist(target)) void setFocus(target);
-    };
-  }, [previous, fallbackFocusKey]);
+  }, []);
 
   return (
     <div className="dialog-backdrop">

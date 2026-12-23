@@ -11,6 +11,7 @@ import { boxSetDetail, serveBoxSet, type BoxSetServe } from '../../test/boxSetFi
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import type { StartIntent } from '../../playback/resume';
 import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey } from '../../ui/media';
 import { stubPixelRatio } from '../../test/pixelRatio';
@@ -205,6 +206,18 @@ describe('BoxSetScreen: the hero', () => {
     expect(onBack).not.toHaveBeenCalled();
     expect(screen.getByTestId('boxset-hero')).toBeInTheDocument();
   });
+
+  it.each(['back', 'enter'] as const)(
+    'keeps the focus on More after the full text was closed (%s), and Down goes on from there',
+    async (closeWith) => {
+      serve({ boxSet: boxSetDetail({ overview: 'The saga goes on and on. '.repeat(30).trim() }) });
+      setup();
+      await ready();
+      await focusKeyIs('boxset-play');
+      await pressKey(KEY.up);
+      await expectSynopsisReturnsTo('detail-more', 'boxset-play', closeWith);
+    },
+  );
 
   it('asks for the box set of its library at the widths of the page', async () => {
     const calls = serve();

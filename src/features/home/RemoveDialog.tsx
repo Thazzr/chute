@@ -1,11 +1,5 @@
-import { useEffect, useState } from 'react';
-import {
-  Focusable,
-  FocusGroup,
-  doesFocusableExist,
-  getCurrentFocusKey,
-  setFocus,
-} from '../../app/nav';
+import { useEffect } from 'react';
+import { Focusable, FocusGroup, setFocus, useReturnFocus } from '../../app/nav';
 import { useT } from '../../i18n';
 import type { DismissSurface } from './queries';
 
@@ -32,14 +26,11 @@ export function RemoveDialog({
   onConfirm: () => void;
 }) {
   const t = useT();
-  const [previous] = useState(() => getCurrentFocusKey());
+  useReturnFocus();
 
   useEffect(() => {
     void setFocus(CANCEL_KEY);
-    return () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    };
-  }, [previous]);
+  }, []);
 
   return (
     <div className="dialog-backdrop">

@@ -7,8 +7,10 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import type { components } from '../../api/generated/schema';
+import { getCurrentFocusKey } from '../../app/nav';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import {
   ACCESS_TOKEN,
@@ -231,6 +233,10 @@ describe('the appearance dialog over the player', () => {
     await waitFor(() => expect(screen.queryByTestId('subtitle-dialog')).toBeNull());
     expect(screen.getByTestId('player-menu-subtitles')).toBeInTheDocument();
     await focusOn('player-menu-appearance');
+    // The navigation's own state: a restore onto the screen leaves the DOM focus on the row, and the
+    // arrow keys start from nowhere.
+    await restoreDelayPassed();
+    expect(getCurrentFocusKey()).toBe('player-menu-appearance');
     // The player's own Back is back: it closes the menu, then the overlay, and does not leave.
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('player-menu-subtitles')).toBeNull());

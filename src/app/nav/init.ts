@@ -2,6 +2,7 @@
 // components and hooks exported from ./index.ts (an ESLint rule keeps the package out of every
 // other file).
 import {
+  ROOT_FOCUS_KEY,
   SpatialNavigation,
   destroy,
   init,
@@ -87,6 +88,15 @@ export { getCurrentFocusKey, doesFocusableExist } from '@noriginmedia/norigin-sp
 export function setFocus(focusKey: string): Promise<void> {
   clearPointerFocus();
   return libSetFocus(focusKey);
+}
+
+/**
+ * Drops the focus restore the library schedules when a focused element or its group is removed; the
+ * focus stays where it is. Every setFocus cancels that restore, and one for the root does nothing
+ * else: it looks for an element with the library's `forceFocus`, which the app never sets.
+ */
+export function cancelFocusRestore(): void {
+  void libSetFocus(ROOT_FOCUS_KEY);
 }
 
 /** Moves the focus because the pointer hovers the element: the focus moves, nothing scrolls. */

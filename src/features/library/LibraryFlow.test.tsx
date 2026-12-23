@@ -26,6 +26,7 @@ import {
   titles,
   type LibraryServe,
 } from '../../test/libraryFixtures';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
@@ -245,6 +246,8 @@ describe('Back in a library tab', () => {
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('sort-list')).toBeNull());
     expect(getCurrentFocusKey()).toBe('browse-sort');
+    await restoreDelayPassed();
+    expect(getCurrentFocusKey()).toBe('browse-sort');
     expect(screen.queryByTestId('exit-dialog')).toBeNull();
     // The next Back is the content's: the sub-view pills.
     await pressKey(KEY.back);
@@ -277,6 +280,7 @@ describe('Back in a library tab', () => {
     expect(JSON.parse(calls.browse[1]!.get('groups')!)).toEqual([
       { match: 'any', rules: [{ field: 'genre', op: 'contains', value: 'Drama' }] },
     ]);
+    await restoreDelayPassed();
     expect(getCurrentFocusKey()).toBe('browse-filter');
     expect(screen.getByTestId('filter-count')).toHaveTextContent('1');
   });

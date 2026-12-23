@@ -19,6 +19,7 @@ import {
 } from '../../test/detailFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
+import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
 import { CardPrefsProvider } from '../../ui/media';
@@ -223,6 +224,18 @@ describe('DetailScreen: the hero of a season page', () => {
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('synopsis-dialog')).toBeNull());
   });
+
+  it.each(['back', 'enter'] as const)(
+    'keeps the focus on More after the full text was closed (%s), and Down goes on from there',
+    async (closeWith) => {
+      serveSeason({ overview: 'A long season overview. '.repeat(30).trim() });
+      setup({ itemId: 'season-1' });
+      await ready();
+      await waitFor(() => expect(getCurrentFocusKey()).toBe('detail-play'));
+      await pressKey(KEY.up);
+      await expectSynopsisReturnsTo('detail-more', 'detail-play', closeWith);
+    },
+  );
 
   it('shows no synopsis for a season without an overview', async () => {
     serveSeason({ overview: undefined });

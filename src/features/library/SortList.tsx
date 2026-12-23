@@ -1,11 +1,5 @@
-import { useEffect, useState } from 'react';
-import {
-  Focusable,
-  FocusGroup,
-  doesFocusableExist,
-  getCurrentFocusKey,
-  setFocus,
-} from '../../app/nav';
+import { useEffect } from 'react';
+import { Focusable, FocusGroup, setFocus, useReturnFocus } from '../../app/nav';
 import { useT } from '../../i18n';
 import { SORT_KEYS, SORT_LABELS, type SortKey } from './browse';
 
@@ -27,13 +21,10 @@ export function SortList({
   onChoose: (sort: SortKey) => void;
 }) {
   const t = useT();
-  const [previous] = useState(() => getCurrentFocusKey());
+  useReturnFocus();
 
   useEffect(() => {
     void setFocus(sortKey(sort));
-    return () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    };
     // The focus goes to the current sort when the list opens, not after every choice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

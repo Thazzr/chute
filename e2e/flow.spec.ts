@@ -1572,6 +1572,49 @@ test('Movies: Browse filtered by two content ratings with the remote, then Back 
   await expect(page.getByRole('button', { name: /Fourth Title/ })).toBeFocused();
 });
 
+test('Browse: the focus stays on Filter and on Sort after their lists were closed with Back', async ({
+  page,
+}) => {
+  // The navigation library restores the focus of a group 300 ms after an element left it.
+  const RESTORE_PASSED_MS = 500;
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('row-title')).toHaveText(['Empfohlen für dich']);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'Empfohlen' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('browse')).toBeVisible();
+
+  const sort = page.getByRole('button', { name: 'Sortierung · Titel' });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(sort).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: /^Titel/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sort-list')).toHaveCount(0);
+  await page.waitForTimeout(RESTORE_PASSED_MS);
+  await expect(sort).toBeFocused();
+
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  await page.keyboard.press('ArrowRight');
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Genre/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('filter-panel')).toHaveCount(0);
+  await page.waitForTimeout(RESTORE_PASSED_MS);
+  await expect(filter).toBeFocused();
+});
+
 test('Movies: Browse sorted by year, filtered by genre, a letter jump, a detail and Back to the same poster; Series: Collections', async ({
   page,
 }) => {

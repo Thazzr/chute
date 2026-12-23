@@ -1,13 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import {
   FocusGroup,
-  doesFocusableExist,
   focusFromPointer,
-  getCurrentFocusKey,
   moveFocusTo,
   setFocus,
   useBackHandler,
+  useReturnFocus,
   type ArrowHandler,
 } from '../../app/nav';
 import { Button } from '../../app/ui';
@@ -58,18 +57,15 @@ export function ChoiceDialog({
   note?: { text: string; busy?: boolean };
   onClose: () => void;
 }) {
-  const [previous] = useState(() => getCurrentFocusKey());
   const startKey = initialKey ?? choices[0]!.key;
   const list = useRef<HTMLDivElement>(null);
   const options = choices.some((choice) => choice.checked !== undefined);
 
   useBackHandler(onClose);
+  useReturnFocus();
   useEffect(() => {
     void setFocus(startKey);
-    return () => {
-      if (previous && doesFocusableExist(previous)) void setFocus(previous);
-    };
-    // Once per mount: the dialog claims the focus when it opens and gives it back when it closes.
+    // Once per mount: the dialog claims the focus when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
