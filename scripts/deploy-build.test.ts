@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBuild } from './deploy-build.mjs';
+import { parseDeployArgs, resolveBuild } from './deploy-build.mjs';
+
+describe('parseDeployArgs', () => {
+  it('builds and installs its own checkout by default', () => {
+    expect(parseDeployArgs([], '/repo')).toEqual({ root: '/repo', build: true, install: true });
+  });
+
+  it.each([
+    ['build', { build: true, install: false }],
+    ['install', { build: false, install: true }],
+  ])('--only %s runs that half, in the checkout --root names', (half, expected) => {
+    expect(parseDeployArgs(['--only', half, '--root', '/snap'], '/repo')).toEqual({
+      root: '/snap',
+      ...expected,
+    });
+  });
+
+  it.each([[['--bogus']], [['--only']], [['--only', 'launch']], [['--root']]])(
+    'rejects %j, so that a typing error never installs',
+    (argv) => {
+      expect(() => parseDeployArgs(argv, '/repo')).toThrow(`got "${argv[0]}"`);
+    },
+  );
+});
 
 describe('resolveBuild', () => {
   it('uses the normal build in dist by default', () => {
