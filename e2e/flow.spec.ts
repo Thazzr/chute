@@ -2764,7 +2764,7 @@ test('detail page: a movie scrolls to the similar row, whose top meets the safe 
 test('detail page: Extras (one row per kind) play a local extra from its start and Trailer & mehr lists the YouTube videos; Back returns to the same card, keyboard only', async ({
   page,
 }) => {
-  const { origin, seen } = await startFakeSilo({ extras: true });
+  const { origin, seen, stills } = await startFakeSilo({ extras: true }, page);
   const requested: string[] = [];
   page.on('request', (request) => requested.push(request.url()));
   await page.goto(`${distIndexUrl}?server=${origin}`);
@@ -2816,10 +2816,131 @@ test('detail page: Extras (one row per kind) play a local extra from its start a
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('detail-title')).toHaveText('Second Title');
   await expect(page.getByRole('button', { name: /Official Trailer/ })).toBeFocused();
-  // Nothing was ever requested from YouTube or Google.
-  expect(
-    requested.filter((url) => /youtube|youtu\.be|ytimg|google|gstatic|ggpht/i.test(url)),
-  ).toEqual([]);
+  // Of YouTube and Google only the still of the listed video was requested (again when the page
+  // came back, if at all), each time with nothing of ours.
+  const outside = requested.filter((url) =>
+    /youtube|youtu\.be|ytimg|google|gstatic|ggpht/i.test(url),
+  );
+  expect([...new Set(outside)]).toEqual(['https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg']);
+  expect(new Set(stills.map((still) => still.url))).toEqual(new Set(outside));
+  for (const still of stills) {
+    expect(still.method).toBe('GET');
+    // A header the browser always sends: the record is real, so what it lacks was not sent.
+    expect(still.headers['user-agent']).toBeTruthy();
+    expect(
+      Object.keys(still.headers).filter((name) =>
+        /^(authorization|referer|cookie|x-silo-.*|x-profile-.*)$/.test(name),
+      ),
+    ).toEqual([]);
+  }
+});
+
+test('the fake Silo refuses to list YouTube videos without the page whose requests it has to answer', async () => {
+  for (const options of [{ extras: true }, { moreVideos: true }]) {
+    await expect(startFakeSilo(options)).rejects.toThrow(
+      "pass the test's page, startFakeSilo(options, page)",
+    );
+  }
+});
+
+/** Walks from the title's Play button down to the first card of "Trailer & mehr". */
+async function walkToTrailers(page: Page) {
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Official Trailer/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Featurette/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /The Teaser/ })).toBeFocused();
+}
+
+/** The picture of each trailer card once it is loaded: what it is, and how it sits in its art. */
+const trailerPictures = (page: Page) =>
+  page
+    .getByTestId('row-trailers')
+    .locator('.card-art img')
+    .evaluateAll((images) =>
+      images.map((img) => {
+        const picture = img as unknown as {
+          currentSrc: string;
+          complete: boolean;
+          naturalWidth: number;
+          naturalHeight: number;
+        };
+        const own = img.getBoundingClientRect();
+        const art = img.closest('.card-art')!.getBoundingClientRect();
+        return {
+          src: picture.currentSrc,
+          natural: picture.complete ? [picture.naturalWidth, picture.naturalHeight] : null,
+          offset: Math.max(
+            Math.abs(own.left - art.left),
+            Math.abs(own.top - art.top),
+            Math.abs(own.right - art.right),
+            Math.abs(own.bottom - art.bottom),
+          ),
+          fit: img.ownerDocument.defaultView!.getComputedStyle(img).objectFit,
+        };
+      }),
+    );
+
+test("detail page: each trailer card fills its art with its video's own still, and with the title's backdrop when YouTube has none, keyboard only", async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ extras: true, moreVideos: true, heroArt: true }, page);
+  await openSecondTitle(page, origin);
+  const trailers = page.getByTestId('row-trailers');
+  await expect(trailers.getByTestId('extra-title')).toHaveText([
+    'The Teaser',
+    'The Clip',
+    'The Lost One',
+  ]);
+  await walkToTrailers(page);
+  await expect
+    .poll(async () => (await trailerPictures(page)).map(({ src, natural }) => ({ src, natural })))
+    .toEqual([
+      { src: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', natural: [480, 360] },
+      { src: 'https://i.ytimg.com/vi/e2eStill-02/hqdefault.jpg', natural: [480, 360] },
+      { src: `${origin}/img/bd-bright.svg`, natural: [1920, 1080] },
+    ]);
+  for (const picture of await trailerPictures(page)) {
+    expect(picture.fit).toBe('cover');
+  }
+  // The focused card is scaled while its transition runs, its picture and its art alike.
+  await expect
+    .poll(async () => Math.max(...(await trailerPictures(page)).map(({ offset }) => offset)))
+    .toBeLessThanOrEqual(1);
+});
+
+test("detail page: with YouTube's picture host unreachable every trailer card shows the backdrop, and OK still hands the video to YouTube, keyboard only", async ({
+  page,
+}) => {
+  // The browser build opens the video in a new tab; the test only records it.
+  await page.addInitScript(
+    'window.opened = []; window.open = (...args) => { window.opened.push(args); return null; };',
+  );
+  const { origin, stills } = await startFakeSilo(
+    { extras: true, moreVideos: true, heroArt: true, stillsUnreachable: true },
+    page,
+  );
+  await openSecondTitle(page, origin);
+  const backdrop = { src: `${origin}/img/bd-bright.svg`, natural: [1920, 1080] };
+  await expect
+    .poll(async () => (await trailerPictures(page)).map(({ src, natural }) => ({ src, natural })))
+    .toEqual([backdrop, backdrop, backdrop]);
+  // Each still was asked for once: a failure is not retried.
+  expect(stills.map((still) => still.url).sort()).toEqual([
+    'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    'https://i.ytimg.com/vi/e2eGone--03/hqdefault.jpg',
+    'https://i.ytimg.com/vi/e2eStill-02/hqdefault.jpg',
+  ]);
+
+  await walkToTrailers(page);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /The Clip/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => page.evaluate('window.opened'))
+    .toEqual([['https://www.youtube.com/watch?v=e2eStill-02', '_blank', 'noopener']]);
+  expect(stills).toHaveLength(3);
 });
 
 test('detail page: Cast & Crew leads with the director, a rotated label stands before the writers and the cast, and Back returns to the writer, keyboard only', async ({
@@ -3121,7 +3242,7 @@ test('detail page: Down from the last row of a scrolling episode grid lands on B
 test('detail page: a series scrolls to Extras and Trailer & mehr between its seasons and its cast', async ({
   page,
 }) => {
-  const { origin } = await startFakeSilo({ series: true, extras: true, tall: true });
+  const { origin } = await startFakeSilo({ series: true, extras: true, tall: true }, page);
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');

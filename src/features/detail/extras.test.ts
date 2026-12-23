@@ -8,6 +8,7 @@ import {
   extraKindLabel,
   extraRuntime,
   localExtras,
+  youtubeStillUrl,
   youtubeVideos,
   type ItemExtra,
   type ItemVideo,
@@ -165,5 +166,12 @@ describe('extraGroups', () => {
 
   it('is empty without extras', () => {
     expect(extraGroups({})).toEqual([]);
+  });
+});
+
+describe('youtubeStillUrl', () => {
+  it("is the host's hqdefault picture of the video, with nothing appended", () => {
+    expect(youtubeStillUrl('dQw4w9WgXcQ')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(youtubeStillUrl('a-b_c123456')).toBe('https://i.ytimg.com/vi/a-b_c123456/hqdefault.jpg');
   });
 });

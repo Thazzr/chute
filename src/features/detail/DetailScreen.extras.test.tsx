@@ -14,7 +14,7 @@ import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, testDevice } from '../../test/renderFlow';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
-import type { ItemExtra, ItemVideo } from './extras';
+import { youtubeStillUrl, type ItemExtra, type ItemVideo } from './extras';
 import { CardPrefsProvider } from '../../ui/media';
 
 const server = setupServer();
@@ -290,17 +290,43 @@ describe('DetailScreen: Trailers & More', () => {
     expect(within(row).getByRole('button', { name: 'The Teaser, YouTube' })).toBeInTheDocument();
   });
 
-  it('never loads a picture from YouTube or Google; a card shows the title backdrop', async () => {
+  it("loads nothing from YouTube or Google but each trailer's still", async () => {
     serveDetail(server, {
       item: () => itemDetail({ extras: [], videos, backdrop_url: '/img/backdrop.webp' }),
     });
     setup({ itemId: 'm1' });
-    const row = await trailers();
-    const sources = Array.from(document.querySelectorAll('[src], [href], [srcset]')).map(
-      (el) => `${el.getAttribute('src')} ${el.getAttribute('href')} ${el.getAttribute('srcset')}`,
+    await trailers();
+    const references = Array.from(document.querySelectorAll('[src], [href], [srcset]')).flatMap(
+      (el) =>
+        ['src', 'href', 'srcset'].flatMap((name) => {
+          const value = el.getAttribute(name);
+          return value === null ? [] : [{ name, value }];
+        }),
     );
-    expect(sources.join(' ')).not.toMatch(/youtube|youtu\.be|ytimg|google|gstatic|ggpht/i);
-    expect(row.querySelector(`img[src="${BASE_URL}/img/backdrop.webp"]`)).not.toBeNull();
+    // The two YouTube videos in their order (the Vimeo one is not offered); every other picture of
+    // the page is the server's.
+    expect(
+      references.filter(({ value }) => /youtube|youtu\.be|ytimg|google|gstatic|ggpht/i.test(value)),
+    ).toEqual([
+      { name: 'src', value: youtubeStillUrl('dQw4w9WgXcQ') },
+      { name: 'src', value: youtubeStillUrl('abcdefghijk') },
+    ]);
+  });
+
+  it("shows the title's backdrop from the server on the card whose still fails", async () => {
+    serveDetail(server, {
+      item: () => itemDetail({ extras: [], videos, backdrop_url: '/img/backdrop.webp?sig=s1' }),
+    });
+    setup({ itemId: 'm1' });
+    const row = await trailers();
+    const pictures = () =>
+      Array.from(row.querySelectorAll('img')).map((img) => img.getAttribute('src'));
+    expect(pictures()).toEqual([youtubeStillUrl('dQw4w9WgXcQ'), youtubeStillUrl('abcdefghijk')]);
+    fireEvent.error(row.querySelector('img')!);
+    expect(pictures()).toEqual([
+      `${BASE_URL}/img/backdrop.webp?sig=s1`,
+      youtubeStillUrl('abcdefghijk'),
+    ]);
   });
 
   it('OK on a card hands the video id to the platform and shows no notice when it opens', async () => {

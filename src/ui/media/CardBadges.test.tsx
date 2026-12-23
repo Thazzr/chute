@@ -188,15 +188,21 @@ describe('card badges', () => {
   });
 
   it('leaves out each position of the list it is given, and no other', async () => {
-    serveSettings(server);
+    // Top-left holds two badges, bottom-left and bottom-right one each. The stack that stays shows
+    // that the settings are in: before that no card draws any badge.
+    serveSettings(server, {
+      values: { 'ui.card_overlays': document2({ audio: { position: 'bottom-right' } }) },
+    });
     const view = renderWithSilo(<CardBadges item={movie} without={['top-left', 'bottom-left']} />, {
       session: signedInSession(),
     });
-    await waitFor(() => expect(stack('bottom-right')).toBeNull());
-    // Default badges: top-left holds three, bottom-left one; both are out.
-    expect(badgeTexts()).toEqual([]);
+    await waitFor(() => expect(stack('bottom-right')).toHaveTextContent('EAC3'));
+    expect(stack('top-left')).toBeNull();
+    expect(stack('bottom-left')).toBeNull();
+    expect(badgeTexts()).toEqual(['EAC3']);
     view.unmount();
 
+    serveSettings(server);
     renderWithSilo(<CardBadges item={movie} without={['top-left']} />, {
       session: signedInSession(),
     });

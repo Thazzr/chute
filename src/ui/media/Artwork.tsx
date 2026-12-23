@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { thumbhashColor, thumbhashPreview } from './thumbhash';
 
 function ArtworkImage({
@@ -92,4 +92,48 @@ export function Artwork({
   if (!src) return <TitleTile title={title} />;
   if (protect) return <ProtectedArt thumbhash={thumbhash} />;
   return <ArtworkImage key={src} src={src} placeholder={thumbhashColor(thumbhash)} title={title} />;
+}
+
+/** A picture this small is a host's stand-in for a missing one (YouTube's 404 still is 120 px wide). */
+const STAND_IN_MAX_WIDTH = 120;
+
+/**
+ * A picture from a host that is not the user's server, drawn like a card's artwork (the ThumbHash
+ * colour while it loads, no fade) but requested with no referrer and no token, header or query of
+ * ours.
+ * It is replaced by `fallback` when the request fails or when the host answers with its stand-in
+ * (a decodable picture of at most 120 px). The failure is remembered for as long as it is mounted,
+ * so another picture needs another mount.
+ */
+export function RemoteStill({
+  src,
+  thumbhash,
+  fallback,
+}: {
+  src: string;
+  thumbhash?: string;
+  fallback: ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  const placeholder = thumbhashColor(thumbhash);
+  return (
+    <span
+      className="art"
+      data-testid="art"
+      style={placeholder ? { backgroundColor: placeholder } : undefined}
+    >
+      <img
+        className="art-img"
+        src={src}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={(event) => {
+          if (event.currentTarget.naturalWidth <= STAND_IN_MAX_WIDTH) setFailed(true);
+        }}
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
 }

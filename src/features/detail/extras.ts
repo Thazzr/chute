@@ -68,6 +68,11 @@ export function youtubeVideos(detail: Pick<ItemDetail, 'videos'>): ItemVideo[] {
     .slice(0, EXTRAS_LIMIT);
 }
 
+/** The still of a YouTube video (a validated id): the one picture URL the app builds for another host. */
+export function youtubeStillUrl(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+}
+
 /** One kind's local extras: a row under its own heading. */
 export interface ExtraGroup {
   kind: ExtraKind;

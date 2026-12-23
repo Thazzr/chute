@@ -1,5 +1,5 @@
 // The media building blocks every browse screen uses: cards, rows and grids.
-export { Artwork } from './Artwork';
+export { Artwork, RemoteStill } from './Artwork';
 export { CatalogRow } from './CatalogRow';
 export type { CatalogRowProps } from './CatalogRow';
 export { prefetchImage } from './prefetch';

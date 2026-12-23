@@ -93,9 +93,16 @@ export interface FakeOptions {
   /**
    * "Second Title" (m2) and the series (s1) have two local extras (a trailer with a title, a
    * featurette without one) and one YouTube video; the first extra's file answers the playback
-   * calls like any title.
+   * calls like any title. Needs the test's page (see `startFakeSilo`).
    */
   extras?: boolean;
+  /**
+   * With `extras`: two more YouTube videos after the first. YouTube has no still of the last one
+   * and answers it the way it answers an unknown video: 404 with a picture of 120x90.
+   */
+  moreVideos?: boolean;
+  /** YouTube's picture host cannot be reached: every request for a still fails. */
+  stillsUnreachable?: boolean;
   /** The season pages carry a cast of two and a crew (director, writer, producer, screenplay). */
   seasonCredits?: boolean;
   /** The episode pages carry the same crew as the season pages (the same people in both rows). */
@@ -226,6 +233,61 @@ export interface FakeProfile {
   is_child: boolean;
 }
 
+/** A request to YouTube's picture host, which the fake answers itself. */
+export interface StillRequest {
+  method: string;
+  url: string;
+  /** Every header the browser sent, by its lower-case name. */
+  headers: Record<string, string>;
+}
+
+/** The YouTube videos of an `extras` server; `moreVideos` adds the second and the third. */
+const VIDEOS = [
+  {
+    site: 'youtube',
+    site_key: 'dQw4w9WgXcQ',
+    kind: 'teaser',
+    is_official: true,
+    name: 'The Teaser',
+  },
+  { site: 'youtube', site_key: 'e2eStill-02', kind: 'clip', is_official: false, name: 'The Clip' },
+  {
+    site: 'youtube',
+    site_key: 'e2eGone--03',
+    kind: 'trailer',
+    is_official: false,
+    name: 'The Lost One',
+  },
+];
+/** The one of them YouTube has no still of. */
+const VIDEO_WITHOUT_STILL = 'e2eGone--03';
+
+const plainPicture = (width: number, height: number, fill: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
+
+/** Takes over YouTube's picture host for the page, so that no test reaches the real one. */
+async function routeStills(page: Page, unreachable: boolean): Promise<StillRequest[]> {
+  const requests: StillRequest[] = [];
+  const pictures = VIDEOS.filter((video) => video.site_key !== VIDEO_WITHOUT_STILL).map(
+    (video) => `https://i.ytimg.com/vi/${video.site_key}/hqdefault.jpg`,
+  );
+  await page.route('https://i.ytimg.com/**', async (route) => {
+    const request = route.request();
+    const url = request.url();
+    requests.push({ method: request.method(), url, headers: await request.allHeaders() });
+    if (unreachable) return route.abort('internetdisconnected');
+    const found = pictures.includes(url);
+    return route.fulfill({
+      status: found ? 200 : 404,
+      contentType: 'image/svg+xml',
+      body: found
+        ? plainPicture(480, 360, 'rgb(40,90,160)')
+        : plainPicture(120, 90, 'rgb(120,120,120)'),
+    });
+  });
+  return requests;
+}
+
 const servers: Server[] = [];
 
 /** A small portrait ThumbHash for the stills of the spoiler flow. */
@@ -327,9 +389,21 @@ const asCard = (movie: FakeTitle, badges = false) => ({
   ...(badges ? { overlay_summary: { resolution: '2160p' } } : {}),
 });
 
+/**
+ * Starts a server. A card of a YouTube video loads its still from YouTube, so a server that lists
+ * videos needs the test's `page`: the fake then answers YouTube's picture host itself (`stills`
+ * records the requests). Without it the start fails, before a request can reach the real host.
+ */
 export async function startFakeSilo(
   options: FakeOptions = {},
-): Promise<{ origin: string; seen: Seen[] }> {
+  page?: Page,
+): Promise<{ origin: string; seen: Seen[]; stills: StillRequest[] }> {
+  if ((options.extras || options.moreVideos) && !page) {
+    throw new Error(
+      "This fake Silo lists YouTube videos: pass the test's page, startFakeSilo(options, page), so that their stills are not requested from YouTube.",
+    );
+  }
+  const stills = page ? await routeStills(page, options.stillsUnreachable === true) : [];
   const { name = 'E2E Silo', token = 'fake-access', code = true, password = false } = options;
   const withSeries = options.series === true;
   const withSeriesLibrary = options.seriesLibrary === true;
@@ -654,15 +728,7 @@ export async function startFakeSilo(
           },
           { content_id: 'local-x2', kind: 'featurette', duration_seconds: 600 },
         ],
-        videos: [
-          {
-            site: 'youtube',
-            site_key: 'dQw4w9WgXcQ',
-            kind: 'teaser',
-            is_official: true,
-            name: 'The Teaser',
-          },
-        ],
+        videos: options.moreVideos ? VIDEOS : VIDEOS.slice(0, 1),
       };
       const longMovie = options.longMovie
         ? {
@@ -1848,7 +1914,7 @@ export async function startFakeSilo(
   });
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
+  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, stills };
 }
 
 /** The page's playback control socket, served by the test instead of a server. */

@@ -203,7 +203,7 @@ function screenTest(
     const label = size === SIZES[0] ? name : `${name} at ${size.width}x${size.height}`;
     test(label, async ({ page }) => {
       await page.setViewportSize(size);
-      const { origin } = await startFakeSilo(options);
+      const { origin } = await startFakeSilo(options, page);
       await expectAudit(page, {
         name: label,
         ...(scope ? { scope } : {}),

@@ -3,19 +3,21 @@ import { useT } from '../../i18n';
 import {
   Artwork,
   CardFrame,
+  RemoteStill,
   Row,
   useMediaUrl,
   type CardContext,
   type FocusIndexMemory,
 } from '../../ui/media';
-import { extraCaption, extraKindLabel, type ItemVideo } from './extras';
+import { extraCaption, extraKindLabel, youtubeStillUrl, type ItemVideo } from './extras';
 import { DETAIL_INSET } from './layout';
 
 export interface TrailersRowProps {
   videos: readonly ItemVideo[];
   /**
-   * The title's own backdrop (reference and ThumbHash): what a card shows. Nothing is ever fetched
-   * from YouTube or Google for a card; the viewer's OK hands the video to the TV's app.
+   * The title's own backdrop (reference and ThumbHash): its ThumbHash colour shows while a card's
+   * still loads, and the backdrop itself stands in when the still from YouTube's picture host
+   * fails. The viewer's OK hands the video to the TV's app.
    */
   backdrop: { url: string | undefined; thumbhash: string | undefined };
   memory: FocusIndexMemory;
@@ -51,7 +53,15 @@ function TrailerCard({
       label={`${caption}, ${t('extras.youtube')}`}
       onClick={() => onOpen(video.site_key)}
       onFocused={onFocused}
-      art={<Artwork src={url(backdrop.url)} thumbhash={backdrop.thumbhash} title={caption} />}
+      art={
+        <RemoteStill
+          src={youtubeStillUrl(video.site_key)}
+          thumbhash={backdrop.thumbhash}
+          fallback={
+            <Artwork src={url(backdrop.url)} thumbhash={backdrop.thumbhash} title={caption} />
+          }
+        />
+      }
       caption={
         <>
           <span className="card-title" data-testid="extra-title">
