@@ -65,6 +65,12 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   4. looks at visible changes: in the browser at 1920×1080 with keyboard navigation, and at the end of a phase on the TV.
 
   Findings go back to the `implementer` as a new package. Commit only when diff, counter-tests and quick checks agree.
+- **A change of look alone is checked lighter** (user decision 2026-12-23: a few changed lines spent 25 minutes in checks before anyone saw them on the TV).
+  - It counts as one when it changes only how something is drawn: a size, a distance, a colour, a position, a picture, a transition. Anything that changes what a key does, what can take the focus, what is requested or stored, or a text, goes the normal way; so does every case of doubt.
+  - **Shown first:** as soon as it is written it is installed on the TV from a snapshot copy, and the checks run while the user looks. A value that is a matter of taste (a size, a gap, a colour) is tried on the running app through the inspector first, and only the chosen value goes into the code.
+  - **Checks:** `npm run typecheck`, `npm run lint`, the unit tests of the touched area and the e2e tests the package touches. The `implementer` proves each new or changed test itself, by breaking the rule once and naming the test that fails; no `mutation-checker` run.
+  - Unchanged: the test that would fail without the change, the main session's reading of the diff, the commit only when the checks are green, and the full gate at the end of the round.
+  - Small findings from one sitting at the TV are collected into one package.
 - **The full gate runs once per round** (user decision 2026-12-21; it ran before every commit until then, nine minutes each time): `tools/verify.ps1` runs when all packages of a round are committed, and always before a push and before a tag. A step that fails then is traced to its package and fixed in a commit of its own.
 - **Subagents** do not commit, tag or push. They start no other subagents and report in the fixed schema of their definition, in English. A report is material, not proof: the main session verifies what it claims.
 
