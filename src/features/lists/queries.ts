@@ -4,27 +4,44 @@ import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
 import { gridImageQuery, type CatalogItem } from '../../ui/media';
 import { GRID_PAGE_SIZE } from '../home/queries';
-import { OPENABLE, type ListSelection, type PersonalList } from './lists';
+import { OPENABLE, type ListOrder, type ListType, type PersonalList } from './lists';
+import { listKey, notLosingTitles, startRemoval } from './removals';
 
 type ListPages = InfiniteData<components['schemas']['CatalogBrowseCollection']>;
 
-/**
- * Every read of one list, whatever its sort and type. Under `library`, so what drops or renews the
- * library's reads (another profile, a change to a title) does the same to these.
- */
-const listKey = (list: PersonalList) => ['library', 'list', list];
+/** The reads of one list that name no sort, in every type: the server applies the saved one to them. */
+export const serverOrderKey = (list: PersonalList, baseUrl: string, profileId: string) => [
+  ...listKey(list),
+  baseUrl,
+  profileId,
+  'server-order',
+];
 
-/** The pages of one of the viewer's own lists, 40 titles at a time, following the server's cursor. */
-export function useListPages(list: PersonalList, { sort, descending, type }: ListSelection) {
+/**
+ * The pages of one of the viewer's own lists, 40 titles at a time, following the server's cursor.
+ * While a sort is on its way to the server (`saving`), a read that names none waits: it would still
+ * get the order that is being replaced.
+ */
+export function useListPages(
+  list: PersonalList,
+  asked: ListOrder | undefined,
+  type: ListType,
+  saving: boolean,
+) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
-  // Naming no sort gives the list its own order (or the one the profile saved for it).
+  // Naming no sort gives the list its own order, or the one the profile saved for it.
   const order =
-    sort === 'list'
-      ? undefined
-      : { sort, order: descending ? ('desc' as const) : ('asc' as const) };
+    asked && asked.sort !== 'list'
+      ? { sort: asked.sort, order: asked.descending ? ('desc' as const) : ('asc' as const) }
+      : undefined;
+  const waits = saving && !order;
   return useInfiniteQuery({
-    queryKey: [...listKey(list), baseUrl, profileId, type, order],
+    // A read that waits has a key of its own, so the order that is being replaced does not show.
+    queryKey: order
+      ? [...listKey(list), baseUrl, profileId, order, type]
+      : [...serverOrderKey(list, baseUrl, profileId), type, waits],
+    enabled: !waits,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const { data, error, response } = await client.POST('/api/v2/catalog/query', {
@@ -64,17 +81,26 @@ function withPage(
   return { ...data, pages };
 }
 
-/**
- * Takes a title out of a list and its count before the server has answered. The returned function
- * puts it back where it stood, and only it: another title can have left the list meanwhile. The list
- * is then read again, because a read that was on its way has been cancelled.
- */
+/** A title that has been taken off a shown list; one of the two is called when the server answers. */
+export interface TakenOff {
+  /** The server has removed it; the caller renews the cards, the list among them. */
+  confirm: () => void;
+  /**
+   * Puts it back where it stood, and only it: another title can have left the list meanwhile. The
+   * list is then read again, because a read that was on its way has been cancelled, or, while other
+   * titles are being removed from it, when the last of them has ended.
+   */
+  putBack: () => void;
+}
+
+/** Takes a title out of a list and its count before the server has answered. */
 export async function takeOffList(
   queryClient: QueryClient,
   list: PersonalList,
   id: string,
-): Promise<() => void> {
+): Promise<TakenOff> {
   const queryKey = listKey(list);
+  const end = startRemoval(queryClient, list);
   // An answer from before the removal would bring the card back.
   await queryClient.cancelQueries({ queryKey });
   const undo: (() => void)[] = [];
@@ -99,8 +125,12 @@ export async function takeOffList(
       }),
     );
   }
-  return () => {
-    undo.forEach((putBack) => putBack());
-    void queryClient.invalidateQueries({ queryKey });
+  return {
+    confirm: end,
+    putBack: () => {
+      end();
+      undo.forEach((restore) => restore());
+      void queryClient.invalidateQueries({ queryKey, predicate: notLosingTitles(queryClient) });
+    },
   };
 }

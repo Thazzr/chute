@@ -223,6 +223,7 @@
   "lists.sort.resolution": "Resolution",
   "lists.sort.bitrate": "Bitrate",
   "lists.sort.dateViewed": "Date viewed",
+  "lists.sort.saveFailed": "The sort order could not be saved",
   "lists.type.all": "All Media",
   "lists.type.video": "Movies & Series",
   "lists.type.episode": "Episodes",

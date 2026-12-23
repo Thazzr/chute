@@ -502,6 +502,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/collections/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The collection features this server supports. */
+        get: operations["getCollectionCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/collections/sort-preference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the acting profile's collection sort preference. */
+        put: operations["setCollectionSortPreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/favorites/{item_id}": {
         parameters: {
             query?: never;
@@ -2929,6 +2963,163 @@ export interface components {
             output: components["schemas"]["OutputContextV3"];
             /** Format: int64 */
             protocol_version: number;
+        };
+        CollectionCapabilities: {
+            /** @description Whether the current principal may use the capability */
+            allowed: boolean;
+            /** @description The caller may upload and remove collection artwork: the acting account supports it and the session may make those operations (false for a session another app's key opened) */
+            artwork: boolean;
+            /** @example true */
+            collection_default_sort: boolean;
+            /**
+             * @description The caller may set and clear collection sort preferences; false for a session another app's key opened
+             * @example true
+             */
+            collection_sort_preferences: boolean;
+            /**
+             * @description listCollections accepts contains_item and marks the acting profile's own manual collections with contains
+             * @example true
+             */
+            contains_item: boolean;
+            /**
+             * @description The caller may create a collection, and createCollection stores its description; false for a session another app's key opened, which may not create one
+             * @example true
+             */
+            create_description: boolean;
+            /**
+             * @description Catalog query fields a display filter may use
+             * @example [
+             *       "type",
+             *       "watched"
+             *     ]
+             */
+            display_filter_fields: string[];
+            display_filter_presets: components["schemas"]["CollectionDisplayFilterPresets"];
+            /** @example true */
+            effective_collection_sort: boolean;
+            /** @description Always false: personal collection groups are no longer supported */
+            groups: boolean;
+            /**
+             * @description Import sources the caller may create a collection from; empty when imports is false
+             * @example [
+             *       "mdblist",
+             *       "tmdb",
+             *       "tmdb_list"
+             *     ]
+             */
+            import_sources: ("mdblist" | "tmdb" | "tmdb_list")[];
+            /** @description The caller may import collections: the acting account supports them and the session may make the import operations (false for a session another app's key opened) */
+            imports: boolean;
+            /** @description The caller may reorder collection items: the acting account supports it and the session may make that operation (false for a session another app's key opened) */
+            item_reorder: boolean;
+            /**
+             * @description patchCollectionItems adds and removes manual personal collection items in one transaction; servers that predate it omit this
+             * @example true
+             */
+            items_batch?: boolean;
+            /** @description is_shared shows a collection to every profile on the login, listCollections includes other profiles' shared collections, and only a collection's creator changes or orders it */
+            login_sharing: boolean;
+            /**
+             * Format: int64
+             * @description Most combined add and remove entries one patchCollectionItems request accepts; servers that predate it omit this
+             * @example 500
+             */
+            max_items_per_patch?: number;
+            /**
+             * @description listMyMDBListLists returns the lists of the acting profile's own MDBList account, and the profile's collections sync that account's private lists; false when the profile has no MDBList watch provider connection or the installed plugin can't read lists
+             * @example true
+             */
+            mdblist_account_lists: boolean;
+            /**
+             * @description The acting profile has no MDBList watch provider connection, and connecting MDBList in Settings › Watch providers would make mdblist_account_lists true; false when mdblist_account_lists is true or the server can't read MDBList lists for any profile
+             * @example false
+             */
+            mdblist_account_lists_connectable: boolean;
+            /**
+             * @description searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key
+             * @example true
+             */
+            mdblist_search: boolean;
+            /**
+             * @description A collection with no uploaded or imported poster shows a collage of its first titles the acting profile can see in poster_url, marked by poster_is_collage, on listCollections, getLibraryCollections and listLibraryUserCollections, once the server has built it. False when the server has no artwork storage or the acting account's store keeps no artwork
+             * @example true
+             */
+            poster_collages: boolean;
+            /**
+             * @description previewCollection items carry poster_url when the title has a poster
+             * @example true
+             */
+            preview_posters: boolean;
+            /** @description Opaque revision of this document */
+            revision: string;
+            schedule_time_zone: components["schemas"]["CollectionScheduleTimeZone"];
+            /**
+             * @description collection_kind values the sort-preference operations accept; empty when the caller may not use them
+             * @example [
+             *       "library",
+             *       "user",
+             *       "watchlist",
+             *       "favorites"
+             *     ]
+             */
+            sort_preference_kinds: string[];
+            /**
+             * @description Support and configuration state, not health
+             * @enum {string}
+             */
+            state: "available" | "disabled" | "not_configured" | "unsupported";
+            /**
+             * @description The caller may set sync_schedule on a synced list with updateCollection; false when imports is false
+             * @example true
+             */
+            sync_schedule_editable: boolean;
+        };
+        CollectionDisplayFilterPresets: {
+            /**
+             * @example [
+             *       "all",
+             *       "movie",
+             *       "series"
+             *     ]
+             */
+            media: string[];
+            /**
+             * @example [
+             *       "all",
+             *       "watched",
+             *       "unwatched"
+             *     ]
+             */
+            watched: string[];
+        };
+        CollectionScheduleTimeZone: {
+            /**
+             * @description Current zone abbreviation as the node's time zone database reports it; some zones report a numeric form such as -03
+             * @example CDT
+             */
+            abbreviation: string;
+            /**
+             * @description IANA zone name, from the node's TZ environment variable or UTC when TZ is empty or names no known zone; omitted when the node uses its system default zone or a TZ file path
+             * @example America/Chicago
+             */
+            name?: string;
+            /**
+             * @description Current offset from UTC, daylight saving time included
+             * @example -05:00
+             */
+            utc_offset: string;
+        };
+        CollectionSortPreference: {
+            /**
+             * @description Opaque identifier
+             * @example 1
+             */
+            collection_id?: string;
+            /** @enum {string} */
+            collection_kind: "library" | "user" | "watchlist" | "favorites";
+            field: string;
+            /** @enum {string} */
+            order: "" | "asc" | "desc";
         };
         CollectionUserLibrary: {
             /** @description The page's items; empty, never null */
@@ -10345,6 +10536,266 @@ export interface operations {
                 headers: {
                     /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCollectionCapabilities: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+                "If-Match"?: string;
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionCapabilities"];
+                };
+            };
+            /** @description The representation named by If-None-Match is current; no body. */
+            304: {
+                headers: {
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setCollectionSortPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionSortPreference"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSortPreference"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

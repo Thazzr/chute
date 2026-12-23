@@ -1,5 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
+import { startRemoval } from '../lists/removals';
 import { refreshCards } from './refreshCards';
 
 describe('refreshCards', () => {
@@ -13,6 +14,25 @@ describe('refreshCards', () => {
       .getQueryCache()
       .findAll({ predicate: (query) => query.state.isInvalidated });
     expect(stale.map((query) => query.queryKey[0]).sort()).toEqual([...reads].sort());
+  });
+
+  it('leaves out a list that a title is being removed from, until the last removal ends', () => {
+    const client = new QueryClient();
+    const keys = [['library', 'list', 'favorites'], ['library', 'list', 'watchlist'], ['library']];
+    /** The names of what is renewed. */
+    const renewed = () => {
+      for (const key of keys) client.setQueryData([...key, 'server'], []);
+      void refreshCards(client);
+      return keys
+        .filter((key) => client.getQueryState([...key, 'server'])!.isInvalidated)
+        .map((key) => key.at(-1));
+    };
+    const ends = [startRemoval(client, 'favorites'), startRemoval(client, 'favorites')];
+    expect(renewed()).toEqual(['watchlist', 'library']);
+    ends[0]!();
+    expect(renewed()).toEqual(['watchlist', 'library']);
+    ends[1]!();
+    expect(renewed()).toEqual(['favorites', 'watchlist', 'library']);
   });
 
   it('resolves once the detail page has its new state, without waiting for the lists', async () => {

@@ -8,8 +8,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Focusable, getCurrentFocusKey, Navigator, setFocus, type NavApi } from '../../app/nav';
 import { NoticeProvider } from '../../app/notice';
 import { ShellScreen } from '../../app/shell/ShellScreen';
-import { ShellMemory } from '../../app/shell/tabs';
+import { ShellMemory, tabKey, type TabId } from '../../app/shell/tabs';
+import { createQueryClient } from '../../app/queryClient';
 import { SiloProvider } from '../../app/SiloContext';
+import type { Session } from '../../api/session';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL } from '../../test/apiFixtures';
 import { branding, catalogPage, profile, profileCollection } from '../../test/flowFixtures';
@@ -71,12 +73,16 @@ function renderLists(
     selection?: ListSelection;
     memory?: ShellMemory;
     queryClient?: QueryClient;
+    session?: Session;
   } = {},
 ) {
   const memory = options.memory ?? new ShellMemory();
   memory.selectTab('yourStuff');
   if (options.view) memory.lists.show(options.view);
-  if (options.selection) memory.lists.select(memory.lists.view, options.selection);
+  if (options.selection) {
+    memory.lists.setOrder(memory.lists.view, options.selection);
+    memory.lists.setType(memory.lists.view, options.selection.type);
+  }
   const onPlay = vi.fn();
   const onOpenDetail = vi.fn();
   const onOpenSettings = vi.fn();
@@ -108,7 +114,11 @@ function renderLists(
   const view = render(
     <QueryClientProvider client={options.queryClient ?? newQueryClient()}>
       <I18nProvider lang="en">
-        <SiloProvider baseUrl={BASE_URL} session={signedInSession()} device={testDevice}>
+        <SiloProvider
+          baseUrl={BASE_URL}
+          session={options.session ?? signedInSession()}
+          device={testDevice}
+        >
           <NoticeProvider>
             <CardPrefsProvider>
               <Navigator<Screen>
@@ -177,6 +187,19 @@ function hold(state: { gate: Promise<void> }) {
   let release = () => undefined as void;
   state.gate = new Promise((resolve) => (release = resolve));
   return () => act(async () => release());
+}
+
+/** Holds the next reads of a list back until the returned function is called. */
+function holdReads() {
+  let answer = () => undefined as void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  server.use(
+    // Answers nothing itself: the read goes on to the harness once it is let go.
+    http.post(`${BASE_URL}/api/v2/catalog/query`, async () => {
+      await answered;
+    }),
+  );
+  return () => act(async () => answer());
 }
 
 /** What "All Media" asks for: the types the app can open, by name. */
@@ -534,6 +557,494 @@ describe('the sort and the type', () => {
   });
 });
 
+/** In the list's own order a, b, c; by year upwards a, c, b; by title downwards c, b, a. */
+const films = () => [
+  listed('a', { year: 2001 }),
+  listed('b', { year: 2003 }),
+  listed('c', { year: 2002, type: 'series' }),
+];
+
+const SAVED_LISTS = ['favorites', 'watchlist'] as const;
+
+/** The Sort button and the grid show this sort and these cards. */
+async function shows(list: PersonalList, sort: string, ids: string[]) {
+  await waitFor(() => expect(shownCards(list)).toEqual(ids));
+  expect(element('browse-sort')).toHaveTextContent(`Sort · ${sort}`);
+}
+
+/** Chooses in the Sort list, or with `tool` in the list of types. */
+async function pick(name: RegExp, tool = 'browse-sort') {
+  await focus(tool);
+  await pressKey(KEY.enter);
+  await chooseRow(name);
+}
+
+/** The row the Sort list marks, its direction included. */
+async function marked() {
+  await focus('browse-sort');
+  await pressKey(KEY.enter);
+  const list = await screen.findByTestId('sort-list');
+  const row = within(list).getByRole('menuitemradio', { checked: true }).textContent;
+  await pressKey(KEY.back);
+  return row;
+}
+
+async function openTab(tab: TabId) {
+  await focus(tabKey(tab));
+  await pressKey(KEY.enter);
+}
+
+/** Shows another view with OK on its segment. */
+async function openView(list: PersonalList) {
+  await focus(pillKey(list));
+  await pressKey(KEY.enter);
+}
+
+/** Leaves the tab and comes back: a new visit. */
+async function comeBack() {
+  await openTab('calendar');
+  expect(screen.queryByTestId('browse')).toBeNull();
+  await openTab('yourStuff');
+}
+
+describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {
+  const write = (field: string, order: '' | 'asc' | 'desc') => ({
+    collection_kind: view,
+    field,
+    order,
+  });
+
+  it('is written for the profile at once, turned round and given back to the own order', async () => {
+    const state = serve({ [view]: films() });
+    const { memory } = renderLists({ view });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    expect(state.reads[1]).toMatchObject({ sort: 'year', order: 'desc' });
+    await pick(/^Year/);
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    await pick(/^List order/);
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    expect(state.reads[3]).toEqual({ source: view, limit: 40, ...OPENABLE });
+    expect(state.sortWrites).toEqual([write('year', 'desc'), write('year', 'asc'), write('', '')]);
+    expect(state.saved).toEqual({ [`p1 ${view}`]: { field: '', order: '' } });
+    // Nothing of it is kept for the session.
+    expect(memory.lists.orderOf(view)).toEqual({ sort: 'list', descending: false });
+    // The own order again, which is shown already.
+    await pick(/^List order/);
+    await focusStays('browse-sort');
+    expect(state.sortWrites).toHaveLength(3);
+    expect(state.reads).toHaveLength(4);
+  });
+
+  it('shows and marks on entry what was saved elsewhere, and turns that round', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    renderLists({ view });
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    expect(state.reads).toEqual([{ source: view, limit: 40, ...OPENABLE }]);
+    expect(await marked()).toMatch(/^Year.*ascending$/);
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    expect(state.sortWrites).toEqual([write('year', 'desc')]);
+  });
+
+  it('is what the next visit and the next start of the app find', async () => {
+    const state = serve({ [view]: films() });
+    const first = renderLists({ view, queryClient: cachingClient() });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await pick(/^Title/);
+    await pick(/^Title/);
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    // Not first the order from before the choice, which was read and is out of date.
+    const release = holdReads();
+    await comeBack();
+    expect(shownCards(view)).toEqual([]);
+    await release();
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    expect(state.reads.at(-1)).not.toHaveProperty('sort');
+    first.unmount();
+    const second = renderLists({ view });
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    expect(await marked()).toMatch(/^Title.*descending$/);
+
+    // The own order holds in the same way.
+    await pick(/^List order/);
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await comeBack();
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    second.unmount();
+    renderLists({ view });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    expect(state.saved).toEqual({ [`p1 ${view}`]: { field: '', order: '' } });
+  });
+
+  it('follows on the next visit what another client saved meanwhile', async () => {
+    const state = serve({ [view]: films() });
+    renderLists({ view, queryClient: cachingClient() });
+    await pick(/^Year/);
+    // A second visit, so that the order the server applied is in the cache.
+    await comeBack();
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    state.saved[`p1 ${view}`] = { field: 'title', order: 'desc' };
+    await comeBack();
+    await shows(view, 'Title', ['c', 'b', 'a']);
+  });
+
+  it('is written one after another when two are chosen quickly, and the last one stays', async () => {
+    const state = serve({ [view]: films() });
+    const release = hold(state);
+    renderLists({ view });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await pick(/^Year/);
+    await waitFor(() => expect(state.sortWrites).toHaveLength(1));
+    // Shown while the write still runs.
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    await pick(/^Title/);
+    await pick(/^Title/);
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    expect(state.sortWrites).toEqual([write('year', 'desc')]);
+    await release();
+    await waitFor(() => expect(state.sortWrites).toHaveLength(3));
+    expect(state.sortWrites.slice(1)).toEqual([write('title', 'asc'), write('title', 'desc')]);
+    await waitFor(() =>
+      expect(state.saved).toEqual({ [`p1 ${view}`]: { field: 'title', order: 'desc' } }),
+    );
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    await comeBack();
+    await shows(view, 'Title', ['c', 'b', 'a']);
+  });
+
+  it('back to the own order waits for the write before it reads, and shows no old order', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    renderLists({ view, queryClient: cachingClient() });
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    const release = hold(state);
+    await pick(/^List order/);
+    await waitFor(() => expect(state.sortWrites).toEqual([write('', '')]));
+    expect(element('browse-sort')).toHaveTextContent('Sort · List order');
+    expect(screen.getByTestId('grid-skeleton')).toBeInTheDocument();
+    expect(state.reads).toHaveLength(1);
+    await release();
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    expect(state.reads).toHaveLength(2);
+  });
+
+  it('renews what was read before in every type', async () => {
+    serve({ [view]: films() });
+    renderLists({ view, queryClient: cachingClient() });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await pick(/^Movies$/, 'browse-filter');
+    await shows(view, 'List order', ['a', 'b']);
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'a']);
+    const release = holdReads();
+    await comeBack();
+    // The type of the view is the session's.
+    expect(element('browse-filter')).toHaveTextContent('Movies');
+    expect(shownCards(view)).toEqual([]);
+    await pick(/^All Media/, 'browse-filter');
+    expect(shownCards(view)).toEqual([]);
+    await release();
+    await shows(view, 'Year', ['b', 'c', 'a']);
+  });
+
+  it('comes back from a title to the cards that were read', async () => {
+    const state = serve({ [view]: films() });
+    renderLists({ view, queryClient: cachingClient() });
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    await waitFor(() => expect(state.saved).not.toEqual({}));
+    await focus(card(view, 'c'));
+    await pressKey(KEY.enter);
+    await screen.findByTestId('detail-stand-in');
+    const release = holdReads();
+    await pressKey(KEY.back);
+    expect(shownCards(view)).toEqual(['b', 'c', 'a']);
+    await focusStays(card(view, 'c'));
+    expect(element('browse-sort')).toHaveTextContent('Sort · Year');
+    await release();
+  });
+
+  it.each([
+    ['another sort', /^Title/, 'Title'],
+    ['the own order', /^List order/, 'List order'],
+  ])('goes back to the one before when %s is refused, and says so', async (_, choice, name) => {
+    const state = serve({ [view]: films() }, { refuse: true });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    renderLists({ view });
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    const release = hold(state);
+    await pick(choice);
+    await waitFor(() => expect(element('browse-sort')).toHaveTextContent(`Sort · ${name}`));
+    expect(screen.queryByTestId('notice')).toBeNull();
+    await release();
+    expect(await screen.findByTestId('notice')).toHaveTextContent(
+      /^The sort order could not be saved$/,
+    );
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    await focusStays('browse-sort');
+    expect(state.sortWrites).toHaveLength(1);
+    expect(state.saved).toEqual({ [`p1 ${view}`]: { field: 'year', order: 'asc' } });
+  });
+
+  it('goes back to the last one that was saved, not to one that was refused too', async () => {
+    const state = serve({ [view]: films() });
+    renderLists({ view });
+    await pick(/^Year/);
+    await waitFor(() => expect(state.saved).not.toEqual({}));
+    state.options.refuse = true;
+    const release = hold(state);
+    await pick(/^Title/);
+    await pick(/^Title/);
+    await shows(view, 'Title', ['c', 'b', 'a']);
+    await release();
+    await waitFor(() => expect(state.sortWrites).toHaveLength(3));
+    await shows(view, 'Year', ['b', 'c', 'a']);
+  });
+
+  it('that is refused while a card has the focus leaves the focus in the grid', async () => {
+    const state = serve({ [view]: films() }, { refuse: true });
+    const release = hold(state);
+    renderLists({ view });
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await pick(/^Year/);
+    await focus(card(view, 'c'));
+    await release();
+    await screen.findByTestId('notice');
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await restoreDelayPassed();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(element(getCurrentFocusKey())).toHaveFocus();
+  });
+
+  it('is not written for a profile that is no longer open when its turn comes', async () => {
+    const state = serve({ [view]: films() });
+    const release = hold(state);
+    const session = signedInSession();
+    renderLists({ view, session });
+    await pick(/^Year/);
+    await pick(/^Title/);
+    await waitFor(() => expect(state.sortWrites).toHaveLength(1));
+    act(() => void session.update({ profileId: 'p2' }));
+    await release();
+    await waitFor(() => expect(state.saved).toEqual({ [`p1 ${view}`]: expect.anything() }));
+    await restoreDelayPassed();
+    expect(state.sortWrites).toEqual([write('year', 'desc')]);
+  });
+
+  it('leaves the other list alone when its write ends after the view was left', async () => {
+    const other = SAVED_LISTS.find((list) => list !== view)!;
+    const state = serve({ [view]: films(), [other]: films() });
+    const release = hold(state);
+    renderLists({ view });
+    await pick(/^Year/);
+    await waitFor(() => expect(state.sortWrites).toHaveLength(1));
+    await openView(other);
+    await shows(other, 'List order', ['a', 'b', 'c']);
+    await release();
+    await waitFor(() => expect(state.saved).toHaveProperty([`p1 ${view}`]));
+    await restoreDelayPassed();
+    expect(await marked()).toMatch(/^List order/);
+    await shows(other, 'List order', ['a', 'b', 'c']);
+    const reads = state.reads.filter(({ source }) => source === other);
+    expect(reads).toEqual([{ source: other, limit: 40, ...OPENABLE }]);
+  });
+
+  it('does not hold up a sort of the other list', async () => {
+    const other = SAVED_LISTS.find((list) => list !== view)!;
+    const state = serve({ [view]: films(), [other]: films() });
+    hold(state);
+    renderLists({ view });
+    await pick(/^Year/);
+    await waitFor(() => expect(state.sortWrites).toHaveLength(1));
+    await openView(other);
+    await shows(other, 'List order', ['a', 'b', 'c']);
+    await pick(/^Title/);
+    await waitFor(() =>
+      expect(state.sortWrites).toEqual([
+        write('year', 'desc'),
+        { collection_kind: other, field: 'title', order: 'asc' },
+      ]),
+    );
+  });
+
+  it('leaves the shown cards and the focus alone when its write succeeds', async () => {
+    const state = serve({ [view]: films() });
+    const release = hold(state);
+    renderLists({ view, queryClient: cachingClient() });
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    await focus(card(view, 'a'));
+    const third = element(card(view, 'a'));
+    await release();
+    await waitFor(() => expect(state.saved).not.toEqual({}));
+    await focusStays(card(view, 'a'));
+    expect(element(card(view, 'a'))).toBe(third);
+  });
+
+  it('starts at the first title also when it was read before', async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    serve({ [view]: ids.map((id, i) => listed(id, { year: 1980 + i })) });
+    renderLists({ view, queryClient: cachingClient() });
+    await pick(/^Year/);
+    await waitFor(() => expect(shownCards(view)[0]).toBe('t39'));
+    await pick(/^Title/);
+    await waitFor(() => expect(shownCards(view)[0]).toBe('t00'));
+    await focus(card(view, 't00'));
+    for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
+    await waitFor(() => expect(shownCards(view)).not.toContain('t00'));
+    // Chosen while the cards are far down, as the list opens over them.
+    await pick(/^Year/);
+    expect(shownCards(view)[0]).toBe('t39');
+    await restoreDelayPassed();
+    await pressKey(KEY.down);
+    expect(getCurrentFocusKey()).toBe(card(view, 't39'));
+  });
+
+  it('is written once when the own order is chosen again while its write runs', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    const release = hold(state);
+    renderLists({ view });
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    await pick(/^List order/);
+    await pick(/^List order/);
+    await release();
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await restoreDelayPassed();
+    expect(state.sortWrites).toEqual([write('', '')]);
+  });
+
+  it('is named after what the server applies when the own order was chosen here before', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    renderLists({ view, queryClient: cachingClient() });
+    await shows(view, 'Year', ['a', 'c', 'b']);
+    await pick(/^List order/);
+    await shows(view, 'List order', ['a', 'b', 'c']);
+    await focus(card(view, 'b'));
+    await pressKey(KEY.enter);
+    await screen.findByTestId('detail-stand-in');
+    state.saved[`p1 ${view}`] = { field: 'title', order: 'desc' };
+    await pressKey(KEY.back);
+    await shows(view, 'Title', ['c', 'b', 'a']);
+  });
+
+  it('can be the own order in place of a saved one that the app does not offer', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'author', order: 'asc' };
+    renderLists({ view });
+    await waitFor(() => expect(shownCards(view)).toHaveLength(3));
+    await pick(/^List order/);
+    await waitFor(() => expect(state.sortWrites).toEqual([write('', '')]));
+  });
+
+  it('changes with a type it means nothing for, and with no other', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'latest_episode_added', order: 'desc' };
+    renderLists({ view });
+    await waitFor(() => expect(shownCards(view)).toHaveLength(3));
+    await pick(/^Series/, 'browse-filter');
+    await waitFor(() => expect(shownCards(view)).toEqual(['c']));
+    expect(state.sortWrites).toEqual([]);
+    await pick(/^Movies$/, 'browse-filter');
+    await waitFor(() => expect(state.sortWrites).toEqual([write('title', 'asc')]));
+    await shows(view, 'Title', ['a', 'b']);
+  });
+
+  it('is not touched by a type that is chosen before the list is there', async () => {
+    const state = serve({ [view]: films() });
+    state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
+    const release = holdReads();
+    renderLists({ view });
+    await pick(/^Movies$/, 'browse-filter');
+    await release();
+    await shows(view, 'Year', ['a', 'b']);
+    expect(state.sortWrites).toEqual([]);
+  });
+});
+
+describe('what the server saves', () => {
+  it('is asked once: not after a change to a title, nor on the next visit', async () => {
+    const state = serve({ favorites: three() });
+    renderLists({ queryClient: cachingClient() });
+    await chooseInMenu(card('favorites', 'b'), 'Remove from Favorites');
+    await waitFor(() => expect(state.reads).toHaveLength(2));
+    await waitFor(() => expect(shownCards('favorites')).toEqual(['a', 'c']));
+    await restoreDelayPassed();
+    expect(state.capabilityReads).toEqual(['p1']);
+    await comeBack();
+    await waitFor(() => expect(state.reads).toHaveLength(3));
+    await restoreDelayPassed();
+    expect(state.capabilityReads).toEqual(['p1']);
+  });
+
+  it('is asked once of a server that cannot say', async () => {
+    const state = serve(
+      { favorites: three() },
+      { saves: () => new HttpResponse(null, { status: 404 }) },
+    );
+    renderLists({ queryClient: createQueryClient() });
+    await waitFor(() => expect(shownCards('favorites')).toHaveLength(3));
+    // React Query tries again after one second.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1500)));
+    expect(state.capabilityReads).toEqual(['p1']);
+  });
+});
+
+describe('a sort the server does not save', () => {
+  const never = () => new Promise<Response>(() => undefined);
+  const byYear = { sort: 'year', descending: true };
+
+  it.each<[PersonalList, string, string[] | (() => Response | Promise<Response>)]>([
+    ['favorites', 'is not among the kinds it names', ['library', 'user', 'watchlist']],
+    ['favorites', 'cannot be asked about', () => new HttpResponse(null, { status: 404 })],
+    ['favorites', 'is still being asked about', never],
+    ['watchlist', 'is not among the kinds it names', ['library', 'user', 'favorites']],
+    ['watchlist', 'cannot be asked about', () => new HttpResponse(null, { status: 404 })],
+    ['watchlist', 'is still being asked about', never],
+    ['history', 'is never saved, whatever it names', ['watchlist', 'favorites', 'history']],
+  ])('%s: %s, so it is kept for the session', async (view, _name, saves) => {
+    const state = serve({ [view]: films() }, { saves });
+    const { memory } = renderLists({ view });
+    await waitFor(() => expect(shownCards(view)).toEqual(['a', 'b', 'c']));
+    await pick(/^Year/);
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    expect(memory.lists.orderOf(view)).toEqual(byYear);
+    await comeBack();
+    await shows(view, 'Year', ['b', 'c', 'a']);
+    expect(state.reads.at(-1)).toMatchObject({ sort: 'year', order: 'desc' });
+    expect(state.sortWrites).toEqual([]);
+  });
+
+  it('stays for the visit when the server says only later that it saves it', async () => {
+    let answer = () => undefined as void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let asked = false;
+    const saves = async () => {
+      await answered;
+      asked = true;
+      return HttpResponse.json({ sort_preference_kinds: ['watchlist'] });
+    };
+    const state = serve({ watchlist: films() }, { saves });
+    renderLists({ view: 'watchlist' });
+    await shows('watchlist', 'List order', ['a', 'b', 'c']);
+    await pick(/^Year/);
+    await shows('watchlist', 'Year', ['b', 'c', 'a']);
+    await act(async () => answer());
+    await waitFor(() => expect(asked).toBe(true));
+    await restoreDelayPassed();
+    await shows('watchlist', 'Year', ['b', 'c', 'a']);
+    // From now on a choice is written, and the next visit shows what the server holds.
+    await comeBack();
+    await shows('watchlist', 'List order', ['a', 'b', 'c']);
+    await pick(/^Title/);
+    await waitFor(() => expect(state.sortWrites).toHaveLength(1));
+  });
+});
+
 describe.each<[PersonalList, string, string, string, string]>([
   [
     'favorites',
@@ -648,11 +1159,12 @@ describe.each<[PersonalList, string, string, string, string]>([
     hold(state);
     await chooseInMenu(card(view, 'a'), entry);
     await waitFor(() => expect(shownCards(view)).toEqual(['b', 's']));
-    await pick('browse-sort', /^Year/, ['b', 's']);
-    expect(count()).toBe('2 results');
-    await pick('browse-sort', /^List order/, ['b', 's']);
     await pick('browse-filter', /^Series/, ['s']);
     expect(count()).toBe('1 result');
+    await pick('browse-filter', /^All Media/, ['b', 's']);
+    // Last: the way back to the own order would wait for the write of the sort.
+    await pick('browse-sort', /^Year/, ['b', 's']);
+    expect(count()).toBe('2 results');
   });
 
   it.each([
@@ -666,7 +1178,8 @@ describe.each<[PersonalList, string, string, string, string]>([
         { [view]: ['a', 'b', 'c', 'd'].map((id) => listed(id)) },
         { page: () => reading.then(() => undefined) },
       );
-      renderLists({ view });
+      const queryClient = cachingClient();
+      renderLists({ view, queryClient });
       await waitFor(() => expect(shownCards(view)).toHaveLength(4));
       const first = hold(state);
       await chooseInMenu(card(view, 'b'), entry);
@@ -676,19 +1189,83 @@ describe.each<[PersonalList, string, string, string, string]>([
       await waitFor(() => expect(state.writes).toHaveLength(2));
       await waitFor(() => expect(shownCards(view)).toEqual(['c', 'd']));
 
-      if (!readAgain) reading = new Promise(() => undefined);
       await second();
-      await waitFor(() => expect(state.reads).toHaveLength(2));
-      // The server still holds the first one, so a list that is read again shows it.
-      if (readAgain) await waitFor(() => expect(shownCards(view)).toEqual(['b', 'c', 'd']));
+      await screen.findByTestId('notice');
+      if (readAgain) {
+        // The server still holds the first one, so a list that is read again shows it.
+        act(() => void queryClient.invalidateQueries({ queryKey: ['library'] }));
+        await waitFor(() => expect(shownCards(view)).toEqual(['b', 'c', 'd']));
+      }
+      const before = state.reads.length;
       reading = new Promise(() => undefined);
       state.options.refuse = true;
       await first();
-      await waitFor(() => expect(state.reads).toHaveLength(3));
+      await waitFor(() => expect(state.reads).toHaveLength(before + 1));
       expect(shownCards(view)).toEqual(['b', 'c', 'd']);
       expect(count()).toBe('3 results');
     },
   );
+
+  it('reads the list again only when the last of two removals has ended', async () => {
+    const state = serve({ [view]: ['a', 'b', 'c', 'd'].map((id) => listed(id)) });
+    renderLists({ view });
+    const first = hold(state);
+    await chooseInMenu(card(view, 'b'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    const second = hold(state);
+    await chooseInMenu(card(view, 'c'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(2));
+    await first();
+    expect(await screen.findByTestId('notice')).toHaveTextContent(new RegExp(done, 'i'));
+    await restoreDelayPassed();
+    expect(shownCards(view)).toEqual(['a', 'd']);
+    expect(state.reads).toHaveLength(1);
+    await second();
+    await waitFor(() => expect(state.reads).toHaveLength(2));
+    await restoreDelayPassed();
+    expect(shownCards(view)).toEqual(['a', 'd']);
+    expect(state.reads).toHaveLength(2);
+  });
+
+  it('keeps the second card out when the first is refused, and reads once at the end', async () => {
+    const state = serve({ [view]: ['a', 'b', 'c', 'd'].map((id) => listed(id)) });
+    renderLists({ view });
+    const first = hold(state);
+    await chooseInMenu(card(view, 'b'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    const second = hold(state);
+    await chooseInMenu(card(view, 'c'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(2));
+    state.options.refuse = true;
+    await first();
+    await waitFor(() => expect(shownCards(view)).toEqual(['a', 'b', 'd']));
+    await restoreDelayPassed();
+    expect(shownCards(view)).toEqual(['a', 'b', 'd']);
+    expect(state.reads).toHaveLength(1);
+    state.options.refuse = false;
+    await second();
+    await waitFor(() => expect(state.reads).toHaveLength(2));
+    await restoreDelayPassed();
+    expect(shownCards(view)).toEqual(['a', 'b', 'd']);
+    expect(state.reads).toHaveLength(2);
+  });
+
+  it('reads the list again also when the last one that ends is refused', async () => {
+    const state = serve({ [view]: ['a', 'b', 'c'].map((id) => listed(id)) });
+    renderLists({ view });
+    const first = hold(state);
+    await chooseInMenu(card(view, 'a'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    const second = hold(state);
+    await chooseInMenu(card(view, 'b'), entry);
+    await waitFor(() => expect(state.writes).toHaveLength(2));
+    await first();
+    await screen.findByTestId('notice');
+    state.options.refuse = true;
+    await second();
+    await waitFor(() => expect(state.reads).toHaveLength(2));
+    await waitFor(() => expect(shownCards(view)).toEqual(['b', 'c']));
+  });
 
   it('shows the empty line after the last one, with the focus on the switch', async () => {
     serve({ [view]: [listed('a')] });
@@ -856,6 +1433,37 @@ describe('removing a title from the history', () => {
     await waitFor(() => expect(state.reads).toHaveLength(2));
     await focusStays(card('history', heir));
   });
+
+  it.each([
+    ['removed', false, ['a']],
+    ['refused', true, ['a', 'b']],
+  ])(
+    'reads again only when the last of two has ended, the first one %s',
+    async (_, refuse, left) => {
+      const state = serve({ history: inHistory() });
+      renderLists({ view: 'history' });
+      const first = hold(state);
+      await chooseInMenu(card('history', 'b'), ENTRY);
+      await confirmRemoval();
+      await waitFor(() => expect(state.removals).toHaveLength(1));
+      const second = hold(state);
+      await chooseInMenu(card('history', 's'), ENTRY);
+      await confirmRemoval();
+      await waitFor(() => expect(state.removals).toHaveLength(2));
+      state.options.refuse = refuse;
+      await first();
+      await screen.findByTestId('notice');
+      await restoreDelayPassed();
+      expect(shownCards('history')).toEqual(left);
+      expect(state.reads).toHaveLength(1);
+      state.options.refuse = false;
+      await second();
+      await waitFor(() => expect(state.reads).toHaveLength(2));
+      await restoreDelayPassed();
+      expect(shownCards('history')).toEqual(left);
+      expect(state.reads).toHaveLength(2);
+    },
+  );
 
   it('shows the empty line after the last one, with the focus on the switch', async () => {
     serve({ history: [listed('a')] });

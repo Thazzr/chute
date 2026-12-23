@@ -124,7 +124,7 @@ export function useSetUserFlag() {
       await queryClient.cancelQueries({ queryKey: key });
       const list = on ? undefined : FLAG_LISTS[flag];
       return {
-        putBack: list && (await takeOffList(queryClient, list, id)),
+        takenOff: list && (await takeOffList(queryClient, list, id)),
         undo: showOnItem(
           queryClient,
           key,
@@ -141,10 +141,11 @@ export function useSetUserFlag() {
     },
     onError: (_error, { flag }, context) => {
       context?.undo();
-      context?.putBack?.();
+      context?.takenOff?.putBack();
       notify(t(FLAG_TEXTS[flag].failed));
     },
-    onSuccess: (_data, { flag, on }) => {
+    onSuccess: (_data, { flag, on }, { takenOff }) => {
+      takenOff?.confirm();
       const { done } = FLAG_TEXTS[flag];
       if (done) notify(t(on ? done.on : done.off));
       void refreshCards(queryClient);
@@ -172,11 +173,12 @@ export function useRemoveFromHistory() {
       if (!response.ok) throw toApiError(error, response);
     },
     onMutate: (item) => takeOffList(queryClient, 'history', item.content_id),
-    onError: (_error, _item, putBack) => {
-      putBack?.();
+    onError: (_error, _item, takenOff) => {
+      takenOff?.putBack();
       notify(t('history.remove.failed'));
     },
-    onSuccess: () => {
+    onSuccess: (_data, _item, takenOff) => {
+      takenOff.confirm();
       notify(t('history.remove.done'));
       void refreshCards(queryClient);
     },

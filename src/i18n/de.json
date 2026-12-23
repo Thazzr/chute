@@ -223,6 +223,7 @@
   "lists.sort.resolution": "Auflösung",
   "lists.sort.bitrate": "Bitrate",
   "lists.sort.dateViewed": "Zuletzt angesehen",
+  "lists.sort.saveFailed": "Die Sortierung konnte nicht gespeichert werden",
   "lists.type.all": "Alle Medien",
   "lists.type.video": "Filme & Serien",
   "lists.type.episode": "Folgen",

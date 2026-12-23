@@ -10,16 +10,19 @@ import { PanelList } from '../library/PanelList';
 import { SortList } from '../library/SortList';
 import { viewPillKey } from '../library/ViewsFrame';
 import {
+  appliedOrder,
   chooseSort,
   chooseType,
   LIST_TYPES,
   listSorts,
   sortLabels,
   TYPE_LABELS,
+  OWN_ORDER,
   type ListSelection,
   type ListSort,
   type PersonalList,
 } from './lists';
+import { useListSort } from './listSort';
 import type { ListsMemory } from './listsMemory';
 import { useListPages } from './queries';
 
@@ -46,8 +49,9 @@ export function ListView({
   const t = useT();
   const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail }, list);
   const gridId = `list:${list}`;
-  const [selection, setSelection] = useState(() => memory.selectionOf(list));
-  const pages = useListPages(list, selection);
+  const [type, setType] = useState(() => memory.typeOf(list));
+  const { asked, saving, choose: chooseOrder } = useListSort(list, memory);
+  const pages = useListPages(list, asked, type, saving);
   const items = useMemo(() => pages.data?.pages.flatMap((page) => page.items) ?? [], [pages.data]);
 
   // Back from a title that has left the list meanwhile (its page can take it off): the card in its
@@ -66,30 +70,35 @@ export function ListView({
     ),
   );
 
-  // The favourites and the watchlist can have a sort the profile saved on another client. The server
-  // applies it when none is named, and says so; the tools name what is applied, as the web does.
-  const applied = pages.data?.pages[0]?.effective_sort;
-  const saved =
-    selection.sort === 'list' && list !== 'history'
-      ? listSorts(list).find((sort) => sort === applied?.field)
-      : undefined;
-  const shown: ListSelection = saved
-    ? { ...selection, sort: saved, descending: applied?.order === 'desc' }
-    : selection;
+  // Without a named sort the server applies the one the profile saved, and says so; the tools name
+  // what is applied, as the web does. Until the answer is there, or when it names a sort the app does
+  // not offer, the sort in force is not known.
+  const firstPage = pages.data?.pages[0];
+  const known =
+    asked && asked.sort !== 'list'
+      ? asked
+      : firstPage
+        ? appliedOrder(list, firstPage.effective_sort)
+        : asked;
+  const shown: ListSelection = { ...(known ?? OWN_ORDER), type };
 
   /** A new selection starts its grid at the first title. */
-  const choose = (next: ListSelection) => {
+  const choose = (next: ListSelection, unknown = false) => {
     onOverlay(null);
-    memory.select(list, next);
+    memory.setType(list, next.type);
     memory.indices.set(gridId, 0);
-    setSelection(next);
+    setType(next.type);
+    // A type can bring another sort with it.
+    if (next.sort !== shown.sort || next.descending !== shown.descending || unknown) {
+      chooseOrder({ sort: next.sort, descending: next.descending });
+    }
   };
   const labels = sortLabels(list);
 
   return (
     <BrowseFrame
       gridId={gridId}
-      gridKey={JSON.stringify(selection)}
+      gridKey={JSON.stringify([asked, type])}
       pages={pages}
       items={items}
       memory={memory.indices}
@@ -99,7 +108,7 @@ export function ListView({
       countLabels={COUNT_LABELS}
       emptyText="lists.empty"
       sortName={labels[shown.sort]}
-      filterLabel={TYPE_LABELS[selection.type]}
+      filterLabel={TYPE_LABELS[type]}
       toolsSlot={toolsSlot}
       onOverlay={onOverlay}
     >
@@ -109,18 +118,18 @@ export function ListView({
           labels={labels}
           sort={shown.sort}
           descending={shown.sort === 'list' ? undefined : shown.descending}
-          onChoose={(sort) => choose(chooseSort(shown, sort))}
+          onChoose={(sort) => choose(chooseSort(shown, sort), !known)}
         />
       ) : null}
       {overlay === 'filter' ? (
         <PanelList
           id="type"
           heading={t('library.filter.heading')}
-          rows={LIST_TYPES.map((type) => ({
-            id: type,
-            label: t(TYPE_LABELS[type]),
-            current: type === selection.type,
-            onChoose: () => choose(chooseType(selection, type)),
+          rows={LIST_TYPES.map((id) => ({
+            id,
+            label: t(TYPE_LABELS[id]),
+            current: id === type,
+            onChoose: () => choose(chooseType(shown, id)),
           }))}
           mark="✓"
         />

@@ -64,6 +64,7 @@ export class ShellMemory {
   }
 
   selectTab(tab: TabId): void {
+    if (tab !== this.tab) this.lists.endVisit();
     this.tab = tab;
   }
 

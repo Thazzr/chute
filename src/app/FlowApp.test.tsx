@@ -1273,6 +1273,10 @@ describe('FlowApp', () => {
   it("keeps a profile's own lists, and the view it had open, from the next profile", async () => {
     serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
     const lists = serveLists(server, { favorites: [listed('a')], history: [listed('h')] });
+    lists.saved = {
+      'p1 favorites': { field: 'title', order: 'asc' },
+      'p2 favorites': { field: 'runtime', order: 'desc' },
+    };
     signedIn(BASE_URL, 'p1');
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -1294,6 +1298,7 @@ describe('FlowApp', () => {
         .filter((q) => q.queryKey[1] === 'list');
     const sources = () => lists.reads.map(({ source }) => source);
     fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    expect(await screen.findByRole('button', { name: 'Sort · Title' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('tab', { name: 'History' }));
     await screen.findByRole('button', { name: /Title h/ });
     // Another tab and back: the view is still the history.
@@ -1316,7 +1321,48 @@ describe('FlowApp', () => {
       'true',
     );
     await screen.findByRole('button', { name: /Title a/ });
+    expect(screen.getByRole('button', { name: 'Sort · Runtime' })).toBeInTheDocument();
     expect(cached().map((q) => q.queryKey[4])).toEqual(['p2']);
+  });
+
+  it('shows the next profile its own saved sort while a write of the last one still runs', async () => {
+    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+    const lists = serveLists(server, { favorites: [listed('a')] });
+    lists.saved = { 'p2 favorites': { field: 'runtime', order: 'desc' } };
+    let release = () => undefined as void;
+    lists.gate = new Promise((resolve) => (release = resolve));
+    signedIn(BASE_URL, 'p1');
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <I18nProvider lang="en">
+          <FlowApp
+            launch={{ probe: false, transport: null, server: '' }}
+            registry={registry}
+            device={testDevice}
+            storage={storage}
+          />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    await screen.findByRole('button', { name: /Title a/ });
+    await waitFor(() => expect(lists.capabilityReads).toEqual(['p1']));
+    fireEvent.click(screen.getByRole('button', { name: 'Sort · List order' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Year/ }));
+    await waitFor(() => expect(lists.sortWrites).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Sam/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    expect(await screen.findByRole('button', { name: 'Sort · Runtime' })).toBeInTheDocument();
+    // What the server saves is the profile's own answer, so the next one asks for itself.
+    await waitFor(() => expect(lists.capabilityReads).toEqual(['p1', 'p2']));
+    act(() => release());
+    await waitFor(() => expect(lists.saved).toHaveProperty(['p1 favorites']));
+    expect(screen.getByRole('button', { name: 'Sort · Runtime' })).toBeInTheDocument();
   });
 
   it('empties the profile, library and catalog caches when the session ends', async () => {

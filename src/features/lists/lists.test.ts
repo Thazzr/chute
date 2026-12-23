@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import en from '../../i18n/en.json';
+import { ShellMemory } from '../../app/shell/tabs';
 import {
+  appliedOrder,
   chooseSort,
   chooseType,
-  DEFAULT_LIST,
   LIST_TYPES,
   listSorts,
+  OWN_ORDER,
   sortLabels,
+  type ListOrder,
   type ListSelection,
   type ListSort,
   type PersonalList,
 } from './lists';
 import { ListsMemory } from './listsMemory';
+
+const DEFAULT_LIST: ListSelection = { ...OWN_ORDER, type: 'all' };
 
 const COMMON: [ListSort, string][] = [
   ['title', 'Title'],
@@ -117,19 +122,60 @@ describe('chooseType', () => {
   });
 });
 
+describe('appliedOrder', () => {
+  it.each<[string, PersonalList, { field: string; order: string } | undefined, unknown]>([
+    ['nothing saved', 'watchlist', undefined, OWN_ORDER],
+    ['an empty field', 'favorites', { field: '', order: '' }, OWN_ORDER],
+    [
+      'downwards',
+      'favorites',
+      { field: 'year', order: 'desc' },
+      { sort: 'year', descending: true },
+    ],
+    ['upwards', 'watchlist', { field: 'year', order: 'asc' }, { sort: 'year', descending: false }],
+    ['one the app does not offer', 'watchlist', { field: 'author', order: 'desc' }, undefined],
+    ['the history has none', 'history', { field: 'year', order: 'desc' }, OWN_ORDER],
+  ])('%s', (_name, list, applied, expected) => {
+    expect(appliedOrder(list, applied)).toEqual(expected);
+  });
+});
+
 describe('ListsMemory', () => {
-  it('starts on the favourites in their own order, and forgets everything on a new visit', () => {
+  const byYear: ListOrder = { sort: 'year', descending: true };
+
+  it('starts on the favourites in their own order, and forgets everything on a new sign-in', () => {
     const memory = new ListsMemory();
-    const chosen: ListSelection = { sort: 'year', descending: true, type: 'movie' };
-    expect([memory.view, memory.selectionOf('history')]).toEqual(['favorites', DEFAULT_LIST]);
+    const all = (list: PersonalList) => [memory.orderOf(list), memory.typeOf(list)];
+    expect([memory.view, ...all('history')]).toEqual(['favorites', OWN_ORDER, 'all']);
     memory.show('history');
-    memory.select('history', chosen);
+    memory.setOrder('history', byYear);
+    memory.setType('history', 'movie');
     memory.indices.set('list:history', 3);
-    expect([memory.view, memory.selectionOf('history')]).toEqual(['history', chosen]);
+    expect([memory.view, ...all('history')]).toEqual(['history', byYear, 'movie']);
     // Each view has its own.
-    expect(memory.selectionOf('watchlist')).toEqual(DEFAULT_LIST);
+    expect(all('watchlist')).toEqual([OWN_ORDER, 'all']);
     memory.reset();
-    expect([memory.view, memory.selectionOf('history')]).toEqual(['favorites', DEFAULT_LIST]);
+    expect([memory.view, ...all('history')]).toEqual(['favorites', OWN_ORDER, 'all']);
+    expect(memory.visit).toEqual({});
     expect(memory.indices.get('list:history')).toBeUndefined();
+  });
+
+  it('keeps the sort of a visit until another view takes the place of this one', () => {
+    const memory = new ListsMemory();
+    memory.visit.order = byYear;
+    memory.show('favorites');
+    expect(memory.visit).toEqual({ order: byYear });
+    memory.show('watchlist');
+    expect(memory.visit).toEqual({});
+  });
+
+  it('keeps the sort of a visit until another tab takes the place of this one', () => {
+    const shell = new ShellMemory();
+    shell.selectTab('yourStuff');
+    shell.lists.visit.order = byYear;
+    shell.selectTab('yourStuff');
+    expect(shell.lists.visit).toEqual({ order: byYear });
+    shell.selectTab('home');
+    expect(shell.lists.visit).toEqual({});
   });
 });

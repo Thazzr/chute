@@ -67,7 +67,8 @@ export interface FakeOptions {
   cardStates?: boolean;
   /**
    * The viewer has favourites, a watchlist and a history of three titles each, and the server keeps
-   * what is added to them and removed; without it the three lists are empty.
+   * what is added to them and removed, and the sort of the first two; without it the three lists are
+   * empty and no sort is saved.
    */
   lists?: boolean;
   /** The second episode of the series' first season is half way through (1350 s of 2700 s). */
@@ -615,6 +616,8 @@ export async function startFakeSilo(
         history: ['s1', 'm1', 'm6'],
       }
     : { favorites: [], watchlist: [], history: [] };
+  /** The sort saved for a list; it is applied when a query names none. */
+  const savedSorts: Record<string, { field: string; order: string }> = {};
   const dismissed = new Set<string>();
   let profileTokenRejected = false;
   const server = createServer((req: IncomingMessage, res) => {
@@ -650,6 +653,7 @@ export async function startFakeSilo(
           url.pathname === '/api/v2/playback/bandwidth-probe/results' ||
           url.pathname === '/api/v2/catalog/query' ||
           url.pathname === '/api/v2/history/remove' ||
+          url.pathname === '/api/v2/collections/sort-preference' ||
           url.pathname.startsWith('/api/v2/settings/values/')
             ? requestBody
             : '',
@@ -1829,8 +1833,11 @@ export async function startFakeSilo(
               played: lists.history!.includes(id),
             },
           })).filter(({ type }) => !query.type || query.type === 'video' || query.type === type);
-          if (query.sort === 'title') {
-            const direction = query.order === 'desc' ? -1 : 1;
+          const applied = query.sort
+            ? { field: query.sort, order: query.order }
+            : savedSorts[query.source];
+          if (applied?.field === 'title') {
+            const direction = applied.order === 'desc' ? -1 : 1;
             items.sort((a, b) => a.title.localeCompare(b.title) * direction);
           }
           return send(200, {
@@ -1839,7 +1846,23 @@ export async function startFakeSilo(
             total_exact: true,
             window_cursor: 'w',
             page: { has_more: false },
+            ...(applied?.field ? { effective_sort: applied } : {}),
           });
+        }
+        case 'GET /api/v2/collections/capabilities':
+          return send(200, {
+            sort_preference_kinds: options.lists
+              ? ['library', 'user', 'watchlist', 'favorites']
+              : [],
+          });
+        case 'PUT /api/v2/collections/sort-preference': {
+          const sort = JSON.parse(requestBody) as {
+            collection_kind: string;
+            field: string;
+            order: string;
+          };
+          savedSorts[sort.collection_kind] = { field: sort.field, order: sort.order };
+          return send(200, sort);
         }
         case 'POST /api/v2/history/remove': {
           const { targets } = JSON.parse(requestBody) as { targets: { content_id: string }[] };

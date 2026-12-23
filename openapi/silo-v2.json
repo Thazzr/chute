@@ -3220,6 +3220,326 @@
         ],
         "type": "object"
       },
+      "CollectionCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "artwork": {
+            "description": "The caller may upload and remove collection artwork: the acting account supports it and the session may make those operations (false for a session another app's key opened)",
+            "type": "boolean"
+          },
+          "collection_default_sort": {
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "collection_sort_preferences": {
+            "description": "The caller may set and clear collection sort preferences; false for a session another app's key opened",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "contains_item": {
+            "description": "listCollections accepts contains_item and marks the acting profile's own manual collections with contains",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "create_description": {
+            "description": "The caller may create a collection, and createCollection stores its description; false for a session another app's key opened, which may not create one",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "display_filter_fields": {
+            "description": "Catalog query fields a display filter may use",
+            "examples": [
+              [
+                "type",
+                "watched"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "display_filter_presets": {
+            "$ref": "#/components/schemas/CollectionDisplayFilterPresets"
+          },
+          "effective_collection_sort": {
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "groups": {
+            "description": "Always false: personal collection groups are no longer supported",
+            "type": "boolean"
+          },
+          "import_sources": {
+            "description": "Import sources the caller may create a collection from; empty when imports is false",
+            "examples": [
+              [
+                "mdblist",
+                "tmdb",
+                "tmdb_list"
+              ]
+            ],
+            "items": {
+              "enum": [
+                "mdblist",
+                "tmdb",
+                "tmdb_list"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "imports": {
+            "description": "The caller may import collections: the acting account supports them and the session may make the import operations (false for a session another app's key opened)",
+            "type": "boolean"
+          },
+          "item_reorder": {
+            "description": "The caller may reorder collection items: the acting account supports it and the session may make that operation (false for a session another app's key opened)",
+            "type": "boolean"
+          },
+          "items_batch": {
+            "description": "patchCollectionItems adds and removes manual personal collection items in one transaction; servers that predate it omit this",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "login_sharing": {
+            "description": "is_shared shows a collection to every profile on the login, listCollections includes other profiles' shared collections, and only a collection's creator changes or orders it",
+            "type": "boolean"
+          },
+          "max_items_per_patch": {
+            "description": "Most combined add and remove entries one patchCollectionItems request accepts; servers that predate it omit this",
+            "examples": [
+              500
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "mdblist_account_lists": {
+            "description": "listMyMDBListLists returns the lists of the acting profile's own MDBList account, and the profile's collections sync that account's private lists; false when the profile has no MDBList watch provider connection or the installed plugin can't read lists",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "mdblist_account_lists_connectable": {
+            "description": "The acting profile has no MDBList watch provider connection, and connecting MDBList in Settings › Watch providers would make mdblist_account_lists true; false when mdblist_account_lists is true or the server can't read MDBList lists for any profile",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "mdblist_search": {
+            "description": "searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "poster_collages": {
+            "description": "A collection with no uploaded or imported poster shows a collage of its first titles the acting profile can see in poster_url, marked by poster_is_collage, on listCollections, getLibraryCollections and listLibraryUserCollections, once the server has built it. False when the server has no artwork storage or the acting account's store keeps no artwork",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "preview_posters": {
+            "description": "previewCollection items carry poster_url when the title has a poster",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "schedule_time_zone": {
+            "$ref": "#/components/schemas/CollectionScheduleTimeZone"
+          },
+          "sort_preference_kinds": {
+            "description": "collection_kind values the sort-preference operations accept; empty when the caller may not use them",
+            "examples": [
+              [
+                "library",
+                "user",
+                "watchlist",
+                "favorites"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "sync_schedule_editable": {
+            "description": "The caller may set sync_schedule on a synced list with updateCollection; false when imports is false",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groups",
+          "login_sharing",
+          "imports",
+          "import_sources",
+          "artwork",
+          "item_reorder",
+          "display_filter_fields",
+          "display_filter_presets",
+          "collection_default_sort",
+          "collection_sort_preferences",
+          "effective_collection_sort",
+          "sort_preference_kinds",
+          "create_description",
+          "mdblist_search",
+          "mdblist_account_lists",
+          "mdblist_account_lists_connectable",
+          "schedule_time_zone",
+          "sync_schedule_editable",
+          "contains_item",
+          "preview_posters",
+          "poster_collages",
+          "revision",
+          "state",
+          "allowed"
+        ],
+        "type": "object"
+      },
+      "CollectionDisplayFilterPresets": {
+        "additionalProperties": false,
+        "properties": {
+          "media": {
+            "examples": [
+              [
+                "all",
+                "movie",
+                "series"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "watched": {
+            "examples": [
+              [
+                "all",
+                "watched",
+                "unwatched"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "watched",
+          "media"
+        ],
+        "type": "object"
+      },
+      "CollectionScheduleTimeZone": {
+        "additionalProperties": false,
+        "properties": {
+          "abbreviation": {
+            "description": "Current zone abbreviation as the node's time zone database reports it; some zones report a numeric form such as -03",
+            "examples": [
+              "CDT"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "IANA zone name, from the node's TZ environment variable or UTC when TZ is empty or names no known zone; omitted when the node uses its system default zone or a TZ file path",
+            "examples": [
+              "America/Chicago"
+            ],
+            "type": "string"
+          },
+          "utc_offset": {
+            "description": "Current offset from UTC, daylight saving time included",
+            "examples": [
+              "-05:00"
+            ],
+            "pattern": "^[+-][0-9]{2}:[0-9]{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "utc_offset",
+          "abbreviation"
+        ],
+        "type": "object"
+      },
+      "CollectionSortPreference": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "collection_kind": {
+            "enum": [
+              "library",
+              "user",
+              "watchlist",
+              "favorites"
+            ],
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "order": {
+            "enum": [
+              "",
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection_kind",
+          "field",
+          "order"
+        ],
+        "type": "object"
+      },
       "CollectionUserLibrary": {
         "additionalProperties": false,
         "properties": {
@@ -18100,6 +18420,361 @@
             "verdict": "allowed"
           }
         }
+      }
+    },
+    "/api/v2/collections/capabilities": {
+      "get": {
+        "operationId": "getCollectionCapabilities",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionCapabilities"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The collection features this server supports.",
+        "tags": [
+          "collections"
+        ],
+        "x-silo-capability-for": [
+          "listCollections",
+          "getCollection",
+          "createCollection"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/collections/sort-preference": {
+      "put": {
+        "operationId": "setCollectionSortPreference",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionSortPreference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionSortPreference"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save the acting profile's collection sort preference.",
+        "tags": [
+          "collections"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "managing the acting profile's personal collections, including scheduled imports",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
       }
     },
     "/api/v2/favorites/{item_id}": {

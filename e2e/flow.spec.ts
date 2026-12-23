@@ -7455,3 +7455,76 @@ test('Your Stuff: the three lists, a title and back onto its card, one off the w
     { targets: [{ content_id: 's1', scope: 'show' }] },
   ]);
 });
+
+test('Your Stuff: a sort of the watchlist is saved on the server and found on the next visit, and so is the own order, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ lists: true, series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  const tab = (name: string) => page.getByRole('button', { name, exact: true });
+  const watchlist = page.getByRole('tab', { name: 'Merkliste', exact: true });
+  const sort = page.getByRole('button', { name: /^Sortierung/ });
+  const cards = page.getByTestId('browse').locator('.card');
+  const shows = async (name: string, titles: RegExp[]) => {
+    await expect(cards).toHaveText(titles);
+    await expect(sort).toHaveText(`Sortierung · ${name}`);
+  };
+  const writes = (): unknown[] =>
+    seen
+      .filter((entry) => entry.path === '/api/v2/collections/sort-preference')
+      .map(({ method, profileId, body }) => [method, profileId, JSON.parse(body!)]);
+  /** Goes from the watchlist's segment to the Sort button and opens its list. */
+  const openSort = async () => {
+    await press('ArrowRight', 'ArrowRight');
+    await expect(sort).toBeFocused();
+    await press('Enter');
+    await expect(page.getByTestId('sort-list')).toBeVisible();
+  };
+  /** From the Sort button to the calendar's tab and back to the watchlist, which is still the view. */
+  const comeBack = async () => {
+    await press('Escape');
+    await expect(watchlist).toBeFocused();
+    await press('Escape');
+    await expect(tab('Deine Inhalte')).toBeFocused();
+    await press('ArrowLeft', 'Enter');
+    await expect(page.getByTestId('browse')).toHaveCount(0);
+    await press('ArrowRight', 'Enter');
+    await expect(watchlist).toHaveAttribute('aria-selected', 'true');
+  };
+  const own = [/Third Title/, /A Show/, /First Title/];
+  const byTitle = [/A Show/, /First Title/, /Third Title/];
+
+  for (let i = 0; i < 5; i += 1) await press('ArrowRight');
+  await press('Enter', 'ArrowDown', 'ArrowRight', 'Enter');
+  await expect(watchlist).toHaveAttribute('aria-selected', 'true');
+  await shows('Listenreihenfolge', own);
+
+  await openSort();
+  await press('ArrowDown', 'Enter');
+  await shows('Titel', byTitle);
+  await expect(sort).toBeFocused();
+  await expect.poll(writes).toHaveLength(1);
+  await comeBack();
+  await shows('Titel', byTitle);
+
+  await press('ArrowDown');
+  await expect(watchlist).toBeFocused();
+  await openSort();
+  await press('ArrowUp', 'Enter');
+  await shows('Listenreihenfolge', own);
+  await comeBack();
+  await shows('Listenreihenfolge', own);
+  expect(writes()).toEqual([
+    ['PUT', 'profile-1', { collection_kind: 'watchlist', field: 'title', order: 'asc' }],
+    ['PUT', 'profile-1', { collection_kind: 'watchlist', field: '', order: '' }],
+  ]);
+});

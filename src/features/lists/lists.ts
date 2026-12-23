@@ -80,15 +80,31 @@ export const TYPE_LABELS: Record<ListType, MessageKey> = {
   episode: 'lists.type.episode',
 };
 
-/** What a view remembers of its list for the session. */
-export interface ListSelection {
+export interface ListOrder {
   sort: ListSort;
   descending: boolean;
+}
+
+/** What a view shows of its list. */
+export interface ListSelection extends ListOrder {
   type: ListType;
 }
 
-/** A list opens in its own order; the history's is the time of watching, the newest first. */
-export const DEFAULT_LIST: ListSelection = { sort: 'list', descending: false, type: 'all' };
+/** The list's own order; the history's is the time of watching, the newest first. */
+export const OWN_ORDER: ListOrder = { sort: 'list', descending: false };
+
+/**
+ * The sort the server applied to a list, from its answer; undefined for one the app does not offer.
+ * The history has no saved sort.
+ */
+export function appliedOrder(
+  list: PersonalList,
+  applied: components['schemas']['CatalogEffectiveSort'] | undefined,
+): ListOrder | undefined {
+  if (list === 'history' || !applied?.field) return OWN_ORDER;
+  const sort = listSorts(list).find((offered) => offered === applied.field);
+  return sort && { sort, descending: applied.order === 'desc' };
+}
 
 /** The types a sort means something for; a sort that is not named here goes with every type. */
 const SORT_TYPES: Partial<Record<ListSort, readonly ListType[]>> = {
@@ -105,7 +121,7 @@ function typeForSort(sort: ListSort, type: ListType): ListType {
 
 /** Choosing the current sort again reverses it; another one starts in its usual direction. */
 export function chooseSort(current: ListSelection, sort: ListSort): ListSelection {
-  if (sort === 'list') return { ...DEFAULT_LIST, type: current.type };
+  if (sort === 'list') return { ...OWN_ORDER, type: current.type };
   if (sort === current.sort) return { ...current, descending: !current.descending };
   return {
     sort,
