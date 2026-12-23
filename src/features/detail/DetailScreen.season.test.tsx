@@ -624,7 +624,7 @@ describe('DetailScreen: the episode grid of a season page', () => {
     expect(onPlay).toHaveBeenCalledWith({
       contentId: 'e3',
       title: 'A Show',
-      intent: { kind: 'ask' },
+      intent: { kind: 'resume' },
     });
   });
 

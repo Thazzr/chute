@@ -1,5 +1,5 @@
 // What a viewer may change on a title from its detail page: watched state, favourite, watchlist,
-// "not interested" and the star rating; the menu of a title card changes the same ones. Each write
+// "not interested" and the star rating; the menu of a card changes the same ones. Each write
 // goes through the generated client. What it says to the viewer and what is read again belong to
 // the mutation itself, so both happen even when the page or the menu that started it is gone.
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -26,6 +26,7 @@ import { resetStillWatchingStreak } from '../playback/upnext/stillWatching';
 import {
   episodeOf,
   itemDetail,
+  rollup,
   seasonOf,
   serveDetail,
   serveUserActions,
@@ -33,6 +34,7 @@ import {
 import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
+  allStopped,
   playableDecision,
   playbackPlan,
   servePlayback,
@@ -46,6 +48,7 @@ import { boxSetSummary, serveBoxSet } from '../test/boxSetFixtures';
 import { personMatch, serveSearch } from '../test/searchFixtures';
 import { servePerson } from '../test/personFixtures';
 import { restoreDelayPassed } from '../test/focusRestore';
+import { pressYellowKey } from '../test/hold';
 import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
@@ -56,7 +59,13 @@ import { ServerRegistry } from './servers';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(async () => {
+  // In this order: the stop of a player that is still open finds no handler after the reset, and the
+  // client sends it again half a second later, during another test.
+  cleanup();
+  await allStopped();
+  server.resetHandlers();
+});
 afterAll(() => server.close());
 
 const OTHER = 'https://other.example.test';
@@ -661,6 +670,80 @@ describe('FlowApp', () => {
     await screen.findByTestId('season-rail');
     await focusIs('season:1');
   });
+
+  it.each<[string, (card: HTMLElement) => Promise<void> | void]>([
+    ['the Play key', (card) => void fireEvent.keyDown(card, { keyCode: 415 })],
+    [
+      "the menu's Resume",
+      async () => {
+        await pressYellowKey();
+        expect(await screen.findByRole('button', { name: 'Resume' })).toHaveFocus();
+        await pressKey(KEY.enter);
+      },
+    ],
+    [
+      'the play disc',
+      (card) => {
+        fireEvent.mouseMove(card);
+        fireEvent.click(within(card).getByTestId('card-play'));
+      },
+    ],
+  ])(
+    '%s on an episode card in progress goes on at its position without asking',
+    async (_how, play) => {
+      serveData();
+      const state = { position_seconds: 600, duration_seconds: 5400 };
+      server.use(
+        http.get(`${BASE_URL}/api/v2/home/sections`, () =>
+          HttpResponse.json({
+            sections: [
+              homeSection('recent', 0, {
+                items: [catalogItem({ content_id: 's1', type: 'series', title: 'A Show' })],
+                total_count: 1,
+              }),
+            ],
+          }),
+        ),
+      );
+      const calls = servePlayback(server, { start: [playableDecision()] });
+      server.use(
+        http.get(`${BASE_URL}/api/v2/watch/:id`, ({ params }) =>
+          HttpResponse.json(
+            watchDetail({
+              content_id: String(params.id),
+              type: 'episode',
+              user_data: watchUserData(state),
+            }),
+          ),
+        ),
+      );
+      serveDetail(server, {
+        item: (id) => itemDetail({ content_id: id, type: 'series', versions: [] }),
+        seasons: [seasonOf(1)],
+        episodes: () => [episodeOf(1, 1), episodeOf(1, 2, { user_data: rollup(state) })],
+      });
+      const restoreMedia = installFakeMedia();
+      try {
+        signedIn(BASE_URL, 'p1');
+        flow();
+        fireEvent.click(await screen.findByRole('button', { name: /A Show/ }));
+        await screen.findByTestId('episode-grid');
+        const card = screen.getByRole('button', { name: /Episode 1\.2/ });
+        await act(async () => void (await setFocus(card.getAttribute('data-focus-key')!)));
+        await play(card);
+        await waitFor(() => expect(calls.start).toHaveLength(1));
+        // 10:00, minus the default rewind of 7 s.
+        expect(calls.start[0]?.body.start_position).toBe(593);
+        expect(screen.queryByTestId('resume-prompt')).toBeNull();
+        // Back ends the playback.
+        fireEvent.keyDown(window, { keyCode: 461 });
+        expect(await screen.findByTestId('episode-grid')).toBeInTheDocument();
+        await waitFor(() => expect(calls.stop).toHaveLength(1));
+      } finally {
+        restoreMedia();
+      }
+    },
+  );
 
   it('replaces the player with the next episode: the old session stops, the new one starts by the resume rule with no tracks, and Back goes where it would have', async () => {
     serveData();

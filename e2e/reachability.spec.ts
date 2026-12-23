@@ -606,6 +606,16 @@ screenTest('episode page', RICH, async (page) => {
   await activate(page, page.getByTestId('episode-grid').getByRole('button').first());
   await expect(page.getByTestId('detail-title')).toContainText('Episode');
 });
+screenTest(
+  'menu of an episode card',
+  RICH,
+  async (page) => {
+    await openSeries(page);
+    await activate(page, page.getByTestId('season-rail').getByRole('button').first());
+    await holdCard(page, page.getByTestId('episode-grid').getByRole('button').first());
+  },
+  '[data-testid="card-menu"]',
+);
 screenTest('person page', RICH, async (page) => {
   await openMovie(page);
   await activate(page, page.getByRole('button', { name: /Ann Actor/ }).first());
@@ -754,7 +764,7 @@ screenTest(
     await openSettings(page);
     await activate(page, page.getByTestId('settings-nav-playback'));
     await activate(page, page.getByTestId('settings-next-up'));
-    await expect(page.getByRole('dialog', { name: 'Als Nächstes anzeigen' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Nächste Folgen anzeigen' })).toBeVisible();
   },
   DIALOG,
 );

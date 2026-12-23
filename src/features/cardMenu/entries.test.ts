@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '../../api/generated/schema';
 import de from '../../i18n/de.json';
 import en from '../../i18n/en.json';
+import { episodeOf, rollup, seasonOf } from '../../test/detailFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import type { CatalogItem } from '../../ui/media';
-import { cardEntries, removedText } from './entries';
+import type { Episode, Season } from '../detail/info';
+import { cardEntries, episodeItem, removedText, seasonItem } from './entries';
 
 type State = components['schemas']['CatalogItemUserState'];
 
@@ -120,6 +122,11 @@ describe('cardEntries', () => {
       ['Play', 'Mark Season Unwatched'],
     ],
     [
+      'a season that carries the position of its episode',
+      { type: 'season', play_content_id: 'e1', position_seconds: 600, user_state: state() },
+      ['Play', 'Mark Season Watched'],
+    ],
+    [
       'a season on the watchlist without anything to play',
       { type: 'season', user_state: state({ in_watchlist: true }) },
       ['Mark Season Watched', 'Remove from Watchlist'],
@@ -150,6 +157,69 @@ describe('cardEntries', () => {
       { kind: 'watched', played: false },
       { kind: 'remove', surface: 'continue_watching' },
     ]);
+  });
+});
+
+describe('the entries of the rows of a detail page', () => {
+  const texts = (item: CatalogItem, playable?: boolean) =>
+    cardEntries(item, playable).map(({ label }) => en[label]);
+
+  it.each<[string, Partial<Episode>, string[]]>([
+    ['an episode without watch data', {}, ['Play', 'Mark Watched']],
+    ['an unstarted episode', { user_data: rollup() }, ['Play', 'Mark Watched']],
+    [
+      'an episode in progress',
+      { user_data: rollup({ position_seconds: 5, duration_seconds: 2700 }) },
+      ['Resume', 'Play from Beginning', 'Mark Watched', 'Mark Unwatched'],
+    ],
+    [
+      'a watched episode',
+      { user_data: rollup({ played: true, position_seconds: 0 }) },
+      ['Play', 'Play from Beginning', 'Mark Unwatched'],
+    ],
+    [
+      'a watched episode that is being watched again',
+      { user_data: rollup({ played: true, position_seconds: 600, duration_seconds: 2700 }) },
+      ['Resume', 'Play from Beginning', 'Mark Watched', 'Mark Unwatched'],
+    ],
+  ])('%s', (_name, over, expected) => {
+    expect(texts(episodeItem(episodeOf(1, 2, over), 'An Episode'))).toEqual(expected);
+  });
+
+  it('an episode that cannot play has neither play entry', () => {
+    const watched = episodeOf(1, 2, { user_data: rollup({ played: true }) });
+    expect(texts(episodeItem(watched, 'An Episode'), false)).toEqual(['Mark Unwatched']);
+  });
+
+  const target = { play_content_id: 'e12' };
+  it.each<[string, Partial<Season>, string[]]>([
+    ['a season without watch data', target, ['Play', 'Mark Season Watched']],
+    ['an unstarted season', { ...target, user_data: rollup() }, ['Play', 'Mark Season Watched']],
+    [
+      'a season partly watched, with the position of its next episode',
+      { ...target, user_data: rollup({ watched_count: 1, position_seconds: 600 }) },
+      ['Play', 'Mark Season Watched'],
+    ],
+    [
+      'a watched season',
+      { ...target, user_data: rollup({ played: true, watched_count: 3 }) },
+      ['Play', 'Mark Season Unwatched'],
+    ],
+    ['a season without anything to play', { user_data: rollup() }, ['Mark Season Watched']],
+  ])('%s', (_name, over, expected) => {
+    expect(texts(seasonItem(seasonOf(1, over), 'Season 1'))).toEqual(expected);
+  });
+
+  it('play the episode itself and the episode a season points at', () => {
+    const play = (item: CatalogItem) => cardEntries(item)[0]!.action;
+    expect(play(episodeItem(episodeOf(1, 2), 'An Episode'))).toMatchObject({
+      kind: 'play',
+      target: { content_id: 'e12' },
+    });
+    expect(play(seasonItem(seasonOf(1, target), 'Season 1'))).toMatchObject({
+      kind: 'play',
+      target: { content_id: 'e12' },
+    });
   });
 });
 

@@ -32,9 +32,12 @@ import {
   useSpoilerSettings,
   type CatalogItem,
 } from '../../ui/media';
+import { isPlayable } from '../../playback/episodes/neighbours';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import { useBoxSetsAvailable } from '../library/queries';
 import { resumePoint, type StartIntent } from '../../playback/resume';
+import { useCardMenu } from '../cardMenu/CardMenu';
+import { episodeItem, seasonItem } from '../cardMenu/entries';
 import { useItemOpener } from '../home/useItemOpener';
 import type { PersonTarget } from '../person/personMemory';
 import { ActionRow, PLAY_KEY, TRANSLATE_KEY, WATCHED_KEY } from './ActionRow';
@@ -50,6 +53,7 @@ import { ExtrasSection } from './ExtrasSection';
 import {
   defaultSeason,
   detailKind,
+  episodeCaptionTitle,
   heroSynopsis,
   orderSeasons,
   seasonLabel,
@@ -257,13 +261,18 @@ function DetailBody({
     (card: Season) => onOpenDetail({ itemId: card.content_id }),
     [onOpenDetail],
   );
+  // The Play key, the play disc and the menu's first entry all start a card this way, as they do on a
+  // title card (`playCard`): where it was left, without asking.
+  const playListed = useCallback(
+    (contentId: string, intent: StartIntent = { kind: 'resume' }) =>
+      onPlay({ contentId, title: playTitle, intent }),
+    [onPlay, playTitle],
+  );
   const playSeason = useCallback(
     (card: Season) => {
-      if (card.play_content_id) {
-        onPlay({ contentId: card.play_content_id, title: playTitle, intent: { kind: 'ask' } });
-      }
+      if (card.play_content_id) playListed(card.play_content_id);
     },
-    [onPlay, playTitle],
+    [playListed],
   );
   const openEpisode = useCallback(
     (episode: Episode) => onOpenDetail({ itemId: episode.content_id }),
@@ -281,9 +290,20 @@ function DetailBody({
     [detail.content_id, episodes, onOpenDetail],
   );
   const playEpisode = useCallback(
+    (episode: Episode) => {
+      if (isPlayable(episode)) playListed(episode.content_id);
+    },
+    [playListed],
+  );
+  const openMenu = useCardMenu((item, intent) => playListed(item.content_id, intent));
+  const holdSeason = useCallback(
+    (card: Season) => openMenu(seasonItem(card, seasonLabel(card, t))),
+    [openMenu, t],
+  );
+  const holdEpisode = useCallback(
     (episode: Episode) =>
-      onPlay({ contentId: episode.content_id, title: playTitle, intent: { kind: 'ask' } }),
-    [onPlay, playTitle],
+      openMenu(episodeItem(episode, episodeCaptionTitle(episode, t)), isPlayable(episode)),
+    [openMenu, t],
   );
 
   // --- The synopsis -------------------------------------------------------------------------------
@@ -510,6 +530,7 @@ function DetailBody({
         memory={memory.rows}
         onOpen={openSeason}
         onPlay={playSeason}
+        onHold={holdSeason}
         onFocused={inSeasons}
       />
     );
@@ -549,6 +570,7 @@ function DetailBody({
           memory={memory.rows}
           onOpen={openEpisode}
           onPlay={playEpisode}
+          onHold={holdEpisode}
           onFocused={inEpisodes}
         />
       );
@@ -580,6 +602,7 @@ function DetailBody({
           memory={memory.rows}
           onOpen={openSibling}
           onPlay={playEpisode}
+          onHold={holdEpisode}
           onRowFocused={inEpisodes}
         />
       </div>

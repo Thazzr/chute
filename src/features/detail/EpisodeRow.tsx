@@ -27,6 +27,7 @@ export const EpisodeRow = memo(function EpisodeRow({
   memory,
   onOpen,
   onPlay,
+  onHold,
   onRowFocused,
 }: {
   episodes: readonly Episode[];
@@ -34,6 +35,7 @@ export const EpisodeRow = memo(function EpisodeRow({
   memory: FocusIndexMemory;
   onOpen: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
+  onHold: (episode: Episode) => void;
   /** Any card got the focus (the page scrolls to this row). */
   onRowFocused: () => void;
 }) {
@@ -56,10 +58,11 @@ export const EpisodeRow = memo(function EpisodeRow({
         current={episode.content_id === currentId}
         onOpen={onOpen}
         onPlay={onPlay}
+        onHold={onHold}
         onFocused={ctx.onFocused}
       />
     ),
-    [currentId, onOpen, onPlay],
+    [currentId, onOpen, onPlay, onHold],
   );
   return (
     <Row

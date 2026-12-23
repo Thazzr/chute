@@ -293,7 +293,7 @@ export function FlowApp({
       );
 
     // The screens that draw cards read the card preferences (badges, spoiler protection) once, and
-    // share the menu a held OK opens on a title card.
+    // share the menu a held OK opens on a card.
     const provideCards = (content: ReactNode) =>
       provideProfile(
         <CardPrefsProvider>

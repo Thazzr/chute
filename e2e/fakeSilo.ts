@@ -33,6 +33,16 @@ export interface Seen {
   body: string;
 }
 
+/** The watch state of the episode of `episodeInProgress`. */
+const HALF_WATCHED = {
+  played: false,
+  position_seconds: 1350,
+  duration_seconds: 2700,
+  in_progress_count: 1,
+  unplayed_count: 1,
+  watched_count: 0,
+};
+
 export interface FakeOptions {
   /** Shown as the server's name. */
   name?: string;
@@ -50,10 +60,13 @@ export interface FakeOptions {
    */
   rejectProfileTokenOnce?: boolean;
   /**
-   * Home's movies (and the `rewatch` episode) carry the profile's state and what removing them from Continue Watching needs, and
-   * the server remembers which of them were marked watched or removed.
+   * Home's movies (and the `rewatch` episode) carry the profile's state and what removing them from
+   * Continue Watching needs, and the server remembers which of them were marked watched or removed;
+   * the same for the watched state of the series' episodes.
    */
   cardStates?: boolean;
+  /** The second episode of the series' first season is half way through (1350 s of 2700 s). */
+  episodeInProgress?: boolean;
   /** Puts a series ("A Show") first in the Recently Added row. */
   series?: boolean;
   /** Adds a series library with a collection to the library list (the Series tab then has content). */
@@ -1012,6 +1025,19 @@ export async function startFakeSilo(
                   air_date: `2008-0${season}-${n === 1 ? '20' : '27'}`,
                 }
               : {}),
+            ...(options.episodeInProgress && season === 1 && n === 2
+              ? { user_data: HALF_WATCHED }
+              : {}),
+            ...(watched.has(`e${season}${n}`)
+              ? {
+                  user_data: {
+                    played: true,
+                    in_progress_count: 0,
+                    unplayed_count: 0,
+                    watched_count: 1,
+                  },
+                }
+              : {}),
             ...(options.spoilers === undefined
               ? {}
               : {
@@ -1098,6 +1124,7 @@ export async function startFakeSilo(
             episode_number: 2,
             subtitles: [],
             versions: [{ file_id: 'file-e12' }],
+            ...(options.episodeInProgress ? { user_data: HALF_WATCHED } : {}),
           });
         }
         if (watch[1] === 'e9') {

@@ -1,5 +1,6 @@
 import { CircleCheck } from 'lucide-react';
 import { useLanguage, useT } from '../../i18n';
+import { isPlayable } from '../../playback/episodes/neighbours';
 import { useProfileSetting } from '../settings/profileSettings';
 import {
   Artwork,
@@ -22,7 +23,8 @@ import { onPlayKey } from './playKey';
  * An episode as a card: its still with the progress bar, then "S01E03 · Title" with the watched
  * check, the air date and runtime, and three lines of synopsis (hidden, like the still, while spoiler
  * protection covers an unwatched episode). The episode grid and the "More Episodes" row of an
- * episode's page draw the same card; OK opens the episode's page, the Play key plays it. `current`
+ * episode's page draw the same card; OK opens the episode's page, the Play key and a click on the
+ * play disc play it, and a held OK opens its menu. `current`
  * marks the episode whose page it is: an outline ring, the title in the text colour and a "Now
  * Viewing" badge.
  */
@@ -31,6 +33,7 @@ export function EpisodeCard({
   focusKey,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
   current = false,
 }: {
@@ -38,6 +41,7 @@ export function EpisodeCard({
   focusKey: string;
   onOpen: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
+  onHold: (episode: Episode) => void;
   onFocused: () => void;
   current?: boolean;
 }) {
@@ -54,8 +58,10 @@ export function EpisodeCard({
       variant="landscape"
       className={current ? 'card-episode card-episode-current' : 'card-episode'}
       onClick={() => onOpen(episode)}
+      onHold={() => onHold(episode)}
       onFocused={onFocused}
       onKeyDown={onPlayKey(() => onPlay(episode))}
+      onPlayDisc={isPlayable(episode) ? () => onPlay(episode) : undefined}
       art={
         <>
           <Artwork

@@ -1,4 +1,5 @@
-// Where the menu of a title card is: every screen that shows titles, and nowhere else.
+// Where the menu of a title card is: every screen that shows titles, and nowhere else but on the detail
+// page's episode and season cards (detailCards.test.tsx).
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -9,7 +10,7 @@ import { getPlatform, setPlatformForTests } from '../../platform';
 import { EndScreen } from '../../playback/upnext/EndScreen';
 import { BASE_URL } from '../../test/apiFixtures';
 import { boxSetDetail, boxSetSummary, serveBoxSet } from '../../test/boxSetFixtures';
-import { episodeOf, itemDetail, seasonOf, serveDetail } from '../../test/detailFixtures';
+import { itemDetail, serveDetail } from '../../test/detailFixtures';
 import { branding, catalogPage } from '../../test/flowFixtures';
 import { holdOk } from '../../test/hold';
 import { homeSection, serveHome } from '../../test/homeFixtures';
@@ -212,12 +213,6 @@ describe('a held OK on a title card opens its menu', () => {
 });
 
 describe('every other card has no menu, and OK acts as it goes down', () => {
-  const series = () =>
-    serveDetail(server, {
-      item: () => itemDetail({ content_id: 'ser', type: 'series', versions: [] }),
-      seasons: [seasonOf(1), seasonOf(2)],
-      episodes: (season) => [episodeOf(season, 1), episodeOf(season, 2)],
-    });
   const youTube = vi.fn(() => Promise.resolve('opened' as const));
 
   it.each<[string, string | RegExp, keyof Handlers | null, (on: Handlers) => ReactElement]>([
@@ -311,29 +306,6 @@ describe('every other card has no menu, and OK acts as it goes down', () => {
         const extras = [{ content_id: 'x1', kind: 'making_of', title: 'Making of it' }];
         serveDetail(server, { item: () => itemDetail({ extras }) });
         return detail(on, 'm1');
-      },
-    ],
-    [
-      'an episode of a detail page',
-      /Episode 1\.2/,
-      'onOpenDetail',
-      (on) => {
-        const season = { content_id: 's1', type: 'season', series_id: 'ser', season_number: 1 };
-        serveDetail(server, {
-          item: () => itemDetail({ ...season, versions: [] }),
-          seasons: [seasonOf(1)],
-          episodes: () => [episodeOf(1, 1), episodeOf(1, 2)],
-        });
-        return detail(on, 's1');
-      },
-    ],
-    [
-      'a season of a detail page',
-      /Season 2/,
-      'onOpenDetail',
-      (on) => {
-        series();
-        return detail(on, 'ser');
       },
     ],
     [

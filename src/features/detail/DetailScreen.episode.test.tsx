@@ -1224,7 +1224,7 @@ describe('DetailScreen: More Episodes on an episode page', () => {
     expect(onPlay).toHaveBeenCalledWith({
       contentId: 'e3',
       title: 'A Show',
-      intent: { kind: 'ask' },
+      intent: { kind: 'resume' },
     });
   });
 

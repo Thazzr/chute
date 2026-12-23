@@ -1239,7 +1239,7 @@ describe('DetailScreen: a series', () => {
     expect(await screen.findByTestId('detail-breadcrumb')).toHaveTextContent('Season 1');
   });
 
-  it('plays what the season continues with from the remote Play key, asking about resuming', async () => {
+  it('plays what the season continues with from the remote Play key, without asking about resuming', async () => {
     serveDetail(server, {
       item: () => series(),
       seasons: [seasonOf(1, { play_content_id: 'e13' }), seasonOf(2, { play_content_id: 'e22' })],
@@ -1252,7 +1252,7 @@ describe('DetailScreen: a series', () => {
     expect(onPlay).toHaveBeenCalledWith({
       contentId: 'e22',
       title: 'A Show',
-      intent: { kind: 'ask' },
+      intent: { kind: 'resume' },
     });
   });
 
@@ -1472,7 +1472,7 @@ describe('DetailScreen: a series with one season', () => {
     await focusKeyIs('gcard:episodes:s1:e12');
   });
 
-  it('plays an episode from the remote Play key, with the series title and asking about resuming', async () => {
+  it('plays an episode from the remote Play key, with the series title and without asking about resuming', async () => {
     serveDetail(server, { item: () => series(), seasons: only, episodes });
     const { onPlay } = setup({ itemId: 's1' });
     await screen.findByTestId('episode-grid');
@@ -1481,7 +1481,7 @@ describe('DetailScreen: a series with one season', () => {
     expect(onPlay).toHaveBeenCalledWith({
       contentId: 'e12',
       title: 'A Show',
-      intent: { kind: 'ask' },
+      intent: { kind: 'resume' },
     });
   });
 

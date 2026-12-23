@@ -53,7 +53,7 @@ function gridHeight(rows: number): CSSProperties {
 
 /**
  * The episodes of a season as a grid of stills, five across, like the web's. OK opens an episode's
- * page, the Play key plays it. Only the rows near the viewport are mounted; the grid scrolls with a
+ * page, the Play key plays it, a held OK opens its menu. Only the rows near the viewport are mounted; the grid scrolls with a
  * transform, and the focused card is remembered (`memory` under `gridId`) while another screen
  * covers the page.
  */
@@ -63,6 +63,7 @@ export function EpisodeGrid({
   memory,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
 }: {
   gridId: string;
@@ -70,6 +71,7 @@ export function EpisodeGrid({
   memory: FocusIndexMemory;
   onOpen: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
+  onHold: (episode: Episode) => void;
   /** Any card got the focus (the page scrolls to this section). */
   onFocused: () => void;
 }) {
@@ -87,13 +89,14 @@ export function EpisodeGrid({
         focusKey={ctx.focusKey}
         onOpen={onOpen}
         onPlay={onPlay}
+        onHold={onHold}
         onFocused={() => {
           ctx.onFocused();
           onFocused();
         }}
       />
     ),
-    [onOpen, onPlay, onFocused],
+    [onOpen, onPlay, onHold, onFocused],
   );
   return (
     <div

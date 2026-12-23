@@ -47,6 +47,7 @@ function renderRow(episodes: Episode[]) {
       memory={new FocusIndexMemory()}
       onOpen={() => undefined}
       onPlay={() => undefined}
+      onHold={() => undefined}
       onFocused={() => undefined}
     />,
     { session: signedInSession() },

@@ -1,7 +1,9 @@
-// What the menu of a title card offers, as a pure function of the card's item.
+// What the menu of a card offers, as a pure function of the card's item. The rows of the detail page
+// (an episode, a season) are brought to that item first, so that one rule decides for every card.
 import type { MessageKey } from '../../i18n';
 import type { CatalogItem } from '../../ui/media';
 import { watchedLabel } from '../detail/actions';
+import type { Episode, Season } from '../detail/info';
 import type { UserFlag } from '../detail/itemActions';
 import { playTarget } from '../home/openItem';
 import { dismissSurface, dropsShow, type Dismissal, type DismissSurface } from '../home/queries';
@@ -20,6 +22,36 @@ export interface CardEntry {
   action: CardAction;
 }
 
+/**
+ * What an episode and a season have in common as a card's item, under the title their card shows.
+ * One without watch data counts as not watched, as in the web. Neither says whether it is on a list;
+ * the web's episode card names it on none, too, so the menu offers no removal from one.
+ */
+const rowItem = (row: Episode | Season, title: string) => ({
+  content_id: row.content_id,
+  title,
+  genres: [],
+  status: '',
+  user_state: {
+    played: row.user_data?.played ?? false,
+    is_favorite: false,
+    in_watchlist: false,
+    not_interested: false,
+  },
+});
+
+export const episodeItem = (episode: Episode, title: string): CatalogItem => ({
+  ...rowItem(episode, title),
+  type: 'episode',
+  position_seconds: episode.user_data?.position_seconds,
+});
+
+export const seasonItem = (season: Season, title: string): CatalogItem => ({
+  ...rowItem(season, title),
+  type: 'season',
+  play_content_id: season.play_content_id,
+});
+
 const FLAG_LABELS: Record<UserFlag, { on: MessageKey; off: MessageKey }> = {
   is_favorite: { on: 'card.menu.addToFavorites', off: 'card.menu.removeFromFavorites' },
   in_watchlist: { on: 'detail.addToWatchlist', off: 'detail.removeFromWatchlist' },
@@ -29,16 +61,17 @@ const FLAG_LABELS: Record<UserFlag, { on: MessageKey; off: MessageKey }> = {
 /**
  * The entries of a card's menu in their order, each only when it applies, as Silo's web app decides
  * it for its card menu; the first two stand for the web card's play button. A card without
- * `user_state` says nothing about lists, so it offers none of their entries.
+ * `user_state` says nothing about lists, so it offers none of their entries. `playable` is false for a
+ * card that cannot play although it names what it stands for (an episode without a readable file).
  */
-export function cardEntries(item: CatalogItem): CardEntry[] {
+export function cardEntries(item: CatalogItem, playable = true): CardEntry[] {
   const type = item.type.trim().toLowerCase();
   const single = type === 'movie' || type === 'episode';
   const listed = type === 'movie' || type === 'series';
   const state = item.user_state;
   // A series or a season has no position of its own: it plays its next episode.
   const started = type !== 'series' && type !== 'season' && (item.position_seconds ?? 0) > 0;
-  const target = playTarget(item);
+  const target = playable ? playTarget(item) : undefined;
   const entries: CardEntry[] = [];
 
   if (target) {

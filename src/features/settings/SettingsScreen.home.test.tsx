@@ -382,7 +382,7 @@ const SERVER_DEFAULT_ROWS: ServerDefaultCase[] = [
     hint: 'Moves a show you have caught up on to the front of Continue Watching and Next Up when a new episode or season arrives.',
     de: {
       title: 'Neue Folgen zuerst',
-      hint: 'Stellt eine Serie, bei der du auf dem Stand bist, in „Weiterschauen“ und „Als Nächstes“ nach vorn, wenn eine neue Folge oder Staffel kommt.',
+      hint: 'Stellt eine Serie, bei der du auf dem Stand bist, in „Weiterschauen“ und „Nächste Folgen“ nach vorn, wenn eine neue Folge oder Staffel kommt.',
       note: 'Es gilt der Standard des Servers (An).',
       reset: 'Standard des Servers verwenden',
     },

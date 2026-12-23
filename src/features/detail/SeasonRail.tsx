@@ -29,11 +29,13 @@ function SeasonCard({
   season,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
 }: {
   season: Season;
   onOpen: (season: Season) => void;
   onPlay: (season: Season) => void;
+  onHold: (season: Season) => void;
   onFocused: () => void;
 }) {
   const t = useT();
@@ -46,8 +48,10 @@ function SeasonCard({
       variant="poster"
       className="card-season"
       onClick={() => onOpen(season)}
+      onHold={() => onHold(season)}
       onFocused={onFocused}
       onKeyDown={onPlayKey(() => onPlay(season))}
+      onPlayDisc={season.play_content_id ? () => onPlay(season) : undefined}
       art={
         <>
           <Artwork src={url(season.poster_url)} thumbhash={season.poster_thumbhash} title={label} />
@@ -104,7 +108,8 @@ export function SeasonRailSkeleton() {
 
 /**
  * The seasons of a series as a row of poster cards, the specials first, like the web's. OK opens a
- * season's page, the Play key plays what the season continues with. The row scrolls with a
+ * season's page, the Play key and a click on the play disc play what the season continues with, and a
+ * held OK opens the season's menu. The row scrolls with a
  * transform so the focused card stays on screen, only the cards near the viewport are mounted,
  * and the focused card is remembered (`memory`) while another screen covers the page.
  */
@@ -113,6 +118,7 @@ export function SeasonRail({
   memory,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
 }: {
   /** In display order. */
@@ -120,6 +126,7 @@ export function SeasonRail({
   memory: FocusIndexMemory;
   onOpen: (season: Season) => void;
   onPlay: (season: Season) => void;
+  onHold: (season: Season) => void;
   /** Any card got the focus (the page scrolls to this section). */
   onFocused: () => void;
 }) {
@@ -189,6 +196,7 @@ export function SeasonRail({
                   season={season}
                   onOpen={onOpen}
                   onPlay={onPlay}
+                  onHold={onHold}
                   onFocused={() => focus(index)}
                 />
               </div>

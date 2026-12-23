@@ -1455,6 +1455,85 @@ test('Home: the menu of a Continue Watching card resumes it without asking, and 
   await expect(card).toBeFocused();
 });
 
+test('series page: OK held on an episode opens its menu; marked watched it shows the check, and Play starts that episode', async ({
+  page,
+}) => {
+  // One season: the series page lists its episodes itself.
+  const { seen } = await toHomeCard(page, { series: true, seasons: 1 });
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('A Show');
+  await expect(page.getByTestId('episode-grid')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Episode 1.1/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const card = page.getByRole('button', { name: /Episode 1.2/ });
+  await expect(card).toBeFocused();
+
+  await page.keyboard.down('Enter');
+  const menu = page.getByRole('dialog', { name: 'S01F02 · Episode 1.2' });
+  await expect(menu.getByRole('button', { name: 'Abspielen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('button', { name: 'Als gesehen markieren' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
+  await expect(card.getByTestId('episode-watched')).toBeVisible();
+  await expect(page.getByTestId('episode-watched')).toHaveCount(1);
+  await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/e12')).toBe(true);
+
+  await page.keyboard.down('Enter');
+  await expect(menu.getByRole('button', { name: 'Abspielen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  expect(seen.some((e) => e.path.startsWith('/api/v2/watch/'))).toBe(false);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/watch/e12')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-title')).toHaveText('A Show');
+  await expect(card).toBeFocused();
+});
+
+test('series page: an episode in progress goes on at its position without asking, from its menu, with the Play key and with the play disc', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page, { series: true, seasons: 1, episodeInProgress: true });
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('episode-grid')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const card = page.getByRole('button', { name: /Episode 1.2/ });
+  await expect(card).toBeFocused();
+
+  const starts = () => seen.filter((e) => e.path === '/api/v2/playback/start');
+  /** The player is on the picture, from 22:30 minus the default rewind of 7 s; Back leaves it. */
+  const resumedAndBack = async (count: number) => {
+    await expect(page.getByTestId('player')).toBeVisible();
+    await expect.poll(() => starts().length).toBe(count);
+    await expect(page.getByTestId('resume-prompt')).toHaveCount(0);
+    expect(JSON.parse(starts()[count - 1]?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('episode-grid')).toBeVisible();
+    await expect(card).toBeFocused();
+  };
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Fortsetzen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await resumedAndBack(1);
+  await pressPlayKey(page);
+  await resumedAndBack(2);
+  // Waits until the card stands still, and leaves the pointer on its picture's middle.
+  await card.locator('.card-art').hover();
+  await card.getByTestId('card-play').click();
+  await resumedAndBack(3);
+});
+
 /** Removes the focused Continue Watching card with the last entry of its menu. */
 async function removeCard(page: Page) {
   await page.keyboard.down('Enter');
@@ -6498,7 +6577,7 @@ async function openShowNextUp(page: Page, origin: string) {
   await expect(row).toBeFocused();
   await expect(row).toContainText('30 Sekunden vor dem Ende');
   await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Als Nächstes anzeigen' });
+  const dialog = page.getByRole('dialog', { name: 'Nächste Folgen anzeigen' });
   await expect(dialog.getByRole('radio', { name: '30 Sekunden vor dem Ende' })).toBeFocused();
   return { row, dialog };
 }

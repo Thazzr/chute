@@ -1197,10 +1197,10 @@ describe('Playback row: Show Next Up', () => {
   it('is in German with the minute and the seconds forms', async () => {
     await openPlayback({ lang: 'de', values: { 'playback.next_up_prompt_seconds': 60 } });
     const entry = await screen.findByTestId(KEY_ID);
-    expect(entry).toHaveTextContent('Als Nächstes anzeigen');
+    expect(entry).toHaveTextContent('Nächste Folgen anzeigen');
     await waitFor(() => expect(value()).toHaveTextContent('1 Minute vor dem Ende'));
     fireEvent.click(entry);
-    const german = await screen.findByRole('dialog', { name: 'Als Nächstes anzeigen' });
+    const german = await screen.findByRole('dialog', { name: 'Nächste Folgen anzeigen' });
     expect(
       within(german)
         .getAllByRole('radio')
