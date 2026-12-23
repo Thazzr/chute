@@ -266,7 +266,6 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
 - ⬜ Diagnostics and "Report a problem" (user decision 2026-12-20): a log that stays on the TV and can be read there, and a QR code to the issue form that carries the app version and the TV model, never titles, server addresses or tokens
 - ⬜ Music and audiobooks with an audio player of their own
 - ⬜ Launch parameters and deep links (e.g. straight to a title); presence in the LG home launcher
-- ⬜ Remote control from the Silo phone app (SiloControl) and sign-in through the phone app. It is feasible on webOS: a JS service can advertise the TV over mDNS and take the phone's connection, unencrypted on the home network as with Silo's Roku app. It stays in Phase 5 (user decision 2026-12-20); whether LG's review accepts such a service is still open. A service of ours follows the JS service rules in `CLAUDE.md` and asks the viewer before a phone may control the TV
 
 ## Phase 6 – Samsung Tizen port (after the LG release)
 
@@ -369,4 +368,5 @@ Left out for now (user decision 2026-12-20): TVs with an older browser engine th
 - **Downloads** and offline playback
 - **Live TV**, DVR, IPTV: Silo rules these out on principle
 - **Browser sign-in** via OIDC/OAuth on the TV, and account sign-up. Code sign-in covers those accounts, because the confirmation happens in the phone's browser.
-- **Server discovery on the network** (mDNS): a webOS web app cannot browse for servers; the server address is entered. (The other direction, a phone finding the TV, is in Phase 5.)
+- **Server discovery on the network** (mDNS): a webOS web app cannot browse for servers; the server address is entered. (The other direction, a phone finding the TV, is not planned either: see the next point.)
+- **The Silo phone app as a remote** (SiloControl), and with it the sign-in from the phone app (user decision 2026-12-23: a gimmick the app does not need; it was planned for Phase 5 until then). Both would need a JS service that advertises the TV over mDNS and takes the phone's unencrypted connection, and whether LG's review accepts such a service was never settled. Sign-in by code or QR code covers the phone, and Silo's dashboard can pause, resume, seek, stop and message a playing TV through the control channel

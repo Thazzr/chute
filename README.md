@@ -88,7 +88,7 @@ Early development, before 1.0: the [releases](https://github.com/Thazzr/chute/re
 | 3 · Player | playback, the overlay after Silo's web player, skips, quality, audio and subtitles, Up Next and the end screen | 🟨 released in v0.4.0; on the TV (2026-11-13): direct play with seeking, HLS, auto-play and the end screen; HDR titles still to check |
 | Hardening | an encrypted sign-in, HDR detection that does not hang on one TV service, measured start times | 🟨 mostly released in v0.5.0: the sign-in is encrypted, the HDR fallback is built, and launch, opening a title, the start of playback and seeking are measured on the TV and held against budgets; the start of HLS and the store permissions are open |
 | 4 · Personal | profile settings, the player's control channel, For You, calendar, watchlist, requests, shuffle, subtitle search, card actions on a held OK | 🟨 in progress; in v0.7.0: every settings section (playback, languages and subtitles, appearance, Home and libraries, connection, this TV; walked on the TV, 2026-12-22, what the playback settings do to a running title still to check); in v0.6.1: the control channel (on the TV, 2026-12-21); the pages are planned |
-| 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics, the phone app as a remote | ⬜ planned |
+| 5 · Extras | Watch Party, notifications, music and audiobooks, a screensaver, diagnostics | ⬜ planned |
 | 6 · Samsung Tizen | the same app for Samsung TVs | ⬜ after the LG release |
 
 Every feature and its state: [roadmap](docs/roadmap.md).
