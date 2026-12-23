@@ -15,6 +15,7 @@ import { KEY, pressKey } from '../../test/keys';
 import {
   ACCESS_TOKEN,
   SESSION_ID,
+  allStopped,
   playableDecision,
   playbackPlan,
   servePlayback,
@@ -51,7 +52,7 @@ afterEach(async () => {
   vi.useRealTimers();
   restoreMedia();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
 });
 

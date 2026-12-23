@@ -6,6 +6,7 @@ import { BASE_URL, account } from '../test/apiFixtures';
 import { installFakeMedia } from '../test/fakeVideo';
 import {
   ACCESS_TOKEN,
+  allStopped,
   playableDecision,
   playbackPlan,
   servePlayback,
@@ -29,7 +30,7 @@ beforeEach(() => {
 afterEach(async () => {
   restoreMedia();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
   vi.restoreAllMocks();
 });

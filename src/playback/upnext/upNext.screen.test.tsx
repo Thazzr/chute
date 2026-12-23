@@ -16,6 +16,7 @@ import { onDeckEpisode, serveOnDeck, type OnDeckEntry } from '../../test/onDeckF
 import {
   ACCESS_TOKEN,
   SESSION_ID,
+  allStopped,
   playableDecision,
   playbackCapabilities,
   playbackPlan,
@@ -51,7 +52,7 @@ afterEach(async () => {
   vi.useRealTimers();
   restoreMedia();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
 });
 

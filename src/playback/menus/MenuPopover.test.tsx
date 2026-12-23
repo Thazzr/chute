@@ -1,6 +1,6 @@
 // The popover's focus claim: it comes one task after the mount, and not at all when the menu is
 // gone by then.
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
@@ -24,6 +24,7 @@ const popover = (recall: () => string | null) => (
   </MenuPopover>
 );
 
+const focusOn = (key: string) => waitFor(() => expect(getCurrentFocusKey()).toBe(key));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('the focus claim of a popover', () => {
@@ -31,11 +32,9 @@ describe('the focus claim of a popover', () => {
     const recall = vi.fn(() => null);
     renderWithSilo(popover(recall), { session: new Session(memoryStorage()) });
     // Not in the same task: the key that opened the menu is still being handled.
-    // Not in the same task: the key that opened the menu is still being handled.
     expect(getCurrentFocusKey()).not.toBe('row-b');
-    await wait(50);
+    await focusOn('row-b');
     expect(recall).toHaveBeenCalledTimes(1);
-    expect(getCurrentFocusKey()).toBe('row-b');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -44,8 +43,7 @@ describe('the focus claim of a popover', () => {
       popover(() => 'row-a'),
       { session: new Session(memoryStorage()) },
     );
-    await wait(50);
-    expect(getCurrentFocusKey()).toBe('row-a');
+    await focusOn('row-a');
   });
 
   it('falls back when the remembered row is gone', async () => {
@@ -53,8 +51,7 @@ describe('the focus claim of a popover', () => {
       popover(() => 'row-gone'),
       { session: new Session(memoryStorage()) },
     );
-    await wait(50);
-    expect(getCurrentFocusKey()).toBe('row-b');
+    await focusOn('row-b');
   });
 
   it('does not claim the focus when it unmounts within the same task: no timer is left', () => {
@@ -107,17 +104,19 @@ describe('the press that opened a menu', () => {
     );
     // The first menu leaves its focus on row-b when it goes.
     const first = renderWithSilo(menu, { session: new Session(memoryStorage()) });
-    await wait(50);
+    await focusOn('row-a');
     await setFocus('row-b');
     expect(getCurrentFocusKey()).toBe('row-b');
     first.unmount();
     const second = renderWithSilo(menu, { session: new Session(memoryStorage()) });
     // The Enter that opened the menu arrives while the rows mount.
     fireEvent.keyDown(window, { keyCode: 13 });
+    await focusOn('row-a');
     await wait(80);
     expect(pressed).not.toHaveBeenCalled();
     // Once the menu has its own focus a press acts.
     fireEvent.keyDown(window, { keyCode: 13 });
+    await waitFor(() => expect(pressed).toHaveBeenCalled());
     await wait(80);
     expect(pressed).toHaveBeenCalledTimes(1);
     second.unmount();

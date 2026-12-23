@@ -16,7 +16,6 @@ import {
   until,
   watchDetail,
   watchUserData,
-  type PlaybackCalls,
   type PlaybackServerOptions,
 } from '../test/playbackFixtures';
 import { KEY, pressKey } from '../test/keys';
@@ -32,13 +31,6 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
 
 let restoreMedia: () => void;
-/** The playback server of the running test. */
-let served: PlaybackCalls;
-/** Serves the playback to the running test and lets the end of the test wait for its stops. */
-function serve(options: PlaybackServerOptions = {}): PlaybackCalls {
-  served = servePlayback(server, options);
-  return served;
-}
 beforeEach(() => {
   // The rewind setting lives in the device storage; every test starts on its default (7 s).
   window.localStorage.clear();
@@ -49,7 +41,7 @@ afterEach(async () => {
   restoreMedia();
   // Unmounting stops the session; a stop still under way would land in the next test's calls.
   cleanup();
-  await allStopped(served);
+  await allStopped();
   server.resetHandlers();
 });
 
@@ -104,7 +96,7 @@ function render(
   intent?: StartIntent,
   settings: SettingsServe = {},
 ) {
-  const calls = serve(options);
+  const calls = servePlayback(server, options);
   serveSettings(server, settings);
   const onExit = vi.fn();
   const view = renderWithSilo(
@@ -386,7 +378,7 @@ describe('PlayerScreen leaving', () => {
   });
 
   it('hands the end of the stream to onEnded instead of leaving when the screen has one', async () => {
-    const calls = serve();
+    const calls = servePlayback(server);
     const onExit = vi.fn();
     const onEnded = vi.fn();
     const view = renderWithSilo(

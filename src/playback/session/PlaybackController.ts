@@ -311,17 +311,17 @@ export class PlaybackController {
   /**
    * The server ended the session (410): nothing is sent for it any more, no stop either. One that
    * stayed paused too long (`pausedTimeout`) carries the position the viewer may continue at.
-   * Any other end is an error, whose `fail` clears the heartbeat; the session stays stopped for good.
+   * Any other end is an error; the session stays stopped for good.
    */
   private sessionGone(pausedTimeout: boolean): void {
     if (this.stopped) return;
     this.stopped = true;
     this.closeControl();
+    // The viewer may continue (`continueAt`): the old heartbeat must not run beside the new
+    // session's, and a reconnect still waiting must not start a session behind the notice. A
+    // `dispose` clears nothing any more: it finds the session stopped.
+    this.clearTimers();
     if (pausedTimeout) {
-      // The viewer may continue (`continueAt`): the old heartbeat must not run beside the new
-      // session's, and a reconnect still waiting must not start a session behind the notice.
-      this.progress.clearTimer();
-      this.recovery.cancelWait();
       // Where the viewer paused: the last reading, else where the session started.
       this.set({
         kind: 'pausedTimeout',
@@ -805,18 +805,23 @@ export class PlaybackController {
   /** The stop sequence itself, which leaves the control channel as it is (see `endByServer`). */
   private endSession(): Promise<void> {
     this.stopped = true;
-    this.buffering.dispose();
+    this.clearTimers();
     this.replanner.dropQueuedSeek();
-    this.progress.clearTimer();
     this.progress.dropPending();
-    this.recovery.cancelWait();
-    this.watchdog.disarm();
-    this.freeze.clear();
     // The final reading first, then the unload, then (later) the stop: see STOP_AFTER_UNLOAD_MS.
     const reading = this.sessionId ? this.reading() : null;
     this.unload();
     if (!this.sessionId) return Promise.resolve();
     return this.stopSequence.send(this.sessionId, reading);
+  }
+
+  /** Everything that runs on a timer for the session that is over. */
+  private clearTimers(): void {
+    this.buffering.dispose();
+    this.progress.clearTimer();
+    this.recovery.cancelWait();
+    this.watchdog.disarm();
+    this.freeze.clear();
   }
 
   // --- Control channel -----------------------------------------------------------------------

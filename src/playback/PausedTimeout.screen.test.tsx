@@ -9,6 +9,7 @@ import { BASE_URL, account } from '../test/apiFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
   ACCESS_TOKEN,
+  allStopped,
   playableDecision,
   playbackPlan,
   servePlayback,
@@ -36,7 +37,7 @@ afterEach(async () => {
   vi.useRealTimers();
   restoreMedia();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
 });
 
@@ -357,7 +358,7 @@ describe('continuing after a paused timeout', () => {
     await waitFor(() => expect(first.onExit).toHaveBeenCalledTimes(1));
     expect(first.calls.start).toHaveLength(1);
     cleanup();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await allStopped();
     server.resetHandlers();
     clearInstallationCache();
 

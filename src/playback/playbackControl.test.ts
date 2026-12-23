@@ -14,10 +14,12 @@ import {
   ACCESS_TOKEN,
   LOWER_UUID,
   SESSION_ID,
+  allStopped,
   playableDecision,
   playbackCapabilities,
   playbackPlan,
   servePlayback,
+  sessionAbandoned,
   until,
   watchDetail,
   watchUserData,
@@ -40,7 +42,7 @@ const controllers: PlaybackController[] = [];
 afterEach(async () => {
   vi.useRealTimers();
   for (const controller of controllers.splice(0)) controller.dispose();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await allStopped();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -686,7 +688,7 @@ describe('position before the first frame', () => {
   });
 
   it('reports the attempt start after a restart that has no frame yet', async () => {
-    const { controller, engine, calls } = await playing();
+    const { controller, engine, calls, states } = await playing();
     server.use(
       http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, () =>
         HttpResponse.json({ type: 'x/playback_session_not_found', status: 404 }, { status: 404 }),
@@ -694,8 +696,7 @@ describe('position before the first frame', () => {
     );
     engine.currentTime = 80;
     controller.onPause();
-    await until(() => calls.start.length === 2);
-    await sleep(40);
+    await until(() => calls.start.length === 2 && states.at(-1)?.kind === 'ready');
     engine.currentTime = 0;
     await controller.stop();
     expect(calls.stop.at(-1)?.body).toMatchObject({ position: 80 });
@@ -1190,6 +1191,7 @@ describe('a seek that waits for a replan, then the session starts over or stops'
       const change = controller.qualityChange('720p');
       await controller.seekTo(300);
       await controller.start(50);
+      sessionAbandoned();
       replan.release();
       await change;
       await sleep(20);
@@ -1206,6 +1208,7 @@ describe('a seek that waits for a replan, then the session starts over or stops'
     const change = controller.qualityChange('720p');
     await controller.seekTo(300);
     await controller.start(50);
+    sessionAbandoned();
     replan.release();
     await change;
     await sleep(20);
@@ -1341,6 +1344,38 @@ describe('frozen playback', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  describe.each([
+    ['a paused timeout', 'playback_session_paused_timeout', 'pausedTimeout'],
+    ['any other end by the server', 'playback_session_ended', 'error'],
+  ])('leaves no timer behind when it is disposed after %s', (_name, code, kind) => {
+    const gone = () =>
+      Promise.resolve({ error: { type: `x/${code}`, status: 410 }, response: okStatus(410) });
+
+    it('that a pick met during a stall, before the metadata', async () => {
+      const { controller, engine, states } = await begun(gone);
+      controller.attachEngine(engine);
+      engine.paused = false;
+      controller.onPlaying();
+      controller.onWaiting();
+      await controller.qualityChange('720p');
+      expect(states.at(-1)?.kind).toBe(kind);
+      controller.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('that came while a reconnect was waiting', async () => {
+      const { controller, engine, states } = await begun(applied, gone);
+      controller.attachEngine(engine);
+      engine.paused = false;
+      controller.onPlaying();
+      void controller.onMediaError({ code: 2, message: 'network' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(states.at(-1)?.kind).toBe(kind);
+      controller.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('leaves no timer behind when the engine is detached', async () => {
     const { controller, engine } = await begun();
     controller.attachEngine(engine);
@@ -1358,7 +1393,10 @@ describe('frozen playback', () => {
   });
 
   /** A controller that began and has not attached an engine. */
-  async function begun(answer: (call: number) => Promise<unknown> = applied) {
+  async function begun(
+    answer: (call: number) => Promise<unknown> = applied,
+    progress: () => Promise<unknown> = () => Promise.resolve({ response: okStatus() }),
+  ) {
     vi.useFakeTimers();
     const log = { replan: [] as { body: Json }[] };
     const client = {
@@ -1380,7 +1418,7 @@ describe('frozen playback', () => {
           log.replan.push({ body: init.body });
           return answer(log.replan.length);
         }
-        return Promise.resolve({ response: okStatus() });
+        return path.endsWith('/progress') ? progress() : Promise.resolve({ response: okStatus() });
       }),
       DELETE: vi.fn(() => Promise.resolve({ response: okStatus(204) })),
     } as unknown as SiloClient;

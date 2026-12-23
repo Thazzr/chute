@@ -163,8 +163,6 @@ export interface PlaybackCalls {
   capabilities: number;
   watch: number;
   start: { body: Json; headers: Headers }[];
-  /** Sessions the start call has opened; the client ends each one with a stop. */
-  opened: number;
   progress: { sessionId: string; body: Json }[];
   stop: { sessionId: string; body: Json }[];
   replan: { sessionId: string; body: Json }[];
@@ -183,6 +181,43 @@ export interface PlaybackServerOptions {
   startDelayMs?: number;
 }
 
+/** Sessions that were asked for since the last `allStopped` and have not ended yet. */
+let openSessions = 0;
+const watched = new WeakSet<SetupServer>();
+
+/**
+ * Counts the sessions by the requests themselves and not in the handlers below: many tests answer
+ * a start, a stop or a report with a handler of their own.
+ */
+function watchSessions(server: SetupServer): void {
+  if (watched.has(server)) return;
+  watched.add(server);
+  // From the request on: a screen that is left while the start is under way still owes a stop.
+  server.events.on('request:start', ({ request }) => {
+    if (new URL(request.url).pathname === '/api/v2/playback/start') openSessions += 1;
+  });
+  server.events.on('response:mocked', async ({ request, response }) => {
+    const path = new URL(request.url).pathname;
+    if (!path.startsWith('/api/v2/playback/')) return;
+    const body = await response.clone().text();
+    if (sessionEnded(request.method, path, response.status, body) && openSessions > 0) {
+      openSessions -= 1;
+    }
+  });
+}
+
+/** Whether the client sends no (further) stop after this answer. */
+function sessionEnded(method: string, path: string, status: number, body: string): boolean {
+  // A start that opened nothing.
+  if (path === '/api/v2/playback/start') return !body.includes('"playable"');
+  // An answered stop; after a 5xx the client tries again.
+  if (method === 'DELETE') return status < 500;
+  // The server ended the session, or no longer knows it. A ticket request ends one only by the
+  // paused timeout.
+  if (path.endsWith('/ws-ticket')) return body.includes('playback_session_paused_timeout');
+  return status === 410 || (status === 404 && body.includes('playback_session_not_found'));
+}
+
 /** Serves the playback endpoints of one test server and records what the client sent. */
 export function servePlayback(
   server: SetupServer,
@@ -192,12 +227,12 @@ export function servePlayback(
     capabilities: 0,
     watch: 0,
     start: [],
-    opened: 0,
     progress: [],
     stop: [],
     replan: [],
     tickets: [],
   };
+  watchSessions(server);
   const starts = options.start ?? [playableDecision()];
   // A recovery plan has a key of its own: a plan already tried is a loop to the client.
   const replans = options.replan ?? [
@@ -220,9 +255,7 @@ export function servePlayback(
       if (options.startDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, options.startDelayMs));
       }
-      const decision = next(starts, calls.start.length - 1);
-      if (decision.session_id) calls.opened += 1;
-      return HttpResponse.json(decision, { status: 201 });
+      return HttpResponse.json(next(starts, calls.start.length - 1), { status: 201 });
     }),
     http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, async ({ request, params }) => {
       calls.progress.push({
@@ -269,14 +302,24 @@ export async function until(condition: () => boolean, timeoutMs = 3000): Promise
   }
 }
 
+/** For a test that starts anew over a live session: the client sends no stop for the first one. */
+export function sessionAbandoned(): void {
+  openSessions -= 1;
+}
+
 /**
- * Waits until every session of the harness has been stopped. For the end of a test, after the
- * screen is gone and before the handlers are reset: a stop that is still under way would be
- * recorded as the next test's.
+ * Waits until every session has ended: stopped by the client, or by the server itself. For the end
+ * of a test, after the screen is gone and before the handlers are reset: a stop that is still
+ * under way would be recorded as the next test's.
  */
-export function allStopped(calls: PlaybackCalls): Promise<void> {
-  // As long as a waitFor may take (src/test/setup.ts).
-  return until(() => calls.stop.length >= calls.opened, 8000);
+export async function allStopped(): Promise<void> {
+  try {
+    // As long as a waitFor may take (src/test/setup.ts).
+    await until(() => openSessions === 0, 8000);
+  } finally {
+    // One test that leaves a session open must not fail the ones after it.
+    openSessions = 0;
+  }
 }
 
 export const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

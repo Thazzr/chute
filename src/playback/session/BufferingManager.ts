@@ -338,7 +338,8 @@ export class BufferingManager {
   /** Looks at a wait in progress again (a suppression ended, or its timer ran out). */
   private check(): void {
     const engine = this.deps.engine();
-    if (!engine || !this.detector.stalling) return;
+    // A pick or an offer can end after the session did: nothing is timed any more then.
+    if (!engine || this.deps.isStopped() || !this.detector.stalling) return;
     this.sampleBuffer();
     this.detector.onBuffered(bufferedAheadMs(engine.buffered, engine.currentTime));
     if (this.detector.evaluate()) {
@@ -354,7 +355,7 @@ export class BufferingManager {
   /** The trigger fired: lower, ask, say "can't", or let it be. */
   private act(): void {
     const { deps } = this;
-    if (deps.isStopped() || !deps.plan()) return;
+    if (!deps.plan()) return;
     // A suppressed trigger leaves the history as it is.
     if (this.busy || deps.isReplanning() || deps.recoveryActive()) return;
     if (this.view.offer || this.policy.isAnswered) return;

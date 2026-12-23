@@ -80,7 +80,10 @@ interface Options {
   /** The engine reports media data every second (default); false: no `data` events at all. */
   data?: boolean;
   /** Replans (1-based call number) the server answers with a session that is gone, ended or terminal. */
-  replanKinds?: Record<number, 'gone' | 'ended' | 'terminal' | 'refused' | 'transient'>;
+  replanKinds?: Record<
+    number,
+    'gone' | 'ended' | 'pausedTimeout' | 'terminal' | 'refused' | 'transient'
+  >;
   /** The controller is built without the buffering dependency (its defaults apply). */
   noBufferingDep?: boolean;
 }
@@ -126,6 +129,12 @@ async function setup(options: Options = {}) {
         if (kind === 'transient') return gate.then(() => ({ error: {}, response: ok(503) }));
         if (kind === 'refused') return gate.then(() => ({ error: {}, response: ok(400) }));
         if (kind === 'ended') return gate.then(() => ({ error: {}, response: ok(410) }));
+        if (kind === 'pausedTimeout') {
+          return gate.then(() => ({
+            error: { type: 'x/playback_session_paused_timeout', status: 410 },
+            response: ok(410),
+          }));
+        }
         if (kind === 'terminal') {
           return gate.then(() => ({ data: terminalDecision(), response: ok() }));
         }
@@ -1132,6 +1141,50 @@ describe('the controller around the buffering controller', () => {
     await ctx.twoStalls();
     expect(ctx.log.replan[0]).toMatchObject({ bandwidth_estimate_kbps: 7000 });
     expect(ctx.log.replan[0]).not.toHaveProperty('bandwidth_estimate_source');
+  });
+});
+
+describe('a session continued after a paused timeout', () => {
+  /** The first session ends, the viewer continues, and the new video plays past the grace. */
+  async function continued() {
+    const ctx = await setup({ replanKinds: { 1: 'pausedTimeout' } });
+    await ctx.controller.qualityChange('720p');
+    expect(ctx.states.at(-1)?.kind).toBe('pausedTimeout');
+    ctx.controller.attachEngine(null);
+    await ctx.controller.continueAt(100);
+    expect(ctx.log.start).toHaveLength(2);
+    const engine = new FakeEngine();
+    engine.autoAdvance = true;
+    ctx.controller.attachEngine(engine);
+    ctx.controller.onLoadedMetadata();
+    engine.paused = false;
+    ctx.controller.onPlaying();
+    setInterval(() => engine.emit('data'), 1000);
+    await ctx.wait(STARTUP_GRACE_MS + 1);
+    return { ...ctx, engine };
+  }
+
+  it('lowers at 6 s of one stall, as a first session does', async () => {
+    const ctx = await continued();
+    ctx.controller.onWaiting();
+    ctx.engine.waiting = true;
+    await ctx.wait(LONG_STALL_MS - 1);
+    expect(ctx.log.replan).toHaveLength(1);
+    await ctx.wait(1);
+    expect(ctx.log.replan).toHaveLength(2);
+    expect(ctx.log.replan[1]).toMatchObject({ bandwidth_estimate_kbps: 7000 });
+    expect(ctx.view().offer?.kind).toBe('undo');
+  });
+
+  it('counts a stall after a seek into buffered data again', async () => {
+    const ctx = await continued();
+    ctx.controller.onSeeking();
+    ctx.engine.emit('seeked');
+    ctx.controller.onWaiting();
+    ctx.engine.waiting = true;
+    await ctx.wait(LONG_STALL_MS);
+    expect(ctx.log.replan).toHaveLength(2);
+    expect(ctx.view().offer?.kind).toBe('undo');
   });
 });
 

@@ -192,9 +192,7 @@ describe('FlowApp', () => {
     expect(await screen.findByTestId('user-code')).toHaveTextContent('4821 7730');
     expect(registry.get(BASE_URL)).not.toBeNull();
     // Approved on the second poll; the single profile is selected without a question.
-    expect(
-      await screen.findByRole('button', { name: /Title of/ }, { timeout: 4000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
     expect(registry.session(BASE_URL).get()).toMatchObject({
       accessToken: 'access-token-1',
       profileId: 'p1',
@@ -1074,7 +1072,7 @@ describe('FlowApp app language', () => {
       settings: { values: { 'ui.app_language': 'de' } },
     });
     flowFromProfile();
-    await screen.findByRole('button', { name: 'Start' }, { timeout: 5000 });
+    await screen.findByRole('button', { name: 'Start' });
     await screen.findByTestId('row-r1');
     await pressKey(KEY.down);
     await pressKey(KEY.enter);

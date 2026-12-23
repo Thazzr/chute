@@ -14,6 +14,7 @@ import { KEY, pressKey } from '../test/keys';
 import {
   ACCESS_TOKEN,
   SESSION_ID,
+  allStopped,
   playableDecision,
   playbackPlan,
   servePlayback,
@@ -36,10 +37,12 @@ beforeEach(() => {
   restoreMedia = installFakeMedia();
 });
 afterEach(async () => {
+  // A stop sent under a test's fake clock waits on that clock.
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
   vi.useRealTimers();
   restoreMedia();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
 });
 

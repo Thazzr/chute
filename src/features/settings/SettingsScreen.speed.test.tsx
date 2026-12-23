@@ -843,7 +843,8 @@ describe('leaving the row while a test runs', () => {
     const other = screen.getByRole('button', { name: 'This TV' });
     fireEvent.mouseMove(other);
     await waitFor(() => expect(screen.queryByTestId('settings-speed-test')).toBeNull());
-    expect(download.seen[0]!.aborted).toBe(true);
+    // The row aborts in a passive effect, which can run a moment after the page shows the change.
+    await waitFor(() => expect(download.seen[0]!.aborted).toBe(true));
     await settle();
     expect(results.bodies).toHaveLength(0);
   });

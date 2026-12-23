@@ -11,6 +11,7 @@ import {
   INSTALLATION_ID,
   LOWER_UUID,
   SESSION_ID,
+  allStopped,
   playableDecision,
   playbackCapabilities,
   playbackPlan,
@@ -37,7 +38,7 @@ afterEach(async () => {
   vi.useRealTimers();
   // Leaving a screen stops its session; let that request finish before the next test.
   for (const hook of hooks.splice(0)) hook.unmount();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await allStopped();
   server.resetHandlers();
 });
 afterAll(() => server.close());

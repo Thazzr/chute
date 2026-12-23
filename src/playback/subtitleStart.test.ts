@@ -12,11 +12,12 @@ import { BASE_URL, account } from '../test/apiFixtures';
 import { FakeEngine } from '../test/fakeEngine';
 import {
   ACCESS_TOKEN,
+  allStopped,
   playableDecision,
   playbackPlan,
-  until,
   servePlayback,
   terminalDecision,
+  until,
   watchDetail,
   watchVersion,
   type PlaybackServerOptions,
@@ -37,7 +38,7 @@ const controllers: PlaybackController[] = [];
 afterEach(async () => {
   vi.useRealTimers();
   for (const controller of controllers.splice(0)) controller.dispose();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await allStopped();
   server.resetHandlers();
 });
 afterAll(() => server.close());

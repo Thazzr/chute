@@ -32,10 +32,9 @@ beforeEach(() => {
   window.localStorage.clear();
   resetStillWatchingStreak();
 });
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
   server.resetHandlers();
 });
 

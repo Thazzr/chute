@@ -1,7 +1,7 @@
 // The scrub preview card and the chapter ticks on the real PlayerScreen, driven by key and mouse
 // events like PlayerControls.test.tsx: real timers while the session and the trickplay read load
 // (MSW needs them), then a fake clock for the timing rules.
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,12 +11,13 @@ import { account, BASE_URL } from '../../test/apiFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import {
   ACCESS_TOKEN,
+  TRICKPLAY_FEATURES,
+  allStopped,
   playableDecision,
   playbackCapabilities,
   playbackPlan,
   servePlayback,
   serveTrickplay,
-  TRICKPLAY_FEATURES,
   trickplayManifest,
   watchDetail,
   watchVersion,
@@ -53,13 +54,15 @@ beforeEach(() => {
   };
 });
 afterEach(async () => {
+  // A stop sent under a test's fake clock waits on that clock.
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   restoreMedia();
   restoreWidth();
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await allStopped();
   server.resetHandlers();
 });
 
@@ -152,7 +155,7 @@ async function mount(options: Options = {}) {
   state.duration = 5400;
   fireEvent.playing(video);
   // Let the trickplay read (if it is made) finish before the clock is faked.
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
   });
@@ -442,8 +445,8 @@ describe('the preview card', () => {
     placeTrack();
     hoverAt(0.25);
     expect(card()!.style.width).toBe('280px');
-    cleanup();
     vi.useRealTimers();
+    cleanup();
     await mount({
       version: false,
       segments: [{ kind: 'intro', start_seconds: 1000, end_seconds: 1400 }],
@@ -453,8 +456,8 @@ describe('the preview card', () => {
     hoverAt(0.225);
     expect(screen.getByTestId('player-preview-segment')).toBeInTheDocument();
     expect(card()!.style.width).toBe('280px');
-    cleanup();
     vi.useRealTimers();
+    cleanup();
     await mount({ version: false });
     tap(K.up);
     placeTrack();
@@ -552,8 +555,8 @@ describe('the segment line of the card', () => {
     };
     for (const lang of ['en', 'de'] as const) {
       for (const kind of ['intro', 'recap', 'credits', 'preview'] as const) {
-        cleanup();
         vi.useRealTimers();
+        cleanup();
         await mount({ lang, segments: [{ kind, start_seconds: 1000, end_seconds: 1400 }] });
         tap(K.up);
         placeTrack();
@@ -639,8 +642,8 @@ describe('the segments on the track', () => {
   it('draws no ticks without chapters, and one per chapter start after 0 before the end', async () => {
     await mount({ segments: [INTRO] });
     expect(screen.queryAllByTestId('player-chapter-tick')).toHaveLength(0);
-    cleanup();
     vi.useRealTimers();
+    cleanup();
     await mount({
       chapters: [chapterOf(0, 0, 2700, 'A'), chapterOf(1, 2700, 5400, 'B')],
     });
