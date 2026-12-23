@@ -1,4 +1,5 @@
 import { act, fireEvent, renderHook } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEY } from '../../test/keys';
 import { MAX_MOUNTED_ROWS, ROW_IDLE_MS, useRowWindow } from './useRowWindow';
@@ -191,6 +192,64 @@ describe('useRowWindow', () => {
     const view = setup(0, 0);
     view.rerender({ row: 0, rows: 6 });
     expect(mountedOf(view.result.current)).toEqual([0, 1, 2]);
+  });
+
+  it('builds the rows that arrive after a quiet wait in the same render, and settles later', () => {
+    const view = setup(0, 0);
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(mountedOf(view.result.current)).toEqual([]);
+    view.rerender({ row: 0, rows: 10 });
+    expect(mountedOf(view.result.current)).toEqual([0, 1, 2]);
+    expect(view.result.current.below).toBe(3);
+    act(() => {
+      vi.advanceTimersByTime(ROW_IDLE_MS - 1);
+    });
+    expect(mountedOf(view.result.current)).toEqual([0, 1, 2]);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(mountedOf(view.result.current)).toEqual([0, 1, 2, 3]);
+  });
+
+  it('builds the rows that join a few settled ones in the same render', () => {
+    const view = setup(0, 1);
+    act(() => {
+      vi.advanceTimersByTime(ROW_IDLE_MS);
+    });
+    expect(mountedOf(view.result.current)).toEqual([0]);
+    view.rerender({ row: 0, rows: 10 });
+    expect(mountedOf(view.result.current)).toEqual([0, 1, 2]);
+  });
+
+  it('keeps the rows that arrive when the wait ends in the middle of their commit', () => {
+    const view = renderHook(
+      ({ row, rows }) => {
+        // Runs after the commit and before the hook's effect has cancelled the old wait, as when
+        // the wait runs out while a slow TV builds the rows.
+        useLayoutEffect(() => {
+          if (rows > 0) vi.advanceTimersByTime(1);
+        }, [rows]);
+        return useRowWindow(row, rows);
+      },
+      { initialProps: { row: 0, rows: 0 } },
+    );
+    act(() => {
+      vi.advanceTimersByTime(ROW_IDLE_MS - 1);
+    });
+    view.rerender({ row: 0, rows: 10 });
+    expect(mountedOf(view.result.current)).toEqual([0, 1, 2, 3]);
+  });
+
+  it('takes no settled row down when more rows arrive', () => {
+    const view = setup(5, 7);
+    act(() => {
+      vi.advanceTimersByTime(ROW_IDLE_MS);
+    });
+    expect(mountedOf(view.result.current)).toEqual([3, 4, 5, 6]);
+    view.rerender({ row: 5, rows: 10 });
+    expect(mountedOf(view.result.current)).toEqual([3, 4, 5, 6, 7]);
   });
 
   it('clears its timer when it unmounts', () => {

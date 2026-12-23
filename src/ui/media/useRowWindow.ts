@@ -14,11 +14,11 @@ const RESTING_AFTER = 3;
 
 interface WindowState {
   focused: number;
+  rowCount: number;
   rows: ReadonlySet<number>;
 }
 
-// Not cut at the last row: the rows of a screen arrive after the window is first made, and a
-// window made while there were none must still hold the rows that come.
+/** May name rows past the last one; who asks for it cuts them. */
 function span(focused: number, before: number, after: number): number[] {
   const first = Math.max(0, focused - before);
   return Array.from({ length: focused + after - first + 1 }, (_, i) => first + i);
@@ -32,6 +32,12 @@ function capped(rows: Set<number>, focused: number, rowCount: number): Set<numbe
     (a, b) => Math.abs(a - focused) - Math.abs(b - focused) || b - a,
   );
   return new Set(byNearness.slice(0, MAX_MOUNTED_ROWS));
+}
+
+/** The window while the focus moves: what it holds already, and the rows around the focused one. */
+function moving(held: Iterable<number>, focused: number, rowCount: number): WindowState {
+  const rows = new Set([...held, ...span(focused, MOVING_BEFORE, MOVING_AFTER)]);
+  return { focused, rowCount, rows: capped(rows, focused, rowCount) };
 }
 
 function sameRows(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
@@ -52,40 +58,40 @@ export interface RowWindow {
  * down and built in the frames of the page's slide costs more than the memory it saves). When no
  * arrow key has been pressed for ROW_IDLE_MS the window settles to exactly 2 above to 3 below:
  * rows outside go, rows inside are built while the viewer rests. Never more than MAX_MOUNTED_ROWS.
+ * Rows that arrive late get their window at once too: a screen's first answer can take longer than
+ * ROW_IDLE_MS, and the window that settled while there was nothing to show must not hold them back.
  */
 export function useRowWindow(focusedRow: number, rowCount: number): RowWindow {
-  const [state, setState] = useState<WindowState>(() => ({
-    focused: focusedRow,
-    rows: new Set(span(focusedRow, MOVING_BEFORE, MOVING_AFTER)),
-  }));
+  const [state, setState] = useState(() => moving([], focusedRow, rowCount));
 
-  // Adjusted while rendering, so the new rows are in the same render as the new focus.
+  // Adjusted while rendering, so the new rows are in the same render as the new focus or count.
   let current = state;
-  if (state.focused !== focusedRow) {
-    const grown = new Set(state.rows);
-    for (const row of span(focusedRow, MOVING_BEFORE, MOVING_AFTER)) grown.add(row);
-    current = { focused: focusedRow, rows: capped(grown, focusedRow, rowCount) };
+  if (state.focused !== focusedRow || state.rowCount !== rowCount) {
+    current = moving(state.rows, focusedRow, rowCount);
     setState(current);
   }
 
   useEffect(
     () =>
       whenNavIdle(ROW_IDLE_MS, () => {
-        const resting = new Set(
-          span(focusedRow, RESTING_BEFORE, RESTING_AFTER).filter((row) => row < rowCount),
-        );
-        setState((now) => (sameRows(now.rows, resting) ? now : { ...now, rows: resting }));
+        // Read from the state: this wait can end after new rows were drawn and before it is cancelled.
+        setState((now) => {
+          const resting = new Set(
+            span(now.focused, RESTING_BEFORE, RESTING_AFTER).filter((row) => row < now.rowCount),
+          );
+          return sameRows(now.rows, resting) ? now : { ...now, rows: resting };
+        });
       }),
     [focusedRow, rowCount],
   );
 
   const { rows } = current;
-  return useMemo(() => {
-    const existing = [...rows].filter((row) => row < rowCount);
-    return {
+  return useMemo(
+    () => ({
       has: (index) => rows.has(index),
-      above: Math.min(...existing) - 1,
-      below: Math.max(...existing) + 1,
-    };
-  }, [rows, rowCount]);
+      above: Math.min(...rows) - 1,
+      below: Math.max(...rows) + 1,
+    }),
+    [rows],
+  );
 }
