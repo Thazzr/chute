@@ -7,6 +7,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.9.0] - 2026-12-23
+
+### Added
+
+- **nav**: OK held under the Magic Remote's cursor counts as a hold
+- **cards**: A held OK on a title card opens a menu of its actions
+- **cards**: A play disc on the card under the pointer
+- **cards**: Removing a card asks nothing and offers Undo
+- **cards**: The card menu and the play disc on episode and season cards
+- **shell**: Search is a symbol beside the avatar, and the top bar shows the time
+- **lists**: "Your Stuff" shows the favourites, the watchlist and the history
+- **lists**: The favourites and the watchlist save their sort on the server
+- **shell**: The top bar stays for a moment after the pointer has left it
+- **settings**: A section shows its rows on OK, not on focus
+- **shell**: A glass lies behind the top bar over scrolled content
+
+### Changed
+
+- **roadmap**: The first release through the parallel gate
+- **roadmap**: The order after 0.8.0, and how card actions and the lists will work
+- **api**: The specification of 2026-12-23, with the history removal and the undo of a dismissal
+- **roadmap**: The three fixes of 0.8.0's last evening, seen on the TV
+- **e2e**: The reachability audit closes every overlay it entered and fails when the focus does not stay
+- **nav**: A held OK is handled in the navigation layer instead of in Home
+- What the Magic Remote sends for a held OK while its cursor shows
+- **e2e**: The audit's rule about open dialogs also watches the menus
+- **ui**: Notices have one place for the whole app instead of living in the detail page
+- **tv**: The scripts that drive the test TV, and the rules for it, as a project skill
+- **player**: The skip pill's symbol and the scrubber's segment colours as in Silo's web player
+- **roadmap**: The lists tab takes the web's name, search becomes a symbol beside the avatar
+- **roadmap**: The play disc is confirmed on the TV
+- **roadmap**: For You and the calendar move into the store round
+- **roadmap**: The top bar's magnifier and clock are confirmed on the TV
+- **roadmap**: The lists' removals, the single press of a held OK and the episode cards' menu are confirmed on the TV
+- **roadmap**: The lists' saved sort is confirmed on the TV
+- **settings**: The way from the sections into the rows is pinned down
+- **readme**: "Your Stuff", the card actions and the top bar's clock
+- **readme**: What 0.9.0 adds
+
+### Fixed
+
+- **player**: No timer outlives a session that the server ended
+- **nav**: A held OK presses one thing once
+
 ## [0.8.0] - 2026-12-23
 
 ### Added
