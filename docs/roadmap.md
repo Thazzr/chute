@@ -350,6 +350,8 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 
 Left out for now (user decision 2026-12-20): TVs with an older browser engine than the test TV are not needed yet. The app is developed and tested on the test TV (webOS 24 and 26). The build still compiles the script for Chromium 79 and the gate still checks it, because that costs nothing; the work below waits until older TVs are wanted.
 
+A TV with webOS 6, the oldest version the app targets, is at hand for these tests since 2026-12-23; it is not set up for Developer Mode yet.
+
 - ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
   - flex `gap` (Chrome 84) stands in 77 rules (57 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
   - `inset` (Chrome 87) stays as written where it holds a `var()`, in one rule: the search screen's own position (the scrim of the library stage was the second and lost its `inset` with the new library header). It is written out as `top`/`right`/`bottom`/`left`, the way the build already writes out the others
