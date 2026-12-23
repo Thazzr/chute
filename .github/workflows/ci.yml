@@ -1,10 +1,12 @@
-# The same gate as on the developer's machine (tools/verify.ps1), on every push and pull request.
+# The same gate as on the developer's machine (tools/verify.ps1), on every push to main and every pull
+# request. A pushed version tag does not start it: release.yml runs the gate for the tag.
 # Results are published in the job summary; reports, the Playwright report and the .ipk are artifacts.
 # No secrets are used or needed (live checks skip themselves without .env.local).
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

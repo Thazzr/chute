@@ -291,7 +291,7 @@ Repository and project:
 - ✅ No server addresses, account names or e-mail addresses in the repository or its history
 - ✅ Repository in English (docs, comments, commit messages, changelog)
 - ⬜ No code copied from Silo's repositories, so the store build carries only code this project owns
-- ✅ CI on GitHub: the gate on every push and pull request, with test counts and coverage in each run's summary and the reports as artifacts
+- ✅ CI on GitHub: the gate on every push to `main` and on every pull request (not for a version tag, whose gate the release workflow runs; until 2026-12-23 a release started the gate three times), with test counts and coverage in each run's summary and the reports as artifacts
 - ✅ Test results on the README: a card with the gate's steps, test counts, coverage and the mutation score, drawn after every CI run on `main` and every mutation run and published on GitHub Pages, so it updates without a commit
 - ✅ Development and deployment guide: [`docs/development.md`](development.md)
 - ✅ Mutation testing: a weekly StrykerJS run over all app code in 24 parallel shards; the merged report and the score badge are published on GitHub Pages. Baseline from the first full run (2026-11-11): 79.3 % over 15,215 mutants. A run below 77 % fails the workflow.

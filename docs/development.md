@@ -130,7 +130,7 @@ Before a phase ends, its flows are also tested on a real TV, with direct play an
 
 ### Continuous integration
 
-- **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same gate on every push and pull request, on GitHub's Ubuntu runners.
+- **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same gate on every push to `main` and on every pull request, on GitHub's Ubuntu runners. A pushed version tag does not start it: the release workflow runs the gate for the tag.
   - Each run's summary shows the gate's table, the unit and E2E test counts and the code coverage.
   - The JUnit files, the coverage report, the Playwright report and the `.ipk` are kept as artifacts for 30 days.
   - No secrets are used.

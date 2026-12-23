@@ -70,7 +70,7 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 
 This card updates itself after every CI run on `main` and every weekly mutation run:
 
-- **CI** runs the full gate on every push: types, lint, unit and component tests, the webOS bundle check, end-to-end tests in a browser driven like a remote, and packaging. → [CI runs](https://github.com/Thazzr/chute/actions/workflows/ci.yml)
+- **CI** runs the full gate on every push to `main` and on every pull request: types, lint, unit and component tests, the webOS bundle check, end-to-end tests in a browser driven like a remote, and packaging. → [CI runs](https://github.com/Thazzr/chute/actions/workflows/ci.yml)
 - **Mutation testing** changes the code in thousands of small ways and counts how many of these changes the tests catch. A run below the 77 % baseline fails. → [Mutation report](https://thazzr.github.io/chute/mutation/)
 - **On a real TV:** every phase ends with a test of its flows, with direct play and HLS.
 
