@@ -2446,7 +2446,8 @@ html {
 
 .btn.settings-section-btn.selected:focus {
   background: var(--focus-fill);
-  border-left-color: var(--accent, var(--focus-content));
+  /* No fallback: an unset accent makes this the initial `currentColor`, the focus's content colour. */
+  border-left-color: var(--accent);
 }
 
 .settings-pane {

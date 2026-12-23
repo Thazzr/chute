@@ -14,8 +14,9 @@ import { FrameContext } from './ScreenFrame';
 import { getCurrentFocusKey, setFocus, setFocusFromPointer } from './init';
 
 /**
- * Lets a container hear which element got the focus, whatever the element is (a tab, a card in a
- * list a feature owns). The shell uses it for the tab switch delay and for per-tab focus memory.
+ * Lets a container hear which element got the focus, whatever the element is (a pill, a card in a
+ * list a feature owns). The containers remember it, to put the focus back there: the shell per tab,
+ * a library per view, the settings per section, whose rows also scroll with it.
  */
 export const FocusTrackerContext = createContext<((focusKey: string) => void) | null>(null);
 

@@ -172,6 +172,71 @@ describe('SettingsShell, the section on show', () => {
   });
 });
 
+describe('SettingsShell, from the list into the rows and back', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  let dropRow: (key: string) => void = () => undefined;
+  /** A shell whose only section has two rows, each a control of its own. */
+  function TwoRows() {
+    const [rows, setRows] = useState(() => [row('r1'), row('r2')]);
+    useEffect(() => {
+      dropRow = (key) => setRows((old) => old.filter((one) => one.focusKey !== key));
+    }, []);
+    return (
+      <SettingsShell
+        sections={[{ id: 'playback', title: 'settings.section.playback', rows }]}
+        onLeave={() => undefined}
+        onShown={() => undefined}
+      />
+    );
+  }
+  async function openTwoRows() {
+    renderWithSilo(<TwoRows />, { cardPrefs: false });
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+  }
+  /** Right, Down and Left: the second row had the focus last, which is on the entry again. */
+  async function leaveSecondRow() {
+    await pressKey(KEY.right);
+    await waitFor(() => expect(button('r1')).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() => expect(button('r2')).toHaveFocus());
+    await pressKey(KEY.left);
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+  }
+
+  it('Right enters the row that last had the focus, also when that row is a single control', async () => {
+    await openTwoRows();
+    await leaveSecondRow();
+    await pressKey(KEY.right);
+    await waitFor(() => expect(button('r2')).toHaveFocus());
+  });
+
+  it('Right enters the first row when the one that last had the focus is gone', async () => {
+    await openTwoRows();
+    await leaveSecondRow();
+    await act(async () => dropRow('r2'));
+    expect(screen.queryByRole('button', { name: 'r2' })).toBeNull();
+    await pressKey(KEY.right);
+    await waitFor(() => expect(button('r1')).toHaveFocus());
+  });
+
+  it('remembers a row the pointer gave the focus', async () => {
+    await openTwoRows();
+    fireEvent.mouseMove(button('r2'));
+    await waitFor(() => expect(button('r2')).toHaveFocus());
+    fireEvent.mouseMove(entry('Playback'));
+    await waitFor(() => expect(entry('Playback')).toHaveFocus());
+    await pressKey(KEY.right);
+    await waitFor(() => expect(button('r2')).toHaveFocus());
+  });
+
+  it('Left on a section stays there', async () => {
+    await openTwoRows();
+    await pressKey(KEY.left);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(entry('Playback')).toHaveFocus();
+  });
+});
+
 /** Key events dispatched inside one `act`: React renders only when it ends, like a slow machine. */
 const press = (keyCode: number) => void fireEvent.keyDown(window, { keyCode });
 /** Lets the navigation service finish what it queued (it decides in promise ticks). */

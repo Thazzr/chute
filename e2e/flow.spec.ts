@@ -1155,8 +1155,10 @@ test('Settings: Down over the sections changes nothing on the right, OK shows th
   await expect(entry('Start & Mediatheken')).toBeFocused();
   await expect.poll(() => libraryReads().length).toBe(1);
 
+  // One press lands on the first row's marked pill, not on its neighbour.
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('settings-pane-home').locator(':focus')).toHaveCount(1);
+  const mode = page.getByTestId('settings-next-up-mode');
+  await expect(mode.getByRole('radio', { name: 'Bei „Weiterschauen“' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(entry('Start & Mediatheken')).toBeFocused();
 
