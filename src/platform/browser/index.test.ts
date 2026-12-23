@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserPlatform } from '.';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
 });
 
@@ -86,6 +87,14 @@ describe('browserPlatform', () => {
     });
     expect(browserPlatform.readPlatformVersion()).toBeNull();
     expect(browserPlatform.readPanelSize()).toBeNull();
+  });
+
+  it('reads the major version of the engine from the user agent', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get');
+    agent.mockReturnValue('Mozilla/5.0 (Web0S) Chrome/120.0.6099.5 Safari/537.36');
+    expect(browserPlatform.readChromeMajor()).toBe(120);
+    agent.mockReturnValue('Mozilla/5.0 Firefox/120.0');
+    expect(browserPlatform.readChromeMajor()).toBeNull();
   });
 
   it('maps Back from Escape, Backspace and 461', () => {

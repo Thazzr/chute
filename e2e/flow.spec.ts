@@ -6172,6 +6172,15 @@ test('floating top bar on Home: a pointer that slips below the bar leaves it sho
   await expect(bar).toHaveAttribute('data-hidden', 'false');
   await page.mouse.wheel(0, 10);
   await expectBarShown(page, false);
+
+  // Onto the top edge and off again without a pause: the browser may never see the pointer on the
+  // bar, so it reports no leave. The bar goes all the same.
+  await page.mouse.move(960, 20);
+  await page.mouse.move(960, 143);
+  await page.clock.runFor(799);
+  await expect(bar).toHaveAttribute('data-hidden', 'false');
+  await page.clock.runFor(1);
+  await expectBarShown(page, false);
 });
 
 test('floating top bar on Movies: it stays over the carousel, leaves with the rows and with a scrolled Browse grid, and comes back at the top, keyboard only', async ({

@@ -1,4 +1,4 @@
-import { readBasicDeviceInfo } from '../shared/deviceBasics';
+import { readBasicDeviceInfo, readChromeMajor } from '../shared/deviceBasics';
 import { mapKey } from '../shared/keys';
 import { queryParams } from '../shared/launchParams';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
@@ -17,6 +17,7 @@ export const browserPlatform: Platform = {
   deviceLabel: () => 'Web browser',
   readDeviceInfo: () => Promise.resolve({ platform: 'browser', ...readBasicDeviceInfo() }),
   readHdrConfig: () => Promise.resolve({ ...NO_HDR }),
+  readChromeMajor,
   readPlatformVersion: () => null,
   readPanelSize: () => null,
   readNetworkTransport: () => Promise.resolve('other'),

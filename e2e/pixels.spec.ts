@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from './paths.ts';
-import { startFakeSilo, stopFakeServers } from './fakeSilo.ts';
+import { startFakeSilo, stopFakeServers, type FakeOptions } from './fakeSilo.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -750,3 +750,118 @@ for (const size of [
     await expect(page.getByTestId('browse-count')).toBeVisible({ visible: size.width === 1920 });
   });
 }
+
+/** A tab scrolled down by the keys, with the bar shown by the pointer in the top edge. */
+async function openScrolled(
+  page: Page,
+  tab: string,
+  options: FakeOptions = { crowded: true, movieRows: 6, featured: true },
+) {
+  const { origin } = await startFakeSilo(options);
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const button = page.getByRole('button', { name: tab, exact: true });
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('row-title').first()).toBeVisible();
+  await expect(page.getByTestId('bar-surface')).toHaveCount(0);
+  await expect.poll(() => barGradient(page)).toBe('visible');
+  const bar = page.getByTestId('topbar');
+  for (let i = 0; i < 8 && (await bar.getAttribute('data-hidden')) === 'false'; i += 1) {
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(100);
+  }
+  // Hidden, the surface paints nothing.
+  await expect(page.getByTestId('bar-surface')).toHaveCSS('visibility', 'hidden');
+  await expect(page.getByTestId('bar-surface')).toHaveCSS('will-change', 'auto');
+  // The gradient comes back only once the surface has faded.
+  expect(
+    await page.evaluate(
+      `getComputedStyle(document.querySelector('[data-testid="topbar"]'), '::before').transitionDelay`,
+    ),
+  ).toBe('0.15s');
+  await page.mouse.move(960, 20);
+  await expect(bar).toHaveCSS('opacity', '1');
+  await expect(page.getByTestId('bar-surface')).toHaveCSS('opacity', '1');
+  await expect.poll(async () => (await surfaceBox(page)).top).toBe(0);
+}
+
+const barGradient = (page: Page) =>
+  page.evaluate(
+    `getComputedStyle(document.querySelector('[data-testid="topbar"]'), '::before').visibility`,
+  );
+
+const surfaceBox = (page: Page) =>
+  page.getByTestId('bar-surface').evaluate((el) => {
+    const { top, left, right, bottom } = el.getBoundingClientRect();
+    return { top, left, right, bottom };
+  });
+
+test('the glass behind the bar and the library header: one blurred surface over scrolled rows, gone at the top', async ({
+  page,
+}) => {
+  await openScrolled(page, 'Filme');
+  const surface = page.getByTestId('bar-surface');
+  await expect(surface).toHaveCSS('backdrop-filter', 'blur(28px)');
+  await expect(surface).toHaveCSS('background-color', 'rgba(10, 10, 12, 0.55)');
+  await expect(surface).toHaveCSS('visibility', 'visible');
+  await expect(surface).toHaveCSS('pointer-events', 'none');
+  expect(await barGradient(page)).toBe('hidden');
+  // Down to 16 px below the header's controls, which is the foot of the header.
+  const controls = (await page.getByTestId('library-head-row').boundingBox())!;
+  expect(await surfaceBox(page)).toEqual({
+    top: 0,
+    left: 0,
+    right: 1920,
+    bottom: controls.y + controls.height + 16,
+  });
+  expect(controls.y + controls.height + 16).toBe(248);
+
+  // Back at the top there is no surface, and the bar has its gradient again.
+  for (let i = 0; i < 8 && (await surface.count()) > 0; i += 1) {
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(100);
+  }
+  await expect(surface).toHaveCount(0);
+  await expect(page.getByTestId('topbar')).toHaveCSS('opacity', '1');
+  await expect.poll(() => barGradient(page)).toBe('visible');
+});
+
+test('the glass behind the bar on Home, which has no header: it ends 16 px below the tabs', async ({
+  page,
+}) => {
+  await openScrolled(page, 'Start');
+  const tab = (await page.getByRole('button', { name: 'Start', exact: true }).boundingBox())!;
+  expect((await surfaceBox(page)).bottom).toBe(tab.y + tab.height + 16);
+});
+
+test('the glass behind the bar and a library header with two rows: it reaches down behind both', async ({
+  page,
+}) => {
+  await openScrolled(page, 'Filme', { homeLibraries: true, featured: true, movieRows: 6 });
+  await expect(page.getByTestId('library-pills')).toBeVisible();
+  const controls = (await page.getByTestId('library-head-row').boundingBox())!;
+  expect((await surfaceBox(page)).bottom).toBe(controls.y + controls.height + 16);
+});
+
+test.describe('on an engine older than Chromium 120', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/108.0.0.0 Safari/537.36' });
+
+  test('the surface is a gradient without a blur, 224 px longer than the glass', async ({
+    page,
+  }) => {
+    await openScrolled(page, 'Filme');
+    const surface = page.getByTestId('bar-surface');
+    await expect(surface).toHaveCSS('backdrop-filter', 'none');
+    await expect(surface).toHaveCSS(
+      'background-image',
+      'linear-gradient(rgba(0, 0, 0, 0.97) 0px, rgba(0, 0, 0, 0.96) 248px, rgba(0, 0, 0, 0.55) 312px, rgba(0, 0, 0, 0.2) 392px, rgba(0, 0, 0, 0) 472px)',
+    );
+    expect((await surfaceBox(page)).bottom).toBe(248 + 224);
+  });
+});

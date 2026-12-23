@@ -4,10 +4,27 @@ import { useT } from '../../i18n';
 import { ServerMark } from '../../features/branding/components';
 import { initialOf } from '../../features/branding/branding';
 import { useBranding } from '../../features/branding/queries';
+import { getPlatform } from '../../platform';
 import { FocusGroup, Focusable, useKeyFocusWithin } from '../nav';
 import { BarClock } from './BarClock';
-import { useBarHeld, useBarPointer, useContentAway, useReportBarHidden } from './ShellBar';
+import {
+  BAR_PLACE,
+  useBarHeadRows,
+  useBarHeld,
+  useBarPointer,
+  useContentAway,
+  useReportBarHidden,
+} from './ShellBar';
 import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
+
+/** The first engine that draws the glass; older ones get a gradient in its place. */
+const GLASS_CHROME_MAJOR = 120;
+
+/** Whether the surface behind the bar is glass on this engine. An unknown engine counts as old. */
+function drawsGlass(): boolean {
+  const major = getPlatform().readChromeMajor();
+  return major !== null && major >= GLASS_CHROME_MAJOR;
+}
 
 /**
  * Server mark and name on the left, the tabs, and on the right the magnifier that opens the search,
@@ -20,6 +37,10 @@ import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
  * moment after; the pointer reaches a hidden bar through a strip along the top edge. Neither the
  * pointer's hover nor its focus moves the content (see nav/origin.ts), so a hidden bar's hover
  * focus does not keep it.
+ *
+ * Over content that is away from its top a surface lies behind the bar and the header under it. It
+ * is an element beside the bar, not inside: what blurs its backdrop sees nothing of the page from
+ * inside an element that fades (`will-change: opacity`).
  *
  * The pointer counts only while it moves: a cursor resting on the bar makes the browser fire
  * `mouseenter` whenever the layout under it changes, and a key press forgets the pointer, like in
@@ -49,6 +70,8 @@ export function TopBar({
   const focusWithin = useKeyFocusWithin(setKeyFocused);
   const away = useContentAway();
   const held = useBarHeld();
+  const headRows = useBarHeadRows();
+  const [glass] = useState(drawsGlass);
   const pointer = useBarPointer();
   const hidden = away && !keyFocused && !held;
   useReportBarHidden(hidden);
@@ -61,6 +84,16 @@ export function TopBar({
   });
   return (
     <>
+      {away ? (
+        <div
+          className="bar-surface"
+          data-testid="bar-surface"
+          data-look={glass ? 'glass' : 'gradient'}
+          data-head-rows={headRows}
+          data-hidden={hidden}
+          aria-hidden="true"
+        />
+      ) : null}
       <FocusGroup
         focusKey="shell-bar"
         enterable
@@ -70,7 +103,9 @@ export function TopBar({
         preferredChildFocusKey={tabKey(selected)}
         data-testid="topbar"
         data-hidden={hidden}
+        data-surface={away && !hidden}
         onFocusWithin={focusWithin}
+        {...BAR_PLACE}
         {...pointer}
       >
         <div className="topbar-brand">
@@ -112,6 +147,7 @@ export function TopBar({
           className="topbar-reveal"
           data-testid="topbar-reveal"
           aria-hidden="true"
+          {...BAR_PLACE}
           onMouseMove={pointer.onMouseMove}
         />
       ) : null}

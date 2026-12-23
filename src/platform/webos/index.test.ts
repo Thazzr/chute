@@ -27,6 +27,14 @@ describe('webosPlatform', () => {
     expect(fake.calls.map((c) => c.uri)).toContain('luna://com.webos.service.config/getConfigs');
   });
 
+  it('reads the major version of the engine from the user agent', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get');
+    agent.mockReturnValue('Mozilla/5.0 (Web0S) Chrome/120.0.6099.5 Safari/537.36');
+    expect(webosPlatform.readChromeMajor()).toBe(120);
+    agent.mockReturnValue('Mozilla/5.0 Firefox/120.0');
+    expect(webosPlatform.readChromeMajor()).toBeNull();
+  });
+
   it('reads the panel size from the device info', () => {
     window.webOSSystem = { deviceInfo: '{"screenWidth":3840,"screenHeight":2160}' };
     expect(webosPlatform.readPanelSize()).toEqual({ width: 3840, height: 2160 });

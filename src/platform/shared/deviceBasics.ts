@@ -5,6 +5,9 @@ export function chromeMajorFromUserAgent(ua: string): number | null {
   return match?.[1] ? Number(match[1]) : null;
 }
 
+/** The running engine's Chromium major version. */
+export const readChromeMajor = (): number | null => chromeMajorFromUserAgent(navigator.userAgent);
+
 /** What every platform can tell from web standards alone. */
 export function readBasicDeviceInfo(): Omit<DeviceInfo, 'platform'> {
   return {

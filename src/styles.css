@@ -1839,6 +1839,71 @@ html {
   );
 }
 
+/* Over scrolled content the surface below takes the gradient's place. When the two leave together the
+   gradient stays off until they have faded (the delay is --transition's time). */
+.topbar[data-surface='true']::before {
+  visibility: hidden;
+}
+
+.topbar[data-hidden='true']::before {
+  transition: visibility 0s 150ms;
+}
+
+/* One surface behind the bar and the header under it, over content that is away from its top: from
+   the window's top edge to 16 px below the last row of controls. It moves with the bar and paints
+   nothing while it is hidden. The bar comes after it in the document, so it is drawn over it. */
+.bar-surface {
+  --surface-edge: calc(var(--safe-y) + var(--target) + 16px);
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  pointer-events: none;
+  transition:
+    transform var(--transition),
+    opacity var(--transition),
+    visibility var(--transition);
+  will-change: transform, opacity;
+}
+
+.bar-surface[data-head-rows='1'] {
+  --surface-edge: calc(var(--bar-h) + var(--head-1-row));
+}
+
+.bar-surface[data-head-rows='2'] {
+  --surface-edge: calc(var(--bar-h) + var(--head-2-rows));
+}
+
+.bar-surface[data-look='glass'] {
+  height: var(--surface-edge);
+  background: rgba(10, 10, 12, 0.55);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(28px);
+}
+
+/* Older engines, where a blur over moving pictures costs too much: dark enough for the controls,
+   then a fade over the 224 px below them. */
+.bar-surface[data-look='gradient'] {
+  height: calc(var(--surface-edge) + 224px);
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.97) 0,
+    rgba(0, 0, 0, 0.96) var(--surface-edge),
+    rgba(0, 0, 0, 0.55) calc(var(--surface-edge) + 64px),
+    rgba(0, 0, 0, 0.2) calc(var(--surface-edge) + 144px),
+    rgba(0, 0, 0, 0) calc(var(--surface-edge) + 224px)
+  );
+}
+
+.bar-surface[data-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--bar-h)));
+  will-change: auto;
+}
+
 /* While the bar is away, the top edge of the window brings it back for a resting pointer. */
 .topbar-reveal {
   position: fixed;

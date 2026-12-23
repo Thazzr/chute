@@ -74,7 +74,7 @@ export function ViewsFrame<V extends string>({
   const [toolsSlot] = useState(createToolsSlot);
   // The header leaves and returns with the top bar, whatever view has moved the content up.
   const barHidden = useBarHidden();
-  const barHold = useBarHold();
+  const barHold = useBarHold(above ? 2 : 1);
   const viewKey = viewPillKey(view);
   const latest = useRef({ above, viewKey, overlay });
   useEffect(() => {

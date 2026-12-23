@@ -24,7 +24,9 @@ export class BarAwayStore {
   private readonly holders = new Set<object>();
   /** Where the pointer last moved, the bar or content that belongs to it; null once it is forgotten. */
   private pointerAt: object | null = null;
+  /** The grace period while it runs. */
   private linger: ReturnType<typeof setTimeout> | undefined;
+  private headRows = 0;
 
   /** A reporter says that its part is away (true) or back at the top (false). */
   report = (reporter: object, away: boolean): void => {
@@ -53,7 +55,7 @@ export class BarAwayStore {
 
   /** The pointer moves over `place`: the bar, or content that belongs to it. */
   pointerOver = (place: object): void => {
-    clearTimeout(this.linger);
+    this.stopLinger();
     this.changeHold(() => {
       this.pointerAt = place;
     });
@@ -66,13 +68,21 @@ export class BarAwayStore {
    */
   pointerLeft = (): void => {
     if (this.pointerAt === null) return;
-    clearTimeout(this.linger);
+    this.stopLinger();
     this.linger = setTimeout(this.forgetPointer, BAR_LINGER_MS);
+  };
+
+  /**
+   * The pointer moves over something that is no place of the bar. A quick pointer can be off the
+   * bar before the browser has seen it there, and then no leave is ever reported: this is the leave.
+   */
+  pointerElsewhere = (): void => {
+    if (this.linger === undefined) this.pointerLeft();
   };
 
   /** The pointer counts no longer, without a grace period. */
   forgetPointer = (): void => {
-    clearTimeout(this.linger);
+    this.stopLinger();
     this.changeHold(() => {
       this.pointerAt = null;
     });
@@ -82,6 +92,17 @@ export class BarAwayStore {
   placeGone = (place: object): void => {
     if (this.pointerAt === place) this.forgetPointer();
   };
+
+  /** How many rows the header under the bar has; 0 while the content has no header. */
+  reportHeadRows = (rows: number): void => {
+    this.headRows = rows;
+    this.listeners.forEach((listener) => listener());
+  };
+
+  private stopLinger(): void {
+    clearTimeout(this.linger);
+    this.linger = undefined;
+  }
 
   private changeHold(change: () => void): void {
     const before = this.isHeld();
@@ -100,6 +121,8 @@ export class BarAwayStore {
   isAway = (): boolean => this.away;
 
   isBarHidden = (): boolean => this.barHidden;
+
+  getHeadRows = (): number => this.headRows;
 
   isHeld = (): boolean => this.pointerAt !== null || this.holders.size > 0;
 }
@@ -159,15 +182,24 @@ export function useBarHeld(): boolean {
   return useSyncExternalStore(store.subscribe, store.isHeld);
 }
 
+/** How many rows the header under the bar has, for the surface behind both. */
+export function useBarHeadRows(): number {
+  const store = useContext(ShellBarContext);
+  return useSyncExternalStore(store.subscribe, store.getHeadRows);
+}
+
+/** Marks what counts as the bar for the pointer: the bar, its strip and the header under it. */
+export const BAR_PLACE = { 'data-bar-place': true } as const;
+
 /**
- * The top bar's part of the pointer: spread `onMouseMove` and `onMouseLeave` on the bar. A key press
- * and a wheel turned down forget the pointer at once, wherever it was. A press the wheel makes is
+ * The top bar's part of the pointer: spread `onMouseMove` and `onMouseLeave` on the bar. A movement
+ * outside every `BAR_PLACE` is a leave, should the browser not have reported one. A key press and a
+ * wheel turned down forget the pointer at once, wherever it was. A press the wheel makes is
  * no key press here: turned up, the wheel leaves the bar as it is.
  */
 export function useBarPointer(): { onMouseMove: () => void; onMouseLeave: () => void } {
   const store = useContext(ShellBarContext);
   const place = useRef({});
-  // Capture phase, like the origin tracking: the key press that moves the focus must already see "keys".
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isWheelPress(event)) store.forgetPointer();
@@ -175,11 +207,18 @@ export function useBarPointer(): { onMouseMove: () => void; onMouseLeave: () => 
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY > 0) store.forgetPointer();
     };
+    const onMove = ({ target }: MouseEvent) => {
+      if (target instanceof Element && target.closest('[data-bar-place]')) return;
+      store.pointerElsewhere();
+    };
+    window.addEventListener('mousemove', onMove);
+    // Capture phase, like the origin tracking: the key press that moves the focus must already see "keys".
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
+      window.removeEventListener('mousemove', onMove);
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('wheel', onWheel, true);
+      window.removeEventListener('wheel', onWheel);
       store.forgetPointer();
     };
   }, [store]);
@@ -193,10 +232,12 @@ export function useBarPointer(): { onMouseMove: () => void; onMouseLeave: () => 
  * For content that is shown and hidden together with the top bar (the library header): the bar
  * stays while the pointer moves over the content and while a key has put the focus on it, so the
  * pointer can travel from the bar to the content and the focus never sits on something hidden.
- * The pointer counts as it does on the bar itself (see useBarPointer). Spread the result on the
- * content.
+ * The pointer counts as it does on the bar itself (see useBarPointer). `rows` is how many rows of
+ * controls the content has: the surface behind the bar reaches down behind them. Spread the result
+ * on the content.
  */
-export function useBarHold(): {
+export function useBarHold(rows: 1 | 2): {
+  'data-bar-place': true;
   onMouseMove: () => void;
   onMouseLeave: () => void;
   onFocus: () => void;
@@ -206,6 +247,10 @@ export function useBarHold(): {
   const place = useRef({});
   const focus = useRef({});
   useEffect(() => {
+    store.reportHeadRows(rows);
+    return () => store.reportHeadRows(0);
+  }, [store, rows]);
+  useEffect(() => {
     const pointerPlace = place.current;
     const focusHolder = focus.current;
     return () => {
@@ -214,6 +259,7 @@ export function useBarHold(): {
     };
   }, [store]);
   return {
+    ...BAR_PLACE,
     onMouseMove: () => store.pointerOver(place.current),
     onMouseLeave: store.pointerLeft,
     // A focus the pointer caused (hover) does not count, like on the bar.

@@ -98,6 +98,8 @@ export interface Platform {
 
   readDeviceInfo(): Promise<DeviceInfo>;
   readHdrConfig(): Promise<HdrConfig>;
+  /** Chromium major version of the web engine, or null when it cannot be told. */
+  readChromeMajor(): number | null;
   /** The platform's OS version for server-side diagnostics, or null when unknown. */
   readPlatformVersion(): string | null;
   /** The physical panel in device pixels when the platform reports it, otherwise null. */

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../../api/session';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { branding, profile, profileCollection } from '../../test/flowFixtures';
+import { getPlatform, setPlatformForTests } from '../../platform';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { Focusable, getCurrentFocusKey, setFocus } from '../nav';
 import { BAR_LINGER_MS, useBarAway, useBarHidden, useBarHold } from './ShellBar';
@@ -13,17 +14,17 @@ import { ShellMemory } from './tabs';
 
 // The real shell and top bar over a stand-in for Home: content that is away from its top (or not),
 // with a header that belongs to the bar, as a library tab has one.
-const home = vi.hoisted(() => ({ away: true, draws: 0 }));
+const home = vi.hoisted(() => ({ away: true, header: true, headRows: 1 as 1 | 2, draws: 0 }));
 vi.mock('../../features/home/HomeScreen', () => {
   function Header() {
-    return <div data-testid="header" data-away={useBarHidden()} {...useBarHold()} />;
+    return <div data-testid="header" data-away={useBarHidden()} {...useBarHold(home.headRows)} />;
   }
   function HomeScreen() {
     home.draws += 1;
     useBarAway(home.away);
     return (
       <>
-        <Header />
+        {home.header ? <Header /> : null}
         <Focusable focusKey="card-a">First card</Focusable>
         <Focusable focusKey="card-b">Second card</Focusable>
       </>
@@ -41,8 +42,13 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
   home.away = true;
+  home.header = true;
+  home.headRows = 1;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  setPlatformForTests(null);
+});
 afterAll(() => server.close());
 
 const bar = () => screen.getByTestId('topbar');
@@ -203,6 +209,16 @@ describe('the top bar after the pointer has left it', () => {
     expectShown(false);
   });
 
+  it('is left as it is by the wheel turned sideways', async () => {
+    await open();
+    visitBar();
+    fireEvent.wheel(header(), { deltaX: 100, deltaY: 0 });
+    await pass(BAR_LINGER_MS - 1);
+    expectShown(true);
+    await pass(1);
+    expectShown(false);
+  });
+
   it('stays when the content is at its top', async () => {
     home.away = false;
     await open();
@@ -213,13 +229,97 @@ describe('the top bar after the pointer has left it', () => {
     expectShown(true);
   });
 
+  it('hides a period after a movement over the content when no leave was reported', async () => {
+    await open();
+    // A quick dip into the top edge: the strip goes, and the pointer is off again before the
+    // browser has seen it on the bar.
+    fireEvent.mouseMove(strip());
+    const content = screen.getByText('First card');
+    fireEvent.mouseMove(content);
+    await pass(BAR_LINGER_MS - 1);
+    expectShown(true);
+    // Moving on over the content starts no new period.
+    fireEvent.mouseMove(content);
+    await pass(1);
+    expectShown(false);
+    // The next dip is no different: the period that has ended is no longer running.
+    fireEvent.mouseMove(strip());
+    fireEvent.mouseMove(content);
+    await pass(BAR_LINGER_MS);
+    expectShown(false);
+  });
+
+  it('starts no period for a movement inside the strip, the bar or the header', async () => {
+    await open();
+    const before = vi.getTimerCount();
+    fireEvent.mouseMove(strip());
+    expect(vi.getTimerCount()).toBe(before);
+    for (const place of [bar(), screen.getByRole('button', { name: 'Movies' }), header()]) {
+      fireEvent.mouseMove(place);
+      expect(vi.getTimerCount()).toBe(before);
+    }
+    await pass(BAR_LINGER_MS * 2);
+    expectShown(true);
+  });
+
   it('draws the content no more often: neither the start nor the end of the period does', async () => {
     await open();
     home.draws = 0;
     visitBar();
     expectShown(true);
+    fireEvent.mouseMove(screen.getByText('First card'));
     await pass(BAR_LINGER_MS);
     expectShown(false);
     expect(home.draws).toBe(0);
+  });
+});
+
+describe('the surface behind the top bar', () => {
+  const surface = () => screen.queryByTestId('bar-surface');
+  const engine = (major: number | null) =>
+    setPlatformForTests({ ...getPlatform(), readChromeMajor: () => major });
+
+  it('is not there while the content is at its top, and the bar keeps its gradient', async () => {
+    home.away = false;
+    await open();
+    fireEvent.mouseMove(bar());
+    expect(surface()).not.toBeInTheDocument();
+    expect(bar()).toHaveAttribute('data-surface', 'false');
+  });
+
+  it('shows and hides with the bar over content that is away, in place of the gradient', async () => {
+    await open();
+    expect(surface()).toHaveAttribute('data-hidden', 'true');
+    expect(bar()).toHaveAttribute('data-surface', 'false');
+    visitBar();
+    expect(surface()).toHaveAttribute('data-hidden', 'false');
+    expect(surface()).toHaveAttribute('aria-hidden', 'true');
+    expect(bar()).toHaveAttribute('data-surface', 'true');
+    await pass(BAR_LINGER_MS);
+    expect(surface()).toHaveAttribute('data-hidden', 'true');
+    expect(bar()).toHaveAttribute('data-surface', 'false');
+  });
+
+  it.each([1, 2] as const)('reaches down behind a header of %i row(s)', async (rows) => {
+    home.headRows = rows;
+    await open();
+    expect(surface()).toHaveAttribute('data-head-rows', String(rows));
+  });
+
+  it('ends below the bar where there is no header', async () => {
+    home.header = false;
+    await open();
+    expect(surface()).toHaveAttribute('data-head-rows', '0');
+  });
+
+  it.each([
+    [119, 'gradient'],
+    [null, 'gradient'],
+    [120, 'glass'],
+    [132, 'glass'],
+  ])('on Chromium %s is drawn as %s', async (major, look) => {
+    engine(major);
+    await open();
+    expect(surface()).toHaveAttribute('data-look', look);
   });
 });

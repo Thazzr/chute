@@ -1,3 +1,4 @@
+import { readChromeMajor } from '../shared/deviceBasics';
 import { mapKey } from '../shared/keys';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
 import { openLocalSecretStore } from '../shared/secretStore';
@@ -20,6 +21,7 @@ export const webosPlatform: Platform = {
   },
   readDeviceInfo,
   readHdrConfig,
+  readChromeMajor,
   readPlatformVersion,
   readPanelSize,
   readNetworkTransport,

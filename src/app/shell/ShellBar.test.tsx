@@ -190,7 +190,7 @@ describe('useBarHold', () => {
     return <div data-testid="pointer-bar" {...useBarPointer()} />;
   }
   function Holder() {
-    const hold = useBarHold();
+    const hold = useBarHold(1);
     return (
       <div data-testid="header" {...hold}>
         <FocusGroup focusKey="hold-group">
@@ -292,13 +292,24 @@ describe('useBarHold', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('listens for no key and no wheel once the bar has unmounted', () => {
+  it('listens for no key, no wheel and no movement once the bar has unmounted', () => {
     const store = new BarAwayStore();
     render(<Header store={store} />).unmount();
     store.pointerOver({});
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.wheel(window, { deltaY: 100 });
     expect(store.isHeld()).toBe(true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.mouseMove(window);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is told of a header of its own rows only while that is mounted', () => {
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    expect(store.getHeadRows()).toBe(1);
+    view.rerender(<Header store={store} shown={false} />);
+    expect(store.getHeadRows()).toBe(0);
   });
 
   it('leaves a pointer that has moved on to the bar alone when it unmounts', () => {

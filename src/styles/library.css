@@ -25,11 +25,11 @@
 /* The header (16 px, the 75 px switch row, 16 px; two rows with the library switch) is drawn over
    the Recommended hero, which bleeds under it. */
 .library {
-  --library-head: 107px;
+  --library-head: var(--head-1-row);
 }
 
 .library[data-pill-rows='2'] {
-  --library-head: 198px;
+  --library-head: var(--head-2-rows);
 }
 
 /* How far the content reaches up past the body: to the window's top edge, over the header and the
