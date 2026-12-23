@@ -98,7 +98,6 @@ function serve(sections: ReturnType<typeof homeSection>[]) {
         Array.from({ length: 40 }, (_, i) => ({
           content_id: `p${i + 1}`,
           genres: [],
-          keywords: [],
           status: 'matched',
           title: `Page Title ${i + 1}`,
           type: 'movie',

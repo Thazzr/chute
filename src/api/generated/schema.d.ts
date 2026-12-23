@@ -85,7 +85,7 @@ export interface paths {
         put?: never;
         /**
          * Poll a pairing request from the device and collect its tokens once approved.
-         * @description A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged.
+         * @description A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged. A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied.
          */
         post: operations["pollDeviceLogin"];
         delete?: never;
@@ -520,6 +520,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/history/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs. */
+        post: operations["removeHistoryEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/home/capabilities": {
         parameters: {
             query?: never;
@@ -548,7 +565,8 @@ export interface paths {
         /** Hide a card from Continue Watching or Next Up for the acting profile; repeating it refreshes the dismissal. Dismissing an episode or series drops the whole show: every card of it leaves both rows until the profile watches it again or the dismissal is undone. Watch provider connections with dropped-show sync on, for providers that support it, send the drop to the provider. */
         put: operations["dismissHomeItem"];
         post?: never;
-        delete?: never;
+        /** Show a dismissed card again; an item that was not dismissed is left as is. For an episode or series this undrops the show. */
+        delete: operations["undismissHomeItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -907,7 +925,7 @@ export interface paths {
         put?: never;
         /**
          * Check a profile's PIN; a match issues the X-Profile-Token that unlocks the profile for this login session.
-         * @description Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried.
+         * @description Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried. A login session opened by another app the person allowed (its app key was enrolled through a grant) counts its attempts apart, per profile and app key, so signing in again with the same key does not reset them: three attempts, then one hour locked, answered with the same 429 rate_limited and Retry-After. Its attempts never count toward the profile's own count, so they cannot lock the profile for anyone else, but it is refused while that count is locked.
          */
         post: operations["verifyProfilePIN"];
         delete?: never;
@@ -1510,7 +1528,7 @@ export interface components {
         };
         AudioPreference: {
             /**
-             * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference
+             * @description Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies
              * @example en
              */
             audio_language: string;
@@ -1541,7 +1559,7 @@ export interface components {
         };
         AudioPreferenceUpdate: {
             /**
-             * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference
+             * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies
              * @example en
              */
             audio_language?: string;
@@ -1695,7 +1713,7 @@ export interface components {
              */
             installation_id?: string;
             /**
-             * @description How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network). Clients ignore modes they do not know
+             * @description How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network, and never to a browser request from a page on another origin). Clients ignore modes they do not know
              * @example credentials
              */
             mode: string;
@@ -2032,6 +2050,8 @@ export interface components {
             content_id: string;
             /** @example R */
             content_rating?: string;
+            /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+            custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
             /**
              * Format: double
              * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
@@ -2054,8 +2074,6 @@ export interface components {
             imdb_id?: string;
             /** @description On a continue-watching card: in_progress or next_up */
             item_source?: string;
-            /** @description Empty, never null */
-            keywords: string[];
             /**
              * Format: date
              * @description Calendar date, YYYY-MM-DD
@@ -2087,7 +2105,7 @@ export interface components {
             play_content_id?: string;
             /**
              * Format: double
-             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
              */
             position_seconds?: number;
             /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -2206,6 +2224,24 @@ export interface components {
             /** @description Cursor state; absent for bounded unpaginated collections */
             page?: components["schemas"]["PageInfo"];
         };
+        CatalogItemCustomOverlay: {
+            /**
+             * @description Custom overlay identifier (custom:<slug>)
+             * @example custom:imdb-top-250
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @description Optional 1-based rank for ranked rule, collection, or explicit overlays
+             * @example 14
+             */
+            rank?: number;
+            /**
+             * @description Optional item-specific label override or value key
+             * @example Best Picture
+             */
+            value?: string;
+        };
         CatalogItemDetail: {
             /**
              * Format: date-time
@@ -2278,6 +2314,10 @@ export interface components {
             credits?: components["schemas"]["Marker"];
             /** @description Empty, never null */
             crew: components["schemas"]["CrewCredit"][];
+            /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+            custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
+            /** @description A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present */
+            custom_tags?: string[];
             /**
              * Format: uri-reference
              * @description Presigned, short-lived. Transparent disc art. Movies only
@@ -2310,6 +2350,8 @@ export interface components {
             episode_labels?: "air_date";
             /** Format: int64 */
             episode_number?: number;
+            /** @description The episode order an admin chose for this series; absent while it follows its library */
+            episode_order?: components["schemas"]["SeriesEpisodeOrder"];
             extras?: components["schemas"]["ItemExtraInfo"][];
             /**
              * Format: date
@@ -2329,8 +2371,6 @@ export interface components {
             is_specials?: boolean;
             /** @description On a continue-watching card: in_progress or next_up */
             item_source?: string;
-            /** @description Empty, never null */
-            keywords: string[];
             /**
              * Format: date
              * @description Calendar date, YYYY-MM-DD
@@ -2369,10 +2409,11 @@ export interface components {
              * @description The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise
              */
             play_season_number?: number;
+            /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap */
             playback_variants?: components["schemas"]["PlaybackVariant"][];
             /**
              * Format: double
-             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
              */
             position_seconds?: number;
             /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
@@ -2495,7 +2536,7 @@ export interface components {
             user_rating?: number;
             /** @description The viewer's flags; absent without a profile */
             user_state?: components["schemas"]["CatalogItemUserState"];
-            /** @description Empty, never null */
+            /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null */
             versions: components["schemas"]["FileVersion"][];
             /** @description Trailers and clips */
             videos?: components["schemas"]["ItemVideoInfo"][];
@@ -2692,7 +2733,7 @@ export interface components {
              * @enum {string}
              */
             match?: "all" | "any";
-            /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here */
+            /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
             name_prefix?: string;
             /** @enum {string} */
             order?: "asc" | "desc";
@@ -2781,6 +2822,10 @@ export interface components {
             facet_value_search?: boolean;
             /** @description listCatalogItemCollections answers the collections a title's page lists under "Also in" */
             item_collections?: boolean;
+            /** @description getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request */
+            items_batch?: boolean;
+            /** @description Rule groups in catalog queries, sections, and Smart collections accept keyword with is and is_not, which compare a title's keywords (metadata keywords and NFO tag values) whole and ignoring case */
+            keyword_rules?: boolean;
             /** @description queryCatalogLetters answers how many titles of a title-ordered query-source browse file under each letter and where each letter's first title sits, for an alphabetical jump bar */
             letter_index?: boolean;
             /**
@@ -2997,6 +3042,63 @@ export interface components {
             /** @example visible */
             visibility: string;
         };
+        CustomOverlayDefinition: {
+            /**
+             * @description Default hex accent color (#RRGGBB)
+             * @example #f5c518
+             */
+            default_accent?: string;
+            /** @description Whether profiles show this overlay unless they override it */
+            default_enabled: boolean;
+            /**
+             * @description Default card position
+             * @enum {string}
+             */
+            default_position: "top-left" | "bottom-left" | "bottom-right" | "left-edge" | "right-edge";
+            /** @description Short description shown in settings */
+            description?: string;
+            /**
+             * @description Stable overlay identifier (custom:<slug>)
+             * @example custom:imdb-top-250
+             */
+            id: string;
+            /** @description Uploaded overlay image ref drawn beside the label */
+            image?: string;
+            /**
+             * @description Default badge label when no item value or rank applies
+             * @example Top 250
+             */
+            label?: string;
+            /**
+             * @description How the displayed badge text is chosen
+             * @enum {string}
+             */
+            label_mode: "static" | "rank";
+            /**
+             * @description Display name shown in card overlay settings
+             * @example IMDb Top 250
+             */
+            name: string;
+            /**
+             * @description Overlay slug
+             * @example imdb-top-250
+             */
+            slug: string;
+            /**
+             * Format: int64
+             * @description Display order among custom overlays
+             */
+            sort_order: number;
+            /**
+             * @description How items receive this overlay
+             * @enum {string}
+             */
+            source: "items" | "collection";
+            /** @description Uploaded overlay image refs replacing the badge per value key */
+            value_images?: {
+                [key: string]: string;
+            };
+        };
         DegradationWarningV3: {
             code: string;
             message: string;
@@ -3006,6 +3108,8 @@ export interface components {
             audio_passthrough_codecs: string[];
             auth_header_refresh: boolean;
             containers: string[];
+            /** @description Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1. */
+            dv8_base_layer_compatibility_ids?: number[];
             enabled: boolean;
             failure_reason?: string;
             features: string[];
@@ -3065,6 +3169,11 @@ export interface components {
              * @example true
              */
             opened_signal: boolean;
+            /**
+             * @description Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin
+             * @example true
+             */
+            preapprove: boolean;
             /**
              * @description Pairing protocol versions this server speaks
              * @example [
@@ -3346,6 +3455,11 @@ export interface components {
             content_id: string;
             /** Format: int64 */
             episode_number: number;
+            /**
+             * Format: int64
+             * @description The last episode number this row plays when its video holds several episodes (a multi-episode file such as S01E02-E03). Absent for a single episode.
+             */
+            episode_number_end?: number;
             files?: components["schemas"]["EpisodeFile"][];
             imdb_id?: string;
             /** @description Localized fields whose text was machine-translated by AI; absent when none were */
@@ -3363,6 +3477,8 @@ export interface components {
             runtime: number;
             /** Format: int64 */
             season_number: number;
+            /** @description The later episodes this row's video also plays, in episode order. They are listed here instead of as rows of their own, and marking this row watched or unwatched marks them too. Absent for a single episode. */
+            spanned_episodes?: components["schemas"]["SpannedEpisode"][];
             /** @description Whether still_url is an episode still. False when series artwork is used as a fallback; absent when provenance is unavailable. */
             still_is_episode_still?: boolean;
             still_thumbhash?: string;
@@ -3487,7 +3603,7 @@ export interface components {
             duration: number;
             edition_key?: string;
             edition_raw?: string;
-            /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown */
+            /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown */
             effective_audio_language?: string;
             /** Format: int64 */
             effective_audio_track_index?: number;
@@ -3549,6 +3665,23 @@ export interface components {
             index?: number;
             mime_type: string;
             name: string;
+        };
+        HistoryRemovalTarget: {
+            /**
+             * @description A movie, ebook, series, season or episode
+             * @example episode:heat-s01e01
+             */
+            content_id: string;
+            /**
+             * @description item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series
+             * @example item
+             * @enum {string}
+             */
+            scope?: "item" | "show";
+        };
+        HistoryRemoveInputBody: {
+            /** @description Targets to hide from history */
+            targets: components["schemas"]["HistoryRemovalTarget"][];
         };
         HomeCapabilities: {
             /** @description Whether the current principal may use the capability */
@@ -3884,6 +4017,8 @@ export interface components {
             hdr_types?: components["schemas"]["HDRCapabilitiesV3"];
         };
         OverlayConfig: {
+            /** @description Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty */
+            custom_overlays?: components["schemas"]["CustomOverlayDefinition"][];
             /**
              * @description Administrator-chosen overlay defaults document; absent when none is set
              * @example {"badges":true}
@@ -4063,6 +4198,11 @@ export interface components {
             /** @description The best recent playback throughput on this connection, a lower bound on its speed. A Test speed result clears it. */
             playback_sample?: components["schemas"]["PlaybackSample"];
             probe?: components["schemas"]["PlaybackProbe"];
+            /**
+             * Format: date-time
+             * @description With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.
+             */
+            retest_after?: string;
         };
         PlaybackControlSocketTicket: {
             /**
@@ -4345,8 +4485,12 @@ export interface components {
         PlaybackStartBody: {
             /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
             allow_alternate_versions?: boolean;
+            /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
             audio_track_id?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.
+             */
             audio_track_index?: number;
             /** Format: int64 */
             bandwidth_cap_kbps?: number;
@@ -4402,9 +4546,15 @@ export interface components {
             /** Format: double */
             start_position?: number;
             subtitle_fidelity_preference: string;
+            /** @description Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries. */
             subtitle_track_id?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
+             */
             subtitle_track_index?: number;
+            /** @description Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release. */
+            watch_party_preparation?: components["schemas"]["WatchPartyPreparationV3"];
         };
         PlaybackStopBody: {
             /**
@@ -4425,7 +4575,7 @@ export interface components {
         };
         PlaybackVariant: {
             /**
-             * @description Opaque identifier
+             * @description Recommended file_id for this variant (its first part's default_file_id)
              * @example 1
              */
             default_file_id?: string;
@@ -4433,7 +4583,7 @@ export interface components {
             edition_raw?: string;
             /** Format: int64 */
             part_count: number;
-            /** @description Empty, never null */
+            /** @description Ordered by part_index; empty, never null */
             parts: components["schemas"]["PlaybackVariantPart"][];
             presentation_group_key?: string;
             presentation_kind?: string;
@@ -4446,7 +4596,7 @@ export interface components {
         };
         PlaybackVariantPart: {
             /**
-             * @description Opaque identifier
+             * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
              * @example 1
              */
             default_file_id?: string;
@@ -4454,7 +4604,7 @@ export interface components {
             part_index: number;
             /** Format: int64 */
             total_duration?: number;
-            /** @description Empty, never null */
+            /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
             versions: components["schemas"]["FileVersion"][];
         };
         PollDeviceLoginInputBody: {
@@ -4483,6 +4633,11 @@ export interface components {
              * @example urn:silo:request:000000000000000000000003
              */
             instance: string;
+            /**
+             * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
+             * @enum {string}
+             */
+            reason?: "admin" | "no_progress";
             /**
              * Format: int64
              * @description HTTP status code, equal to the response status
@@ -4537,7 +4692,7 @@ export interface components {
             auto_skip_recap: boolean;
             /**
              * @description Avatar reference; empty when none
-             * @example preset:fox
+             * @example preset:farm-cow
              */
             avatar: string;
             /**
@@ -4548,7 +4703,7 @@ export interface components {
             /**
              * Format: uri-reference
              * @description Where to fetch the avatar; absent when there is none to fetch
-             * @example /avatars/presets/fox.png
+             * @example /profile-avatars/farm-cow.png
              */
             avatar_url?: string;
             /**
@@ -4557,6 +4712,13 @@ export interface components {
              * @example 2026-01-02T03:04:05.000Z
              */
             created_at: string;
+            /**
+             * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none
+             * @example [
+             *       "gore"
+             *     ]
+             */
+            excluded_tags: string[];
             /** @example false */
             has_pin: boolean;
             /**
@@ -4572,7 +4734,7 @@ export interface components {
              */
             is_primary: boolean;
             /**
-             * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits
+             * @description Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty plays each item's original language too
              * @example en
              */
             language: string;
@@ -4632,6 +4794,12 @@ export interface components {
              */
             subtitle_mode: string;
             /**
+             * Format: uuid
+             * @description The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses, so apps can line up one person's profiles across servers. null when the profile has none
+             * @example 0f8fad5b-d9cb-469f-a165-70867728950e
+             */
+            sync_id: string | null;
+            /**
              * Format: date-time
              * @description RFC 3339 instant in UTC with millisecond precision
              * @example 2026-01-02T03:04:05.000Z
@@ -4644,6 +4812,16 @@ export interface components {
              * @example true
              */
             avatar_upload_enabled: boolean;
+            /**
+             * @description Whether profiles accept excluded_tags and the server enforces it
+             * @example true
+             */
+            excluded_tags_supported: boolean;
+            /**
+             * @description Whether profile writes accept the bundled preset:farm- avatar references
+             * @example true
+             */
+            farm_avatars_supported: boolean;
             /** @description The page's items; empty, never null */
             items: components["schemas"]["Profile"][];
             /**
@@ -4689,13 +4867,20 @@ export interface components {
             auto_skip_recap?: boolean;
             /**
              * @description Preset avatar reference
-             * @example preset:fox
+             * @example preset:farm-cow
              */
             avatar?: string;
+            /**
+             * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+             * @example [
+             *       "gore"
+             *     ]
+             */
+            excluded_tags?: string[];
             /** @example false */
             is_child?: boolean;
             /**
-             * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits
+             * @description Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty plays each item's original language too
              * @example en
              */
             language?: string;
@@ -4752,17 +4937,17 @@ export interface components {
              */
             require_advisory_age?: boolean;
             /**
-             * @description Defaults to true when omitted
+             * @description Omit to use the new profile default, initially true.
              * @example true
              */
             show_forced_subtitles?: boolean;
             /**
-             * @description Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits
+             * @description Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.
              * @example en
              */
             subtitle_language?: string;
             /**
-             * @description Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only
+             * @description Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.
              * @example auto
              */
             subtitle_mode?: string;
@@ -4795,6 +4980,11 @@ export interface components {
         ProgressCapabilities: {
             /** @description Whether the current principal may use the capability */
             allowed: boolean;
+            /**
+             * @description Whether patchWatched (PATCH /api/v2/watched) is served to atomically mark up to 100 targets watched and/or unwatched in one request
+             * @example true
+             */
+            batch_watched?: boolean;
             /**
              * @description Whether clearResumePosition is served: it clears a movie or episode's resume position and keeps its watched state and watch history
              * @example true
@@ -4929,6 +5119,12 @@ export interface components {
              */
             access_token: string;
             /**
+             * Format: date-time
+             * @description When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant
+             * @example 2026-03-14T09:26:53.589793Z
+             */
+            account_created_at?: string;
+            /**
              * Format: int64
              * @description Access token lifetime in seconds
              * @example 3600
@@ -4999,6 +5195,11 @@ export interface components {
             item_limit: number;
             /** @description Empty, never null */
             items: components["schemas"]["CatalogItem"][];
+            /**
+             * @description The one library the section's filter names, when the viewer can open it. Absent when the filter names no library, several, or one outside the viewer's access. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md
+             * @example 1
+             */
+            library_id?: string;
             /** @example recently_added */
             section_type: string;
             /** @example Recently Added */
@@ -5073,6 +5274,38 @@ export interface components {
         SelectedTracksV3: {
             audio?: components["schemas"]["TrackIdentityV3"];
             subtitle?: components["schemas"]["TrackIdentityV3"];
+        };
+        SeriesEpisodeOrder: {
+            /**
+             * @description Arranged seasons place an episode elsewhere than the provider's default order does; false for seasons that were only renamed or described
+             * @example false
+             */
+            custom_arrangement: boolean;
+            /**
+             * @description tvdb or tmdb when the files are named in that provider's default order rather than the series provider's; order when they are named in the chosen order_id itself; empty otherwise. Treat an unknown value as empty
+             * @example
+             */
+            file_order: string;
+            /**
+             * @description seasons, absolute or custom; treat an unknown value as seasons
+             * @example seasons
+             */
+            layout: string;
+            /**
+             * @description The provider's order; empty is its default
+             * @example dvd
+             */
+            order_id: string;
+            /**
+             * @description The order's name as the provider gave it; empty for the default order
+             * @example DVD Order
+             */
+            order_name: string;
+            /**
+             * @description tvdb or tmdb; empty follows the library's provider
+             * @example tvdb
+             */
+            provider: string;
         };
         ServerIdentity: {
             /**
@@ -5205,7 +5438,7 @@ export interface components {
              */
             client_families: string[];
             /**
-             * @description Entity tag of the public manifest getSettingsContract serves
+             * @description Entity tag of the public manifest, strong spelling. getSettingsContract sends the same tag weak (W/"a1b2c3" for "a1b2c3"), and an If-None-Match naming either form matches, because that comparison is weak
              * @example "a1b2c3"
              */
             contract_etag: string;
@@ -5246,6 +5479,16 @@ export interface components {
              * @example true
              */
             supports_batched_effective: boolean;
+            /**
+             * @description Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction
+             * @example true
+             */
+            supports_batched_writes?: boolean;
+            /**
+             * @description Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false
+             * @example true
+             */
+            supports_custom_overlays?: boolean;
             /**
              * @description Whether updateDevice can give a device a custom name, which listDevices returns as custom_name
              * @example true
@@ -5328,6 +5571,16 @@ export interface components {
         SkipShuffleItemRequest: {
             /** @description The content ID of the next item to skip. The shuffle picks another only while this item is still next, so a retry after a lost response changes nothing */
             next_content_id: string;
+        };
+        SpannedEpisode: {
+            /** @example episode:severance-s01e03 */
+            content_id: string;
+            /** Format: int64 */
+            episode_number: number;
+            /** @description Localized fields of this episode whose text was machine-translated by AI; absent when none were */
+            machine_translated_fields?: "overview"[];
+            overview?: string;
+            title: string;
         };
         StartDeviceLoginInputBody: {
             /**
@@ -5837,6 +6090,12 @@ export interface components {
              */
             access_token: string;
             /**
+             * Format: date-time
+             * @description When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant
+             * @example 2026-03-14T09:26:53.589793Z
+             */
+            account_created_at?: string;
+            /**
              * Format: int64
              * @description Access token lifetime in seconds
              * @example 3600
@@ -6079,7 +6338,7 @@ export interface components {
             episode_number?: number;
             intro?: components["schemas"]["WatchMarker"];
             overview?: string;
-            /** @description Logical watch choices, each spanning one or more ordered parts */
+            /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition */
             playback_variants?: components["schemas"]["WatchPlaybackVariant"][];
             poster_thumbhash?: string;
             /**
@@ -6105,7 +6364,7 @@ export interface components {
             type: string;
             /** @description The acting profile's progress; absent without a profile or progress */
             user_data?: components["schemas"]["WatchUserData"];
-            /** @description Every playable file of the item; empty, never null */
+            /** @description Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null */
             versions: components["schemas"]["WatchFileVersion"][];
             /**
              * Format: int64
@@ -6141,7 +6400,7 @@ export interface components {
             duration_seconds: number;
             edition_key?: string;
             edition_raw?: string;
-            /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown */
+            /** @description Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown */
             effective_audio_language?: string;
             /** Format: int64 */
             effective_audio_track_index?: number;
@@ -6200,9 +6459,13 @@ export interface components {
              */
             start_seconds: number;
         };
+        WatchPartyPreparationV3: {
+            room_id: string;
+            transition_id: string;
+        };
         WatchPlaybackVariant: {
             /**
-             * @description Opaque identifier
+             * @description Recommended file_id for this variant (its first part's default_file_id)
              * @example 1
              */
             default_file_id?: string;
@@ -6210,7 +6473,7 @@ export interface components {
             edition_raw?: string;
             /** Format: int64 */
             part_count: number;
-            /** @description Ordered; empty, never null */
+            /** @description Ordered by part_index; empty, never null */
             parts: components["schemas"]["WatchPlaybackVariantPart"][];
             presentation_group_key?: string;
             presentation_kind?: string;
@@ -6220,7 +6483,7 @@ export interface components {
         };
         WatchPlaybackVariantPart: {
             /**
-             * @description Opaque identifier
+             * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
              * @example 1
              */
             default_file_id?: string;
@@ -6228,7 +6491,7 @@ export interface components {
             part_index: number;
             /** Format: int64 */
             total_duration_seconds?: number;
-            /** @description Empty, never null */
+            /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
             versions: components["schemas"]["WatchFileVersion"][];
         };
         WatchRollup: {
@@ -6997,7 +7260,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7008,7 +7271,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7035,7 +7298,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7714,7 +7977,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7725,7 +7988,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7779,7 +8042,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7842,7 +8105,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7853,7 +8116,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7907,7 +8170,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -7970,7 +8233,7 @@ export interface operations {
                 person_id?: string;
                 /** @description Search text */
                 q?: string;
-                /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here */
+                /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
                 name_prefix?: string;
                 /** @description How the filters combine; default all */
                 match?: "all" | "any";
@@ -9636,7 +9899,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -9647,7 +9910,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -9701,7 +9964,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10015,7 +10278,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10026,7 +10289,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10080,7 +10343,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10330,6 +10593,136 @@ export interface operations {
             };
         };
     };
+    removeHistoryEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryRemoveInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHomeCapabilities: {
         parameters: {
             query?: never;
@@ -10347,7 +10740,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10358,7 +10751,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10412,7 +10805,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10548,6 +10941,110 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undismissHomeItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The home surface the item is hidden from */
+                surface: "continue_watching" | "next_up";
+                /** @description Content identifier of the card */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10851,7 +11348,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10862,7 +11359,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -10916,7 +11413,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -11637,6 +12134,8 @@ export interface operations {
             header?: {
                 /** @description The client's stable device identifier. A device the server holds a direct enrollment for names itself here so the probe is measured, and receipted, on the path its media takes. Optional. */
                 "X-Silo-Device-Id"?: string;
+                /** @description With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot. */
+                "Silo-Probe-Group"?: string;
             };
             path?: never;
             cookie?: never;
@@ -11650,6 +12149,8 @@ export interface operations {
                     "Content-Length"?: number;
                     /** @description Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result. */
                     "Silo-Connection-Receipt"?: string;
+                    /** @description supported for a single download, or the group UUID for an accepted parallel download. */
+                    "Silo-Probe-Group"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11869,7 +12370,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -11880,7 +12381,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -11934,7 +12435,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -13657,7 +14158,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -13668,7 +14169,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -13722,7 +14223,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -14226,7 +14727,11 @@ export interface operations {
     getSettingsContract: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+                "If-Match"?: string;
+                "If-None-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14237,6 +14742,7 @@ export interface operations {
                 headers: {
                     "Cache-Control"?: string;
                     "Content-Type"?: string;
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -14245,6 +14751,15 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description The representation named by If-None-Match is current; no body. */
+            304: {
+                headers: {
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -14285,6 +14800,17 @@ export interface operations {
             /** @description Not Acceptable */
             406: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14346,7 +14872,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -14357,7 +14883,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -14411,7 +14937,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -15252,7 +15778,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -15263,7 +15789,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -15317,7 +15843,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16393,7 +16919,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16404,7 +16930,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16458,7 +16984,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16945,7 +17471,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16956,7 +17482,7 @@ export interface operations {
             /** @description The representation named by If-None-Match is current; no body. */
             304: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -16983,7 +17509,7 @@ export interface operations {
             /** @description Precondition Failed */
             412: {
                 headers: {
-                    /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+                    /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
                     ETag?: string;
                     [name: string]: unknown;
                 };

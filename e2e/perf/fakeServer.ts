@@ -235,7 +235,6 @@ export async function startPerfServer(): Promise<{ origin: string; close: () => 
               cast: [],
               crew: [],
               genres: [],
-              keywords: [],
               ratings: [],
               status: 'matched',
               subtitles: [],

@@ -632,7 +632,6 @@ export async function startFakeSilo(
       // The detail pages: a movie that is half way through, and a series with two seasons.
       const baseItem = {
         genres: [],
-        keywords: [],
         status: 'matched',
         cast: [],
         crew: [],

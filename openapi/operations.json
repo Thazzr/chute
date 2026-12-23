@@ -27,6 +27,8 @@
   { "path": "/api/v2/home/capabilities", "method": "get" },
   { "path": "/api/v2/home/sections/{id}/items", "method": "get" },
   { "path": "/api/v2/home/dismissals/{surface}/{item_id}", "method": "put" },
+  { "path": "/api/v2/home/dismissals/{surface}/{item_id}", "method": "delete" },
+  { "path": "/api/v2/history/remove", "method": "post" },
   { "path": "/api/v2/theme/branding", "method": "get" },
   { "path": "/api/v2/theme/capabilities", "method": "get" },
   { "path": "/api/v2/catalog/series/{id}/seasons", "method": "get" },

@@ -63,7 +63,6 @@ export function itemDetail(
     content_id: 'm1',
     crew: [],
     genres: ['Drama', 'Mystery', 'Thriller', 'Comedy'],
-    keywords: [],
     ratings: [],
     status: 'matched',
     subtitles: [],

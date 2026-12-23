@@ -204,7 +204,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference",
+            "description": "Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies",
             "examples": [
               "en"
             ],
@@ -263,7 +263,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference",
+            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies",
             "examples": [
               "en"
             ],
@@ -622,7 +622,7 @@
             "type": "string"
           },
           "mode": {
-            "description": "How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network). Clients ignore modes they do not know",
+            "description": "How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network, and never to a browser request from a page on another origin). Clients ignore modes they do not know",
             "examples": [
               "credentials"
             ],
@@ -1384,6 +1384,13 @@
             ],
             "type": "string"
           },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
+          },
           "duration_seconds": {
             "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
             "format": "double",
@@ -1420,13 +1427,6 @@
           "item_source": {
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
-          },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
@@ -1486,7 +1486,7 @@
             "type": "string"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -1663,7 +1663,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -1695,6 +1694,37 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CatalogItemCustomOverlay": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Custom overlay identifier (custom:<slug>)",
+            "examples": [
+              "custom:imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "rank": {
+            "description": "Optional 1-based rank for ranked rule, collection, or explicit overlays",
+            "examples": [
+              14
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "description": "Optional item-specific label override or value key",
+            "examples": [
+              "Best Picture"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -1835,6 +1865,20 @@
             },
             "type": "array"
           },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
+          },
+          "custom_tags": {
+            "description": "A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "disc_url": {
             "description": "Presigned, short-lived. Transparent disc art. Movies only",
             "format": "uri-reference",
@@ -1894,6 +1938,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "episode_order": {
+            "$ref": "#/components/schemas/SeriesEpisodeOrder",
+            "description": "The episode order an admin chose for this series; absent while it follows its library"
+          },
           "extras": {
             "items": {
               "$ref": "#/components/schemas/ItemExtraInfo"
@@ -1935,13 +1983,6 @@
           "item_source": {
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
-          },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
@@ -2020,13 +2061,14 @@
             "type": "integer"
           },
           "playback_variants": {
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariant"
             },
             "type": "array"
           },
           "position_seconds": {
-            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
             "format": "double",
             "type": "number"
           },
@@ -2235,7 +2277,7 @@
             "description": "The viewer's flags; absent without a profile"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -2280,7 +2322,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -2679,7 +2720,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "type": "string"
           },
           "order": {
@@ -2889,6 +2930,14 @@
           },
           "item_collections": {
             "description": "listCatalogItemCollections answers the collections a title's page lists under \"Also in\"",
+            "type": "boolean"
+          },
+          "items_batch": {
+            "description": "getCatalogItemsBatch (POST /api/v2/catalog/items/batch) fetches up to 100 catalog cards by content identifier in one request",
+            "type": "boolean"
+          },
+          "keyword_rules": {
+            "description": "Rule groups in catalog queries, sections, and Smart collections accept keyword with is and is_not, which compare a title's keywords (metadata keywords and NFO tag values) whole and ignoring case",
             "type": "boolean"
           },
           "letter_index": {
@@ -3447,6 +3496,108 @@
         ],
         "type": "object"
       },
+      "CustomOverlayDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "default_accent": {
+            "description": "Default hex accent color (#RRGGBB)",
+            "examples": [
+              "#f5c518"
+            ],
+            "type": "string"
+          },
+          "default_enabled": {
+            "description": "Whether profiles show this overlay unless they override it",
+            "type": "boolean"
+          },
+          "default_position": {
+            "description": "Default card position",
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "description": "Short description shown in settings",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable overlay identifier (custom:<slug>)",
+            "examples": [
+              "custom:imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "description": "Uploaded overlay image ref drawn beside the label",
+            "type": "string"
+          },
+          "label": {
+            "description": "Default badge label when no item value or rank applies",
+            "examples": [
+              "Top 250"
+            ],
+            "type": "string"
+          },
+          "label_mode": {
+            "description": "How the displayed badge text is chosen",
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name shown in card overlay settings",
+            "examples": [
+              "IMDb Top 250"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "description": "Overlay slug",
+            "examples": [
+              "imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Display order among custom overlays",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "How items receive this overlay",
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Uploaded overlay image refs replacing the badge per value key",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "source",
+          "label_mode",
+          "default_enabled",
+          "default_position",
+          "sort_order"
+        ],
+        "type": "object"
+      },
       "DegradationWarningV3": {
         "additionalProperties": false,
         "properties": {
@@ -3485,6 +3636,17 @@
             "items": {
               "type": "string"
             },
+            "type": "array"
+          },
+          "dv8_base_layer_compatibility_ids": {
+            "description": "Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1.",
+            "items": {
+              "format": "int64",
+              "maximum": 15,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
             "type": "array"
           },
           "enabled": {
@@ -3666,6 +3828,13 @@
             ],
             "type": "boolean"
           },
+          "preapprove": {
+            "description": "Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "protocol_versions": {
             "description": "Pairing protocol versions this server speaks",
             "examples": [
@@ -3715,6 +3884,7 @@
           "cancel",
           "opened_signal",
           "session_binding",
+          "preapprove",
           "revision",
           "state"
         ],
@@ -4215,6 +4385,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "episode_number_end": {
+            "description": "The last episode number this row plays when its video holds several episodes (a multi-episode file such as S01E02-E03). Absent for a single episode.",
+            "format": "int64",
+            "type": "integer"
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/EpisodeFile"
@@ -4259,6 +4434,13 @@
           "season_number": {
             "format": "int64",
             "type": "integer"
+          },
+          "spanned_episodes": {
+            "description": "The later episodes this row's video also plays, in episode order. They are listed here instead of as rows of their own, and marking this row watched or unwatched marks them too. Absent for a single episode.",
+            "items": {
+              "$ref": "#/components/schemas/SpannedEpisode"
+            },
+            "type": "array"
           },
           "still_is_episode_still": {
             "description": "Whether still_url is an episode still. False when series artwork is used as a fallback; absent when provenance is unavailable.",
@@ -4525,7 +4707,7 @@
             "type": "string"
           },
           "effective_audio_language": {
-            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown",
+            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown",
             "type": "string"
           },
           "effective_audio_track_index": {
@@ -4697,6 +4879,51 @@
           "name",
           "format",
           "mime_type"
+        ],
+        "type": "object"
+      },
+      "HistoryRemovalTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "A movie, ebook, series, season or episode",
+            "examples": [
+              "episode:heat-s01e01"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "description": "item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series",
+            "enum": [
+              "item",
+              "show"
+            ],
+            "examples": [
+              "item"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "type": "object"
+      },
+      "HistoryRemoveInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "description": "Targets to hide from history",
+            "items": {
+              "$ref": "#/components/schemas/HistoryRemovalTarget"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
         ],
         "type": "object"
       },
@@ -5539,6 +5766,13 @@
       "OverlayConfig": {
         "additionalProperties": false,
         "properties": {
+          "custom_overlays": {
+            "description": "Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty",
+            "items": {
+              "$ref": "#/components/schemas/CustomOverlayDefinition"
+            },
+            "type": "array"
+          },
           "defaults": {
             "description": "Administrator-chosen overlay defaults document; absent when none is set",
             "examples": [
@@ -5924,6 +6158,13 @@
           },
           "probe": {
             "$ref": "#/components/schemas/PlaybackProbe"
+          },
+          "retest_after": {
+            "description": "With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first.",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
           }
         },
         "required": [
@@ -6709,9 +6950,11 @@
             "type": "boolean"
           },
           "audio_track_id": {
+            "description": "Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.",
             "type": "string"
           },
           "audio_track_index": {
+            "description": "Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.",
             "format": "int64",
             "type": "integer"
           },
@@ -6820,11 +7063,17 @@
             "type": "string"
           },
           "subtitle_track_id": {
+            "description": "Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries.",
             "type": "string"
           },
           "subtitle_track_index": {
+            "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
+          },
+          "watch_party_preparation": {
+            "$ref": "#/components/schemas/WatchPartyPreparationV3",
+            "description": "Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release."
           }
         },
         "required": [
@@ -6884,7 +7133,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -6902,7 +7151,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariantPart"
             },
@@ -6934,7 +7183,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -6950,7 +7199,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -7011,6 +7260,14 @@
               "urn:silo:request:000000000000000000000003"
             ],
             "format": "uri",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.",
+            "enum": [
+              "admin",
+              "no_progress"
+            ],
             "type": "string"
           },
           "status": {
@@ -7126,7 +7383,7 @@
           "avatar": {
             "description": "Avatar reference; empty when none",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
           },
@@ -7144,7 +7401,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/avatars/presets/fox.png"
+              "/profile-avatars/farm-cow.png"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -7158,6 +7415,18 @@
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
+          },
+          "excluded_tags": {
+            "description": "Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none",
+            "examples": [
+              [
+                "gore"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "has_pin": {
             "examples": [
@@ -7187,7 +7456,7 @@
             "type": "boolean"
           },
           "language": {
-            "description": "Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits",
+            "description": "Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty plays each item's original language too",
             "examples": [
               "en"
             ],
@@ -7284,6 +7553,17 @@
             ],
             "type": "string"
           },
+          "sync_id": {
+            "description": "The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses, so apps can line up one person's profiles across servers. null when the profile has none",
+            "examples": [
+              "0f8fad5b-d9cb-469f-a165-70867728950e"
+            ],
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "examples": [
@@ -7297,6 +7577,7 @@
         },
         "required": [
           "id",
+          "sync_id",
           "name",
           "has_pin",
           "is_child",
@@ -7305,6 +7586,7 @@
           "max_advisory_age",
           "require_advisory_age",
           "requests_allowed",
+          "excluded_tags",
           "quality_preference",
           "language",
           "preferred_metadata_language",
@@ -7330,6 +7612,20 @@
         "properties": {
           "avatar_upload_enabled": {
             "description": "Whether this server accepts avatar uploads (an avatar store is configured)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "excluded_tags_supported": {
+            "description": "Whether profiles accept excluded_tags and the server enforces it",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "farm_avatars_supported": {
+            "description": "Whether profile writes accept the bundled preset:farm- avatar references",
             "examples": [
               true
             ],
@@ -7382,6 +7678,8 @@
           "max_advisory_age_supported",
           "require_advisory_age_supported",
           "requests_allowed_supported",
+          "excluded_tags_supported",
+          "farm_avatars_supported",
           "items"
         ],
         "type": "object"
@@ -7434,9 +7732,22 @@
           "avatar": {
             "description": "Preset avatar reference",
             "examples": [
-              "preset:fox"
+              "preset:farm-cow"
             ],
             "type": "string"
+          },
+          "excluded_tags": {
+            "description": "Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none",
+            "examples": [
+              [
+                "gore"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
           },
           "is_child": {
             "examples": [
@@ -7445,7 +7756,7 @@
             "type": "boolean"
           },
           "language": {
-            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits",
+            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty plays each item's original language too",
             "examples": [
               "en"
             ],
@@ -7536,14 +7847,14 @@
             "type": "boolean"
           },
           "show_forced_subtitles": {
-            "description": "Defaults to true when omitted",
+            "description": "Omit to use the new profile default, initially true.",
             "examples": [
               true
             ],
             "type": "boolean"
           },
           "subtitle_language": {
-            "description": "Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits",
+            "description": "Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.",
             "examples": [
               "en"
             ],
@@ -7551,7 +7862,7 @@
             "type": "string"
           },
           "subtitle_mode": {
-            "description": "Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only",
+            "description": "Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.",
             "examples": [
               "auto"
             ],
@@ -7624,6 +7935,13 @@
         "properties": {
           "allowed": {
             "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "batch_watched": {
+            "description": "Whether patchWatched (PATCH /api/v2/watched) is served to atomically mark up to 100 targets watched and/or unwatched in one request",
+            "examples": [
+              true
+            ],
             "type": "boolean"
           },
           "clear_resume_position": {
@@ -7945,6 +8263,14 @@
             ],
             "type": "string"
           },
+          "account_created_at": {
+            "description": "When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant",
+            "examples": [
+              "2026-03-14T09:26:53.589793Z"
+            ],
+            "format": "date-time",
+            "type": "string"
+          },
           "expires_in": {
             "description": "Access token lifetime in seconds",
             "examples": [
@@ -8115,6 +8441,14 @@
             },
             "type": "array"
           },
+          "library_id": {
+            "description": "The one library the section's filter names, when the viewer can open it. Absent when the filter names no library, several, or one outside the viewer's access. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
           "section_type": {
             "examples": [
               "recently_added"
@@ -8274,6 +8608,62 @@
             "$ref": "#/components/schemas/TrackIdentityV3"
           }
         },
+        "type": "object"
+      },
+      "SeriesEpisodeOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_arrangement": {
+            "description": "Arranged seasons place an episode elsewhere than the provider's default order does; false for seasons that were only renamed or described",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "file_order": {
+            "description": "tvdb or tmdb when the files are named in that provider's default order rather than the series provider's; order when they are named in the chosen order_id itself; empty otherwise. Treat an unknown value as empty",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "layout": {
+            "description": "seasons, absolute or custom; treat an unknown value as seasons",
+            "examples": [
+              "seasons"
+            ],
+            "type": "string"
+          },
+          "order_id": {
+            "description": "The provider's order; empty is its default",
+            "examples": [
+              "dvd"
+            ],
+            "type": "string"
+          },
+          "order_name": {
+            "description": "The order's name as the provider gave it; empty for the default order",
+            "examples": [
+              "DVD Order"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "description": "tvdb or tmdb; empty follows the library's provider",
+            "examples": [
+              "tvdb"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "order_id",
+          "order_name",
+          "layout",
+          "file_order",
+          "custom_arrangement"
+        ],
         "type": "object"
       },
       "ServerIdentity": {
@@ -8513,7 +8903,7 @@
             "type": "array"
           },
           "contract_etag": {
-            "description": "Entity tag of the public manifest getSettingsContract serves",
+            "description": "Entity tag of the public manifest, strong spelling. getSettingsContract sends the same tag weak (W/\"a1b2c3\" for \"a1b2c3\"), and an If-None-Match naming either form matches, because that comparison is weak",
             "examples": [
               "\"a1b2c3\""
             ],
@@ -8571,6 +8961,20 @@
           },
           "supports_batched_effective": {
             "description": "Whether the effective resolver accepts a batch of keys",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "supports_batched_writes": {
+            "description": "Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "supports_custom_overlays": {
+            "description": "Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false",
             "examples": [
               true
             ],
@@ -8786,6 +9190,43 @@
         },
         "required": [
           "next_content_id"
+        ],
+        "type": "object"
+      },
+      "SpannedEpisode": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "examples": [
+              "episode:severance-s01e03"
+            ],
+            "type": "string"
+          },
+          "episode_number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "machine_translated_fields": {
+            "description": "Localized fields of this episode whose text was machine-translated by AI; absent when none were",
+            "items": {
+              "enum": [
+                "overview"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_id",
+          "episode_number",
+          "title"
         ],
         "type": "object"
       },
@@ -10020,6 +10461,14 @@
             ],
             "type": "string"
           },
+          "account_created_at": {
+            "description": "When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant",
+            "examples": [
+              "2026-03-14T09:26:53.589793Z"
+            ],
+            "format": "date-time",
+            "type": "string"
+          },
           "expires_in": {
             "description": "Access token lifetime in seconds",
             "examples": [
@@ -10674,7 +11123,7 @@
             "type": "string"
           },
           "playback_variants": {
-            "description": "Logical watch choices, each spanning one or more ordered parts",
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariant"
             },
@@ -10730,7 +11179,7 @@
             "description": "The acting profile's progress; absent without a profile or progress"
           },
           "versions": {
-            "description": "Every playable file of the item; empty, never null",
+            "description": "Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -10818,7 +11267,7 @@
             "type": "string"
           },
           "effective_audio_language": {
-            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown",
+            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown",
             "type": "string"
           },
           "effective_audio_track_index": {
@@ -10972,11 +11421,31 @@
         ],
         "type": "object"
       },
+      "WatchPartyPreparationV3": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "transition_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "transition_id"
+        ],
+        "type": "object"
+      },
       "WatchPlaybackVariant": {
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -10994,7 +11463,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Ordered; empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariantPart"
             },
@@ -11025,7 +11494,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -11041,7 +11510,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -11630,6 +12099,12 @@
           "account"
         ],
         "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "who it is, built by accountForSession: for such a session the email is empty and permissions cover only operations open to this session",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -11758,6 +12233,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a player's own state for the profile it acts as",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -11891,6 +12372,12 @@
           "preferences"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       },
       "put": {
@@ -12057,6 +12544,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a player's own state for the profile it acts as",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -12232,7 +12725,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -12243,7 +12736,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -12281,7 +12774,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -12319,7 +12812,7 @@
     },
     "/api/v2/auth/device/poll": {
       "post": {
-        "description": "A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged.",
+        "description": "A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged. A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied.",
         "operationId": "pollDeviceLogin",
         "parameters": [
           {
@@ -12916,6 +13409,12 @@
           "auth"
         ],
         "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "its own session and its own key",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -13154,7 +13653,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13165,7 +13664,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13233,7 +13732,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13290,8 +13789,17 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "translateCatalogItemDescription"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -13332,7 +13840,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13343,7 +13851,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13411,7 +13919,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -13468,8 +13976,17 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "refreshCatalogItemTrailers"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -13576,12 +14093,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
               "type": "string"
             }
           },
@@ -14001,6 +14518,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -14165,6 +14688,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -14413,6 +14942,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -14657,6 +15192,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -14953,6 +15494,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -15226,6 +15773,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -15472,6 +16025,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -15656,6 +16215,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "starting playback and playing its own streams",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -15840,6 +16405,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: writes shared catalog data",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "coalescing",
         "x-silo-service-backed": true
       }
@@ -16009,6 +16580,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -16175,6 +16752,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -16320,6 +16903,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog; reading a person can queue that person's metadata refresh when one is due",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -16589,6 +17178,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -16630,7 +17225,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -16641,7 +17236,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -16709,7 +17304,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -16776,8 +17371,18 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "queryCatalogItems",
+          "listCatalogItems"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -17035,6 +17640,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -17296,6 +17907,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -17336,7 +17953,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17347,7 +17964,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17415,7 +18032,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17472,8 +18089,17 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "createThemeSongPlayback"
+        ],
         "x-silo-class": "profile_scoped",
-        "x-silo-conditional": true
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        }
       }
     },
     "/api/v2/favorites/{item_id}": {
@@ -17600,6 +18226,12 @@
           "favorites"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -17726,7 +18358,171 @@
           "favorites"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/history/remove": {
+      "post": {
+        "operationId": "removeHistoryEntries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryRemoveInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs.",
+        "tags": [
+          "history"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
     },
@@ -17767,7 +18563,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17778,7 +18574,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17846,7 +18642,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17903,12 +18699,171 @@
         "tags": [
           "home"
         ],
+        "x-silo-capability-for": [
+          "listHomeSections",
+          "getHomeLayout"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
     "/api/v2/home/dismissals/{surface}/{item_id}": {
+      "delete": {
+        "operationId": "undismissHomeItem",
+        "parameters": [
+          {
+            "description": "The home surface the item is hidden from",
+            "in": "path",
+            "name": "surface",
+            "required": true,
+            "schema": {
+              "description": "The home surface the item is hidden from",
+              "enum": [
+                "continue_watching",
+                "next_up"
+              ],
+              "examples": [
+                "continue_watching"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Content identifier of the card",
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "description": "Content identifier of the card",
+              "examples": [
+                "movie:heat-1995"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Show a dismissed card again; an item that was not dismissed is left as is. For an episode or series this undrops the show.",
+        "tags": [
+          "home"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
       "put": {
         "operationId": "dismissHomeItem",
         "parameters": [
@@ -18089,6 +19044,12 @@
           "home"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -18337,6 +19298,12 @@
           "home"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading home",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -18598,6 +19565,12 @@
           "home"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading home",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -18638,7 +19611,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -18649,7 +19622,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -18717,7 +19690,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -18775,7 +19748,13 @@
           "images"
         ],
         "x-silo-class": "profile_scoped",
-        "x-silo-conditional": true
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        }
       }
     },
     "/api/v2/library/{id}/collections": {
@@ -18909,6 +19888,12 @@
           "libraries"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading libraries",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -19082,6 +20067,12 @@
           "libraries"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading libraries",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -19343,6 +20334,12 @@
           "libraries"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading libraries",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -19602,6 +20599,12 @@
           "libraries"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading libraries",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -19729,6 +20732,12 @@
           "not-interested"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -19855,6 +20864,12 @@
           "not-interested"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -19903,6 +20918,15 @@
               "maxLength": 128,
               "type": "string"
             }
+          },
+          {
+            "description": "With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot.",
+            "in": "header",
+            "name": "Silo-Probe-Group",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19931,6 +20955,12 @@
               },
               "Silo-Connection-Receipt": {
                 "description": "Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Silo-Probe-Group": {
+                "description": "supported for a single download, or the group UUID for an accepted parallel download.",
                 "schema": {
                   "type": "string"
                 }
@@ -20018,6 +21048,12 @@
           "playback"
         ],
         "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "starting playback and playing its own streams",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-raw-protocol": "bandwidth-probe",
         "x-silo-raw-reason": "A throughput measurement needs an unbuffered, uncompressible byte stream the client can time and abandon mid-transfer."
       }
@@ -20180,6 +21216,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: device-keyed state (the device list, device settings, the connection record) stays with the person's own apps",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -20221,7 +21263,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -20232,7 +21274,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -20300,7 +21342,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -20357,8 +21399,17 @@
         "tags": [
           "playback"
         ],
+        "x-silo-capability-for": [
+          "startPlayback"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -20494,6 +21545,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: device-keyed state (the device list, device settings, the connection record) stays with the person's own apps",
+            "verdict": "refused"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -20617,6 +21674,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: device-keyed state (the device list, device settings, the connection record) stays with the person's own apps",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -20903,6 +21966,13 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "check": "mayActOnAttempt in ReportRouteEventV2: only an attempt its own login session started",
+            "reason": "starting playback and playing its own streams",
+            "verdict": "own_only"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -21101,6 +22171,13 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "check": "refuseOtherStream on the control ticket: only a stream its own login session started",
+            "reason": "starting playback and playing its own streams",
+            "verdict": "own_only"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -21421,6 +22498,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "starting playback and playing its own streams",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "domain_identity",
         "x-silo-service-backed": true
       }
@@ -21731,6 +22814,13 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "check": "mayActOnAttempt / refuseOtherStream: only a stream its own login session started",
+            "reason": "starting playback and playing its own streams",
+            "verdict": "own_only"
+          }
+        },
         "x-silo-retry-safety": "domain_identity",
         "x-silo-service-backed": true
       }
@@ -22041,6 +23131,13 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "check": "mayActOnAttempt / refuseOtherStream: only a stream its own login session started",
+            "reason": "starting playback and playing its own streams",
+            "verdict": "own_only"
+          }
+        },
         "x-silo-retry-safety": "domain_identity",
         "x-silo-service-backed": true
       }
@@ -22351,6 +23448,13 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "check": "mayActOnAttempt / refuseOtherStream: only a stream its own login session started",
+            "reason": "starting playback and playing its own streams",
+            "verdict": "own_only"
+          }
+        },
         "x-silo-retry-safety": "domain_identity",
         "x-silo-service-backed": true
       }
@@ -22470,6 +23574,12 @@
           "profiles"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "who it is and which profile it acts as",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       },
       "post": {
@@ -22645,13 +23755,19 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "changes the household's profiles, PINs or limits",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
     },
     "/api/v2/profiles/{id}/verify-pin": {
       "post": {
-        "description": "Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried.",
+        "description": "Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried. A login session opened by another app the person allowed (its app key was enrolled through a grant) counts its attempts apart, per profile and app key, so signing in again with the same key does not reset them: three attempts, then one hour locked, answered with the same 429 rate_limited and Retry-After. Its attempts never count toward the profile's own count, so they cannot lock the profile for anyone else, but it is refused while that count is locked.",
         "operationId": "verifyProfilePIN",
         "parameters": [
           {
@@ -22821,6 +23937,12 @@
           "profiles"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "acting as a PIN-protected profile; its attempts count under its own allowance per profile and app key (GrantedAppPINPolicy) and never spend the household's",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -23003,6 +24125,12 @@
           "progress"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -23043,7 +24171,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -23054,7 +24182,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -23122,7 +24250,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -23179,8 +24307,18 @@
         "tags": [
           "progress"
         ],
+        "x-silo-capability-for": [
+          "syncProgress",
+          "listProgress"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -23308,6 +24446,12 @@
           "ratings"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       },
@@ -23474,6 +24618,12 @@
           "ratings"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -23725,6 +24875,12 @@
           "recommendations"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading recommendations",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -23843,12 +24999,35 @@
           "home"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading home",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
     "/api/v2/settings/contract": {
       "get": {
         "operationId": "getSettingsContract",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -23874,153 +25053,7 @@
                 }
               },
               "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Get the public settings manifest this server was built with.",
-        "tags": [
-          "settings"
-        ],
-        "x-silo-class": "profile_scoped"
-      }
-    },
-    "/api/v2/settings/contract/capabilities": {
-      "get": {
-        "operationId": "getSettingsContractCapabilities",
-        "parameters": [
-          {
-            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "If-None-Match",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsContractCapabilities"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -24031,7 +25064,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -24099,7 +25132,190 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get the public settings manifest this server was built with.",
+        "tags": [
+          "settings"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        }
+      }
+    },
+    "/api/v2/settings/contract/capabilities": {
+      "get": {
+        "operationId": "getSettingsContractCapabilities",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsContractCapabilities"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -24156,8 +25372,17 @@
         "tags": [
           "settings"
         ],
+        "x-silo-capability-for": [
+          "getSettingsContract"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -24283,6 +25508,12 @@
           "settings"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -24560,6 +25791,12 @@
           "settings"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -24828,6 +26065,12 @@
           "settings"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -25093,6 +26336,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: some setting keys and scopes reach beyond the profile, and none has been read for that yet",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -25404,6 +26653,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "refused by decision: some setting keys and scopes reach beyond the profile, and none has been read for that yet",
+            "verdict": "refused"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -25681,6 +26936,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "playing a shuffle of the profile's; a shuffle's id is random and not listed",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -25722,7 +26983,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -25733,7 +26994,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -25801,7 +27062,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -25858,8 +27119,17 @@
         "tags": [
           "playback"
         ],
+        "x-silo-capability-for": [
+          "createShuffle"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -25983,6 +27253,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "playing a shuffle of the profile's; a shuffle's id is random and not listed",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -26221,6 +27497,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "playing a shuffle of the profile's; a shuffle's id is random and not listed",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -26500,6 +27782,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "playing a shuffle of the profile's; a shuffle's id is random and not listed",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -26780,6 +28068,12 @@
           "playback"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "playing a shuffle of the profile's; a shuffle's id is random and not listed",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -26909,6 +28203,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a player's own state for the profile it acts as",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -27042,6 +28342,12 @@
           "preferences"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading settings and preferences",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       },
       "put": {
@@ -27208,6 +28514,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a player's own state for the profile it acts as",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -27368,6 +28680,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "searching for or adding subtitles under normal viewer access and provider limits",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -27409,7 +28727,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -27420,7 +28738,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -27488,7 +28806,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -27545,8 +28863,18 @@
         "tags": [
           "subtitles"
         ],
+        "x-silo-capability-for": [
+          "searchSubtitles",
+          "downloadSubtitle"
+        ],
         "x-silo-class": "profile_scoped",
-        "x-silo-conditional": true
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading subtitles",
+            "verdict": "allowed"
+          }
+        }
       }
     },
     "/api/v2/subtitles/search": {
@@ -27704,6 +29032,12 @@
           "subtitles"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "searching for or adding subtitles under normal viewer access and provider limits",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -27839,6 +29173,12 @@
           "subtitles"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading subtitles",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -28101,7 +29441,7 @@
                 }
               },
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -28112,7 +29452,7 @@
             "description": "The representation named by If-None-Match is current; no body.",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -28150,7 +29490,7 @@
             "description": "Precondition Failed",
             "headers": {
               "ETag": {
-                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
                 "schema": {
                   "type": "string"
                 }
@@ -28327,6 +29667,12 @@
           "libraries"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading libraries",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -28601,6 +29947,12 @@
           "watch"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -28763,6 +30115,12 @@
           "watch"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -28890,6 +30248,12 @@
           "watch"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       },
@@ -29016,6 +30380,12 @@
           "watch"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -29144,6 +30514,12 @@
           "watchlist"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -29270,6 +30646,12 @@
           "watchlist"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }

@@ -9,6 +9,7 @@ export const capability: S['DeviceLoginCapability'] = {
   cancel: true,
   jellyfin_quick_connect: false,
   opened_signal: true,
+  preapprove: true,
   protocol_versions: [2],
   remote_playback_handoff: false,
   revision: 'r1',
@@ -72,6 +73,7 @@ export function profile(overrides: Partial<S['Profile']> = {}): S['Profile'] {
     avatar: '',
     avatar_source: 'none',
     created_at: '2026-01-01T00:00:00.000Z',
+    excluded_tags: [],
     has_pin: false,
     id: 'profile-1',
     is_child: false,
@@ -89,6 +91,7 @@ export function profile(overrides: Partial<S['Profile']> = {}): S['Profile'] {
     show_forced_subtitles: false,
     subtitle_language: 'en',
     subtitle_mode: 'auto',
+    sync_id: null,
     updated_at: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
@@ -97,6 +100,8 @@ export function profile(overrides: Partial<S['Profile']> = {}): S['Profile'] {
 export function profileCollection(items: S['Profile'][]): S['ProfileCollection'] {
   return {
     avatar_upload_enabled: false,
+    excluded_tags_supported: true,
+    farm_avatars_supported: true,
     items,
     max_advisory_age_supported: true,
     require_advisory_age_supported: true,
@@ -119,7 +124,6 @@ export function catalogItem(overrides: Partial<S['CatalogItem']> = {}): S['Catal
   return {
     content_id: 'item-1',
     genres: [],
-    keywords: [],
     status: 'matched',
     title: 'First Title',
     type: 'movie',
