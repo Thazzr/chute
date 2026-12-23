@@ -1,10 +1,11 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE_URL } from '../../test/apiFixtures';
 import { boxSetSummary } from '../../test/boxSetFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
-import { setFocus } from '../../app/nav';
+import { HOLD_OK_MS, setFocus } from '../../app/nav';
+import { KEY } from '../../test/keys';
 import { BoxSetCard, ExploreAllCard, LandscapeCard, PersonCard, PosterCard } from './Cards';
 
 /** A ThumbHash with a mid-grey average, so a placeholder colour is visible. */
@@ -302,5 +303,47 @@ describe('PersonCard compact', () => {
     expect(card).toHaveClass('card-person');
     expect(card).not.toHaveClass('card-poster');
     expect(screen.getByTestId('card-title')).toHaveTextContent('Sage Actor');
+  });
+});
+
+describe('a held OK on a card', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['PosterCard', PosterCard],
+    ['LandscapeCard', LandscapeCard],
+  ] as const)('%s hands its item to onHold, and a tap opens it on release', async (_name, Card) => {
+    const onOpen = vi.fn();
+    const onHold = vi.fn();
+    renderWithSilo(<Card item={movie} focusKey="card-1" onOpen={onOpen} onHold={onHold} />);
+    await act(async () => {
+      await setFocus('card-1');
+    });
+    vi.useFakeTimers();
+    fireEvent.keyDown(window, { keyCode: KEY.enter });
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.keyUp(window, { keyCode: KEY.enter });
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(movie);
+    expect(onHold).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { keyCode: KEY.enter });
+    vi.advanceTimersByTime(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledExactlyOnceWith(movie);
+    fireEvent.keyUp(window, { keyCode: KEY.enter });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['PosterCard', PosterCard],
+    ['LandscapeCard', LandscapeCard],
+  ] as const)('%s without onHold opens on key-down', async (_name, Card) => {
+    const onOpen = vi.fn();
+    renderWithSilo(<Card item={movie} focusKey="card-1" onOpen={onOpen} />);
+    await act(async () => {
+      await setFocus('card-1');
+    });
+    // No key-up follows: the key-down alone has to do it.
+    fireEvent.keyDown(window, { keyCode: KEY.enter });
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(movie);
   });
 });

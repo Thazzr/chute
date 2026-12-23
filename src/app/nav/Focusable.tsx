@@ -9,6 +9,7 @@ import {
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowDirection } from './arrows';
+import { dropHold, registerHold } from './hold';
 import { FrameContext } from './ScreenFrame';
 import { getCurrentFocusKey, setFocus, setFocusFromPointer } from './init';
 
@@ -27,6 +28,14 @@ interface ItemOptions {
   onFocused?: () => void;
 }
 
+interface HoldOption {
+  /**
+   * OK held down (HOLD_OK_MS), or the yellow key. With it a tap of OK acts on release, because until
+   * then it could still become a hold; without it OK acts on key-down.
+   */
+  onHold?: () => void;
+}
+
 /**
  * Joins one element to the spatial navigation: OK clicks it, the Magic Remote pointer and DOM
  * focus move the shared focus state to it, so 5-way keys continue from wherever the pointer is.
@@ -36,13 +45,15 @@ function useNavItem<E extends HTMLElement>({
   autoFocus,
   disabled,
   onFocused,
-}: ItemOptions) {
+  onHold,
+}: ItemOptions & HoldOption) {
   const frame = useContext(FrameContext);
   const tracker = useContext(FocusTrackerContext);
   const arrow = useContext(ArrowContext);
   const arrowRef = useRef(arrow);
   const click = useRef<() => void>(() => undefined);
   const focused = useRef<() => void>(() => undefined);
+  const hold = useRef(onHold);
   const { ref } = useFocusable<unknown, E>({
     focusKey,
     focusable: !disabled,
@@ -52,6 +63,7 @@ function useNavItem<E extends HTMLElement>({
     onArrowPress: (direction) =>
       admitArrowStep() && arrowRef.current?.(direction as ArrowDirection, focusKey) !== true,
     onFocus: () => focused.current(),
+    onBlur: () => dropHold(focusKey),
   });
 
   useEffect(() => {
@@ -61,7 +73,18 @@ function useNavItem<E extends HTMLElement>({
       tracker?.(focusKey);
       onFocused?.();
     };
+    hold.current = onHold;
   });
+
+  // Registered once, not per handler: a new `onHold` during a press must not end the press.
+  const holdable = onHold !== undefined && !disabled;
+  useEffect(() => {
+    if (!holdable) return;
+    return registerHold(focusKey, {
+      click: () => click.current(),
+      hold: () => hold.current?.(),
+    });
+  }, [holdable, focusKey]);
 
   // Registered after useFocusable's own effect, so the element is known to the service here.
   useEffect(() => {
@@ -86,7 +109,8 @@ function useNavItem<E extends HTMLElement>({
 export interface FocusableProps
   extends
     Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'autoFocus' | 'onMouseMove' | 'onFocus'>,
-    ItemOptions {}
+    ItemOptions,
+    HoldOption {}
 
 /** A button that takes part in 5-way navigation. */
 export function Focusable({
@@ -94,6 +118,7 @@ export function Focusable({
   autoFocus,
   disabled,
   onFocused,
+  onHold,
   type,
   ...rest
 }: FocusableProps) {
@@ -102,6 +127,7 @@ export function Focusable({
     autoFocus,
     disabled,
     onFocused,
+    onHold,
   });
   return (
     <button

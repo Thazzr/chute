@@ -12,6 +12,7 @@ import {
 } from '@noriginmedia/norigin-spatial-navigation';
 import { NavAdapter } from './adapter';
 import { startArrowPace } from './arrowPace';
+import { startHoldTracking } from './hold';
 import { NAV_KEYS } from './keys';
 import { clearPointerFocus, markPointerFocus, startOriginTracking } from './origin';
 import { startWheelNavigation } from './wheel';
@@ -67,9 +68,11 @@ export function initNavigation(options: NavigationOptions = {}): void {
   // Before the guard and the library: the listeners run in the order they were added.
   const stopOrigin = startOriginTracking();
   window.addEventListener('keydown', guardTextField, true);
+  const stopHold = startHoldTracking();
   const stopWheel = startWheelNavigation();
   teardown = () => {
     stopWheel();
+    stopHold();
     stopPace();
     stopOrigin();
     window.removeEventListener('keydown', guardTextField, true);

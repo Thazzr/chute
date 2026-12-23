@@ -24,12 +24,12 @@ import {
   cardFocusKey,
   type CatalogItem,
 } from '../../ui/media';
-import { getCurrentFocusKey, setFocus } from '../../app/nav';
+import { getCurrentFocusKey, HOLD_OK_MS, setFocus } from '../../app/nav';
 import { createQueryClient } from '../../app/queryClient';
 import { spySpatialSearch } from '../../app/nav/testing';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_REST_MS } from './Hero';
-import { HomeScreen, LONG_PRESS_MS } from './HomeScreen';
+import { HomeScreen } from './HomeScreen';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -419,7 +419,7 @@ describe('HomeScreen: removing from Continue Watching', () => {
 
     fireEvent.keyDown(window, { keyCode: KEY.enter });
     expect(screen.queryByTestId('remove-dialog')).toBeNull();
-    await sleep(LONG_PRESS_MS + 100);
+    await sleep(HOLD_OK_MS + 100);
     expect(screen.getByTestId('remove-dialog')).toBeInTheDocument();
     // The repeats of the held key and its release do not reach the dialog or the card.
     fireEvent.keyDown(window, { keyCode: KEY.enter, repeat: true });
@@ -459,19 +459,43 @@ describe('HomeScreen: removing from Continue Watching', () => {
     vi.useFakeTimers();
     try {
       fireEvent.keyDown(window, { keyCode: KEY.enter });
-      act(() => void vi.advanceTimersByTime(LONG_PRESS_MS - 1));
+      act(() => void vi.advanceTimersByTime(HOLD_OK_MS - 1));
       fireEvent.keyUp(window, { keyCode: KEY.enter });
       expect(onOpenDetail).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId('remove-dialog')).toBeNull();
 
       fireEvent.keyDown(window, { keyCode: KEY.enter });
-      act(() => void vi.advanceTimersByTime(LONG_PRESS_MS));
+      act(() => void vi.advanceTimersByTime(HOLD_OK_MS));
       expect(screen.getByTestId('remove-dialog')).toBeInTheDocument();
       fireEvent.keyUp(window, { keyCode: KEY.enter });
       expect(onOpenDetail).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ['the yellow key', async () => void fireEvent.keyDown(window, { keyCode: 405 })],
+    [
+      'a held OK',
+      async () => {
+        fireEvent.keyDown(window, { keyCode: KEY.enter });
+        await sleep(HOLD_OK_MS + 100);
+        fireEvent.keyUp(window, { keyCode: KEY.enter });
+      },
+    ],
+  ])('asks about the card with the focus, not the first of its row, on %s', async (_name, ask) => {
+    const calls = serveHome(server, { sections: [cw('e1', 'e2')] });
+    setup();
+    await focusKeyIs(key('cw', 'e1'));
+    await pressKey(KEY.right);
+    await focusKeyIs(key('cw', 'e2'));
+    await ask();
+    const dialog = await screen.findByTestId('remove-dialog');
+    expect(dialog).toHaveTextContent('Remove Show e2 from Continue Watching?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByTestId('remove-dialog')).toBeNull());
+    expect(calls.dismissals.map((call) => call.path)).toEqual(['continue_watching/e2']);
   });
 
   it('removes a Next Up card by its series', async () => {
@@ -501,6 +525,40 @@ describe('HomeScreen: removing from Continue Watching', () => {
     await sleep(50);
     expect(screen.queryByTestId('remove-dialog')).toBeNull();
     expect(calls.dismissals).toEqual([]);
+  });
+
+  it('opens a card on key-down in a row that has no removal, and asks nothing however long OK is held', async () => {
+    serveHome(server, { sections: [cw('e1'), homeSection('a', 2)] });
+    const { onOpenDetail } = setup();
+    await focusKeyIs(key('cw', 'e1'));
+    await act(async () => void (await setFocus(key('a', 'a-1'))));
+    await focusKeyIs(key('a', 'a-1'));
+    fireEvent.keyDown(window, { keyCode: KEY.enter });
+    expect(onOpenDetail).toHaveBeenCalledExactlyOnceWith({ itemId: 'a-1' });
+    await sleep(HOLD_OK_MS + 100);
+    expect(screen.queryByTestId('remove-dialog')).toBeNull();
+    fireEvent.keyUp(window, { keyCode: KEY.enter });
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about the row the card stands in when two rows show the same title', async () => {
+    const item = { item_source: 'next_up', position_seconds: undefined } as const;
+    const calls = serveHome(server, {
+      sections: [
+        cw('e1'),
+        homeSection('nu', 1, { section_type: 'next_up', items: [resumeEpisode('e1', item)] }),
+      ],
+    });
+    setup();
+    await focusKeyIs(key('cw', 'e1'));
+    await act(async () => void (await setFocus(key('nu', 'e1'))));
+    await focusKeyIs(key('nu', 'e1'));
+    fireEvent.keyDown(window, { keyCode: 405 });
+    const dialog = await screen.findByTestId('remove-dialog');
+    expect(dialog).toHaveTextContent('from Next Up?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(calls.dismissals).toHaveLength(1));
+    expect(calls.dismissals[0]?.path).toBe('next_up/e1');
   });
 
   it('shows the row error with Try again when the row cannot be read afterwards, and recovers', async () => {

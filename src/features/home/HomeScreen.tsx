@@ -3,18 +3,10 @@ import type { StartIntent } from '../../playback/resume';
 import { useContentBack } from '../../app/shell/ShellBack';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { Button } from '../../app/ui';
-import {
-  FocusGroup,
-  focusFromPointer,
-  getCurrentFocusKey,
-  stackArrows,
-  useKeyFocusWithin,
-} from '../../app/nav';
+import { FocusGroup, focusFromPointer, stackArrows, useKeyFocusWithin } from '../../app/nav';
 import { useT } from '../../i18n';
 import { useSectionTitle } from '../../i18n/sectionTitle';
-import { getPlatform } from '../../platform';
 import {
-  cardFocusKey,
   cardTitle,
   CatalogRow,
   keepAtOrigin,
@@ -45,8 +37,6 @@ import {
 import { RemoveDialog } from './RemoveDialog';
 import { useItemOpener } from './useItemOpener';
 
-/** How long OK must be held on a Continue Watching card to ask about removing it. */
-export const LONG_PRESS_MS = 600;
 /** With a featured carousel the first rows show under the hero, so they stay mounted. */
 const CAROUSEL_ROWS = 3;
 const LAST_ROW_KEY = 'home:last-row';
@@ -264,8 +254,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
     );
   };
 
-  // The yellow key, or OK held down, on a card that can be removed asks about it. A tap of OK
-  // opens the card as usual, but on release: until then it could still be a long press.
   const rowsRef = useRef(rows);
   const openRef = useRef(open);
   const playRef = useRef(play);
@@ -296,59 +284,11 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
     [],
   );
-  useEffect(() => {
-    const press: { item: CatalogItem; fired: boolean; timer: ReturnType<typeof setTimeout> }[] = [];
-    const findCard = (): PendingRemoval | null => {
-      const focused = getCurrentFocusKey();
-      if (!focused) return null;
-      for (const row of rowsRef.current) {
-        if (!row.surface) continue;
-        const item = row.items.find((card) => focused === cardFocusKey(row.id, card.content_id));
-        if (item) return { row, item };
-      }
-      return null;
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      const key = getPlatform().mapKey(e);
-      if (key === 'enter' && press.length > 0) {
-        // Held: the repeats must not reach the card (or the dialog that the hold opened).
-        e.stopImmediatePropagation();
-        e.preventDefault();
-        return;
-      }
-      if ((key !== 'yellow' && key !== 'enter') || pendingRef.current) return;
-      const card = findCard();
-      if (!card) return;
-      e.preventDefault();
-      if (key === 'yellow') {
-        setPending(card);
-        return;
-      }
-      e.stopImmediatePropagation();
-      const entry = {
-        item: card.item,
-        fired: false,
-        timer: setTimeout(() => {
-          entry.fired = true;
-          setPending(card);
-        }, LONG_PRESS_MS),
-      };
-      press.push(entry);
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (getPlatform().mapKey(e) !== 'enter') return;
-      const entry = press.pop();
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      if (!entry.fired) openRef.current(entry.item);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('keyup', onKeyUp, true);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
-      for (const entry of press) clearTimeout(entry.timer);
-    };
+  // Only the rows a card can be removed from get this handler, and it is always called with an item
+  // of the row the card stands in, so the item itself tells which row that is.
+  const askRemoval = useCallback((item: CatalogItem) => {
+    const row = rowsRef.current.find((candidate) => candidate.items.includes(item));
+    if (row) setPending({ row, item });
   }, []);
 
   let body;
@@ -457,6 +397,8 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
                   rowIndex={index}
                   onOpen={openCard}
                   onPlay={playCardKey}
+                  // The yellow key, or OK held down, asks about removing the card.
+                  onHoldCard={row.surface ? askRemoval : undefined}
                   onExploreAll={exploreRow}
                   onRowFocused={rowFocused}
                   onCardFocused={cardFocused}

@@ -1386,6 +1386,38 @@ test('Season page to episode 1, then Weitere Folgen to episodes 2 and 3: Back le
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
 });
 
+test('Home: OK held on a Continue Watching card asks about removing it, and the held key does not answer the question', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  const card = page.getByRole('button', { name: /Second Title/ });
+  await expect(card).toBeFocused();
+
+  await page.keyboard.down('Enter');
+  const cancel = page.getByRole('button', { name: 'Abbrechen' });
+  await expect(cancel).toBeFocused();
+  await expect(page.getByTestId('remove-dialog')).toContainText('Second Title');
+  // Still down: a second `down` of the same key is a repeat, like the remote's. It would press Cancel.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(cancel).toBeFocused();
+
+  // A new press answers: Cancel closes the question and the focus is on the card again.
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('remove-dialog')).toHaveCount(0);
+  await expect(card).toBeFocused();
+});
+
 test('Home: a sibling hop from a Continue Watching episode replaces its page, and Back lands on Home on the original card', async ({
   page,
 }) => {

@@ -30,6 +30,8 @@ export interface CardProps {
   onOpen: (item: CatalogItem) => void;
   /** The remote's Play key on the card; without it the key does nothing. */
   onPlay?: (item: CatalogItem) => void;
+  /** OK held down on the card, or the yellow key; without it OK opens on key-down. */
+  onHold?: (item: CatalogItem) => void;
   onFocused?: () => void;
   autoFocus?: boolean;
 }
@@ -41,6 +43,7 @@ export interface FrameProps {
   className?: string;
   label?: string;
   onClick: () => void;
+  onHold?: () => void;
   onFocused?: () => void;
   /** Keys the card handles itself (the remote's Play key plays the card). */
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
@@ -60,6 +63,7 @@ export function CardFrame({
   className,
   label,
   onClick,
+  onHold,
   onFocused,
   onKeyDown,
   autoFocus,
@@ -73,6 +77,7 @@ export function CardFrame({
       className={`card card-${variant}${className ? ` ${className}` : ''}`}
       aria-label={label}
       onClick={onClick}
+      onHold={onHold}
       onFocused={onFocused}
       onKeyDown={onKeyDown}
     >
@@ -136,6 +141,7 @@ export const PosterCard = memo(function PosterCard({
   focusKey,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
   autoFocus,
   grid = false,
@@ -150,6 +156,7 @@ export const PosterCard = memo(function PosterCard({
       focusKey={focusKey}
       variant={grid ? 'grid' : 'poster'}
       onClick={() => onOpen(item)}
+      onHold={onHold ? () => onHold(item) : undefined}
       onKeyDown={onPlay ? onPlayKey(() => onPlay(item)) : undefined}
       onFocused={onFocused}
       autoFocus={autoFocus}
@@ -250,6 +257,7 @@ export const LandscapeCard = memo(function LandscapeCard({
   focusKey,
   onOpen,
   onPlay,
+  onHold,
   onFocused,
   autoFocus,
   onDeck = false,
@@ -263,6 +271,7 @@ export const LandscapeCard = memo(function LandscapeCard({
       focusKey={focusKey}
       variant="landscape"
       onClick={() => onOpen(item)}
+      onHold={onHold ? () => onHold(item) : undefined}
       onKeyDown={onPlay ? onPlayKey(() => onPlay(item)) : undefined}
       onFocused={onFocused}
       autoFocus={autoFocus}

@@ -21,9 +21,11 @@ export interface CatalogRowProps {
   prefetchRow: boolean;
   /** Where the row sits on its screen; handed back to `onRowFocused`. */
   rowIndex: number;
-  /** The four handlers below must be stable (the row is skipped while its props are the same). */
+  /** The handlers below must be stable (the row is skipped while its props are the same). */
   onOpen: (item: CatalogItem) => void;
   onPlay: (item: CatalogItem) => void;
+  /** OK held down on a card, or the yellow key; without it OK opens the card on key-down. */
+  onHoldCard?: (item: CatalogItem) => void;
   onExploreAll: (rowId: string, title: string) => void;
   onRowFocused: (rowIndex: number) => void;
   onCardFocused?: (item: CatalogItem, shape: CardShape) => void;
@@ -46,6 +48,7 @@ export const CatalogRow = memo(function CatalogRow({
   rowIndex,
   onOpen,
   onPlay,
+  onHoldCard,
   onExploreAll,
   onRowFocused,
   onCardFocused,
@@ -69,6 +72,7 @@ export const CatalogRow = memo(function CatalogRow({
           onFocused={ctx.onFocused}
           onOpen={onOpen}
           onPlay={onPlay}
+          onHold={onHoldCard}
         />
       ) : (
         <PosterCard
@@ -77,9 +81,10 @@ export const CatalogRow = memo(function CatalogRow({
           onFocused={ctx.onFocused}
           onOpen={onOpen}
           onPlay={onPlay}
+          onHold={onHoldCard}
         />
       ),
-    [shape, onOpen, onPlay],
+    [shape, onOpen, onPlay, onHoldCard],
   );
   return (
     <Row

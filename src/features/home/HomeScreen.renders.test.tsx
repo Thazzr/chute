@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import { account } from '../../test/apiFixtures';
-import { homeSection, serveHome } from '../../test/homeFixtures';
+import { homeSection, resumeEpisode, serveHome } from '../../test/homeFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { cardFocusKey, FocusIndexMemory } from '../../ui/media';
@@ -16,8 +16,10 @@ import { HomeScreen } from './HomeScreen';
 // card (the hero follows the focus), so without stable row props and memoised rows every row and
 // card is drawn again per key press, which is what made held arrow keys stutter on the TV.
 
-const { commits, metaItems } = vi.hoisted(() => ({
+const { commits, rowDraws, metaItems } = vi.hoisted(() => ({
   commits: new Map<string, number>(),
+  /** The rows whose CatalogRow was rendered: by the screen, not by a row's own focus state. */
+  rowDraws: [] as string[],
   metaItems: [] as string[],
 }));
 
@@ -38,11 +40,14 @@ vi.mock('../../ui/media/Row', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../ui/media/Row')>();
   // The Profiler sits inside the wrapper, which only renders when the row's parent re-renders it;
   // a row that is skipped reports nothing, a row that re-renders for its own focus state does.
-  const Counted = (props: RowProps<unknown>) => (
-    <Profiler id={props.rowId} onRender={(id) => commits.set(id, (commits.get(id) ?? 0) + 1)}>
-      <actual.Row {...props} />
-    </Profiler>
-  );
+  const Counted = (props: RowProps<unknown>) => {
+    rowDraws.push(props.rowId);
+    return (
+      <Profiler id={props.rowId} onRender={(id) => commits.set(id, (commits.get(id) ?? 0) + 1)}>
+        <actual.Row {...props} />
+      </Profiler>
+    );
+  };
   return { ...actual, Row: Counted };
 });
 
@@ -52,6 +57,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 beforeEach(() => {
   commits.clear();
+  rowDraws.length = 0;
   metaItems.length = 0;
 });
 
@@ -102,6 +108,40 @@ describe('HomeScreen: focus moves', () => {
     // Row a lost the focus and row b got it; row c is as it was.
     expect(commits.get('c') ?? 0).toBe(0);
     expect(commits.get('b') ?? 0).toBeGreaterThan(0);
+  });
+
+  it('hands a row the same handlers after a move, also one whose cards can be removed', async () => {
+    serveHome(server, {
+      sections: [
+        homeSection('cw', 3, {
+          section_type: 'continue_watching',
+          items: ['e1', 'e2', 'e3'].map((id) => resumeEpisode(id)),
+        }),
+        homeSection('a', 5),
+      ],
+    });
+    const view = renderWithSilo(
+      <HomeScreen
+        rowMemory={new FocusIndexMemory()}
+        onPlay={() => {}}
+        onOpenDetail={() => {}}
+        onExploreSection={() => {}}
+      />,
+      { session: signedIn() },
+    );
+    await screen.findByTestId('row-a');
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+    await act(async () => {
+      await setFocus(cardFocusKey('cw', 'e1'));
+    });
+    commits.clear();
+    rowDraws.length = 0;
+
+    await pressKey(KEY.right);
+    expect(getCurrentFocusKey()).toBe(cardFocusKey('cw', 'e2'));
+    // The row moved its own focus; the screen, which rendered too, gave no row a new prop.
+    expect(commits.get('cw') ?? 0).toBeGreaterThan(0);
+    expect(rowDraws).toEqual([]);
   });
 
   it('does not draw the hidden carousel again when the focus moves from card to card', async () => {
