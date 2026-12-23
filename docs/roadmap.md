@@ -216,8 +216,8 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
 
 ## Phase 4 – Personal and discovery (from v0.6.0)
 
-- ⬜ "For You" with the server's recommendation rows
-- ⬜ Calendar: one week of releases and airings for followed, trending or all titles
+- ⬜ "For You" with the server's recommendation rows. Built in the store round, before the first submission (user decision 2026-12-23): the tab stands in the top bar and says "Coming soon", which LG's testers would meet on their first walk. Rows of titles that are not in the library wait for requests
+- ⬜ Calendar: one week of releases and airings for followed, trending or all titles. Built in the store round with "For You", for the same reason (user decision 2026-12-23)
 - ⬜ Shuffle for a library, collection, series and season, where the server offers that scope. Silo has no shuffle for box sets or people. (Moved from Phase 3, user decision 2026-11-13.)
 - ⬜ Search and download subtitles through the server's subtitle providers, in the player's Subtitles menu. (Moved from Phase 3, user decision 2026-11-13.)
 - ⬜ Watchlist, favourites and history as the three views of one tab in the top bar after the libraries, named as the web's sidebar section: "Your Stuff", in German „Deine Inhalte" (user decisions 2026-12-23), in the web's order: favourites, watchlist, history. Each view is the library's grid over the catalog query with its source, with the web's sorts and type filter. A title leaves the watchlist or the favourites through its card's menu at once; leaving the history asks first, as the web does, because it also clears the watched state and the progress. Later: the watchlist's titles that are not in the library (with requests), the web's multi-select in the history, and the remembered sort (with collections' sort preference)
