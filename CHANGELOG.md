@@ -7,6 +7,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.8.0] - 2026-12-23
+
+### Added
+
+- **player**: The end screen drawn as Silo's web player draws it
+- **detail**: Each YouTube trailer's card shows its own still
+
+### Changed
+
+- **roadmap**: HDR10 seen on the TV, the end screen and the loading cue, and HLS through the TV's own player as an idea
+- **roadmap**: The loading cue measured on the TV, and HLS stays with hls.js there
+- Playing from a card and the trailer cards' own stills, as decided
+- **agents**: The implementer works on Opus
+- Outside reports about webOS TVs no longer name their source
+- **e2e**: The reachability audit returns to a node by focus instead of reloading the app
+- **ci**: A version tag no longer starts the CI gate beside the release's own
+- A change of look alone is checked lighter
+- **roadmap**: The phone app as a remote is not planned
+- **roadmap**: A webOS 6 TV is at hand for the tests on older TVs
+- **e2e**: The reachability audit checks itself on small static pages
+- **ci**: The gate runs as parallel jobs on GitHub, and one run verifies and publishes a release
+- Three unit tests no longer depend on how fast the machine is
+- The first run of the parallel gate on GitHub, and what v0.8.0 brings
+
+### Fixed
+
+- **player**: The loading cue stays until the first frame instead of going away and coming back
+- **player**: The loading cue no longer leaves at the TV's early "playing" while it still seeks to the start
+- **detail**: The Play button shows its progress as the web's thin line and no longer grows over its neighbour
+- **detail**: The groups of the Cast & Crew row stand apart, with room for their label
+- **detail**: The film on screen keeps its badges and watched tick in its box set row
+- **nav**: Arrow keys no longer leave an open dialog for the page behind it
+- **home**: Rows that arrive after a slow answer have their cards at once
+- **nav**: The focus no longer jumps away after a dialog, panel or menu closes
+
 ## [0.7.0] - 2026-12-22
 
 ### Added
@@ -29,7 +64,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **e2e**: The flow tests run in parallel, too
 - **roadmap**: The three findings, the speed test and the launch row walked on the TV
 - What v0.7.0 holds, and what comes next
-- **release**: 0.7.0
 
 ### Fixed
 
@@ -42,7 +76,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 
 - **ci**: The gate gets 45 minutes on CI and 55 in the release run
 - V0.6.0 was never published, and what v0.6.1 fixes in the settings screen
-- **release**: 0.6.1
 
 ### Fixed
 
@@ -65,7 +98,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - The Home key, the reachability audit, half stars and the control channel's probe
 - **claude**: The full gate runs once per round, and what a TV in standby does
 - The roadmap says where the project stands, and the README lists the settings and the dashboard control
-- **release**: 0.6.0
 
 ### Fixed
 
@@ -110,7 +142,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - **roadmap**: The painted loading stroke is confirmed on the TV
 - **e2e**: Two tests wait for the screen before they press a key
 - The README, the roadmap and the install guide for the first release as Chute
-- **release**: 0.5.0
 
 ### Fixed
 
@@ -172,7 +203,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - Two flaky tests no longer race the server's answer
 - **api**: Pin the watch progress and the section recipe catalogue
 - Close Phase 3; shuffle and the subtitle search move to Phase 4
-- **release**: 0.4.0
 
 ### Fixed
 
@@ -289,7 +319,6 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 - Contribution guide, security policy, issue forms and release instructions
 - **features**: Pin the requests of the library, search, home and detail queries
 - No dead code in the repository
-- **release**: 0.3.0
 
 ### Fixed
 
