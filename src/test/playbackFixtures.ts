@@ -163,6 +163,8 @@ export interface PlaybackCalls {
   capabilities: number;
   watch: number;
   start: { body: Json; headers: Headers }[];
+  /** Sessions the start call has opened; the client ends each one with a stop. */
+  opened: number;
   progress: { sessionId: string; body: Json }[];
   stop: { sessionId: string; body: Json }[];
   replan: { sessionId: string; body: Json }[];
@@ -190,6 +192,7 @@ export function servePlayback(
     capabilities: 0,
     watch: 0,
     start: [],
+    opened: 0,
     progress: [],
     stop: [],
     replan: [],
@@ -217,7 +220,9 @@ export function servePlayback(
       if (options.startDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, options.startDelayMs));
       }
-      return HttpResponse.json(next(starts, calls.start.length - 1), { status: 201 });
+      const decision = next(starts, calls.start.length - 1);
+      if (decision.session_id) calls.opened += 1;
+      return HttpResponse.json(decision, { status: 201 });
     }),
     http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, async ({ request, params }) => {
       calls.progress.push({
@@ -262,6 +267,16 @@ export async function until(condition: () => boolean, timeoutMs = 3000): Promise
     if (Date.now() > deadline) throw new Error('condition not met in time');
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+}
+
+/**
+ * Waits until every session of the harness has been stopped. For the end of a test, after the
+ * screen is gone and before the handlers are reset: a stop that is still under way would be
+ * recorded as the next test's.
+ */
+export function allStopped(calls: PlaybackCalls): Promise<void> {
+  // As long as a waitFor may take (src/test/setup.ts).
+  return until(() => calls.stop.length >= calls.opened, 8000);
 }
 
 export const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

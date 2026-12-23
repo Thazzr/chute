@@ -32,7 +32,12 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 const controllers: PlaybackController[] = [];
 afterEach(async () => {
-  for (const controller of controllers.splice(0)) controller.dispose();
+  for (const controller of controllers.splice(0)) {
+    // As the screen does when its video goes away. A controller whose session timed out while
+    // paused stops nothing when it is disposed: its freeze check would run on past the file.
+    controller.attachEngine(null);
+    controller.dispose();
+  }
   await new Promise((resolve) => setTimeout(resolve, 20));
   server.resetHandlers();
 });

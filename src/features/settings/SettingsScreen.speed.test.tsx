@@ -449,11 +449,16 @@ describe('the reading is written again every minute', () => {
       extras: { playback_sample: { kbps: 8000, measured_at: ago(30_000) } },
     });
     await waitFor(() => expect(reading()).toHaveTextContent('seen during playback just now'));
-    // One interval of a minute, which stays until the row leaves.
-    const minutes = set.mock.calls.flatMap(([, ms], index) =>
-      ms === 60_000 ? [set.mock.results[index]!.value as unknown] : [],
-    );
-    expect(minutes).toHaveLength(1);
+    // One interval of a minute, which stays until the row leaves. The row sets and clears it in a
+    // passive effect, which can run a moment after the page shows the change. Not Testing Library's
+    // waitFor: that one looks again on an interval, which is faked here.
+    const minutes = await vi.waitFor(() => {
+      const found = set.mock.calls.flatMap(([, ms], index) =>
+        ms === 60_000 ? [set.mock.results[index]!.value as unknown] : [],
+      );
+      expect(found).toHaveLength(1);
+      return found;
+    }, 8000);
     expect(clear).not.toHaveBeenCalledWith(minutes[0]);
     act(() => vi.advanceTimersByTime(59_000));
     expect(reading()).toHaveTextContent('seen during playback just now');
@@ -464,7 +469,7 @@ describe('the reading is written again every minute', () => {
     // Leaving the row clears that interval.
     fireEvent.mouseMove(screen.getByRole('button', { name: 'This TV' }));
     await waitFor(() => expect(screen.queryByTestId('settings-speed-test')).toBeNull());
-    expect(clear).toHaveBeenCalledWith(minutes[0]);
+    await vi.waitFor(() => expect(clear).toHaveBeenCalledWith(minutes[0]), 8000);
     view.unmount();
   });
 });
