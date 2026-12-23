@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from './paths.ts';
 import { startFakeSilo, stopFakeServers } from './fakeSilo.ts';
 
@@ -62,4 +62,192 @@ test('Home: the featured hero stands on whole pixels, in the carousel and with t
   for (const value of [inRows.top, inRows.bottom, inRows.height, inRows.rowsTop]) {
     expect(Number.isInteger(value)).toBe(true);
   }
+});
+
+const noticeBox = (notice: Locator) =>
+  notice.evaluate((el) => {
+    const { left, bottom, height } = el.getBoundingClientRect();
+    return { left, bottom, height: Math.round(height) };
+  });
+
+/**
+ * Whether nothing is drawn over the notice's centre. The pointer goes through the notice, so the
+ * hit test would never name it; it takes the pointer for the moment of the question.
+ */
+const drawnOnTop = (notice: Locator) =>
+  notice.evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    el.style.pointerEvents = 'auto';
+    const hit = el.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+    el.style.pointerEvents = '';
+    return hit === el;
+  });
+
+/**
+ * Raises a notice on the page of "First Title", opened from Home's second row, and goes Back to
+ * its card. The page's clock stands still from the notice on: it stays for as long as a test needs.
+ */
+async function noticeOverHome(page: Page) {
+  await page.clock.install();
+  const { origin } = await startFakeSilo({ tall: true });
+  // Of the row's titles the fake server has no page: they get the one of "Second Title".
+  for (const [id, title] of [
+    ['m1', 'First Title'],
+    ['m3', 'Third Title'],
+  ]) {
+    await page.route(`**/api/v2/catalog/items/${id}*`, async (route) => {
+      const url = route.request().url().replace(`/items/${id}`, '/items/m2');
+      const response = await route.fetch({ url });
+      const item = await response.json();
+      await route.fulfill({ response, json: { ...item, content_id: id, title } });
+    });
+  }
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const row = page.getByTestId('row-recently_added');
+  const first = row.getByRole('button', { name: /First Title/ });
+  await first.waitFor({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-focus-key="detail-play"]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-focus-key="detail-favorite"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const notice = page.getByTestId('notice');
+  await expect(notice).toBeVisible();
+  await page.clock.pauseAt((await page.evaluate<number>('Date.now()')) + 100);
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(1000);
+  await expect(first).toBeFocused();
+  await expect(notice).toBeVisible();
+  return { notice, row };
+}
+
+for (const size of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+]) {
+  test(`a notice stands at the bottom left inside the safe area, over an open dialog too, at ${size.width} px, keyboard only`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const { origin } = await startFakeSilo({ tall: true });
+    // The write is answered (refused) only once the dialog is open, so the notice comes over it.
+    let answer = () => {};
+    const dialogOpen = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route('**/api/v2/favorites/**', async (route) => {
+      await dialogOpen;
+      await route.continue();
+    });
+    await page.goto(`${distIndexUrl}?server=${origin}`);
+    await expect(page.getByLabel('Serveradresse')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    const second = page.getByRole('button', { name: /Second Title/ }).first();
+    await second.waitFor({ timeout: 10_000 });
+    await second.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-focus-key="detail-play"]')).toBeFocused();
+    const heart = page.locator('[data-focus-key="detail-favorite"]');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(heart).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('button', { name: 'Mehr', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('synopsis-dialog')).toBeVisible();
+
+    answer();
+    const notice = page.getByTestId('notice');
+    await expect(notice).toHaveText('Favoriten konnten nicht aktualisiert werden');
+    // One line of text with its padding and border, on the 54 px safe margin.
+    expect(await noticeBox(notice)).toEqual({ left: 100, bottom: size.height - 54, height: 73 });
+    expect(await drawnOnTop(notice)).toBe(true);
+    await expect(page.getByTestId('synopsis-dialog').locator(':focus')).toHaveCount(1);
+  });
+}
+
+test('a notice of the detail page stays over Home and over the exit popup until its time is over, keyboard only', async ({
+  page,
+}) => {
+  // The page's clock is stepped by hand from the notice on, so the walk fits into its four seconds
+  // on any machine.
+  await page.clock.install();
+  const { origin } = await startFakeSilo({ tall: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const second = page.getByRole('button', { name: /Second Title/ }).first();
+  await second.waitFor({ timeout: 10_000 });
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-focus-key="detail-play"]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-focus-key="detail-favorite"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const notice = page.getByTestId('notice');
+  await expect(notice).toBeVisible();
+  await page.clock.pauseAt((await page.evaluate<number>('Date.now()')) + 100);
+
+  // Back to the card on Home, to the tab bar, to the exit popup.
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(500);
+  await expect(second).toBeFocused();
+  await expect(notice).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(500);
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('exit-dialog')).toBeVisible();
+  expect(await drawnOnTop(notice)).toBe(true);
+
+  await page.clock.runFor(4000);
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByTestId('exit-dialog')).toBeVisible();
+});
+
+test('a notice stays where it is when the window under it is scrolled', async ({ page }) => {
+  const { notice } = await noticeOverHome(page);
+  const box = { left: 100, bottom: 1080 - 54, height: 73 };
+  expect(await noticeBox(notice)).toEqual(box);
+  // No page with title cards scrolls the window today (they move their rows with a transform), so
+  // the document is made taller by hand.
+  await page.evaluate("document.body.style.paddingBottom = '2000px'; window.scrollTo(0, 500);");
+  expect(await page.evaluate<number>('window.scrollY')).toBe(500);
+  expect(await noticeBox(notice)).toEqual(box);
+});
+
+test('the pointer goes through a notice: a click on it opens the card that lies under it', async ({
+  page,
+}) => {
+  const { notice, row } = await noticeOverHome(page);
+  const card = row.getByRole('button', { name: /Third Title/ });
+  const over = (await notice.boundingBox())!;
+  const under = (await card.boundingBox())!;
+  // The middle of the part of the card that the notice covers.
+  const top = Math.max(over.y, under.y);
+  const bottom = Math.min(over.y + over.height, under.y + under.height);
+  expect(bottom - top).toBeGreaterThan(20);
+  const x = under.x + under.width / 2;
+  const y = (top + bottom) / 2;
+  expect(x).toBeGreaterThan(over.x);
+  expect(x).toBeLessThan(over.x + over.width);
+
+  await page.mouse.move(x - 40, y);
+  await page.mouse.move(x, y, { steps: 4 });
+  await expect(notice).toBeVisible();
+  await page.mouse.click(x, y);
+  // The page of the title loads in real time again.
+  await page.clock.resume();
+  await expect(page.getByTestId('detail-title')).toHaveText('Third Title');
 });

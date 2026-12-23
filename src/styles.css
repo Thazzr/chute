@@ -359,19 +359,6 @@ h3 {
   align-items: center;
 }
 
-/* The note stays visible however far the list is scrolled. */
-.toast {
-  position: fixed;
-  right: var(--safe-x);
-  bottom: var(--safe-y);
-  left: var(--safe-x);
-  margin: 0;
-  padding: 16px 24px;
-  color: var(--text);
-  background: var(--surface-raised);
-  border-radius: var(--radius-control);
-}
-
 /* The exit popup and other modals. */
 .dialog-backdrop {
   position: fixed;
@@ -405,6 +392,26 @@ h3 {
 .dialog-actions .btn {
   flex: 1;
   margin: 0;
+}
+
+/* A short notice at the bottom (inside the safe area), over every screen and its dialogs
+   (the player shows none); no animation, and it is removed after a few seconds. The pointer
+   goes through it, so what lies under it still answers a click. */
+.notice {
+  position: fixed;
+  bottom: var(--safe-y);
+  left: 100px;
+  z-index: 40;
+  pointer-events: none;
+  box-sizing: border-box;
+  max-width: 1000px;
+  padding: 16px 28px;
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
 }
 
 /* Player: full-screen video; everything on top is plain text and a transform-only bar. */

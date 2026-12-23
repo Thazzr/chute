@@ -31,6 +31,7 @@ import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider, FocusIndexMemory } from '../ui/media';
 import type { Launch } from './launch';
 import { Navigator, useNavigator, type NavApi } from './nav';
+import { NoticeProvider, QuietNotices } from './notice';
 import { ServerRegistry } from './servers';
 import { ShellMemory, ShellScreen } from './shell';
 import { SiloProvider } from './SiloContext';
@@ -491,31 +492,37 @@ export function FlowApp({
         );
       case 'player':
         return provideProfile(
-          <PlayerScreen
-            contentId={screen.contentId}
-            title={screen.title}
-            intent={screen.intent}
-            automatic={screen.automatic}
-            onExit={nav.pop}
-            // Back from the new episode goes where Back from this one would have gone.
-            onEpisode={(episode) =>
-              nav.replace({
-                name: 'player',
-                contentId: episode.contentId,
-                title: episode.title,
-                intent: { kind: 'resume' },
-                automatic: episode.automatic,
-              })
-            }
-          />,
+          <>
+            {/* The player has its own bar and notices where the app's would stand. */}
+            <QuietNotices />
+            <PlayerScreen
+              contentId={screen.contentId}
+              title={screen.title}
+              intent={screen.intent}
+              automatic={screen.automatic}
+              onExit={nav.pop}
+              // Back from the new episode goes where Back from this one would have gone.
+              onEpisode={(episode) =>
+                nav.replace({
+                  name: 'player',
+                  contentId: episode.contentId,
+                  title: episode.title,
+                  intent: { kind: 'resume' },
+                  automatic: episode.automatic,
+                })
+              }
+            />
+          </>,
         );
     }
   };
 
   return (
-    <Navigator initial={initial} renderScreen={renderScreen}>
-      <SignedOutWatcher session={session} onEnd={clearOffer} />
-      <ProfileLockedWatcher session={session} onLocked={clearOffer} />
-    </Navigator>
+    <NoticeProvider>
+      <Navigator initial={initial} renderScreen={renderScreen}>
+        <SignedOutWatcher session={session} onEnd={clearOffer} />
+        <ProfileLockedWatcher session={session} onLocked={clearOffer} />
+      </Navigator>
+    </NoticeProvider>
   );
 }

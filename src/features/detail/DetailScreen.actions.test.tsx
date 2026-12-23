@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -88,9 +89,11 @@ function setup(
     <QueryClientProvider client={client}>
       <I18nProvider lang={options.lang ?? 'en'}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,
@@ -424,10 +427,10 @@ describe('the watched toggle', () => {
     expect(
       queryClient.getQueryState(['library', 'sections', BASE_URL, 'p1', 'lib'])?.isInvalidated,
     ).toBe(true);
-    expect(screen.getByTestId('detail-notice')).toHaveTextContent('Marked as watched');
+    expect(screen.getByTestId('notice')).toHaveTextContent('Marked as watched');
   });
 
-  it('marks a watched movie unwatched with DELETE', async () => {
+  it('marks a watched movie unwatched with DELETE, and says so', async () => {
     serveDetail(server, movieServe({ user_data: rollup({ played: true }) }));
     const writes = serveUserActions(server);
     setup();
@@ -435,6 +438,7 @@ describe('the watched toggle', () => {
     fireEvent.click(button('Mark Unwatched'));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ method: 'DELETE', group: 'watched', id: 'm1' });
+    expect((await screen.findByTestId('notice')).textContent).toBe('Marked as unwatched');
   });
 
   it('is disabled while the request runs', async () => {
@@ -458,7 +462,7 @@ describe('the watched toggle', () => {
     fireEvent.click(button('Mark Watched'));
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() => expect(button('Mark Watched')).toBeEnabled());
-    expect(screen.queryByTestId('detail-notice')).toBeNull();
+    expect(screen.queryByTestId('notice')).toBeNull();
   });
 
   it('offers Mark Unwatched in the More menu for a movie with progress, and it clears the progress', async () => {
@@ -497,7 +501,7 @@ describe('the favourite heart', () => {
     expect(writes).toEqual([{ method: 'PUT', group: 'favorites', id: 'm1', body: undefined }]);
     await act(async () => held.release());
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Added to favorites'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Added to favorites'),
     );
     expect(heart()).toHaveAttribute('aria-pressed', 'true');
   });
@@ -513,7 +517,7 @@ describe('the favourite heart', () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ method: 'DELETE', group: 'favorites', id: 'm1' });
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Removed from favorites'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Removed from favorites'),
     );
   });
 
@@ -525,7 +529,7 @@ describe('the favourite heart', () => {
     fireEvent.click(heart());
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Failed to update favorites'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Failed to update favorites'),
     );
     expect(heart()).toHaveAttribute('aria-pressed', 'false');
     expect(heart().querySelector('.detail-heart')).toHaveAttribute('data-filled', 'false');
@@ -727,7 +731,7 @@ describe('the star rating', () => {
     fireEvent.click(star(5));
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Failed to update rating'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Failed to update rating'),
     );
     expect(fills()).toBe('ffeee');
   });
@@ -871,11 +875,11 @@ describe('the More menu', () => {
     expect(writes[0]).toMatchObject({ method: 'PUT', group: 'watchlist', id: 'm1' });
     expect(screen.queryByTestId('more-menu')).toBeNull();
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Added to watchlist'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Added to watchlist'),
     );
   });
 
-  it('removes from the watchlist with DELETE', async () => {
+  it('removes from the watchlist with DELETE, and says so', async () => {
     serveDetail(server, movieServe({ user_state: userState({ in_watchlist: true }) }));
     const writes = serveUserActions(server);
     setup();
@@ -883,6 +887,7 @@ describe('the More menu', () => {
     fireEvent.click(within(menu).getByRole('button', { name: 'Remove from Watchlist' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ method: 'DELETE', group: 'watchlist', id: 'm1' });
+    expect((await screen.findByTestId('notice')).textContent).toBe('Removed from watchlist');
   });
 
   it('says so when the watchlist cannot be updated, and the next menu shows the old state', async () => {
@@ -893,7 +898,7 @@ describe('the More menu', () => {
     fireEvent.click(within(menu).getByRole('button', { name: 'Add to Watchlist' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     await waitFor(() =>
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent('Failed to update watchlist'),
+      expect(screen.getByTestId('notice')).toHaveTextContent('Failed to update watchlist'),
     );
     fireEvent.click(button('More actions'));
     expect(
@@ -903,19 +908,30 @@ describe('the More menu', () => {
     ).toBeInTheDocument();
   });
 
-  it('marks Not Interested with PUT and takes it back with DELETE', async () => {
+  it('marks Not Interested with PUT and takes it back with DELETE, both without a notice', async () => {
     serveDetail(server, movieServe());
     const writes = serveUserActions(server);
-    setup();
+    const { queryClient } = setup();
+    // The write is answered and its callbacks have run: a notice would be there now.
+    const answered = async () => {
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
     const menu = await open();
     fireEvent.click(within(menu).getByRole('button', { name: 'Not Interested' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({ method: 'PUT', group: 'not-interested', id: 'm1' });
+    await answered();
+    expect(screen.queryByTestId('notice')).toBeNull();
     fireEvent.click(button('More actions'));
     const again = await screen.findByTestId('more-menu');
     fireEvent.click(within(again).getByRole('button', { name: 'Show in Recommendations' }));
     await waitFor(() => expect(writes).toHaveLength(2));
     expect(writes[1]).toMatchObject({ method: 'DELETE', group: 'not-interested', id: 'm1' });
+    await answered();
+    expect(screen.queryByTestId('notice')).toBeNull();
   });
 
   it('keeps the focus in the open menu: Left, Right and the presses past its ends move nothing', async () => {

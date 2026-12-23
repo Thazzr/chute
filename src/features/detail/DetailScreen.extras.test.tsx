@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider, type Language } from '../../i18n';
 import { getPlatform, setPlatformForTests, type OpenYouTubeResult } from '../../platform';
@@ -61,9 +62,11 @@ function setup(target: DetailTarget, lang: Language = 'en') {
     <QueryClientProvider client={newQueryClient()}>
       <I18nProvider lang={lang}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,
@@ -338,7 +341,7 @@ describe('DetailScreen: Trailers & More', () => {
     await waitFor(() => expect(open).toHaveBeenCalledWith('dQw4w9WgXcQ'));
     expect(open).toHaveBeenCalledTimes(1);
     expect(onPlay).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('detail-notice')).toBeNull();
+    expect(screen.queryByTestId('notice')).toBeNull();
   });
 
   it('shows a short notice when the TV has no YouTube, and it goes away again', async () => {
@@ -354,13 +357,11 @@ describe('DetailScreen: Trailers & More', () => {
         await Promise.resolve();
       });
       expect(open).toHaveBeenCalledWith('dQw4w9WgXcQ');
-      expect(screen.getByTestId('detail-notice')).toHaveTextContent(
-        "YouTube isn't available on this TV.",
-      );
+      expect(screen.getByTestId('notice')).toHaveTextContent("YouTube isn't available on this TV.");
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
-      expect(screen.queryByTestId('detail-notice')).toBeNull();
+      expect(screen.queryByTestId('notice')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

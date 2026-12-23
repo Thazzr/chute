@@ -66,6 +66,7 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 - **Focus memory:** returning to a screen or row restores the item that was focused; Back lands on the card you came from.
 - **Back:** goes one step back; on the entry screen it opens the exit popup ("Exit the app?" – Exit / Cancel, Cancel focused), Exit calls `platform.exitApp()`.
 - **Loading:** skeletons shaped like the layout they replace; a spinner only inside buttons and the player.
+- **Notices:** what an action did or could not do is said in one line at the bottom left inside the safe area (raised surface, hairline border, body size), over every screen and its dialogs, for 4 s; a new notice takes the place of the one shown. It is no control: it never takes the focus and lets the pointer through. The player shows none (it has its own notices) and takes a shown one away when it opens.
 
 ## Icon and mark
 

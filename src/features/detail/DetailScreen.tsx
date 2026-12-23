@@ -17,6 +17,7 @@ import {
   stackArrows,
   useBackHandler,
 } from '../../app/nav';
+import { useNotify } from '../../app/notice';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import { getPlatform } from '../../platform';
@@ -113,9 +114,6 @@ const BLOCK_ZONES: readonly DetailBlockZone[] = [
   'boxSet',
   'similar',
 ];
-
-/** How long a short notice (YouTube is not available) stays on the page. */
-const NOTICE_MS = 4000;
 
 /**
  * The detail page of any title, like the web's one route for every type: hero with the primary
@@ -373,21 +371,16 @@ function DetailBody({
       onPlay({ contentId, title: caption, intent: { kind: 'beginning' } }),
     [onPlay],
   );
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (notice === null) return;
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
+  const notify = useNotify();
   const openYouTube = useCallback(
     (videoId: string) => {
       void getPlatform()
         .openYouTubeVideo(videoId)
         .then((result) => {
-          if (result === 'unavailable') setNotice(t('extras.youtubeUnavailable'));
+          if (result === 'unavailable') notify(t('extras.youtubeUnavailable'));
         });
     },
-    [t],
+    [notify, t],
   );
 
   // --- The box set of a movie ---------------------------------------------------------------------
@@ -783,7 +776,6 @@ function DetailBody({
                   onPlay={play}
                   onFocused={inHero}
                   onPillsFocused={inPills}
-                  onNotice={setNotice}
                   pills={picks.pills}
                   onTranslate={
                     translateShown
@@ -811,11 +803,6 @@ function DetailBody({
             ))}
           </FocusGroup>
         </div>
-        {notice ? (
-          <p className="detail-notice" role="status" data-testid="detail-notice">
-            {notice}
-          </p>
-        ) : null}
         {synopsisOpen && synopsis.text ? (
           <SynopsisDialog
             title={season ? seasonLabel(detail, t) : detail.title}

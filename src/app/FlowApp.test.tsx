@@ -23,7 +23,13 @@ import { I18nProvider } from '../i18n';
 import { ProfileLaunchPrefs, type LaunchMode } from '../features/profiles/launchPrefs';
 import { clearInstallationCache } from '../playback/session/startSession';
 import { resetStillWatchingStreak } from '../playback/upnext/stillWatching';
-import { episodeOf, itemDetail, seasonOf, serveDetail } from '../test/detailFixtures';
+import {
+  episodeOf,
+  itemDetail,
+  seasonOf,
+  serveDetail,
+  serveUserActions,
+} from '../test/detailFixtures';
 import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
@@ -429,6 +435,50 @@ describe('FlowApp', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
     fireEvent.keyDown(window, { keyCode: 461 });
     expect(await screen.findByTestId('exit-dialog')).toBeInTheDocument();
+  });
+
+  it('keeps a notice of the detail page on screen when Back returns to Home', async () => {
+    serveData();
+    serveDetail(server, { item: (id) => itemDetail({ content_id: id, versions: [] }) });
+    serveUserActions(server);
+    signedIn(BASE_URL, 'p1');
+    flow();
+    const card = await screen.findByRole('button', { name: new RegExp(`Title of ${BASE_URL}`) });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() => expect(card).toHaveFocus());
+    await pressKey(KEY.enter);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Watched' }));
+    const notice = await screen.findByTestId('notice');
+    expect(notice).toHaveTextContent('Marked as watched');
+    fireEvent.keyDown(window, { keyCode: KEY.back });
+    expect(await screen.findByTestId('home')).toBeInTheDocument();
+    expect(screen.queryByTestId('detail')).toBeNull();
+    expect(screen.getByTestId('notice')).toBe(notice);
+  });
+
+  it('takes a notice away when the player opens, and does not bring it back when the player closes', async () => {
+    serveData();
+    servePlayback(server);
+    serveDetail(server, { item: (id) => itemDetail({ content_id: id, versions: [] }) });
+    serveUserActions(server);
+    signedIn(BASE_URL, 'p1');
+    flow();
+    const card = await screen.findByRole('button', { name: new RegExp(`Title of ${BASE_URL}`) });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() => expect(card).toHaveFocus());
+    await pressKey(KEY.enter);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Watched' }));
+    expect(await screen.findByTestId('notice')).toHaveTextContent('Marked as watched');
+    fireEvent.click(screen.getByTestId('detail-primary'));
+    // At once, before the player has loaded anything.
+    expect(screen.getByTestId('player-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('notice')).toBeNull();
+    expect(await screen.findByTestId('player')).toBeInTheDocument();
+    fireEvent.keyDown(window, { keyCode: KEY.back });
+    expect(await screen.findByTestId('detail-title')).toBeInTheDocument();
+    expect(screen.queryByTestId('notice')).toBeNull();
   });
 
   it('opens the page of a box set and of a person from the search, and Back lands on the card with the results as they were', async () => {

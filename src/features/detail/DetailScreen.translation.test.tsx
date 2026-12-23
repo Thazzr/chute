@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -44,22 +45,24 @@ function setup(target: DetailTarget, queryClient: QueryClient = newQueryClient()
     <QueryClientProvider client={queryClient}>
       <I18nProvider lang="en">
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator
-              initial={{ name: 'detail', target }}
-              renderScreen={(current, nav) => (
-                <DetailScreen
-                  target={current.target}
-                  memory={memory.of(current)}
-                  onPlay={() => undefined}
-                  onOpenDetail={() => undefined}
-                  onOpenPerson={() => undefined}
-                  onOpenBoxSet={() => undefined}
-                  onBack={() => nav.pop()}
-                />
-              )}
-            />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator
+                initial={{ name: 'detail', target }}
+                renderScreen={(current, nav) => (
+                  <DetailScreen
+                    target={current.target}
+                    memory={memory.of(current)}
+                    onPlay={() => undefined}
+                    onOpenDetail={() => undefined}
+                    onOpenPerson={() => undefined}
+                    onOpenBoxSet={() => undefined}
+                    onBack={() => nav.pop()}
+                  />
+                )}
+              />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,

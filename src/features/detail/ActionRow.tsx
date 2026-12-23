@@ -11,6 +11,7 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import { FocusGroup, moveFocusTo, useBackHandler, type ArrowHandler } from '../../app/nav';
+import { useNotify } from '../../app/notice';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import { formatClock } from '../../playback/format';
@@ -50,7 +51,6 @@ export function ActionRow({
   onPlay,
   onFocused,
   onPillsFocused,
-  onNotice,
   onTranslate,
   pills,
 }: {
@@ -68,14 +68,13 @@ export function ActionRow({
   onFocused: () => void;
   /** The focus moved onto the pills row (the page may need to scroll to show it). */
   onPillsFocused: () => void;
-  /** Shows a short confirmation or failure line on the page. */
-  onNotice: (message: string) => void;
   /** Set when the translate pill shows; OK on it calls this. */
   onTranslate?: () => void;
   /** The version, audio and subtitle pills of a movie or episode page. */
   pills?: Pills;
 }) {
   const t = useT();
+  const notify = useNotify();
   const [dialog, setDialog] = useState<'resume' | 'menu' | PillKind | null>(null);
   const closeDialog = () => setDialog(null);
   const resumeAt = resumeSeconds ?? 0;
@@ -97,17 +96,17 @@ export function ActionRow({
   const markWatched = (played: boolean) =>
     setWatched.mutate(
       { id: detail.content_id, played },
-      { onSuccess: () => onNotice(t(played ? 'detail.markedWatched' : 'detail.markedUnwatched')) },
+      { onSuccess: () => notify(t(played ? 'detail.markedWatched' : 'detail.markedUnwatched')) },
     );
   const flag = (which: UserFlag, on: boolean, done: string | null, failed: string | null) =>
     setFlag.mutate(
       { flag: which, on },
       {
         onSuccess: () => {
-          if (done) onNotice(done);
+          if (done) notify(done);
         },
         onError: () => {
-          if (failed) onNotice(failed);
+          if (failed) notify(failed);
         },
       },
     );
@@ -123,7 +122,7 @@ export function ActionRow({
     setPicking(null);
     // The score that is already set clears the rating, like on the web.
     setRating.mutate(score === rating ? null : score, {
-      onError: () => onNotice(t('detail.ratingFailed')),
+      onError: () => notify(t('detail.ratingFailed')),
     });
   };
 

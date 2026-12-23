@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
+import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider, type Language } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -67,9 +68,11 @@ function setup(target: DetailTarget, options: { lang?: Language; queryClient?: Q
     <QueryClientProvider client={options.queryClient ?? newQueryClient()}>
       <I18nProvider lang={options.lang ?? 'en'}>
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
-          <CardPrefsProvider>
-            <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
-          </CardPrefsProvider>
+          <NoticeProvider>
+            <CardPrefsProvider>
+              <Navigator<Screen> initial={{ name: 'detail', target }} renderScreen={renderScreen} />
+            </CardPrefsProvider>
+          </NoticeProvider>
         </SiloProvider>
       </I18nProvider>
     </QueryClientProvider>,
@@ -370,7 +373,7 @@ describe('DetailScreen: the actions of a season page', () => {
     expect(queryClient.getQueryState(['home', 'sections', BASE_URL, 'p1'])?.isInvalidated).toBe(
       true,
     );
-    expect(screen.getByTestId('detail-notice')).toHaveTextContent('Marked as watched');
+    expect(screen.getByTestId('notice')).toHaveTextContent('Marked as watched');
   });
 
   it('marks a watched season unwatched with a DELETE', async () => {
