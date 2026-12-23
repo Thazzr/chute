@@ -147,6 +147,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Every interactive element is reachable with the arrow keys and activated with OK.
   - Back (webOS key code 461; `Escape`/`Backspace` in the browser) is defined everywhere.
   - The Magic Remote pointer works too, but is never the only way.
+  - While the Magic Remote's cursor shows, OK is the mouse button and sends no key event (TV recording 2026-12-23). A held OK gives `pointerdown`/`mousedown`, a `pointercancel` after 0.9 to 1.6 s, and `pointerup`/`mouseup` at the release, with no `click`; a short press gives the usual `click`. The cursor's show and hide come as key codes 1536 and 1537. A hold under the cursor is therefore timed from `mousedown`.
   - The pointer never scrolls anything, and its hover state comes only from movement (`mousemove`), never from `mouseenter`/`mouseover`: Chromium fires those under a resting cursor whenever the layout under it changes (CI 2026-11-13, top bar; browser, detail page). A key press forgets the pointer.
 - **Performance on TV hardware:**
   - Virtualize long rows and grids.
