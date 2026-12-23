@@ -310,6 +310,16 @@ describe('Browse sort', () => {
     await pressKey(KEY.up);
     expect(screen.getByTestId('sort-list')).toContainElement(document.activeElement as HTMLElement);
   });
+
+  it('marks the open list as one that keeps the focus, for the reachability audit', async () => {
+    const calls = serveLibrary(server);
+    setup();
+    await firstRead(calls);
+    await screen.findByRole('button', { name: /Title 2/ });
+    await focus('browse-sort');
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('sort-list')).toHaveAttribute('data-focus-trap');
+  });
 });
 
 describe('Browse filter', () => {

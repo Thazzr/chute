@@ -19,8 +19,10 @@ import { distIndexUrl } from './paths.ts';
 // Reachability audit (LG's app QA: every interactive element is reachable with the 5-way keys).
 // Each screen is entered the way a viewer lands on it and explored with the arrow keys only (see
 // audit.ts); the test fails on every interactive element the keys never reach, unless it is listed
-// in KNOWN_GAPS, on every key press that moves the focus out of a modal dialog that stays open, on
-// every overlay after whose close by Back the focus does not stay on its element, and on every KNOWN_GAPS entry that is reached now, so the list can only shrink.
+// in KNOWN_GAPS, on every key press that moves the focus out of a modal dialog
+// or an overlay marked with `data-focus-trap` that stays open, on every overlay after whose close by
+// Back the focus does not stay on its element, and on every KNOWN_GAPS entry that is reached now, so
+// the list can only shrink.
 //
 // "Reached" means an arrow key moved the focus onto the element: the one that has the focus when a
 // screen opens counts only when a key reaches it again from somewhere else (unless it is the only

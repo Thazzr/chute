@@ -926,3 +926,14 @@ describe('the On Deck cards in the column', () => {
     expect(row.querySelector('.watch-status')).toBeNull();
   });
 });
+
+describe('the end screen as a dialog', () => {
+  it.each([
+    ['with a next episode', WITH_NEXT, 'player-end-play'],
+    ['without a next episode', LAST, 'player-end-back'],
+  ])('is modal %s', async (_, neighbours, primary) => {
+    setup({ neighbours });
+    await ready(primary);
+    expect(screen.getByTestId('player-end')).toHaveAttribute('aria-modal', 'true');
+  });
+});

@@ -189,7 +189,13 @@ export function EndScreen(props: Props) {
 
   return (
     <SelfFocusing>
-      <div className="player-end" role="dialog" aria-label={heading} data-testid="player-end">
+      <div
+        className="player-end"
+        role="dialog"
+        aria-modal="true"
+        aria-label={heading}
+        data-testid="player-end"
+      >
         <FocusGroup focusKey={END_SCREEN_KEY} boundary className="player-end-body" onArrow={arrows}>
           <Focusable
             focusKey={END_MINI_KEY}

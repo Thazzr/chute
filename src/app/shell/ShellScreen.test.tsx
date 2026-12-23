@@ -552,6 +552,14 @@ describe('ShellScreen avatar menu', () => {
     expect(shown()).toBe('home');
   });
 
+  it('marks the open menu as one that keeps the focus, for the reachability audit', async () => {
+    serve();
+    setup();
+    await ready();
+    await openMenu();
+    expect(screen.getByTestId('avatar-menu')).toHaveAttribute('data-focus-trap');
+  });
+
   it('Settings opens the settings screen and the shell remembers to land on the avatar', async () => {
     serve();
     const { onOpenSettings, memory } = setup();
@@ -766,6 +774,17 @@ describe('ShellScreen profile at launch', () => {
     ]);
     // The focus starts on the current option.
     await waitFor(() => expect(radios[3]).toHaveFocus());
+  });
+
+  it('marks the menu as one that keeps the focus in the chooser too', async () => {
+    serve();
+    setup();
+    await ready();
+    await openMenu();
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    await screen.findAllByRole('menuitemradio');
+    expect(screen.getByTestId('avatar-menu')).toHaveAttribute('data-focus-trap');
   });
 
   it('Back in the chooser returns to the menu on its entry; Back again closes the menu', async () => {

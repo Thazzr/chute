@@ -19,6 +19,12 @@ export interface FocusGroupProps extends HTMLAttributes<HTMLDivElement> {
    * Arrow keys cannot leave the group (screens, dialogs): the spatial search stays inside, and no
    * press is handed to the groups above, wherever the group is rendered. React context passes
    * through a portal too, so a dialog opened from a settings row sits below that row's handlers.
+   *
+   * What opens over a screen and keeps the focus while it is shown also says so in the DOM, on its
+   * root element, and the reachability audit (e2e/audit.ts) fails on an arrow key that leaves it: a
+   * modal dialog with `aria-modal="true"`, any other overlay with `data-focus-trap`. Those are the
+   * menus: `aria-modal` is not valid on `role="menu"`, and the player's menus are dialogs that are
+   * not modal (Left and Right close them and go on to the next button).
    */
   boundary?: boolean;
   /** Focus another child when the focused one disappears; off for dialogs that restore it themselves. */

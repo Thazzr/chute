@@ -15,6 +15,9 @@ const menu = (id: string, content: string) =>
   `<div id="${id}" role="menu" aria-label="${id}">${content}</div>`;
 const dialog = (id: string, buttons: string, style = '') =>
   `<div id="${id}" role="dialog" aria-modal="true" aria-label="${id}" style="${style}">${buttons}</div>`;
+/** An overlay that is no modal dialog but keeps the focus while it is shown (a menu), marked as React renders it. */
+const trap = (id: string, buttons: string, style = '') =>
+  `<div id="${id}" data-focus-trap="true" style="${style}">${buttons}</div>`;
 
 /** What Back does while the focus is in `closes`: closes it and focuses `to`, then after `lateMs` runs `late` in the page. */
 interface Back {
@@ -112,6 +115,106 @@ for (const hidden of ['display: none', 'visibility: hidden', 'opacity: 0']) {
       moves: { one: { ArrowRight: 'two' }, two: { ArrowLeft: 'one' } },
     });
     expect([...result.reached].sort()).toEqual(['k:one', 'k:two']);
+    expect(result.leftDialog).toEqual([]);
+  });
+}
+
+test('a key that moves the focus out of an open overlay with the marker is reported', async ({
+  page,
+}) => {
+  const result = await auditPage(page, {
+    html: trap('box', button('one') + button('two')) + button('behind'),
+    first: 'one',
+    moves: {
+      one: { ArrowDown: 'two', ArrowRight: 'behind' },
+      two: { ArrowUp: 'one' },
+      behind: everyKey('one'),
+    },
+  });
+  expect(result.leftDialog).toEqual(['ArrowRight from button "one"']);
+});
+
+for (const hidden of ['display: none', 'visibility: hidden', 'opacity: 0']) {
+  test(`a marked overlay with ${hidden} is not open: moves on the page are fine`, async ({
+    page,
+  }) => {
+    const result = await auditPage(page, {
+      html: trap('box', button('inside'), hidden) + button('one') + button('two'),
+      first: 'one',
+      moves: { one: { ArrowRight: 'two' }, two: { ArrowLeft: 'one' } },
+    });
+    expect([...result.reached].sort()).toEqual(['k:one', 'k:two']);
+    expect(result.leftDialog).toEqual([]);
+  });
+}
+
+test('a key that closes the marked overlay and focuses the page is not reported', async ({
+  page,
+}) => {
+  const result = await auditPage(page, {
+    html: trap('box', button('one')) + button('page'),
+    first: 'one',
+    moves: { one: { ArrowRight: 'page' } },
+    closes: 'box',
+  });
+  expect(result.reached.has('k:page')).toBe(true);
+  expect(result.leftDialog).toEqual([]);
+});
+
+test('a key that leaves a modal dialog for the marked overlay behind it is reported', async ({
+  page,
+}) => {
+  const result = await auditPage(page, {
+    html: trap('menu', button('behind')) + dialog('box', button('one')),
+    first: 'one',
+    moves: { one: { ArrowRight: 'behind' }, behind: everyKey('one') },
+  });
+  expect(result.leftDialog).toEqual(['ArrowRight from button "one"']);
+});
+
+test('a move from one marked overlay into another, and back, is not reported', async ({ page }) => {
+  const result = await auditPage(page, {
+    html: trap('box', button('one')) + trap('over', button('two')),
+    first: 'one',
+    moves: { one: { ArrowRight: 'two' }, two: { ArrowLeft: 'one' } },
+  });
+  expect([...result.reached].sort()).toEqual(['k:one', 'k:two']);
+  expect(result.leftDialog).toEqual([]);
+});
+
+test('a marked overlay is watched while a modal dialog is mounted but hidden', async ({ page }) => {
+  const result = await auditPage(page, {
+    html:
+      dialog('hidden', button('inside'), 'display: none') +
+      trap('box', button('one')) +
+      button('behind'),
+    first: 'one',
+    moves: { one: { ArrowRight: 'behind' }, behind: everyKey('one') },
+  });
+  expect(result.leftDialog).toEqual(['ArrowRight from button "one"']);
+});
+
+test('a marked overlay inside a hidden element is not open', async ({ page }) => {
+  const result = await auditPage(page, {
+    html:
+      `<div style="display: none">${trap('box', button('inside'))}</div>` +
+      button('one') +
+      button('two'),
+    first: 'one',
+    moves: { one: { ArrowRight: 'two' }, two: { ArrowLeft: 'one' } },
+  });
+  expect([...result.reached].sort()).toEqual(['k:one', 'k:two']);
+  expect(result.leftDialog).toEqual([]);
+});
+
+for (const role of ['dialog', 'menu', 'group']) {
+  test(`a ${role} with neither the marker nor aria-modal is not watched`, async ({ page }) => {
+    const result = await auditPage(page, {
+      html: `<div role="${role}" aria-label="box">${button('one')}</div>${button('behind')}`,
+      first: 'one',
+      moves: { one: { ArrowRight: 'behind' }, behind: { ArrowLeft: 'one' } },
+    });
+    expect(result.reached.has('k:behind')).toBe(true);
     expect(result.leftDialog).toEqual([]);
   });
 }

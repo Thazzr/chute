@@ -73,6 +73,17 @@ describe('the focus claim of a popover', () => {
   });
 });
 
+describe('the marker of a popover', () => {
+  it('names it as an overlay that keeps the focus, for the reachability audit', () => {
+    renderWithSilo(
+      popover(() => null),
+      { session: new Session(memoryStorage()) },
+    );
+    // The selector is the one the audit uses (e2e/audit.ts).
+    expect(document.querySelector('[data-focus-trap]')).toBe(screen.getByRole('dialog'));
+  });
+});
+
 describe('the press that opened a menu', () => {
   it('presses no row, although the navigation holds the focus key of a row of the menu before', async () => {
     const pressed = vi.fn();

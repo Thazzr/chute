@@ -38,6 +38,7 @@ export function SortList({
         className="lib-panel"
         role="menu"
         aria-label={t('library.sort.heading')}
+        data-focus-trap
         data-testid="sort-list"
       >
         <p className="lib-panel-heading">{t('library.sort.heading')}</p>

@@ -186,6 +186,7 @@ export function MenuPopover({
           className="player-menu"
           role="dialog"
           aria-label={label}
+          data-focus-trap
           data-testid={`player-menu-${testId}`}
           onArrow={onArrow}
         >

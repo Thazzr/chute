@@ -23,9 +23,10 @@
 // recorded as leaving (`AuditResult.left`) and not followed; the walk comes back with a focus() on
 // the node it needs.
 //
-// While a modal dialog is open, a key that puts the focus on anything outside it is a failure of its
-// own kind (`AuditResult.leftDialog`), on every screen, with or without a scope. A key that closes
-// the dialog leaves none open and is fine.
+// While a modal dialog, or an overlay marked with `data-focus-trap` (see `boundary` in FocusGroup.tsx),
+// is open, a key that puts the focus on anything outside it is a failure of its own kind
+// (`AuditResult.leftDialog`), on every screen, with or without a scope. A key that closes it leaves
+// none open and is fine.
 //
 // After the walk, Back is pressed once in every overlay (a dialog or a menu) the focus was in, and the
 // focus has to stay where that put it (`AuditResult.unsettled`): the same element once the navigation
@@ -122,7 +123,7 @@ interface Observation {
   focus: AuditItem | null;
   /** Nothing at all has the focus (it is on the page body): the keys have nothing to start from. */
   nothingFocused: boolean;
-  /** A modal dialog is open and the focused element is not inside it. */
+  /** A modal dialog or a marked overlay is open and the focused element is not inside one. */
   outsideDialog: boolean;
   /** The innermost dialog or menu that holds the focus, by its test id or name; null outside one. */
   overlay: string | null;
@@ -220,15 +221,20 @@ const OBSERVE = `(async (args) => {
     items.push(item);
     byElement.set(el, item);
   }
-  const modals = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) =>
-    el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
-  );
+  const shown = (selector) =>
+    [...document.querySelectorAll(selector)].filter((el) =>
+      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+    );
+  // A dialog can lie over a marked menu that stays shown (the player's subtitle appearance): the menu
+  // is behind it then, and no place the focus may go to.
+  const dialogs = shown('[role="dialog"][aria-modal="true"]');
+  const traps = dialogs.length > 0 ? dialogs : shown('[data-focus-trap]');
   const overlay = active && active.closest('[role="dialog"], [role="menu"]');
   const nothingFocused = !active || active === document.body;
   return {
     focus: (activeUsable && byElement.get(active)) || null,
     nothingFocused,
-    outsideDialog: !nothingFocused && modals.length > 0 && !modals.some((el) => el.contains(active)),
+    outsideDialog: !nothingFocused && traps.length > 0 && !traps.some((el) => el.contains(active)),
     overlay: overlay ? overlay.getAttribute('data-testid') || nameOf(overlay) : null,
     items,
   };
@@ -292,7 +298,7 @@ export interface AuditResult {
   lost: string[];
   /** Key presses that moved the focus out of the screen's `scope` (not followed). */
   left: string[];
-  /** Key presses after which a modal dialog was open and the focus was outside it. */
+  /** Key presses after which a modal dialog or a marked overlay was open and the focus outside it. */
   leftDialog: string[];
   /** Overlays after whose close by Back the focus did not stay, or no arrow key moved it any more. */
   unsettled: string[];
@@ -694,7 +700,7 @@ export function auditFailures(
 ): { unexpected: string[]; fixed: string[] } {
   const gaps = knownGaps.filter((gap) => gap.screen === screen).map((gap) => gap.element);
   // A key press that leaves nothing focused is a gap of its own kind (no key works from there), and
-  // so are one that moves the focus behind a modal dialog that stays open and a focus that does not
+  // so are one that moves the focus out of a dialog or overlay that stays open and a focus that does not
   // stay where closing an overlay put it.
   const found = [
     ...result.unreached.map(describeItem),

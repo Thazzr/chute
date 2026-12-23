@@ -75,6 +75,7 @@ export function AvatarMenu({
         className="menu"
         role="menu"
         aria-label={t('shell.menu.label')}
+        data-focus-trap
         data-testid="avatar-menu"
       >
         {view === 'main' ? (
