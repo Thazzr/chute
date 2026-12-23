@@ -1,5 +1,6 @@
 // The reachability audit: explores a screen with the arrow keys only and reports every interactive
-// element the keys never reached. Used by reachability.spec.ts.
+// element the keys never reached. Used by reachability.spec.ts; audit.selftest.spec.ts proves on small
+// pages of its own that each kind of failure is reported.
 //
 // The exploration is a depth-first walk over "focus states". A node is the element that holds the
 // focus; an edge is "this arrow key moves the focus from A to B". From each node every arrow key is
@@ -91,6 +92,9 @@ export interface AuditItem {
   /** The row or grid a card belongs to; null for every other control. */
   card: string | null;
 }
+
+/** An element as the reports print it. */
+export const describeItem = (item: AuditItem) => `${item.role} "${item.name}"`;
 
 /** One finding of the report-only direction check. */
 export interface DirectionFinding {
@@ -201,14 +205,9 @@ const OBSERVE = `(async (args) => {
     items.push(item);
     byElement.set(el, item);
   }
-  const modals = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => {
-    const rect = el.getBoundingClientRect();
-    return (
-      rect.width > 0 &&
-      rect.height > 0 &&
-      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-    );
-  });
+  const modals = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) =>
+    el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+  );
   const nothingFocused = !active || active === document.body;
   return {
     focus: (activeUsable && byElement.get(active)) || null,
@@ -317,7 +316,6 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     }
     return obs.focus?.id ?? null;
   };
-  const label = (item: AuditItem) => `${item.role} "${item.name}"`;
   /** The direction check of one key press, from what the screen showed just before it. */
   const checkMove = (before: Observation, key: Arrow, after: Observation) => {
     const from = before.focus!;
@@ -332,9 +330,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     if (!to || to.id === from.id) {
       directions.push({
         kind: 'dead direction',
-        from: label(from),
+        from: describeItem(from),
         key,
-        detail: `${label(nearest.item)} lies ${Math.round(nearest.gap)} px ahead in its band`,
+        detail: `${describeItem(nearest.item)} lies ${Math.round(nearest.gap)} px ahead in its band`,
       });
       return;
     }
@@ -345,9 +343,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     if (nearest.end <= gap + 2 && nearest.item.id !== to.id) {
       directions.push({
         kind: 'skipped neighbour',
-        from: label(from),
+        from: describeItem(from),
         key,
-        detail: `went to ${label(to)}, past ${label(nearest.item)}`,
+        detail: `went to ${describeItem(to)}, past ${describeItem(nearest.item)}`,
       });
     }
   };
@@ -364,11 +362,11 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     if (beforeObs?.focus) checkMove(beforeObs, key, obs);
     if (screen.scope && before !== null && obs.focus === null && !obs.nothingFocused) {
       const from = seen.get(before)!;
-      left.push(`${key} from ${label(from)}`);
+      left.push(`${key} from ${describeItem(from)}`);
     }
     const checkDialog = (now: Observation) => {
       if (before !== null && now.outsideDialog)
-        leftDialog.push(`${key} from ${label(seen.get(before)!)}`);
+        leftDialog.push(`${key} from ${describeItem(seen.get(before)!)}`);
     };
     checkDialog(obs);
     // An arrow key that leaves nothing focused strands the viewer, unless the next key brings the
@@ -556,9 +554,9 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
         const returned = seen.get(back)!;
         directions.push({
           kind: 'reverse differs',
-          from: label(from),
+          from: describeItem(from),
           key,
-          detail: `${label(to)}, and ${OPPOSITE[key]} from there goes to ${label(returned)}`,
+          detail: `${describeItem(to)}, and ${OPPOSITE[key]} from there goes to ${describeItem(returned)}`,
         });
       }
     }
@@ -587,5 +585,36 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     left: [...new Set(left)],
     leftDialog: [...new Set(leftDialog)],
     directions,
+  };
+}
+
+export interface KnownGap {
+  screen: string;
+  /** `role "accessible name"`, as the failure message prints it. */
+  element: string;
+  note: string;
+}
+
+/**
+ * What one screen's audit fails on: every finding that is not listed in `knownGaps` (`unexpected`)
+ * and every gap listed for the screen that is none any more (`fixed`). Tested by audit.selftest.spec.ts,
+ * because on a correct app nothing else would notice a kind of finding that is no longer reported.
+ */
+export function auditFailures(
+  screen: string,
+  result: Pick<AuditResult, 'unreached' | 'lost' | 'leftDialog'>,
+  knownGaps: readonly KnownGap[],
+): { unexpected: string[]; fixed: string[] } {
+  const gaps = knownGaps.filter((gap) => gap.screen === screen).map((gap) => gap.element);
+  // A key press that leaves nothing focused is a gap of its own kind (no key works from there), and
+  // so is one that moves the focus behind a modal dialog that stays open.
+  const found = [
+    ...result.unreached.map(describeItem),
+    ...result.lost.map((press) => `focus lost: ${press}`),
+    ...result.leftDialog.map((press) => `focus left the open dialog: ${press}`),
+  ];
+  return {
+    unexpected: found.filter((entry) => !gaps.includes(entry)),
+    fixed: gaps.filter((gap) => !found.includes(gap)),
   };
 }

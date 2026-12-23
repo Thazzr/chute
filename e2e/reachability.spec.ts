@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { auditScreen, type AuditItem, type DirectionFinding, type Screen } from './audit.ts';
+import {
+  auditFailures,
+  auditScreen,
+  describeItem,
+  type DirectionFinding,
+  type KnownGap,
+  type Screen,
+} from './audit.ts';
 import {
   pressPlayKey,
   routeControlSocket,
@@ -21,13 +28,6 @@ import { distIndexUrl } from './paths.ts';
 // direction check (dead directions, skipped neighbours, reverse moves that do not return) is
 // printed per screen and never fails a test. Every screen is walked at 1920x1080 and 1280x720.
 // AUDIT_DUMP=1 prints each walk's counts, AUDIT_DUMP=all also every element it saw.
-
-interface KnownGap {
-  screen: string;
-  /** `role "accessible name"`, as the failure message prints it. */
-  element: string;
-  note: string;
-}
 
 // At 1280x720 the Browse grid keeps its 1920-wide layout: the sixth column lies right of the window
 // and the alphabet rail sits left of the last cards, so Right from the last column finds nothing.
@@ -81,8 +81,6 @@ const KNOWN_GAPS: KnownGap[] = [
 test.describe.configure({ timeout: 120_000 });
 test.afterAll(stopFakeServers);
 
-const describe = (item: AuditItem) => `${item.role} "${item.name}"`;
-
 /** How many findings of one kind a screen's table lists before it only counts the rest. */
 const ROWS_PER_KIND = 12;
 
@@ -108,18 +106,10 @@ function printDirections(screen: string, findings: DirectionFinding[]) {
 
 async function expectAudit(page: Page, screen: Screen) {
   const result = await auditScreen(page, screen);
-  const gaps = KNOWN_GAPS.filter((gap) => gap.screen === screen.name);
-  // A key press that leaves nothing focused is a gap of its own kind (no key works from there), and
-  // so is one that moves the focus behind a modal dialog that stays open.
-  const unreached = [
-    ...result.unreached.map(describe),
-    ...result.lost.map((press) => `focus lost: ${press}`),
-    ...result.leftDialog.map((press) => `focus left the open dialog: ${press}`),
-  ];
   if (process.env.AUDIT_DUMP) {
     const detail = result.unreached.map(
       (item) =>
-        `${describe(item)} testid=${item.testId} box=${JSON.stringify(item.box)} id=${item.id}`,
+        `${describeItem(item)} testid=${item.testId} box=${JSON.stringify(item.box)} id=${item.id}`,
     );
     console.log(
       `[${screen.name}] presses=${result.presses} reloads=${result.reloads} seen=${result.seen.length} reached=${result.reached.size} lost=${JSON.stringify(result.lost)} left=${JSON.stringify(result.left)} leftDialog=${JSON.stringify(result.leftDialog)}\n  unreached:\n    ${detail.join('\n    ')}`,
@@ -128,11 +118,10 @@ async function expectAudit(page: Page, screen: Screen) {
   printDirections(screen.name, result.directions);
   if (process.env.AUDIT_DUMP === 'all') {
     console.log(
-      `[${screen.name}] seen:\n    ${result.seen.map((item) => `${result.reached.has(item.id) ? '+' : '-'} ${describe(item)}`).join('\n    ')}`,
+      `[${screen.name}] seen:\n    ${result.seen.map((item) => `${result.reached.has(item.id) ? '+' : '-'} ${describeItem(item)}`).join('\n    ')}`,
     );
   }
-  const unexpected = unreached.filter((entry) => !gaps.some((gap) => gap.element === entry));
-  const fixed = gaps.filter((gap) => !unreached.includes(gap.element)).map((gap) => gap.element);
+  const { unexpected, fixed } = auditFailures(screen.name, result, KNOWN_GAPS);
   expect(
     unexpected,
     `${screen.name}: interactive elements the arrow keys never reach (or that strand the focus, or leave an open dialog)`,
