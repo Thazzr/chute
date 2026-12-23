@@ -6,6 +6,7 @@ import { account } from '../../test/apiFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import {
   serveLayeredSettings,
   serveSettings,
@@ -65,8 +66,7 @@ async function openSection(options: Open = {}) {
   const nav = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Darstellung' : 'Appearance',
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   return { ...fake, nav, ...view };
 }
 
@@ -478,7 +478,7 @@ describe('the title art rows', () => {
       renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
         session: signedIn(),
       });
-      fireEvent.mouseMove(await screen.findByRole('button', { name: 'Appearance' }));
+      await selectSection(await screen.findByRole('button', { name: 'Appearance' }));
       await screen.findByTestId('settings-title-art');
       await waitFor(() => expect(marked('settings-title-art')).toEqual(['Off']));
       expect(note()).toBe("Using the server's default (Off).");

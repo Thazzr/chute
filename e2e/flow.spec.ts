@@ -379,11 +379,12 @@ test('Settings: the Language & Subtitles section sets the subtitle language thro
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
 
-  // Down from Playback to the section, Right into its rows: the app language, the spoken and the
+  // Down from Playback to the section, OK selects it, Right into its rows: the app language, the spoken and the
   // metadata language, then the subtitle language.
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('Untertitel', { exact: true })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
@@ -521,11 +522,12 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
   await expect(
     page.getByTestId('settings-quality').getByRole('radio', { name: 'Auto', exact: true }),
   ).toBeFocused();
-  // Back out of the rows, down to Language & Subtitles: the subtitle entry (with its one-line
+  // Back out of the rows, down to Language & Subtitles and OK: the subtitle entry (with its one-line
   // summary) is the last of its seven rows.
   await page.keyboard.press('Escape');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('settings-language').getByRole('radio').first()).toBeFocused();
   for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
@@ -616,6 +618,7 @@ test('Settings: the app language comes from the profile, is written at once, sur
   const toLanguageRow = async (section: string) => {
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('button', { name: section })).toBeFocused();
+    await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowRight');
     // The row is entered on its marked pill.
     await expect(
@@ -975,10 +978,11 @@ test('Settings: the Appearance section writes the title art for this TV, then fo
           }`,
       );
 
-  // Down over Wiedergabe and Sprache & Untertitel to Darstellung; Right enters its first row.
+  // Down over Wiedergabe and Sprache & Untertitel to Darstellung; OK selects it, Right enters its first row.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Darstellung' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   const titleArt = page.getByTestId('settings-title-art');
   await expect(titleArt.getByRole('radio', { name: 'An' })).toBeFocused();
@@ -1073,9 +1077,10 @@ test('Settings: the Connection section measures the speed for 3 s of a 10 s down
   const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, speedTest: true });
   await openSettingsFromHome(page, origin);
 
-  // Down over Wiedergabe, Sprache & Untertitel, Darstellung and Start & Mediatheken.
+  // Down over Wiedergabe, Sprache & Untertitel, Darstellung and Start & Mediatheken; OK selects.
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Verbindung' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   const button = page.getByTestId('settings-speed-test');
   await expect(button).toBeFocused();
@@ -1115,6 +1120,55 @@ test('Settings: the Connection section measures the speed for 3 s of a 10 s down
   await expect(page.getByTestId('settings-speed-status')).toHaveCount(0);
 });
 
+test('Settings: Down over the sections changes nothing on the right, OK shows the section, Right enters its rows and Left returns to it', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, homeLibraries: true });
+  await openSettingsFromHome(page, origin);
+  const entry = (name: string) => page.getByRole('button', { name, exact: true });
+  const heading = (name: string) => page.getByRole('heading', { level: 2, name, exact: true });
+  const libraryReads = () =>
+    seen.filter((e) => e.path === '/api/v2/user/libraries' && e.search.includes('include_hidden'));
+  await expect(entry('Wiedergabe')).toBeFocused();
+  await expect(page.getByTestId('settings-pane-playback')).toBeVisible();
+  // Every change of the right pane from here on, whatever it is and however short.
+  await page.evaluate(`
+    window.__paneChanges = 0;
+    new MutationObserver((changes) => { window.__paneChanges += changes.length; })
+      .observe(document.querySelector('.settings-pane'),
+        { childList: true, subtree: true, attributes: true, characterData: true });
+  `);
+
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(entry('Start & Mediatheken')).toBeFocused();
+  await expect(entry('Wiedergabe')).toHaveAttribute('aria-current', 'page');
+  await expect(entry('Start & Mediatheken')).not.toHaveAttribute('aria-current');
+  await expect(heading('Wiedergabe')).toBeVisible();
+  expect(await page.evaluate('window.__paneChanges')).toBe(0);
+  expect(libraryReads()).toHaveLength(0);
+
+  await page.keyboard.press('Enter');
+  await expect(heading('Start & Mediatheken')).toBeVisible();
+  await expect(heading('Wiedergabe')).toHaveCount(0);
+  await expect(entry('Start & Mediatheken')).toHaveAttribute('aria-current', 'page');
+  await expect(entry('Wiedergabe')).not.toHaveAttribute('aria-current');
+  await expect(entry('Start & Mediatheken')).toBeFocused();
+  await expect.poll(() => libraryReads().length).toBe(1);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('settings-pane-home').locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(entry('Start & Mediatheken')).toBeFocused();
+
+  // From another section Right enters the same rows, and Left returns to the selected one.
+  await page.keyboard.press('ArrowUp');
+  await expect(entry('Darstellung')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('settings-pane-home').locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(entry('Start & Mediatheken')).toBeFocused();
+});
+
 test('Settings: a speed test the server refuses with 429 says when to try again, and the line goes', async ({
   page,
 }) => {
@@ -1123,6 +1177,7 @@ test('Settings: a speed test the server refuses with 429 says when to try again,
   await openSettingsFromHome(page, origin);
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Verbindung' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   const status = page.getByTestId('settings-speed-status');
@@ -1165,9 +1220,10 @@ test('Settings: the Home & Libraries section writes the Home preferences and goe
       );
   const focusKey = () => page.locator(':focus').getAttribute('data-focus-key');
 
-  // Down over Wiedergabe, Sprache & Untertitel and Darstellung to Start & Mediatheken.
+  // Down over Wiedergabe, Sprache & Untertitel and Darstellung to Start & Mediatheken; OK selects.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Start & Mediatheken' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   const mode = page.getByTestId('settings-next-up-mode');
   const modeNote = page.getByTestId('settings-next-up-mode-notice');
@@ -4192,9 +4248,10 @@ test('Settings: the rows scroll with the focus and back up to the section headin
   const paneTop = () =>
     page.evaluate<number>(`document.querySelector('.settings-pane').getBoundingClientRect().top`);
 
-  // Down to This TV and into its rows, down to the last one: the rows have moved up.
+  // Down to This TV, OK, and into its rows, down to the last one: the rows have moved up.
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('settings-still-watching').locator(':focus')).toHaveCount(1);
@@ -4234,9 +4291,10 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
 
-  // Right on a section lands on its first row, and on no other element.
+  // Right on the selected section lands on its first row, and on no other element.
   for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Jedes Mal' })).toBeFocused();
   await page.keyboard.press('ArrowDown');

@@ -2435,12 +2435,18 @@ html {
   text-align: left;
 }
 
+/* The selected tab's fill, and the accent at the left edge as the tab has it at its foot. The bar
+   is part of the state here (it is all that tells the selected section under the focus's fill), so
+   without an accent it takes the text's colour. The padding gives back what the border adds. */
 .btn.settings-section-btn.selected {
+  padding-left: 30px;
   background: var(--chrome-selected);
+  border-left: 4px solid var(--accent, var(--text));
 }
 
 .btn.settings-section-btn.selected:focus {
   background: var(--focus-fill);
+  border-left-color: var(--accent, var(--focus-content));
 }
 
 .settings-pane {

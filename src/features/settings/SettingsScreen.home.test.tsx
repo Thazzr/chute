@@ -9,6 +9,7 @@ import { account, BASE_URL } from '../../test/apiFixtures';
 import { library } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import {
   serveLayeredSettings,
   serveLibraryList,
@@ -74,8 +75,7 @@ async function openSection(options: Open = {}) {
   const german = options.lang === 'de';
   const name = options.firstSection ?? (german ? 'Start & Mediatheken' : 'Home & Libraries');
   const nav = await screen.findByRole('button', { name });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   return { ...fake, list, nav, ...view };
 }
 
@@ -714,11 +714,16 @@ describe('the Libraries group', () => {
     writes.puts.filter((put) => put.key === 'ui.library_order').map((put) => put.value);
 
   describe('the list', () => {
-    it('is asked for with include_hidden, once the section is on show and not before', async () => {
+    it('is asked for with include_hidden once the section is selected, not when the focus passes it', async () => {
       const { list } = await openSection({ firstSection: 'Playback' });
+      await press(KEY.down, KEY.down, KEY.down);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Home & Libraries' })).toHaveFocus(),
+      );
+      await press(KEY.down);
       await settle();
       expect(list.requests).toHaveLength(0);
-      fireEvent.mouseMove(screen.getByRole('button', { name: 'Home & Libraries' }));
+      await selectSection(screen.getByRole('button', { name: 'Home & Libraries' }));
       await screen.findByTestId('settings-libraries-all');
       expect(list.requests).toHaveLength(1);
       expect(new URL(list.requests[0]!.url).searchParams.get('include_hidden')).toBe('true');
@@ -1225,7 +1230,7 @@ describe('the Home & Libraries section, counter-tests', () => {
         session: signedIn(),
       });
       const nav = await screen.findByRole('button', { name: 'Home & Libraries' });
-      fireEvent.mouseMove(nav);
+      await selectSection(nav);
       await screen.findByTestId(c.id);
       await waitFor(() => expect(marked(c.id)).toEqual([c.otherPill]));
       expect(screen.getByTestId(`${c.id}-notice`)).toBeInTheDocument();
@@ -1277,15 +1282,9 @@ describe('the Home & Libraries section, counter-tests', () => {
     let release!: () => void;
     const { list } = await openSection({ libraryGate: () => hold.gate });
     await screen.findByTestId('settings-library-3');
-    fireEvent.mouseMove(screen.getByRole('button', { name: 'Playback' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Playback' })).toHaveAttribute(
-        'aria-current',
-        'true',
-      ),
-    );
+    await selectSection(screen.getByRole('button', { name: 'Playback' }));
     hold.gate = new Promise<void>((resolve) => (release = resolve));
-    fireEvent.mouseMove(screen.getByRole('button', { name: 'Home & Libraries' }));
+    await selectSection(screen.getByRole('button', { name: 'Home & Libraries' }));
     await waitFor(() => expect(list.requests).toHaveLength(2));
     expect(screen.getByTestId('settings-library-3')).toBeInTheDocument();
     expect(screen.queryAllByTestId('settings-library-skeleton')).toHaveLength(0);

@@ -44,14 +44,17 @@ function SectionRows({
   onRowFocused,
 }: {
   section: SettingsSectionData;
-  onRowFocused: (leafKey: string) => void;
+  onRowFocused: (sectionId: string, rowKey: string) => void;
 }) {
   const t = useT();
   const innerRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const track = useCallback(
     (leafKey: string) => {
-      onRowFocused(leafKey);
+      const focused = section.rows.find(
+        (row) => leafKey === row.focusKey || isInside(leafKey, row.focusKey),
+      );
+      if (focused) onRowFocused(section.id, focused.focusKey);
       // Hover moves the focus where it is and scrolls nothing (nav/origin.ts).
       if (focusFromPointer()) return;
       const inner = innerRef.current;
@@ -72,7 +75,7 @@ function SectionRows({
         ),
       );
     },
-    [onRowFocused],
+    [section, onRowFocused],
   );
   return (
     <FocusTrackerContext.Provider value={track}>
@@ -99,9 +102,10 @@ function SectionRows({
 
 /**
  * The two panes of the settings screen, like Silo's web app: the sections as a list on the left,
- * the rows of the shown section on the right. The shown section is the one focused in the list and
- * stays shown while the focus is in the rows. Right or OK enters the rows (on the row that last had
- * the focus in this section), Left from a row's left edge and Back return to the list.
+ * the rows of the selected section on the right. Like the tabs of the shell's bar, a section is
+ * selected only when it is activated (OK or a click), and the focus stays on it; focus and hover
+ * only move the highlight. Right from any section enters the rows of the selected one (on the row
+ * that last had the focus in it), Left from a row's left edge and Back return to its entry.
  *
  * The screen's frame gives the focus to the first entry that mounts and does not move it when a
  * section appears later, so the shell sets no opening focus of its own.
@@ -122,8 +126,10 @@ export function SettingsShell({
   // A screen always has a section to show (This TV is always there).
   const first = visible[0]!;
   const [shownId, setShownId] = useState(first.id);
-  const missing = !visible.some((section) => section.id === shownId);
-  const shown = visible.find((section) => section.id === shownId) ?? first;
+  const selected = visible.find((section) => section.id === shownId);
+  // The selected section vanished: the first one takes its place, also when the other comes back.
+  if (!selected) setShownId(first.id);
+  const shown = selected ?? first;
   const memory = useRef(new Map<string, string>());
   useEffect(() => onShown(shown.id), [onShown, shown.id]);
 
@@ -135,59 +141,24 @@ export function SettingsShell({
     else onLeave();
   });
 
-  const enterRows = (section: SettingsSectionData) => {
-    const remembered = memory.current.get(section.id);
-    const row =
-      section.rows.find((candidate) => candidate.focusKey === remembered) ?? section.rows[0];
-    // Not `moveFocusTo`: rows that mounted in this commit are registered by the navigation service
-    // in its own queue, behind the work it is doing, and setFocus joins that queue after them.
-    if (row) void setFocus(row.focusKey);
+  const enterRows = () => {
+    const remembered = memory.current.get(shown.id);
+    const row = shown.rows.find((candidate) => candidate.focusKey === remembered) ?? shown.rows[0]!;
+    return moveFocusTo(row.focusKey);
   };
-  // OK, a click and Right enter the section of the entry that has the focus. Its rows are not
-  // mounted yet when the entry's `onFocused` render has not happened: they enter once they are.
-  const pendingEnter = useRef<string | null>(null);
-  const enterSection = (id: string) => {
-    if (id === shown.id) {
-      enterRows(shown);
-    } else {
-      pendingEnter.current = id;
-      setShownId(id);
-    }
-  };
-  useEffect(() => {
-    if (pendingEnter.current !== shown.id) return;
-    pendingEnter.current = null;
-    enterRows(shown);
-    // Runs when the shown section changes; `enterRows` reads the current rows itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+  // The rows the focus was in are gone when another section is shown (theirs vanished): the focus
+  // goes to the selected entry. Focus in the list or outside the shell stays.
+  useLayoutEffect(() => {
+    if (isInside(getCurrentFocusKey(), ROWS_KEY)) void setFocus(sectionKey(shown.id));
   }, [shown.id]);
 
-  // The shown section vanished: the first one is shown (`shown` falls back to it). Focus on its
-  // list entry is restored by the navigation to a sibling; focus in its rows is moved to the first
-  // entry here (which shows its rows through `onFocused`). Focus outside the shell stays.
-  useLayoutEffect(() => {
-    if (!missing) return;
-    if (isInside(getCurrentFocusKey(), ROWS_KEY)) void setFocus(sectionKey(first.id));
-    // Only the moment a section goes missing matters, not every change of the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missing]);
-
   const rememberRow = useCallback(
-    (leafKey: string) => {
-      const row = shown.rows.find(
-        (candidate) => leafKey === candidate.focusKey || isInside(leafKey, candidate.focusKey),
-      );
-      if (row) memory.current.set(shown.id, row.focusKey);
-    },
-    [shown],
+    (sectionId: string, rowKey: string) => void memory.current.set(sectionId, rowKey),
+    [],
   );
 
-  const listArrow: ArrowHandler = (direction, fromKey) => {
-    if (direction !== 'right') return false;
-    const entered = visible.find((section) => sectionKey(section.id) === fromKey);
-    if (entered) enterSection(entered.id);
-    return true;
-  };
+  const listArrow: ArrowHandler = (direction) => direction === 'right' && enterRows();
   const rowArrow: ArrowHandler = (direction, fromKey) => {
     // A pill row keeps Left and Right for its own pills; what reaches here is past its ends: Left
     // leaves for the list, Right has nowhere to go.
@@ -214,10 +185,9 @@ export function SettingsShell({
               key={section.id}
               focusKey={sectionKey(section.id)}
               className={`btn settings-section-btn${section.id === shown.id ? ' selected' : ''}`}
-              aria-current={section.id === shown.id ? 'true' : undefined}
+              aria-current={section.id === shown.id ? 'page' : undefined}
               data-testid={`settings-nav-${section.id}`}
-              onFocused={() => setShownId(section.id)}
-              onClick={() => enterSection(section.id)}
+              onClick={() => setShownId(section.id)}
             >
               {t(section.title)}
             </Focusable>

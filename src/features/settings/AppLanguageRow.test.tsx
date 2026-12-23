@@ -6,6 +6,7 @@ import { setProfileLanguage } from '../../i18n/appLanguage';
 import { account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { ProfileLanguage } from './ProfileLanguage';
 import { SettingsScreen } from './SettingsScreen';
@@ -65,8 +66,7 @@ async function open(options: Serve = {}) {
   const nav = await screen.findByRole('button', {
     name: /^(Language|Sprache) & (Subtitles|Untertitel)$/,
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   await screen.findByTestId('settings-language');
   return { stored, calls, writes };
 }
@@ -221,7 +221,7 @@ describe('the app language row', () => {
       { lang: undefined, session: signedIn() },
     );
     const nav = await screen.findByRole('button', { name: 'Sprache & Untertitel' });
-    fireEvent.mouseMove(nav);
+    await selectSection(nav);
     await screen.findByTestId('settings-audio-language');
     expect(screen.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeInTheDocument();
     expect(screen.queryByTestId('settings-language')).toBeNull();

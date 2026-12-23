@@ -8,6 +8,7 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { launchProps } from '../../test/launchFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import {
   serveLearnedLimit,
   serveSettings,
@@ -83,8 +84,7 @@ async function openConnection(options: Open = {}) {
   const nav = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Verbindung' : 'Connection',
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   await screen.findByTestId('settings-speed-test');
   return { calls, results, view };
 }
@@ -197,17 +197,23 @@ describe('the Connection section', () => {
 
   it('is reached by keyboard: Down in the list, Right onto the button, Back to the list', async () => {
     serveSettings(server);
-    serveLearnedLimit(server, { features: FEATURES });
+    const calls = serveLearnedLimit(server, { features: FEATURES });
     renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
       session: signedIn(),
     });
     const connection = await screen.findByRole('button', { name: 'Connection' });
     const playback = await screen.findByRole('button', { name: 'Playback' });
     // The first section to appear holds the focus; the pointer moves it to the first in the list.
-    fireEvent.mouseMove(playback);
-    await waitFor(() => expect(playback).toHaveFocus());
+    await selectSection(playback);
+    const before = await connectionReads(calls);
     for (let i = 0; i < 4; i += 1) await pressKey(KEY.down);
     await waitFor(() => expect(connection).toHaveFocus());
+    // The focus alone shows nothing and reads nothing; OK does both.
+    await settle();
+    expect(screen.queryByTestId('settings-speed-test')).toBeNull();
+    expect(calls.connection).toHaveLength(before);
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(calls.connection).toHaveLength(before + 1));
     await pressKey(KEY.right);
     await waitFor(() => expect(button()).toHaveFocus());
     await pressKey(KEY.back);
@@ -467,7 +473,7 @@ describe('the reading is written again every minute', () => {
     act(() => vi.advanceTimersByTime(60_000));
     expect(reading()).toHaveTextContent('seen during playback 2 minutes ago');
     // Leaving the row clears that interval.
-    fireEvent.mouseMove(screen.getByRole('button', { name: 'This TV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'This TV' }));
     await waitFor(() => expect(screen.queryByTestId('settings-speed-test')).toBeNull());
     await vi.waitFor(() => expect(clear).toHaveBeenCalledWith(minutes[0]), 8000);
     view.unmount();
@@ -841,7 +847,7 @@ describe('leaving the row while a test runs', () => {
     fireEvent.click(button());
     await waitFor(() => expect(download.seen).toHaveLength(1));
     const other = screen.getByRole('button', { name: 'This TV' });
-    fireEvent.mouseMove(other);
+    await selectSection(other);
     await waitFor(() => expect(screen.queryByTestId('settings-speed-test')).toBeNull());
     // The row aborts in a passive effect, which can run a moment after the page shows the change.
     await waitFor(() => expect(download.seen[0]!.aborted).toBe(true));

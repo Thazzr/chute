@@ -14,6 +14,7 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import { serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
@@ -137,14 +138,12 @@ const sectionButton = (name: string) => sectionList().getByRole('button', { name
 const shownSection = () =>
   sectionList()
     .getAllByRole('button')
-    .filter((button) => button.getAttribute('aria-current') === 'true')
+    .filter((button) => button.getAttribute('aria-current') === 'page')
     .map((button) => button.textContent);
 
-/** The pointer moves over a section: it takes the focus and its rows show. */
+/** OK on a section: its rows show, and the focus stays on its entry. */
 async function showSection(name: string) {
-  const button = await screen.findByRole('button', { name });
-  fireEvent.mouseMove(button);
-  await waitFor(() => expect(button).toHaveAttribute('aria-current', 'true'));
+  await selectSection(await screen.findByRole('button', { name }));
 }
 
 /** Shows the TV section and puts the focus on the marked pill of its first row, the launch row. */
@@ -265,18 +264,18 @@ describe('SettingsScreen focus', () => {
     expect(shownSection()).toEqual(['Language & Subtitles']);
   });
 
-  it('Down in the list shows the next section at once and marks it, Up goes back', async () => {
+  it('Down and Up in the list move the focus only: the selected section stays shown and marked', async () => {
     await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.down);
     await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
-    expect(shownSection()).toEqual(['This TV']);
-    expect(screen.getByTestId('settings-time')).toBeInTheDocument();
-    expect(screen.queryByTestId('settings-language')).toBeNull();
+    expect(shownSection()).toEqual(['Language & Subtitles']);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Language & Subtitles');
+    expect(screen.getByTestId('settings-language')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-time')).toBeNull();
     await pressKey(KEY.up);
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     expect(shownSection()).toEqual(['Language & Subtitles']);
-    expect(screen.getByTestId('settings-language')).toBeInTheDocument();
   });
 
   it('Up on the first section and Down on the last stay in the list', async () => {
@@ -299,11 +298,34 @@ describe('SettingsScreen focus', () => {
     expect(shownSection()).toEqual(['Sprache & Untertitel']);
   });
 
-  it('OK on a section enters its rows like Right', async () => {
+  it('OK on a section shows its rows, moves the mark to it and keeps the focus on it', async () => {
     await setup();
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    await pressKey(KEY.down);
     await pressKey(KEY.enter);
-    await waitFor(() => expect(pill('Match device')).toHaveFocus());
+    expect(sectionButton('This TV')).toHaveFocus();
+    expect(shownSection()).toEqual(['This TV']);
+    // Selected and focused: the look of both states keys on the class and the focus.
+    expect(sectionButton('This TV')).toHaveClass('selected');
+    expect(sectionButton('Language & Subtitles')).not.toHaveClass('selected');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('This TV');
+    expect(screen.getByTestId('settings-time')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-language')).toBeNull();
+  });
+
+  it('Right from a section that is not selected enters the rows of the selected one, and Left and Back return to that', async () => {
+    const { onBack } = await setup();
+    for (const leave of [KEY.left, KEY.back]) {
+      await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+      await pressKey(KEY.down);
+      await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+      await pressKey(KEY.right);
+      await waitFor(() => expect(pill('Match device')).toHaveFocus());
+      expect(shownSection()).toEqual(['Language & Subtitles']);
+      await pressKey(leave);
+    }
+    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it("Left from a row's left edge returns to the shown section; inside a pill row it moves between pills", async () => {
@@ -343,14 +365,6 @@ describe('SettingsScreen focus', () => {
     await waitFor(() => expect(pill('30 s')).toHaveFocus());
     await pressKey(KEY.right);
     expect(pill('30 s')).toHaveFocus();
-  });
-
-  it('a click on a section that was not hovered shows it and enters its rows', async () => {
-    await setup();
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
-    fireEvent.click(sectionButton('This TV'));
-    await waitFor(() => expect(pill('Every time')).toHaveFocus());
-    expect(shownSection()).toEqual(['This TV']);
   });
 
   it('Back in the rows returns to the shown section and does not leave the screen', async () => {
@@ -415,24 +429,41 @@ describe('SettingsScreen focus', () => {
     await pressKey(KEY.back);
     await pressKey(KEY.up);
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    await pressKey(KEY.enter);
     await pressKey(KEY.right);
     await waitFor(() => expect(pill('Match device')).toHaveFocus());
     await pressKey(KEY.back);
     await pressKey(KEY.down);
     await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+    await pressKey(KEY.enter);
     await pressKey(KEY.right);
     await waitFor(() => expect(pill('7 s')).toHaveFocus());
   });
 
-  it('the pointer over a section shows its rows without entering them, a click enters them', async () => {
+  it('the pointer over a section moves the focus only, a click selects it and leaves the focus there', async () => {
     await setup();
-    await showSection('This TV');
-    expect(sectionButton('This TV')).toHaveFocus();
-    expect(screen.getByTestId('settings-time')).toBeInTheDocument();
-    // The navigation measures a group at most every 16 ms; a click a moment after the hover is rare.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    fireEvent.mouseMove(sectionButton('This TV'));
+    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+    expect(shownSection()).toEqual(['Language & Subtitles']);
+    expect(screen.getByTestId('settings-language')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-time')).toBeNull();
     fireEvent.click(sectionButton('This TV'));
-    await waitFor(() => expect(pill('Every time')).toHaveFocus());
+    await screen.findByTestId('settings-time');
+    expect(shownSection()).toEqual(['This TV']);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(sectionButton('This TV')).toHaveFocus();
+  });
+
+  it('a layout change that puts a section under a resting pointer neither focuses nor selects it', async () => {
+    await setup();
+    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
+    // What Chromium fires when the layout moves under a cursor that rests.
+    fireEvent.mouseEnter(sectionButton('This TV'));
+    fireEvent.mouseOver(sectionButton('This TV'));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(sectionButton('Language & Subtitles')).toHaveFocus();
+    expect(shownSection()).toEqual(['Language & Subtitles']);
   });
 });
 
@@ -515,10 +546,9 @@ describe('SettingsScreen scrolling', () => {
     await pressKey(KEY.down);
     await waitFor(() => expect(pill('3')).toHaveFocus());
     await pressKey(KEY.back);
-    await pressKey(KEY.up);
-    await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
-    await pressKey(KEY.down);
-    await waitFor(() => expect(sectionButton('This TV')).toHaveFocus());
+    expect(rows().style.transform).toBe('translateY(-524px)');
+    await showSection('Language & Subtitles');
+    await showSection('This TV');
     expect(rows().style.transform).toBe('translateY(0px)');
   });
 });

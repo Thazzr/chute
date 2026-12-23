@@ -6,6 +6,7 @@ import { Session } from '../../api/session';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
@@ -58,12 +59,11 @@ async function openPlayback(options: Serve = {}) {
       session: signedIn(),
     },
   );
-  // The section appears once the capabilities are read; the pointer shows it.
+  // The section appears once the capabilities are read; OK on its entry shows it.
   const nav = await screen.findByRole('button', {
     name: options.section ?? (options.lang === 'de' ? 'Wiedergabe' : 'Playback'),
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   return { stored, calls, writes, ...view };
 }
 
@@ -538,9 +538,9 @@ describe('Playback rows: writing', () => {
     writes.putStatus = 500;
     fireEvent.click(row('settings-intro-skip').getByRole('radio', { name: 'Never' }));
     await screen.findByText('This setting could not be saved. Try again.');
-    fireEvent.mouseMove(screen.getByRole('button', { name: 'This TV' }));
+    await selectSection(screen.getByRole('button', { name: 'This TV' }));
     await waitFor(() => expect(screen.getByTestId('settings-time')).toBeInTheDocument());
-    fireEvent.mouseMove(screen.getByRole('button', { name: 'Playback' }));
+    await selectSection(screen.getByRole('button', { name: 'Playback' }));
     await screen.findByTestId('settings-intro-skip');
     expect(screen.queryByText('This setting could not be saved. Try again.')).toBeNull();
   });

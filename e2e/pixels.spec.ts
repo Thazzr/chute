@@ -617,6 +617,85 @@ test('the magnifier looks different at rest, selected, focused, and both, and is
   expect(await look('shell-avatar')).toEqual({ fill: FILL, ring: RING, size: GROWN });
 });
 
+for (const accent of [true, false]) {
+  test(`the selected settings section has a 4 px bar at its left edge, with and without the focus, ${accent ? "in the server's accent" : 'also on a server without an accent'}`, async ({
+    page,
+  }) => {
+    const { origin } = await startFakeSilo({ subtitles: true });
+    if (!accent) {
+      await page.route('**/api/v2/theme/branding', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as Record<string, unknown>;
+        await route.fulfill({ response, json: { ...body, accent_color: '' } });
+      });
+    }
+    await page.goto(`${distIndexUrl}?server=${origin}`);
+    await expect(page.getByLabel('Serveradresse')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+      timeout: 10_000,
+    });
+    for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        page.evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--accent')`),
+      )
+      .toBe(accent ? '#e5a00d' : '');
+    const entry = (section: string) => page.getByTestId(`settings-nav-${section}`);
+    await expect(entry('playback')).toBeFocused();
+
+    /** The colours along the entry's middle, from its left edge: what is drawn, not what is styled. */
+    const edge = async (section: string) => {
+      const box = (await entry(section).boundingBox())!;
+      const shot = await page.screenshot({
+        clip: { x: Math.round(box.x), y: Math.round(box.y + box.height / 2), width: 8, height: 1 },
+      });
+      return page.evaluate<number[][]>(`(async () => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,${shot.toString('base64')}';
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 8;
+        canvas.height = 1;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        return Array.from({ length: 8 }, (_, x) =>
+          Array.from(context.getImageData(x, 0, 1, 1).data.slice(0, 3)));
+      })()`);
+    };
+    const textLeft = (section: string) =>
+      entry(section).evaluate((el) => {
+        const range = el.ownerDocument.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().left;
+      });
+    const bar = (colour: number[], rest: number[]) => [
+      ...Array.from({ length: 4 }, () => colour),
+      ...Array.from({ length: 4 }, () => rest),
+    ];
+    const ACCENT = [229, 160, 13];
+    const WHITE = [255, 255, 255];
+    const FILL = [36, 36, 36];
+
+    // Selected and focused: the bar shows on the focus's white fill.
+    expect(await edge('playback')).toEqual(bar(accent ? ACCENT : [0, 0, 0], WHITE));
+
+    // The focus is elsewhere: that entry is white from its edge, and the selected one keeps its mark.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(entry('appearance')).toBeFocused();
+    expect(await edge('appearance')).toEqual(bar(WHITE, WHITE));
+    expect(await edge('playback')).toEqual(bar(accent ? ACCENT : [237, 237, 237], FILL));
+    // The bar moves no text: the selected entry's stands where the others' stand.
+    expect(await textLeft('playback')).toBe(await textLeft('language'));
+  });
+}
+
 for (const size of [
   { width: 1920, height: 1080 },
   { width: 1280, height: 720 },

@@ -5,6 +5,7 @@ import { Session } from '../../api/session';
 import { account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import { serveSettingWrites, serveSettings } from '../../test/settingsFixtures';
 import { PROFILE_SETTINGS } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
@@ -62,8 +63,7 @@ async function openSection(options: Serve = {}) {
   const nav = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Sprache & Untertitel' : SECTION,
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   // The rows of the server's keys come with the capabilities.
   await screen.findByTestId('settings-subtitle-mode');
   return { stored, calls, writes, ...view };

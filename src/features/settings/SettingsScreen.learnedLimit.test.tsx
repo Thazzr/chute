@@ -7,6 +7,7 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
 import { BUFFERING_FEATURE } from '../../playback/session/bufferingQuality';
+import { selectSection } from '../../test/selectSection';
 import {
   serveLearnedLimit,
   serveSettingWrites,
@@ -59,8 +60,7 @@ async function renderPlayback(options: Open = {}) {
   const nav = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Wiedergabe' : 'Playback',
   });
-  fireEvent.mouseMove(nav);
-  await waitFor(() => expect(nav).toHaveAttribute('aria-current', 'true'));
+  await selectSection(nav);
   return calls;
 }
 

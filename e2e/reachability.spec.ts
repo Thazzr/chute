@@ -784,18 +784,26 @@ const openSettings = async (page: Page) => {
   await activate(page, byKey(page, 'avatar-menu-settings'));
   await expect(page.getByTestId('settings-nav-language')).toBeVisible();
 };
-/** The settings screen with the focus entered in one section's rows (OK on its list entry). */
+/** The settings screen with the focus entered in one section's rows (OK on its list entry, Right). */
 const settingsSection = (section: string) => async (page: Page) => {
   await openSettings(page);
   await activate(page, page.getByTestId(`settings-nav-${section}`));
+  await expect(page.getByTestId(`settings-pane-${section}`)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId(`settings-pane-${section}`).locator(':focus')).toHaveCount(1);
 };
-// The whole screen is walked once (`settings`): the section list and every section's rows. The
-// variants below add rows only in one section (a value the server offers, a reset row) and walk just
-// that section's pane. Starting with the focus inside a section's rows adds nothing to the walk of
-// the whole screen, which reaches every row from the list.
+// Only OK shows another section, and the walk never presses it: the walk of the whole screen
+// (`settings`) covers the section list and the rows of the first section, Playback. Every other
+// section is a state of its own below, where only its pane is walked.
 const pane = (section: string) => `[data-testid="settings-pane-${section}"]`;
 screenTest('settings', RICH, openSettings);
+screenTest(
+  'settings, Language & Subtitles section',
+  RICH,
+  settingsSection('language'),
+  pane('language'),
+);
+screenTest('settings, This TV section', RICH, settingsSection('tv'), pane('tv'));
 screenTest(
   'settings bitrate dialog',
   RICH,

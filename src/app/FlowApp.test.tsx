@@ -44,6 +44,7 @@ import {
   watchUserData,
   watchVersion,
 } from '../test/playbackFixtures';
+import { selectSection } from '../test/selectSection';
 import { serveSettings } from '../test/settingsFixtures';
 import { boxSetSummary, serveBoxSet } from '../test/boxSetFixtures';
 import { personMatch, serveSearch } from '../test/searchFixtures';
@@ -1198,10 +1199,9 @@ describe('FlowApp', () => {
     await screen.findByRole('button', { name: /Title of/ });
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
-    // The entry lives in the Language & Subtitles section: the pointer shows it, a click enters it.
+    // The entry lives in the Language & Subtitles section: OK on its entry shows it.
     const language = await screen.findByRole('button', { name: 'Language & Subtitles' });
-    fireEvent.mouseMove(language);
-    await waitFor(() => expect(language).toHaveAttribute('aria-current', 'true'));
+    await selectSection(language);
     const entry = await screen.findByRole('button', { name: /Subtitle appearance/ });
     fireEvent.mouseMove(entry);
     await waitFor(() => expect(entry).toHaveFocus());
@@ -1991,8 +1991,7 @@ describe('FlowApp profile at launch', () => {
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     const tv = await screen.findByRole('button', { name: 'This TV' });
-    fireEvent.mouseMove(tv);
-    await waitFor(() => expect(tv).toHaveAttribute('aria-current', 'true'));
+    await selectSection(tv);
     const launch = within(await screen.findByTestId('settings-launch'));
     expect(launch.getByRole('radio', { name: 'After 1 hour' })).toHaveAttribute(
       'aria-checked',

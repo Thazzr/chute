@@ -6,6 +6,7 @@ import { BASE_URL, account } from '../../test/apiFixtures';
 import { launchProps } from '../../test/launchFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
+import { selectSection } from '../../test/selectSection';
 import { serveSettings } from '../../test/settingsFixtures';
 import { LAUNCH_MODES, ProfileLaunchPrefs, type LaunchMode } from '../profiles/launchPrefs';
 import { SettingsScreen } from './SettingsScreen';
@@ -44,8 +45,7 @@ async function openTv(
   const tv = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Dieser TV' : 'This TV',
   });
-  fireEvent.mouseMove(tv);
-  await waitFor(() => expect(tv).toHaveAttribute('aria-current', 'true'));
+  await selectSection(tv);
   return { prefs };
 }
 
