@@ -6079,6 +6079,41 @@ test('floating top bar on Home: a resting pointer in the top edge brings the bar
   await expectBarShown(page, false);
 });
 
+test('floating top bar on Home: a pointer that slips below the bar leaves it shown for a moment, and the wheel turned down hides it without the wait', async ({
+  page,
+}) => {
+  await openHome(page, { featured: true });
+  await restPointerOnBar(page);
+  await expect(page.getByTestId('hero-carousel')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card-landscape:focus')).toBeFocused();
+  await expectBarShown(page, false);
+  const bar = page.getByTestId('topbar');
+  // The page's clock stands still from here on, so a slow machine cannot use up the grace period.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  // The bar ends at 141 px: the pointer rests in it, then just below it.
+  const slipBelow = async () => {
+    await page.mouse.move(960, 20);
+    await expectBarShown(page, true);
+    await page.mouse.move(960, 135);
+    await page.mouse.move(960, 143);
+  };
+  await slipBelow();
+  await page.clock.runFor(799);
+  await expect(bar).toHaveAttribute('data-hidden', 'false');
+  await page.clock.runFor(1);
+  await expectBarShown(page, false);
+
+  // Again, and the wheel turned down: it goes though the clock stands still.
+  await slipBelow();
+  await expect(bar).toHaveAttribute('data-hidden', 'false');
+  await page.mouse.wheel(0, 10);
+  await expectBarShown(page, false);
+});
+
 test('floating top bar on Movies: it stays over the carousel, leaves with the rows and with a scrolled Browse grid, and comes back at the top, keyboard only', async ({
   page,
 }) => {

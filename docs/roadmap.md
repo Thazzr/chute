@@ -41,6 +41,7 @@ Answers the platform questions before any real UI is built. Looks do not matter 
 - ✅ Switch profile and server (the profile switch on the TV 2026-11-09, both 2026-11-11)
 - ✅ App shell with a top bar: Home, Movies, Series, For You, Calendar, Search, avatar menu; For You and Calendar show "Coming soon" until Phase 4 fills them (TV 2026-11-09)
 - 🟨 The top bar floats over the content (user decision 2026-11-12): no band, the hero picture reaches the top edge, a gradient keeps the tabs readable (4.5:1 over white); the bar leaves with the content when it scrolls or goes into its rows and comes back at the top, on key focus, or with the pointer in the top edge
+  - 🟨 a bar the pointer brought stays for 0.8 s after the pointer has left it or the library header, and for good when the pointer comes back in that time; a key press and the wheel turned down hide it at once, the wheel turned up leaves it (user report 2026-12-23: it went the moment the cursor came one pixel too low)
 - ✅ Focus navigation with arrows, OK and Back; focus memory; Magic Remote pointer; exit popup on the entry screen (TV 2026-11-09)
 - ✅ Server branding from `GET /api/v2/theme/branding`: the server's name, its mark (icon) in the server list and top bar, its wordmark on the sign-in and server screens, its sign-in background and subtitle, and its accent colour for highlights (only when it stays readable on the dark UI; otherwise the default). The app's own launcher icon stays fixed, because webOS reads it from the package (TV 2026-11-11)
 - 🟨 Loading, empty and error states

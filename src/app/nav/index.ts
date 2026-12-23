@@ -36,6 +36,6 @@ export {
   setFocusFromPointer,
 } from './init';
 export type { NavigationOptions } from './init';
-export { suspendWheel, useWheelSuspended } from './wheel';
+export { isWheelPress, suspendWheel, useWheelSuspended } from './wheel';
 export { Navigator, useBackHandler, useNavigator } from './Navigator';
 export type { NavApi, NavigatorProps } from './Navigator';

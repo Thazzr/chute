@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BAR_LINGER_MS,
   BarAwayStore,
   ShellBarContext,
   useBarAway,
   useBarHidden,
   useBarHold,
+  useBarPointer,
   useContentAway,
   useReportBarHidden,
 } from './ShellBar';
@@ -129,6 +131,26 @@ describe('useBarHidden', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
+  it('lingers once however often the pointer is reported gone, and a return keeps it held', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const store = new BarAwayStore();
+      const listener = vi.fn();
+      store.subscribe(listener);
+      const bar = {};
+      store.pointerOver(bar);
+      store.pointerLeft();
+      store.pointerLeft();
+      store.pointerOver({});
+      vi.advanceTimersByTime(BAR_LINGER_MS);
+      expect(store.isHeld()).toBe(true);
+      // One place after the other is one hold: nobody is told of a change in between.
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is shown outside the shell', () => {
     render(<Follower />);
     expect(screen.getByTestId('follower')).toHaveTextContent('shown');
@@ -155,12 +177,17 @@ describe('useReportBarHidden', () => {
 });
 
 describe('useBarHold', () => {
-  function Header({ store }: { store: BarAwayStore }) {
+  afterEach(() => vi.useRealTimers());
+  function Header({ store, shown = true }: { store: BarAwayStore; shown?: boolean }) {
     return (
       <ShellBarContext.Provider value={store}>
-        <Holder />
+        <PointerBar />
+        {shown ? <Holder /> : null}
       </ShellBarContext.Provider>
     );
+  }
+  function PointerBar() {
+    return <div data-testid="pointer-bar" {...useBarPointer()} />;
   }
   function Holder() {
     const hold = useBarHold();
@@ -208,7 +235,9 @@ describe('useBarHold', () => {
       fireEvent.mouseMove(screen.getByText('second'));
     });
     expect(store.isHeld()).toBe(true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.mouseLeave(screen.getByTestId('header'));
+    act(() => vi.advanceTimersByTime(BAR_LINGER_MS));
     expect(store.isHeld()).toBe(false);
   });
 
@@ -228,8 +257,58 @@ describe('useBarHold', () => {
     const view = render(<Header store={store} />);
     fireEvent.mouseMove(screen.getByTestId('header'));
     expect(store.isHeld()).toBe(true);
+    view.rerender(<Header store={store} shown={false} />);
+    expect(store.isHeld()).toBe(false);
+  });
+
+  it('ends the grace period of a pointer that left it when it unmounts', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    const before = vi.getTimerCount();
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    fireEvent.mouseLeave(screen.getByTestId('header'));
+    expect(store.isHeld()).toBe(true);
+    expect(vi.getTimerCount()).toBe(before + 1);
+    view.rerender(<Header store={store} shown={false} />);
+    expect(store.isHeld()).toBe(false);
+    expect(vi.getTimerCount()).toBe(before);
+  });
+
+  it('ends the grace period of a pointer that left the bar when the shell unmounts', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    const listener = vi.fn();
+    const before = vi.getTimerCount();
+    fireEvent.mouseMove(screen.getByTestId('pointer-bar'));
+    fireEvent.mouseLeave(screen.getByTestId('pointer-bar'));
+    expect(vi.getTimerCount()).toBe(before + 1);
     view.unmount();
     expect(store.isHeld()).toBe(false);
+    expect(vi.getTimerCount()).toBe(before);
+    store.subscribe(listener);
+    vi.advanceTimersByTime(BAR_LINGER_MS);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('listens for no key and no wheel once the bar has unmounted', () => {
+    const store = new BarAwayStore();
+    render(<Header store={store} />).unmount();
+    store.pointerOver({});
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.wheel(window, { deltaY: 100 });
+    expect(store.isHeld()).toBe(true);
+  });
+
+  it('leaves a pointer that has moved on to the bar alone when it unmounts', () => {
+    const store = new BarAwayStore();
+    const view = render(<Header store={store} />);
+    fireEvent.mouseMove(screen.getByTestId('header'));
+    fireEvent.mouseLeave(screen.getByTestId('header'));
+    fireEvent.mouseMove(screen.getByTestId('pointer-bar'));
+    view.rerender(<Header store={store} shown={false} />);
+    expect(store.isHeld()).toBe(true);
   });
 
   it('lets go of a focus hold when it unmounts', async () => {

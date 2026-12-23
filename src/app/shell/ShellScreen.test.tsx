@@ -1192,11 +1192,12 @@ describe('ShellScreen floating top bar', () => {
     expect(tab('Movies')).toHaveFocus();
     expect(inRowsMode()).toBe(true);
 
-    // The pointer leaves: the focus stays on the tab, but it was the pointer's, so the bar goes.
+    // The pointer leaves: the focus stays on the tab, but it was the pointer's, so the bar goes
+    // once its grace period is over (ShellBar.linger.test.tsx).
     await act(async () => {
       fireEvent.mouseLeave(bar());
     });
-    expect(bar()).toHaveAttribute('data-hidden', 'true');
+    await waitFor(() => expect(bar()).toHaveAttribute('data-hidden', 'true'));
     expect(inRowsMode()).toBe(true);
   });
 

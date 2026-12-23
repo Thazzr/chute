@@ -6,6 +6,7 @@ import {
   WHEEL_IDLE_RESET_MS,
   WHEEL_MIN_INTERVAL_MS,
   createWheelStepper,
+  isWheelPress,
   wheelDeltaPx,
 } from './wheel';
 
@@ -96,6 +97,20 @@ describe('wheel navigation', () => {
     vi.setSystemTime(Date.now() + 1000);
     await wheel({ deltaY: -100 });
     expect(onArrow).toHaveBeenLastCalledWith('up', 'a');
+  });
+
+  it('marks its presses, so they can be told from a key of the remote', async () => {
+    renderGroup();
+    const presses: boolean[] = [];
+    const onKey = (event: KeyboardEvent) => presses.push(isWheelPress(event));
+    window.addEventListener('keydown', onKey, true);
+    try {
+      await wheel({ deltaY: 100 });
+      fireEvent.keyDown(screen.getByText('a'), { keyCode: 40 });
+    } finally {
+      window.removeEventListener('keydown', onKey, true);
+    }
+    expect(presses).toEqual([true, false]);
   });
 
   it('presses Down from an element the pointer focused, and the press ends the pointer focus', async () => {

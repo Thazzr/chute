@@ -64,18 +64,25 @@ export function useWheelSuspended(): void {
   useEffect(() => suspendWheel(), []);
 }
 
+const wheelPresses = new WeakSet<Event>();
+
+/** Whether a key event is an arrow press the wheel made, not a key of the remote. */
+export function isWheelPress(event: Event): boolean {
+  return wheelPresses.has(event);
+}
+
 function pressArrow(direction: 1 | -1): void {
   const target = document.activeElement ?? document.body;
   // The key codes of NAV_KEYS in init.ts (not imported: init starts this listener).
   const keyCode = direction === 1 ? 40 : 38;
-  target.dispatchEvent(
-    new KeyboardEvent('keydown', {
-      keyCode,
-      key: direction === 1 ? 'ArrowDown' : 'ArrowUp',
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  const press = new KeyboardEvent('keydown', {
+    keyCode,
+    key: direction === 1 ? 'ArrowDown' : 'ArrowUp',
+    bubbles: true,
+    cancelable: true,
+  });
+  wheelPresses.add(press);
+  target.dispatchEvent(press);
 }
 
 /** Starts listening on the window; returns the function that stops it. */

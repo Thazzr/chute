@@ -4,8 +4,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
 import {
+  BAR_LINGER_MS,
   BarAwayStore,
   ShellBarContext,
+  useBarPointer,
   useContentAway,
   useReportBarHidden,
 } from '../../app/shell/ShellBar';
@@ -23,7 +25,10 @@ import { LibraryMemory } from './libraryMemory';
 // The header leaves and returns with the shell's top bar, in every view.
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  vi.useRealTimers();
+  server.resetHandlers();
+});
 afterAll(() => server.close());
 
 const WITH_HERO = [
@@ -35,8 +40,12 @@ const TWO_ROWS = [
   homeSection('second', 3, { title: 'Second' }),
 ];
 
-/** The top bar's part of the chain: it leaves while the content is away and tells the store. */
+/**
+ * The top bar's part of the chain: it leaves while the content is away, tells the store, and
+ * listens for what forgets the pointer.
+ */
 function FakeBar() {
+  useBarPointer();
   useReportBarHidden(useContentAway());
   return null;
 }
@@ -146,7 +155,7 @@ describe('the library header and the top bar', () => {
     expect(store.isHeld()).toBe(false);
   });
 
-  it('holds the top bar while the pointer moves over the header, and a key forgets it', async () => {
+  it('holds the top bar while the pointer moves over the header and for a moment after, and a key forgets it', async () => {
     const { store } = setup(TWO_ROWS);
     await screen.findByText('First');
     await focus(firstCard);
@@ -154,7 +163,11 @@ describe('the library header and the top bar', () => {
     expect(store.isHeld()).toBe(false);
     fireEvent.mouseMove(head()!);
     expect(store.isHeld()).toBe(true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.mouseLeave(head()!);
+    act(() => vi.advanceTimersByTime(BAR_LINGER_MS - 1));
+    expect(store.isHeld()).toBe(true);
+    act(() => vi.advanceTimersByTime(1));
     expect(store.isHeld()).toBe(false);
     fireEvent.mouseMove(head()!);
     fireEvent.keyDown(window, { key: 'ArrowDown' });

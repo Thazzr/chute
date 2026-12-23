@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { useT } from '../../i18n';
 import { ServerMark } from '../../features/branding/components';
@@ -6,7 +6,7 @@ import { initialOf } from '../../features/branding/branding';
 import { useBranding } from '../../features/branding/queries';
 import { FocusGroup, Focusable, useKeyFocusWithin } from '../nav';
 import { BarClock } from './BarClock';
-import { useBarHeld, useContentAway, useReportBarHidden } from './ShellBar';
+import { useBarHeld, useBarPointer, useContentAway, useReportBarHidden } from './ShellBar';
 import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
 
 /**
@@ -16,9 +16,10 @@ import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
  * magnifier while the search is shown.
  *
  * The bar floats over the content and leaves while the content is `away` from its top. It stays,
- * or comes back, while a key has put the focus on it and while the pointer is on it; the pointer
- * reaches a hidden bar through a strip along the top edge. Neither the pointer's hover nor its
- * focus moves the content (see nav/origin.ts), so a hidden bar's hover focus does not keep it.
+ * or comes back, while a key has put the focus on it, and while the pointer is on it and for a
+ * moment after; the pointer reaches a hidden bar through a strip along the top edge. Neither the
+ * pointer's hover nor its focus moves the content (see nav/origin.ts), so a hidden bar's hover
+ * focus does not keep it.
  *
  * The pointer counts only while it moves: a cursor resting on the bar makes the browser fire
  * `mouseenter` whenever the layout under it changes, and a key press forgets the pointer, like in
@@ -45,17 +46,11 @@ export function TopBar({
   const t = useT();
   const branding = useBranding();
   const [keyFocused, setKeyFocused] = useState(false);
-  const [pointerOn, setPointerOn] = useState(false);
   const focusWithin = useKeyFocusWithin(setKeyFocused);
   const away = useContentAway();
   const held = useBarHeld();
-  // Capture phase, like the origin tracking: the key press that moves the focus must already see "keys".
-  useEffect(() => {
-    const forgetPointer = () => setPointerOn(false);
-    window.addEventListener('keydown', forgetPointer, true);
-    return () => window.removeEventListener('keydown', forgetPointer, true);
-  }, []);
-  const hidden = away && !keyFocused && !pointerOn && !held;
+  const pointer = useBarPointer();
+  const hidden = away && !keyFocused && !held;
   useReportBarHidden(hidden);
   const opens = (tab: TabId) => ({
     focusKey: tabKey(tab),
@@ -76,8 +71,7 @@ export function TopBar({
         data-testid="topbar"
         data-hidden={hidden}
         onFocusWithin={focusWithin}
-        onMouseMove={() => setPointerOn(true)}
-        onMouseLeave={() => setPointerOn(false)}
+        {...pointer}
       >
         <div className="topbar-brand">
           <ServerMark url={branding.markUrl} name={branding.serverName} />
@@ -118,7 +112,7 @@ export function TopBar({
           className="topbar-reveal"
           data-testid="topbar-reveal"
           aria-hidden="true"
-          onMouseMove={() => setPointerOn(true)}
+          onMouseMove={pointer.onMouseMove}
         />
       ) : null}
     </>
