@@ -1,8 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildSummary, main, parseGateTable, parseJunit, summarize } from './ci-summary.mjs';
+import {
+  buildSummary,
+  joinShards,
+  main,
+  parseGateTable,
+  parseJunit,
+  summarize,
+} from './ci-summary.mjs';
 
 const VITEST_XML = `<?xml version="1.0" encoding="UTF-8" ?>
 <testsuites name="vitest tests" tests="3" failures="1" errors="0" time="1.2">
@@ -93,6 +100,52 @@ describe('parseGateTable', () => {
   });
 });
 
+describe('joinShards', () => {
+  const SKIPPED = `==> summary
+Step                  Time  Result
+lint                  0:09  ok
+e2e                      -  skipped (-Skip)
+package               0:07  ok
+Total: 0:16
+`;
+  const ok = ['e2e 1/4  9:59  ok\n', 'e2e 2/4  10:03  ok\n', 'e2e 3/4  8:00  ok\n'];
+  const row = (texts: string[]) => joinShards(SKIPPED, texts).split('\n')[3];
+
+  it('makes the e2e row ok, with the longest time and the time of each shard', () => {
+    expect(row([...ok, 'e2e 4/4  0:59  ok\n'])).toBe(
+      'e2e                  10:03  ok (shards: 9:59, 10:03, 8:00, 0:59)',
+    );
+  });
+
+  it('lists the shards by number, whatever order the files come in', () => {
+    expect(row(['e2e 4/4  0:59  ok\n', ...ok])).toContain('(shards: 9:59, 10:03, 8:00, 0:59)');
+  });
+
+  it('is failed when one shard failed, and says which', () => {
+    expect(row([...ok, 'e2e 4/4  0:59  failed\n'])).toBe(
+      'e2e                  10:03  failed (shards: 9:59, 10:03, 8:00, 0:59 failed)',
+    );
+  });
+
+  it('is failed when a shard left no result, wherever it stands', () => {
+    expect(row(ok)).toContain('failed (shards: 9:59, 10:03, 8:00, no result)');
+    expect(row(ok.slice(1))).toContain('failed (shards: no result, 10:03, 8:00, no result)');
+  });
+
+  it('is failed when no shard left a readable result', () => {
+    const none = 'e2e                      -  failed (shards: no result)';
+    expect(row([])).toBe(none);
+    expect(row(['garbage'])).toBe(none);
+  });
+
+  it('leaves the other rows alone and says that the total is without e2e', () => {
+    const lines = joinShards(SKIPPED, ok).split('\n');
+    const before = SKIPPED.split('\n');
+    expect([...lines.slice(0, 3), lines[4]]).toEqual([...before.slice(0, 3), before[4]]);
+    expect(lines[5]).toBe('Total: 0:16 (without e2e, which ran in parallel)');
+  });
+});
+
 describe('buildSummary', () => {
   it('shows the gate table, both totals, the failed names and the coverage', () => {
     const md = buildSummary({
@@ -151,9 +204,37 @@ describe('summarize and main', () => {
       unit: join(dir, 'unit.xml'),
       e2e: join(dir, 'e2e.xml'),
       coverage: join(dir, 'cov.json'),
+      shards: join(dir, 'shards'),
     });
     expect(md).toContain('| 3 | 1 | 1 | 1 |');
     expect(md).toContain('file not found');
+  });
+
+  it("shows the shards' results in the gate's table, and the table as it is without shards", () => {
+    const paths = {
+      gate: join(dir, 'gate.txt'),
+      unit: join(dir, 'unit.xml'),
+      e2e: join(dir, 'e2e.xml'),
+      coverage: join(dir, 'cov.json'),
+      shards: join(dir, 'shards'),
+    };
+    writeFileSync(paths.gate, GATE);
+    expect(summarize(paths)).toContain('e2e                  1:02  failed (exit 1)');
+    mkdirSync(paths.shards);
+    writeFileSync(join(paths.shards, 'shard-1.txt'), 'e2e 1/1  5:03  ok\n');
+    // merge-reports unpacks the blob reports into folders beside them.
+    mkdirSync(join(paths.shards, 'resources'));
+    expect(summarize(paths)).toContain('e2e                  5:03  ok (shards: 5:03)');
+  });
+
+  it('shows e2e as failed when the shards left a folder without a result', () => {
+    const gate = join(dir, 'gate.txt');
+    writeFileSync(gate, '==> summary\nStep  Time  Result\ne2e      -  skipped (-Skip)\n');
+    const shards = join(dir, 'shards');
+    mkdirSync(shards);
+    const none = join(dir, 'none');
+    const md = summarize({ gate, unit: none, e2e: none, coverage: none, shards });
+    expect(md).toContain('e2e      -  failed (shards: no result)');
   });
 
   it('appends to $GITHUB_STEP_SUMMARY and does not throw when every file is missing', () => {

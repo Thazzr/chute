@@ -1,7 +1,7 @@
 // The test results card: `collect` (CI side), `render` (Pages side), mutation-summary's --json and
 // the three workflows that wire them.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -74,7 +74,7 @@ function files(
     if (text !== null) writeFileSync(path, text);
     paths[key as keyof typeof paths] = path;
   }
-  return paths;
+  return { ...paths, shards: join(dir, 'shards') };
 }
 
 describe('parseGateSteps', () => {
@@ -148,6 +148,29 @@ describe('collect', () => {
     },
   );
 
+  it('takes the e2e step from the shards when there are some, with the same fields', () => {
+    const paths = files({ gate: GATE.replace('1:02  failed (exit 1)', '   -  skipped (-Skip)') });
+    mkdirSync(paths.shards);
+    writeFileSync(join(paths.shards, 'shard-1.txt'), 'e2e 1/2  5:03  ok\n');
+    writeFileSync(join(paths.shards, 'shard-2.txt'), 'e2e 2/2  4:10  ok\n');
+    const green = collect(paths, ENV, NOW);
+    expect(green.steps?.[6]).toEqual({ name: 'e2e', time: '5:03', result: 'ok' });
+    expect(green.steps).toHaveLength(8);
+    expect(green.ok).toBe(true);
+    writeFileSync(join(paths.shards, 'shard-2.txt'), 'e2e 2/2  4:10  failed\n');
+    const red = collect(paths, ENV, NOW);
+    expect(red.steps?.[6]).toEqual({ name: 'e2e', time: '5:03', result: 'failed' });
+    expect(red.ok).toBe(false);
+  });
+
+  it('is not ok when the shards left a folder without a result', () => {
+    const paths = files({ gate: GATE.replace('1:02  failed (exit 1)', '   -  skipped (-Skip)') });
+    mkdirSync(paths.shards);
+    const status = collect(paths, ENV, NOW);
+    expect(status.steps?.[6]).toEqual({ name: 'e2e', time: '-', result: 'failed' });
+    expect(status.ok).toBe(false);
+  });
+
   it('has ok null without a gate table', () => {
     expect(collect(files({ gate: null }), ENV, NOW).ok).toBeNull();
   });
@@ -168,6 +191,7 @@ const CI = collect(
     unit: '',
     e2e: '',
     coverage: '',
+    shards: '',
   },
   ENV,
   NOW,
@@ -556,17 +580,10 @@ describe('the workflows', () => {
     expect(mutation).toMatch(/\n {2}baseline:\n(?: {4}.*\n)*? {4}needs: report\n/);
   });
 
-  it('ci.yml collects and uploads ci-status even when the gate failed', () => {
-    expect(ci).toMatch(
-      /if: always\(\)\n\s+run: node tools\/status-card\.mjs collect --out status\/ci-status\.json/,
-    );
-    expect(ci).toMatch(
-      /if: always\(\)\n\s+uses: actions\/upload-artifact@\S+ # \S+\n\s+with:\n\s+name: ci-status\n\s+path: status\/ci-status\.json\n\s+retention-days: 90/,
-    );
-  });
-
   it('only pages.yml deploys', () => {
-    expect(ci).not.toContain('deploy-pages');
-    expect(ci).not.toContain('upload-pages-artifact');
+    for (const other of [ci, read('gate.yml')]) {
+      expect(other).not.toContain('deploy-pages');
+      expect(other).not.toContain('upload-pages-artifact');
+    }
   });
 });

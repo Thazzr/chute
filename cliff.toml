@@ -47,6 +47,8 @@ tag_pattern = "v[0-9]*"
 commit_parsers = [
   # Pure changelog housekeeping commits stay out of the changelog itself.
   { message = "^(docs|chore)\\(changelog\\)", skip = true },
+  # The release commit holds the changelog, so the changelog cannot name it.
+  { message = "^chore\\(release\\)", skip = true },
   { message = "^feat", group = "<!-- 0 -->Added" },
   { message = "^fix\\(sec", group = "<!-- 4 -->Security" },
   { message = "^sec", group = "<!-- 4 -->Security" },

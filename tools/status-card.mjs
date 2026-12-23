@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_FILES, parseGateTable, parseJunit } from './ci-summary.mjs';
+import { DEFAULT_FILES, parseGateTable, parseJunit, readGate } from './ci-summary.mjs';
 import { HIGH, LOW } from './mutation-summary.mjs';
 
 export const NO_RECENT_RUN = 'no recent run';
@@ -85,7 +85,7 @@ function coverageOf(text) {
  * @param {Date} now
  */
 export function collect(files = DEFAULT_FILES, env = process.env, now = new Date()) {
-  const steps = parseGateSteps(readText(files.gate) ?? '');
+  const steps = parseGateSteps(readGate(files).text ?? '');
   const sha = env.GITHUB_SHA ?? null;
   const url =
     env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID

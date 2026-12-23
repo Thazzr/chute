@@ -134,6 +134,48 @@ $cases["-Only with an unknown name -> exit 2, nothing runs"] = {
     $problems
 }
 
+$cases["-Skip e2e runs every other step and reports e2e as skipped"] = {
+    $run = Invoke-Gate -GateArgs @("-Skip", "e2e")
+    $problems = @()
+    if ($run.Exit -ne 0) { $problems += "exit $($run.Exit), expected 0" }
+    if (($run.Calls -join ",") -ne "typecheck,lint,test,build,check:bundle,package") { $problems += "calls were: $($run.Calls -join ',')" }
+    $r = Get-TableResult $run "e2e"
+    if ($r -ne "skipped (-Skip)") { $problems += "'e2e' is '$r', expected 'skipped (-Skip)'" }
+    if ((Get-TableResult $run "package") -ne "ok") { $problems += "'package' is not ok in the table" }
+    $problems
+}
+
+$cases["-Skip takes several names, with spaces after the comma"] = {
+    $run = Invoke-Gate -GateArgs @("-Skip", "unit tests, e2e,package")
+    $problems = @()
+    if ($run.Exit -ne 0) { $problems += "exit $($run.Exit), expected 0" }
+    if (($run.Calls -join ",") -ne "typecheck,lint,build,check:bundle") { $problems += "calls were: $($run.Calls -join ',')" }
+    $problems
+}
+
+$cases["-Skip e2e with a failing lint -> exit 1"] = {
+    $run = Invoke-Gate -GateArgs @("-Skip", "e2e") -Fail "lint"
+    if ($run.Exit -ne 1) { return @("exit $($run.Exit), expected 1") }
+}
+
+$cases["-Skip with an unknown name -> exit 2, nothing runs"] = {
+    $run = Invoke-Gate -GateArgs @("-Skip", "e2e,doesnotexist")
+    $problems = @()
+    if ($run.Exit -ne 2) { $problems += "exit $($run.Exit), expected 2" }
+    if ($run.Calls.Count -ne 0) { $problems += "calls were: $($run.Calls -join ',')" }
+    if (-not ($run.Output -join "`n").Contains("for -Skip: 'doesnotexist'. Valid names")) { $problems += "the message does not name -Skip, the name and the valid names" }
+    $problems
+}
+
+$cases["-Only together with -Skip -> exit 2, nothing runs"] = {
+    $run = Invoke-Gate -GateArgs @("-Only", "lint", "-Skip", "e2e")
+    $problems = @()
+    if ($run.Exit -ne 2) { $problems += "exit $($run.Exit), expected 2" }
+    if ($run.Calls.Count -ne 0) { $problems += "calls were: $($run.Calls -join ',')" }
+    if (-not ($run.Output -join "`n").Contains("cannot be combined")) { $problems += "no message about the combination" }
+    $problems
+}
+
 $cases["recursion guard -> 'verify script tests' is skipped, not run"] = {
     $run = Invoke-Gate -GateArgs @("-Only", "verify script tests")
     $problems = @()

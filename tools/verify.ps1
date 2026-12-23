@@ -3,11 +3,13 @@
 #
 #   pwsh -NoProfile -File tools/verify.ps1                  # all steps
 #   pwsh -NoProfile -File tools/verify.ps1 -Only lint,build # only these steps, in gate order
+#   pwsh -NoProfile -File tools/verify.ps1 -Skip e2e        # all but these, reported as "skipped"
 #
 # Exit code: 0 = everything ok (or skipped), 1 = at least one step failed,
-# 2 = -Only names an unknown step (then nothing runs).
+# 2 = -Only or -Skip names an unknown step, or both are given (then nothing runs).
 param(
     [string[]]$Only,
+    [string[]]$Skip,
     # Replaceable so that tools/verify.Tests.ps1 can substitute a fake npm.
     [string]$NpmCommand = "npm",
     # Where the table is also written when CI is set (tools/ci-summary.mjs reads it). Relative paths are
@@ -28,8 +30,9 @@ $ErrorActionPreference = "Stop"
 # (see below). tools/verify.Tests.ps1 tests the gate as a process and is the first step of the gate.
 
 # `pwsh -File ... -Only lint,build` hands "lint,build" over as ONE string; no step name has a comma.
-if ($Only) {
-    $Only = @($Only | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+function Split-StepNames {
+    param([string[]]$Names)
+    @($Names | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
 $DependsOnBuild = @("bundle check", "e2e", "package")
@@ -66,7 +69,7 @@ function Get-StepNames {
     }
 }
 
-# Names from -Only that no step is called. Such a name must not lead to a run that silently does less.
+# Names from -Only or -Skip that no step is called. Such a name must not lead to a run that silently does something else.
 function Get-UnknownStepNames {
     param([string[]]$Requested)
     $known = @(Get-StepNames)
@@ -77,8 +80,12 @@ function Get-UnknownStepNames {
 function Get-SkipReason {
     param(
         [string]$Name,
-        [object[]]$Results
+        [object[]]$Results,
+        [string[]]$Skipped
     )
+    if ($Name -in $Skipped) {
+        return "-Skip"
+    }
     if ($Name -eq "verify script tests" -and $env:VERIFY_SCRIPT_TESTS_RUNNING) {
         return "already running (recursion guard)"
     }
@@ -198,15 +205,21 @@ if ($MyInvocation.InvocationName -eq ".") {
     return
 }
 
-# Before any step: an unknown name must not lead to a run that silently does less than requested.
-if ($Only) {
-    $unknownSteps = @(Get-UnknownStepNames -Requested $Only)
-    if ($unknownSteps.Count -gt 0) {
-        $unknownText = ($unknownSteps | ForEach-Object { "'$_'" }) -join ", "
-        $validText = (Get-StepNames | ForEach-Object { "'$_'" }) -join ", "
-        Write-Host "Unknown step name(s) for -Only: $unknownText. Valid names: $validText." -ForegroundColor Red
-        exit 2
-    }
+# Before any step: a mistake on the command line must not lead to a run that silently does something else
+# than requested.
+$Only = @(Split-StepNames $Only)
+$Skip = @(Split-StepNames $Skip)
+if ($Only -and $Skip) {
+    Write-Host "-Only and -Skip cannot be combined." -ForegroundColor Red
+    exit 2
+}
+$unknownSteps = @(Get-UnknownStepNames -Requested ($Only + $Skip))
+if ($unknownSteps.Count -gt 0) {
+    $option = if ($Only) { "-Only" } else { "-Skip" }
+    $unknownText = ($unknownSteps | ForEach-Object { "'$_'" }) -join ", "
+    $validText = (Get-StepNames | ForEach-Object { "'$_'" }) -join ", "
+    Write-Host "Unknown step name(s) for ${option}: $unknownText. Valid names: $validText." -ForegroundColor Red
+    exit 2
 }
 
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -218,7 +231,7 @@ try {
         if ($Only -and ($step.Name -notin $Only)) {
             continue
         }
-        $reason = Get-SkipReason -Name $step.Name -Results $results
+        $reason = Get-SkipReason -Name $step.Name -Results $results -Skipped $Skip
         if ($reason) {
             Write-Host ""
             Write-Host "==> $($step.Name) skipped: $reason" -ForegroundColor Yellow

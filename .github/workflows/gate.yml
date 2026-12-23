@@ -1,0 +1,195 @@
+# The verification gate as a reusable workflow; ci.yml calls it. The steps are those of
+# tools/verify.ps1, spread over parallel jobs because the E2E tests alone take longer than all the
+# rest together:
+#   checks   every step but e2e
+#   e2e      the Playwright tests in shards, each with a build of its own
+#   report   merges the shards into the reports a single run writes, and writes the job summary and
+#            the status for the README's test results card
+# The jobs run third-party code (npm ci with its install scripts, the build, the tests), so they are
+# read-only and get no token and no secret. A release publishes the .ipk that "checks" built.
+name: Gate
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to check out; empty means the commit of the calling run
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
+
+      - name: Run the gate without the E2E tests
+        run: pwsh -NoProfile -File tools/verify.ps1 -Skip e2e
+
+      # Not under the name `reports`: that is the whole gate's, from the report job, and a name can be
+      # used only once in a run.
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-reports
+          path: reports/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload the .ipk
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipk
+          path: out/*.ipk
+          retention-days: 30
+          if-no-files-found: warn
+
+      # Published beside the .ipk by a release.
+      - name: Upload the third-party notices
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-notices
+          path: dist/THIRD_PARTY_NOTICES.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+  e2e:
+    name: E2E ${{ matrix.shard }}/${{ strategy.job-total }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up with the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/setup
+        with:
+          browser: 'true'
+
+      - name: Build
+        run: npm run build
+
+      # The text file is this shard's part of the "e2e" row in the gate's table (tools/ci-summary.mjs).
+      # It is written after the run, because the blob reporter empties the folder first.
+      - name: Run the shard
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          status=0
+          SECONDS=0
+          npx playwright test --shard="$SHARD" --reporter=list,blob || status=$?
+          printf 'e2e %s  %d:%02d  %s\n' "$SHARD" $((SECONDS / 60)) $((SECONDS % 60)) \
+            "$([ "$status" -eq 0 ] && echo ok || echo failed)" > "blob-report/shard-${SHARD%/*}.txt"
+          exit "$status"
+
+      - name: Upload the blob report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # Runs after a failed gate too, and each step after a failed one, so that a red run shows what there is.
+  report:
+    name: Report
+    needs: [checks, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up
+        uses: ./.github/actions/setup
+
+      # The folder must exist even when no shard reported: it tells the summary that there were shards.
+      - name: Make the folder for the shards
+        run: mkdir -p blob-report
+
+      - name: Download the shards' reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          merge-multiple: true
+          path: blob-report
+
+      - name: Download the reports of the checks
+        if: always()
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checks-reports
+          path: reports
+
+      # With the reporters of playwright.config.ts: reports/e2e-junit.xml and playwright-report/.
+      - name: Merge the shards' reports
+        if: always()
+        run: npx playwright merge-reports --config playwright.config.ts blob-report
+
+      - name: Write the job summary
+        if: always()
+        run: node tools/ci-summary.mjs
+
+      # The data of the README's test results card. The Pages workflow (pages.yml) picks it up; this
+      # workflow does not deploy anything itself, because a Pages deployment replaces the whole site.
+      - name: Collect the status for the test results card
+        if: always()
+        run: node tools/status-card.mjs collect --out status/ci-status.json
+
+      - name: Upload the status
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-status
+          path: status/ci-status.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: reports/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
+          if-no-files-found: warn

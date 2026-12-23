@@ -1,0 +1,60 @@
+# What every job of the gate needs after its checkout: Node.js, the dependencies and, for the E2E
+# tests, the Playwright browser. A composite action cannot bound its own steps, so a job that asks
+# for the browser sets `timeout-minutes` on the step that uses this action.
+name: Set up the project
+description: Node.js, npm ci and, on request, the browser for the E2E tests
+
+inputs:
+  browser:
+    description: "'true' also installs the Chromium headless shell for Playwright"
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Read the Playwright version
+      id: playwright
+      if: inputs.browser == 'true'
+      shell: bash
+      run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the Playwright browser
+      if: inputs.browser == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+    # The download is a no-op when the cache hit; the system libraries are not part of the cache.
+    - name: Install Chromium for the E2E tests
+      if: inputs.browser == 'true'
+      shell: bash
+      run: |
+        npx playwright install chromium --only-shell
+        # The runner image usually has the system libraries already, so apt is only called when the
+        # headless shell does not start. The runner's Ubuntu mirror is sometimes unreachable and apt
+        # then hangs; the timeout of the calling step bounds that, and install-deps is retried twice
+        # with a pause. The step fails only when the shell does not start and the last attempt fails.
+        if timeout 60 node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; then
+          echo "The Chromium system libraries are present, skipping install-deps"
+        else
+          attempt=1
+          until npx playwright install-deps chromium; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "install-deps failed $attempt times" >&2
+              exit 1
+            fi
+            sleep $((attempt * 30))
+            attempt=$((attempt + 1))
+          done
+        fi

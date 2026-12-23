@@ -1,7 +1,24 @@
 # The same gate as on the developer's machine (tools/verify.ps1), on every push to main and every pull
-# request. A pushed version tag does not start it: release.yml runs the gate for the tag.
-# Results are published in the job summary; reports, the Playwright report and the .ipk are artifacts.
-# No secrets are used or needed (live checks skip themselves without .env.local).
+# request, and the release of a version, in one run.
+#
+# How a release happens: raise the version, write the changelog (tools/update-changelog.ps1 -Tag vX.Y.Z),
+# commit both as `chore(release): X.Y.Z`, tag that commit, and push the two together:
+# `git push --atomic origin main vX.Y.Z`. The run for that push finds the tag on the pushed commit,
+# verifies the commit and publishes the GitHub release. Only the last commit of a push counts, so the
+# tagged commit must be the last one. A pushed tag alone starts nothing. A tag that was pushed without
+# its commit's run is published by hand: run this workflow with the tag as input `tag`, and the gate
+# runs for that tag first. (The tag's tree needs this gate, so that works for tags newer than v0.7.0.)
+#
+# The release carries the .ipk the gate built, its SHA-256 and the third-party license notices; the
+# notes are the tag's annotation followed by git-cliff's section for this version. A tag with a SemVer
+# pre-release suffix (v0.4.0-rc.1) makes it a pre-release; every other tag is a normal release and the
+# "Latest" one, unless a run by hand publishes one below the highest version. The tag, package.json, appinfo.json, the service and the lock file must agree
+# (scripts/release-check.mjs), and the full gate must be green: a release never ships without it.
+#
+# The token that can write to the repository never meets third-party code: everything that runs npm ci
+# (install scripts), the tests, the build or git-cliff has read-only permissions and no token at all;
+# "publish" only downloads the finished files and calls gh, with no checkout and no npm.
+# No secrets are used or needed beyond that token (live checks skip themselves without .env.local).
 name: CI
 
 on:
@@ -9,114 +26,165 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: A version tag to verify and publish (empty = only run the gate)
+        type: string
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Every other run is a group of its own, so it is
+# never cancelled and never waits: a release must not be lost to a later push.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  gate:
-    name: Verification gate
+  # Fails in the first minute when a release cannot work; without a tag it has nothing to do.
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      CI: 'true'
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      latest: ${{ steps.release.outputs.latest }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # No npm ci: the two scripts have no dependencies.
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      # A pull request never releases, and a run by hand only with a tag.
+      - name: Find the version tag to publish
+        id: release
+        if: github.event_name == 'push' || inputs.tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG"
 
-      - name: Read the Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the Playwright browser
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Check out the tag
+        if: steps.release.outputs.tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
 
-      # The download is a no-op when the cache hit; the system libraries are not part of the cache.
-      - name: Install Chromium for the E2E tests
-        timeout-minutes: 15
-        run: |
-          npx playwright install chromium --only-shell
-          # The runner image usually has the system libraries already, so apt is only called when the
-          # headless shell does not start. The runner's Ubuntu mirror is sometimes unreachable and apt
-          # then hangs; the step's timeout bounds that, and install-deps is retried twice with a pause.
-          # The step fails only when the shell does not start and the last attempt fails.
-          if timeout 60 node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; then
-            echo "The Chromium system libraries are present, skipping install-deps"
-          else
-            attempt=1
-            until npx playwright install-deps chromium; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "install-deps failed $attempt times" >&2
-                exit 1
-              fi
-              sleep $((attempt * 30))
-              attempt=$((attempt + 1))
-            done
-          fi
+      - name: Check that the tag matches the versions
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: node scripts/release-check.mjs "$TAG"
 
-      - name: Run the gate
-        run: pwsh -NoProfile -File tools/verify.ps1
+  gate:
+    name: Gate
+    needs: plan
+    uses: ./.github/workflows/gate.yml
+    with:
+      ref: ${{ needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}
 
-      - name: Write the job summary
-        if: always()
-        run: node tools/ci-summary.mjs
-
-      # The data of the README's test results card. The Pages workflow (pages.yml) picks it up; this
-      # workflow does not deploy anything itself, because a Pages deployment replaces the whole site.
-      - name: Collect the status for the test results card
-        if: always()
-        run: node tools/status-card.mjs collect --out status/ci-status.json
-
-      - name: Upload the status
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  assets:
+    name: Release assets
+    needs: [plan, gate]
+    if: needs.plan.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      # git-cliff reads the tags and the history, so the checkout must not be shallow.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: ci-status
-          path: status/ci-status.json
-          retention-days: 90
-          if-no-files-found: warn
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Upload the reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reports
-          path: reports/
-          retention-days: 30
-          if-no-files-found: warn
+      - name: Set up
+        uses: ./.github/actions/setup
 
-      - name: Upload the Playwright report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 30
-          if-no-files-found: warn
-
-      - name: Upload the .ipk
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Download the .ipk the gate built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ipk
-          path: out/*.ipk
-          retention-days: 30
-          if-no-files-found: warn
+          path: out
+
+      - name: Download the third-party notices
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: third-party-notices
+          path: dist
+
+      - name: Checksum the .ipk
+        run: |
+          count=$(ls out/*.ipk | wc -l)
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one .ipk in out/, found $count" >&2
+            exit 1
+          fi
+          cd out
+          for file in *.ipk; do sha256sum "$file" > "$file.sha256"; done
+
+      # --current, the section of the tag that is checked out: --latest would take the newest tag's.
+      - name: Write the release notes
+        run: |
+          {
+            git for-each-ref "refs/tags/$TAG" --format='%(contents)'
+            echo
+            npx --no-install git-cliff -c cliff.toml --current --strip header
+          } > notes.md
+
+      - name: Upload the release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: |
+            out/*.ipk
+            out/*.ipk.sha256
+            dist/THIRD_PARTY_NOTICES.txt
+            notes.md
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [plan, assets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The artifact keeps the paths relative to the workspace root: out/, dist/ and notes.md.
+      - name: Download the release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          LATEST: ${{ needs.plan.outputs.latest }}
+        run: |
+          cd release
+          count=$(ls out/*.ipk | wc -l)
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one .ipk, found $count" >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          channel=("--latest=$LATEST")
+          # The version core (X.Y.Z) has no "-", so a "-" marks a SemVer pre-release suffix.
+          case "$version" in
+            *-*) channel+=(--prerelease) ;;
+          esac
+          gh release create "$TAG" --verify-tag --title "Chute $version" --notes-file notes.md "${channel[@]}" \
+            out/*.ipk out/*.ipk.sha256 dist/THIRD_PARTY_NOTICES.txt

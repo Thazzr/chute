@@ -7,9 +7,9 @@
 #
 # Only trusted runs count. `--branch main` matches the head branch, which a pull request from a fork
 # can also be called, and its artifact is attacker-controlled data. So the CI lookup takes pushes only
-# (forks cannot push here) and skips cancelled runs (a run cancelled by the concurrency group can
-# still upload a partial status), the mutation lookup takes scheduled and manual runs only, and a
-# CI run that came from a pull request does not even trigger a deploy.
+# (forks cannot push here) and skips cancelled runs (a run cancelled by hand can still upload a
+# partial status), the mutation lookup takes scheduled and manual runs only, and a CI run that came
+# from a pull request does not even trigger a deploy.
 #
 # It runs after every finished CI or mutation run on main, and on demand. A missing artifact is not
 # fatal: the card says "no recent run" for that part and the site is still deployed. Without a

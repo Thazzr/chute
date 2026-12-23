@@ -15,6 +15,8 @@ playwright-report/
 # CI reports: JUnit files, coverage, the gate table (npm run test:coverage, CI=true)
 reports/
 blob-report/
+# The data of the test results card (tools/status-card.mjs collect)
+status/
 
 ## Local configuration and credentials (filled in by the user only, never committed)
 .env

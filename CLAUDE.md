@@ -80,10 +80,15 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 2. **Commit with a Conventional Commit.** Format `type(scope): description`, e.g. `feat(player): skip intro`.
    - The subject becomes the changelog line, so **always write a body**: root cause, fix, verification, and at the end of a phase the result of the TV test.
    - Type → section: `feat`→Added, `fix`→Fixed, `perf`/`refactor`/`docs`/`test`/`chore`/`build`→Changed, `revert`→Removed, `fix(sec…)`/`sec…`→Security.
-3. **Set the version tag and generate `CHANGELOG.md`.**
-   - When the phase is complete on its own: `pwsh tools/update-changelog.ps1 -Tag v0.X.0 -TagMessage "<short description>"`.
-   - Otherwise `pwsh tools/update-changelog.ps1` is enough.
-   - Commit the updated `CHANGELOG.md` as `docs(changelog): update`.
+3. **Generate `CHANGELOG.md`, and set the version tag when the phase is complete on its own.**
+   - Without a release: `pwsh tools/update-changelog.ps1`, committed as `docs(changelog): update`.
+   - A release, in this order (user decision 2026-12-23: one CI run verifies and publishes a release, and it finds the tag only on the last commit of the push):
+     1. raise the version in `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json`;
+     2. `pwsh tools/update-changelog.ps1 -Tag v0.X.0` writes the changelog as that version and sets no tag;
+     3. commit the version files and `CHANGELOG.md` together as `chore(release): 0.X.0`;
+     4. `git tag -a v0.X.0 -m "<short description>"` on that commit;
+     5. after the full gate and the user's word: `git push --atomic origin main v0.X.0`.
+   - Nothing is committed between the tag and the push. A tag that reached GitHub without its commit's run is published by a manual CI run with that tag.
 4. **Suggest the next steps.**
 5. **Carry nothing over.** Before the next phase starts, `git status` is clean.
 
@@ -91,7 +96,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 
 - **Scheme:** SemVer `0.MINOR.PATCH` while the project is pre-1.0. MAJOR stays `0` until the user explicitly declares the app stable for everyday use.
 - **Bump:** MINOR when the phase contains at least one `feat` or breaking commit, otherwise PATCH.
-- **Version in the app:** `appinfo.json` and `package.json` carry the same version. The tag commit raises both.
+- **Version in the app:** `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json` carry the same version. The release commit raises all four, and the release run checks them against the tag.
 - **Tags** are set locally. Pushing is a separate, explicit step.
 
 ## MemPalace (project memory)
@@ -248,6 +253,8 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 7. `e2e` – Playwright;
 8. `package` – `ares-package` as a packaging probe.
 
-A failing step stops nothing, except that a failed `build` skips the three steps that need it. At the end it prints a table with each step's time and result, and it exits non-zero as soon as a result is neither `ok` nor `skipped`. `-Only "<step>"` runs single steps; an unknown name exits 2 before anything runs.
+A failing step stops nothing, except that a failed `build` skips the three steps that need it. At the end it prints a table with each step's time and result, and it exits non-zero as soon as a result is neither `ok` nor `skipped`. `-Only "<step>"` runs single steps and `-Skip "<step>"` leaves steps out (reported as `skipped`); an unknown name, or both options together, exits 2 before anything runs.
+
+On GitHub the gate runs as parallel jobs (`.github/workflows/gate.yml`): one with every step but `e2e`, eight with a share of the e2e tests each, and one that joins their results into the same table and reports.
 
 Quick checks per package: `npm run typecheck`, `npm run lint`, `npx vitest run`, and `npx playwright test -g "<pattern>"` for the e2e tests it touches (after `npm run build`). The full gate runs once per round and before every push and tag (see *Workflow*).

@@ -1,34 +1,15 @@
-// The "Install Chromium" step of ci.yml and release.yml retries the apt-backed install-deps, so a
+// The "Install Chromium" step of the set-up action retries the apt-backed install-deps, so a
 // short outage of the runner's Ubuntu mirror does not fail the run. The step's shell is run here
 // with a stub `npx` (and a stub `sleep`, so the test does not wait).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { jobText, readYaml, stepScript, stepText } from './workflow-text';
 
-const ROOT = resolve(import.meta.dirname, '..');
 const STEP = 'Install Chromium for the E2E tests';
-const INDENT = 10;
-
-// A checkout with core.autocrlf has CRLF line endings; the parsing below expects LF.
-const readWorkflow = (name: string) =>
-  readFileSync(resolve(ROOT, '.github/workflows', name), 'utf-8').replace(/\r\n/g, '\n');
-
-// The `run: |` script of the step, de-indented.
-const stepScript = (yaml: string) => {
-  const start = yaml.indexOf(`- name: ${STEP}\n`);
-  if (start < 0) return '';
-  const after = yaml.slice(start);
-  const marker = 'run: |\n';
-  const lines = after.slice(after.indexOf(marker) + marker.length).split('\n');
-  const body: string[] = [];
-  for (const line of lines) {
-    if (line !== '' && !line.startsWith(' '.repeat(INDENT))) break;
-    body.push(line.slice(INDENT));
-  }
-  return body.join('\n');
-};
+const action = () => readYaml('actions/setup/action.yml');
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -80,8 +61,8 @@ ${launches ? '' : 'exit 1\n'}`,
   return { status: res.status, calls };
 };
 
-describe.each(['ci.yml', 'release.yml'])('%s: install-deps retry', (file) => {
-  const script = () => stepScript(readWorkflow(file));
+describe('install-deps retry', () => {
+  const script = () => stepScript(action(), STEP);
   const deps = (calls: string[]) => calls.filter((c) => c.includes('install-deps'));
   const sleeps = (calls: string[]) => calls.filter((c) => c.startsWith('sleep'));
 
@@ -103,17 +84,31 @@ describe.each(['ci.yml', 'release.yml'])('%s: install-deps retry', (file) => {
     );
   });
 
-  it('bounds the step and the job with a timeout', () => {
-    const yaml = readWorkflow(file);
-    const stepStart = yaml.indexOf(`- name: ${STEP}\n`);
-    const stepHead = yaml.slice(stepStart, yaml.indexOf('run: |', stepStart));
-    expect(stepHead).toMatch(/\n {8}timeout-minutes: \d+\n/);
-    const jobHead = yaml.slice(yaml.indexOf('\njobs:'), yaml.indexOf('    steps:'));
-    expect(jobHead).toMatch(/\n {4}timeout-minutes: \d+\n/);
+  // A composite action cannot bound its own steps, so the calling step does.
+  it('is bounded by a timeout on the calling step and on the job', () => {
+    const e2e = jobText(readYaml('workflows/gate.yml'), 'e2e');
+    const caller = stepText(e2e, 'Set up with the browser');
+    expect(caller).toContain('uses: ./.github/actions/setup\n');
+    expect(caller).toMatch(/\n {8}timeout-minutes: 15\n/);
+    expect(e2e).toMatch(/\n {4}timeout-minutes: 20\n/);
+  });
+
+  it('runs, like every browser step, only when the caller asks for the browser', () => {
+    const steps = action()
+      .split(/\n {4}- name: /)
+      .slice(1);
+    const optional = steps.filter((step) => step.includes("if: inputs.browser == 'true'\n"));
+    expect(steps).toHaveLength(5);
+    expect(optional.map((step) => step.split('\n')[0])).toEqual([
+      'Read the Playwright version',
+      'Cache the Playwright browser',
+      STEP,
+    ]);
+    expect(action()).toContain("default: 'false'\n");
   });
 
   it('stays a plain step: nothing that would hide a failure', () => {
-    expect(readWorkflow(file)).not.toContain('continue-on-error');
+    expect(action()).not.toContain('continue-on-error');
     expect(script()).not.toContain('|| true');
     expect(script()).toContain('npx playwright install-deps chromium');
   });

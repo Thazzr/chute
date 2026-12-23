@@ -1,211 +1,292 @@
-// The release workflow, read as text (like the workflow checks in status-card.test.ts).
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+// The release part of the CI workflow (ci.yml), read as text.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  expressionsInScripts,
+  jobNames,
+  jobText,
+  readYaml,
+  stepScript,
+  stepText,
+} from './workflow-text';
 
-const ROOT = resolve(import.meta.dirname, '..');
-// A checkout with core.autocrlf has CRLF line endings; the patterns below expect LF.
-const read = () =>
-  readFileSync(resolve(ROOT, '.github/workflows/release.yml'), 'utf-8').replace(/\r\n/g, '\n');
+const read = () => readYaml('workflows/ci.yml');
+const job = (name: string) => jobText(read(), name);
 
-// The text of one job: from its "  name:" line to the next job or the end of the file.
-const section = (yaml: string, job: string) => {
-  const start = yaml.indexOf(`\n  ${job}:\n`);
-  if (start < 0) return '';
-  const rest = yaml.slice(start + 1);
-  const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
-  return next < 0 ? rest : rest.slice(0, next + 1);
-};
-
-describe('release workflow', () => {
-  it('runs on pushed v* tags only', () => {
-    const yaml = read();
-    expect(yaml).toMatch(/^on:\n {2}push:\n {4}tags: \['v\*'\]\n/m);
-    expect(yaml).not.toContain('pull_request');
-    expect(yaml).not.toContain('branches:');
+describe('when CI runs', () => {
+  it('runs on pushes to main, on pull requests and by hand with an optional tag, never on a tag push', () => {
+    const triggers = read().slice(read().indexOf('\non:\n'), read().indexOf('\npermissions:\n'));
+    expect(triggers).toMatch(/\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/);
+    expect(triggers).toMatch(/\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
+    expect(triggers).not.toContain('tags:');
+    expect(triggers).not.toContain('required: true');
   });
 
-  it('is read-only at the top and writes only on the publish job', () => {
-    const yaml = read();
-    expect(yaml).toMatch(/^permissions:\n {2}contents: read\n/m);
-    const writes = yaml.match(/contents: write/g) ?? [];
-    expect(writes).toHaveLength(1);
-    expect(section(yaml, 'publish')).toContain('contents: write');
-    expect(section(yaml, 'build')).toMatch(/permissions:\n {6}contents: read\n/);
-    expect(section(yaml, 'build')).not.toContain('contents: write');
+  it('cancels only an older run of the same pull request: every other run is its own group', () => {
+    expect(read()).toMatch(
+      /\nconcurrency:\n {2}group: ci-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}\n {2}cancel-in-progress: true\n/,
+    );
+  });
+});
+
+describe('the token', () => {
+  it('is read-only at the top and writes only in the publish job', () => {
+    expect(read()).toMatch(/^permissions:\n {2}contents: read\n/m);
+    expect(read().match(/: write/g)).toHaveLength(1);
+    expect(job('publish')).toContain('    permissions:\n      contents: write\n');
   });
 
-  it('keeps the token out of the build job, which runs third-party code', () => {
-    const build = section(read(), 'build');
-    expect(build).toContain('npm ci');
-    expect(build).not.toContain('GH_TOKEN');
-    expect(build).not.toContain('github.token');
+  it('reaches exactly one place: the env of the gh release create step', () => {
+    expect(read().match(/GH_TOKEN/g)).toHaveLength(1);
+    expect(read().match(/github\.token/g)).toHaveLength(1);
+    expect(read()).not.toMatch(/secrets[.:]/);
+    const step = stepText(read(), 'Create the release');
+    const env = step.slice(step.indexOf('env:'), step.indexOf('run: |'));
+    expect(env).toContain('GH_TOKEN: ${{ github.token }}');
+    expect(env).toContain('GH_REPO: ${{ github.repository }}');
+    expect(env).toContain('TAG: ${{ needs.plan.outputs.tag }}');
   });
 
-  it('publishes from the artifact only: no checkout, no npm', () => {
-    const publish = section(read(), 'publish');
-    expect(publish).toMatch(/needs: build\n/);
+  it('never meets third-party code: publish has no checkout, no set-up and no npm', () => {
+    const publish = job('publish');
     expect(publish).not.toContain('actions/checkout');
-    expect(publish).not.toContain('actions/setup-node');
-    expect(publish).not.toContain('npm ci');
-    expect(publish).not.toMatch(/\bnpm /);
-    expect(publish).not.toMatch(/\bnpx /);
+    expect(publish).not.toContain('actions/setup');
+    expect(publish).not.toMatch(/\b(npm|npx|node)\b/);
   });
 
-  it('hands the token to exactly one place: the env of the gh release create step', () => {
-    const yaml = read();
-    expect(yaml.match(/GH_TOKEN/g)).toHaveLength(1);
-    expect(yaml.match(/github\.token/g)).toHaveLength(1);
-    const step = yaml.slice(yaml.indexOf('      - name: Create the release'));
-    const env = step.indexOf('GH_TOKEN: ${{ github.token }}');
-    expect(env).toBeGreaterThan(0);
-    expect(step.indexOf('GH_REPO: ${{ github.repository }}')).toBeGreaterThan(0);
-    expect(step.indexOf('TAG: ${{ github.ref_name }}')).toBeGreaterThan(0);
-    expect(step.indexOf('env:')).toBeLessThan(env);
-    expect(env).toBeLessThan(step.indexOf('run: |'));
-    expect(step.indexOf('run: |')).toBeLessThan(step.indexOf('gh release create'));
+  it('is not left in the working copy by any checkout', () => {
+    const checkouts = read().match(/uses: actions\/checkout@/g) ?? [];
+    expect(checkouts).toHaveLength(3);
+    expect(read().match(/persist-credentials: false/g)).toHaveLength(checkouts.length);
+  });
+});
+
+describe('the jobs', () => {
+  it('are plan, gate, assets and publish, each waiting for what it needs', () => {
+    expect(jobNames(read())).toEqual(['plan', 'gate', 'assets', 'publish']);
+    expect(job('plan')).not.toContain('needs:');
+    expect(job('gate')).toContain('    needs: plan\n');
+    expect(job('assets')).toContain('    needs: [plan, gate]\n');
+    expect(job('publish')).toContain('    needs: [plan, assets]\n');
   });
 
-  it('uploads and downloads the same artifact', () => {
-    const yaml = read();
-    const up = /upload-artifact@[^\n]*\n\s+with:\n\s+name: (release-assets)\n/.exec(
-      section(yaml, 'build'),
+  // An `always()` would let a release past a failed gate; without one a job waits for success.
+  it('publish nothing after a failed gate, and nothing without a tag', () => {
+    expect(read()).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)|continue-on-error/);
+    expect(job('assets')).toContain('    if: needs.plan.outputs.tag\n');
+  });
+
+  it('are bounded in time', () => {
+    const minutes = (name: string) => /^ {4}timeout-minutes: (\d+)$/m.exec(job(name))?.[1];
+    expect(['plan', 'assets', 'publish'].map(minutes)).toEqual(['5', '10', '10']);
+  });
+});
+
+describe('plan', () => {
+  it('looks for a tag on a push and on a manual run with a tag, never on a pull request', () => {
+    const step = stepText(read(), 'Find the version tag to publish');
+    expect(step).toContain("if: github.event_name == 'push' || inputs.tag\n");
+    expect(step).toContain('TAG: ${{ inputs.tag }}');
+    expect(step).toContain('node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG"');
+    expect(job('plan')).toContain('      tag: ${{ steps.release.outputs.tag }}\n');
+  });
+
+  it("checks the versions in the tag's own tree", () => {
+    const plan = job('plan');
+    const find = plan.indexOf('scripts/release-tag.mjs');
+    const checkout = plan.indexOf('ref: refs/tags/${{ steps.release.outputs.tag }}');
+    const check = plan.indexOf('node scripts/release-check.mjs "$TAG"');
+    expect(find).toBeGreaterThan(0);
+    expect(checkout).toBeGreaterThan(find);
+    expect(check).toBeGreaterThan(checkout);
+    expect(plan.match(/if: steps\.release\.outputs\.tag\n/g)).toHaveLength(2);
+  });
+
+  it('fails when the versions do not match: the check is the whole command', () => {
+    const step = stepText(read(), 'Check that the tag matches the versions');
+    expect(/\n {8}run: (.*)\n/.exec(step)?.[1]).toBe('node scripts/release-check.mjs "$TAG"');
+  });
+
+  it('installs nothing', () => {
+    expect(job('plan')).not.toMatch(/run: npm|npx|\.github\/actions\/setup/);
+  });
+});
+
+describe('gate', () => {
+  it('calls the reusable gate, for the tag when there is one', () => {
+    expect(job('gate')).toContain('    uses: ./.github/workflows/gate.yml\n');
+    expect(job('gate')).toContain(
+      "ref: ${{ needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}",
     );
-    const down = /download-artifact@[^\n]*\n\s+with:\n\s+name: (\S+)\n/.exec(
-      section(yaml, 'publish'),
+  });
+});
+
+describe('assets and publish', () => {
+  it('publish the .ipk and the notices the gate built, and build nothing', () => {
+    const uploaded = [
+      ...jobText(readYaml('workflows/gate.yml'), 'checks').matchAll(/\n {10}name: (\S+)\n/g),
+    ].map((match) => match[1]);
+    const downloads = [
+      ...job('assets').matchAll(/\n {10}name: (\S+)\n {10}path: (out|dist)\n/g),
+    ].map((match) => [match[1], match[2]]);
+    expect(downloads).toEqual([
+      ['ipk', 'out'],
+      ['third-party-notices', 'dist'],
+    ]);
+    for (const [name] of downloads) expect(uploaded).toContain(name);
+    // npm ci runs in the set-up action, and npx only for the notes.
+    expect(job('assets')).not.toMatch(/\bnpm\b|ares-package|vite|verify\.ps1/);
+    const npx = job('assets').match(/\bnpx [^\n]*/g) ?? [];
+    expect(npx).toHaveLength(1);
+    expect(npx[0]).toMatch(/^npx --no-install git-cliff /);
+  });
+
+  it('check out the tag with the full history, which git-cliff reads', () => {
+    expect(job('assets')).toMatch(
+      /ref: refs\/tags\/\$\{\{ needs\.plan\.outputs\.tag \}\}\n {10}fetch-depth: 0\n/,
     );
-    expect(up).not.toBeNull();
-    expect(down).not.toBeNull();
-    expect(down?.[1]).toBe(up?.[1]);
-    expect(section(yaml, 'build')).toContain('retention-days: 7');
   });
 
-  it('uploads exactly the .ipk, its checksum, the notices and the notes', () => {
-    const build = section(read(), 'build');
-    const block = /name: release-assets\n\s+path: \|\n((?:\s{12}\S.*\n)+)/.exec(build);
-    expect(
-      (block?.[1] ?? '')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ).toEqual(['out/*.ipk', 'out/*.ipk.sha256', 'dist/THIRD_PARTY_NOTICES.txt', 'notes.md']);
+  it('hand over the same artifact: the .ipk, its checksum, the notices and the notes', () => {
+    expect(job('assets')).toMatch(
+      /name: release-assets\n {10}path: \|\n {12}out\/\*\.ipk\n {12}out\/\*\.ipk\.sha256\n {12}dist\/THIRD_PARTY_NOTICES\.txt\n {12}notes\.md\n {10}retention-days: 7\n {10}if-no-files-found: error\n/,
+    );
+    expect(job('publish')).toMatch(/name: release-assets\n {10}path: release\n/);
   });
 
-  it('serializes per tag without cancelling', () => {
-    const yaml = read();
-    expect(yaml).toContain('group: release-${{ github.ref_name }}');
-    expect(yaml).toContain('cancel-in-progress: false');
+  it('checksum exactly one .ipk before the upload', () => {
+    const assets = job('assets');
+    expect(assets).toContain('Expected exactly one .ipk in out/, found $count');
+    expect(assets.indexOf('sha256sum')).toBeGreaterThan(assets.indexOf('name: ipk\n'));
+    expect(assets.indexOf('name: release-assets')).toBeGreaterThan(assets.indexOf('sha256sum'));
   });
 
-  it('checks out the full history without persisting credentials', () => {
-    const yaml = read();
-    expect(yaml).toContain('fetch-depth: 0');
-    expect(yaml).toContain('persist-credentials: false');
+  it('build the notes from the tag annotation and the section of the tag, without the header', () => {
+    const step = stepText(read(), 'Write the release notes');
+    expect(step).toContain(`git for-each-ref "refs/tags/$TAG" --format='%(contents)'`);
+    expect(step).toContain('git-cliff -c cliff.toml --current --strip header');
   });
 
-  it('checks the tag, runs the gate, checksums, writes the notes and uploads, then publishes', () => {
-    const yaml = read();
-    const build = section(yaml, 'build');
-    const check = build.indexOf('node scripts/release-check.mjs "$TAG"');
-    const gate = build.indexOf('pwsh -NoProfile -File tools/verify.ps1');
-    const checksum = build.indexOf('sha256sum');
-    const notes = build.indexOf('git-cliff -c');
-    const upload = build.indexOf('name: release-assets');
-    expect(check).toBeGreaterThan(0);
-    expect(gate).toBeGreaterThan(check);
-    expect(checksum).toBeGreaterThan(gate);
-    expect(notes).toBeGreaterThan(checksum);
-    expect(upload).toBeGreaterThan(notes);
-    expect(yaml.indexOf('gh release create')).toBeGreaterThan(yaml.indexOf('\n  publish:\n'));
-  });
-
-  it('verifies the tag and attaches the notes', () => {
-    const yaml = read();
-    expect(yaml).toContain('--verify-tag');
-    expect(yaml).toContain('--notes-file notes.md');
+  it('verify the tag and attach the notes, one .ipk, its checksum and the third-party notices', () => {
+    const step = stepText(read(), 'Create the release');
+    expect(step).toContain('Expected exactly one .ipk, found $count');
+    expect(step).toMatch(/gh release create "\$TAG" --verify-tag [^\n]*--notes-file notes\.md/);
+    expect(step).toMatch(/gh release create [^\n]*"\$\{channel\[@\]\}"/);
+    expect(step).toContain('out/*.ipk out/*.ipk.sha256 dist/THIRD_PARTY_NOTICES.txt');
   });
 
   // The "Create the release" script, with gh replaced by an echo, run for one tag.
-  const channelFor = (tag: string) => {
-    const yaml = read();
-    const script = yaml
-      .slice(yaml.indexOf('version="${TAG#v}"'), yaml.indexOf('gh release create'))
-      .replace(/^ {10}/gm, '');
-    return execFileSync('bash', ['-c', `${script}echo "\${channel[@]}"`], {
-      env: { ...process.env, TAG: tag },
+  const channelFor = (tag: string, latest: string) => {
+    const script = stepScript(read(), 'Create the release');
+    const part = script.slice(script.indexOf('version='), script.indexOf('gh release create'));
+    return execFileSync('bash', ['-e', '-c', `${part}echo "\${channel[@]}"`], {
+      env: { ...process.env, TAG: tag, LATEST: latest },
     })
       .toString()
       .trim();
   };
 
-  it('marks a tag with a SemVer pre-release suffix as a pre-release and never as latest', () => {
-    expect(channelFor('v0.4.0-rc.1')).toBe('--prerelease --latest=false');
-    expect(channelFor('v1.0.0-beta.2')).toBe('--prerelease --latest=false');
+  it('mark a tag with a SemVer pre-release suffix as a pre-release', () => {
+    expect(channelFor('v0.4.0-rc.1', 'false')).toBe('--latest=false --prerelease');
   });
 
-  it('makes every other tag a normal release and the latest one, 0.x included', () => {
-    expect(channelFor('v0.3.0')).toBe('--latest');
-    expect(channelFor('v1.2.3')).toBe('--latest');
+  it('make every other tag a normal release, the latest one when the plan says so', () => {
+    expect(channelFor('v0.3.0', 'true')).toBe('--latest=true');
+    expect(channelFor('v0.3.0', 'false')).toBe('--latest=false');
+    expect(job('plan')).toContain('      latest: ${{ steps.release.outputs.latest }}\n');
+    expect(stepText(read(), 'Create the release')).toContain(
+      'LATEST: ${{ needs.plan.outputs.latest }}',
+    );
   });
+});
 
-  it('passes the chosen release channel to gh release create', () => {
-    expect(read()).toMatch(/gh release create "\$TAG" [^\n]*"\$\{channel\[@\]\}"/);
+describe('the scripts of assets and publish, run', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'release-steps-'));
   });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('attaches exactly one .ipk, its checksum and the third-party notices', () => {
-    const yaml = read();
-    expect(yaml).toContain('out/*.ipk out/*.ipk.sha256 dist/THIRD_PARTY_NOTICES.txt');
-    expect(section(yaml, 'publish')).toContain('Expected exactly one .ipk, found $count');
-  });
-
-  it('builds the notes from the tag annotation and the latest changelog section without the header', () => {
-    const yaml = read();
-    expect(yaml).toContain(`git for-each-ref "refs/tags/$TAG" --format='%(contents)'`);
-    expect(yaml).toContain('git-cliff -c cliff.toml --latest --strip header');
-  });
-
-  it('passes the tag through env, never through ${{ }} inside a script', () => {
-    const yaml = read();
-    expect(yaml).toContain('TAG: ${{ github.ref_name }}');
-    const lines = yaml.split('\n');
-    let inScript = false;
-    let indent = 0;
-    const offenders: string[] = [];
-    for (const line of lines) {
-      const startsScript = /^\s*(- )?run:/.exec(line);
-      if (startsScript) {
-        if (line.includes('${{')) offenders.push(line.trim());
-        inScript = /run:\s*[|>]/.test(line);
-        indent = line.length - line.trimStart().length;
-        continue;
-      }
-      if (inScript) {
-        const current = line.length - line.trimStart().length;
-        if (line.trim() !== '' && current <= indent) inScript = false;
-        else if (line.includes('${{')) offenders.push(line.trim());
-      }
+  // Runs a step with `count` packages in `out` and a stub `gh` that notes its arguments, one a line.
+  const run = (step: string, out: string, count: number) => {
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), `#!/bin/bash\nprintf '%s\\n' "$@" >> "${dir}/gh-calls"\n`, {
+      mode: 0o755,
+    });
+    mkdirSync(join(dir, out), { recursive: true });
+    for (let i = 1; i <= count; i++) {
+      writeFileSync(join(dir, out, `app${i}.ipk`), 'package');
+      writeFileSync(join(dir, out, `app${i}.ipk.sha256`), 'sum');
     }
-    expect(offenders).toEqual([]);
+    const { status } = spawnSync('bash', ['-e', '-c', stepScript(read(), step)], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        TAG: 'v0.8.0',
+        LATEST: 'true',
+      },
+    });
+    const calls = join(dir, 'gh-calls');
+    return { status, gh: existsSync(calls) ? readFileSync(calls, 'utf-8').trim().split('\n') : [] };
+  };
+
+  it.each([0, 2])('assets fails with %i packages', (count) => {
+    expect(run('Checksum the .ipk', 'out', count).status).toBe(1);
   });
 
-  it('uploads the gate reports even when the gate fails, in the build job', () => {
-    const yaml = read();
-    expect(yaml.match(/if: always\(\)/g)).toHaveLength(2);
-    expect(section(yaml, 'build').match(/if: always\(\)/g)).toHaveLength(2);
+  it('assets writes the checksum of the one package', () => {
+    expect(run('Checksum the .ipk', 'out', 1).status).toBe(0);
+    expect(readFileSync(join(dir, 'out', 'app1.ipk.sha256'), 'utf-8')).toMatch(
+      /^[0-9a-f]{64} [ *]app1\.ipk\n$/,
+    );
   });
 
-  it('pins every action to a SHA that ci.yml or mutation.yml already uses', () => {
-    const uses = (file: string) =>
-      [
-        ...readFileSync(resolve(ROOT, '.github/workflows', file), 'utf-8').matchAll(
-          /uses: (\S+@[0-9a-f]{40})/g,
-        ),
-      ].map((match) => match[1]);
-    const known = new Set([...uses('ci.yml'), ...uses('mutation.yml')]);
-    const release = uses('release.yml');
-    expect(release.length).toBeGreaterThan(0);
-    for (const action of release) expect(known.has(action)).toBe(true);
-    expect(read().match(/uses: /g)).toHaveLength(release.length);
+  it.each([0, 2])('publish fails with %i packages and creates no release', (count) => {
+    expect(run('Create the release', 'release/out', count)).toEqual({ status: 1, gh: [] });
   });
+
+  it('publish creates one release of the tag with the three files', () => {
+    expect(run('Create the release', 'release/out', 1)).toEqual({
+      status: 0,
+      gh: [
+        ...['release', 'create', 'v0.8.0', '--verify-tag', '--title', 'Chute 0.8.0'],
+        ...['--notes-file', 'notes.md', '--latest=true'],
+        ...['out/app1.ipk', 'out/app1.ipk.sha256', 'dist/THIRD_PARTY_NOTICES.txt'],
+      ],
+    });
+  });
+});
+
+describe.each(['workflows/ci.yml', 'workflows/gate.yml', 'actions/setup/action.yml'])(
+  '%s',
+  (file) => {
+    it('has no expression inside a script', () => {
+      expect(expressionsInScripts(readYaml(file))).toEqual([]);
+    });
+
+    it('pins every third-party action to a SHA, the same one everywhere', () => {
+      const uses = (path: string) =>
+        [...readYaml(path).matchAll(/uses: ([^\s.]\S*)( # v\S+)?/g)].map((match) => match[0]);
+      const known = new Set([...uses('workflows/mutation.yml'), ...uses('workflows/pages.yml')]);
+      const own = uses(file);
+      expect(own.length).toBeGreaterThan(0);
+      for (const action of own) {
+        expect(action).toMatch(/@[0-9a-f]{40} # v\d/);
+        // The browser cache is the one use of actions/cache itself; mutation.yml uses its two halves.
+        const twin = action.replace('actions/cache@', 'actions/cache/restore@');
+        expect(known.has(twin)).toBe(true);
+      }
+    });
+  },
+);
+
+it('the script check itself finds an expression in a one-line and in a block script', () => {
+  const yaml =
+    '- run: echo ${{ a }}\n- run: |\n    echo\n\n    ${{ b }}\n  env:\n    X: ${{ c }}\n';
+  expect(expressionsInScripts(yaml)).toEqual(['- run: echo ${{ a }}', '${{ b }}']);
 });
