@@ -163,6 +163,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - On 503, keep the tokens and try again later.
 - **Media URLs are opaque.** Never build or modify one yourself.
   - When a `<video>` needs the token, append `token=` only to URLs on the Silo server's origin, never to a proxy or transcode-node origin.
+- **One outside host: YouTube's pictures for trailer cards** (user decision 2026-12-23). The server gives a trailer only its site and key, no picture and no image proxy, and the web client loads each trailer's still from YouTube. The app does the same: `https://i.ytimg.com/vi/<site_key>/hqdefault.jpg`, built in one place, with the title's backdrop when the picture fails. Nothing else is loaded from outside the user's server, no request to that host carries a token or a header of ours, and the privacy policy names it.
 - **Playback only through protocol v3:** `capabilities` → `start` → `progress` (every 10 s, increasing `sequence`) → `DELETE` to stop, `replan` for track and quality changes. The device profile (`client_capabilities`, `client_playback_context`) reports only what the TV really can do.
 - **Feature detection, not assumptions:** what the server offers through its capability endpoints (requests, shuffle, watchlist, box sets, AI translation, …) is shown only when the server offers it.
 
