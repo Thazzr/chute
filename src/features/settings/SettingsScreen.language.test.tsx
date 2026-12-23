@@ -329,6 +329,39 @@ describe.each(CASES)('Language row: $name', (c) => {
     expect(value()).toHaveTextContent(c.specials[0]!.label);
   });
 
+  it('keeps the focus in the open list: Left, Right and the presses past its ends move nothing', async () => {
+    await openSection({ values: { [c.key]: 'vi' } });
+    await waitFor(() => expect(value()).toHaveTextContent('Vietnamese'));
+    await toRow();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: c.title });
+    // The last language of the list.
+    await waitFor(() => expect(option('Vietnamese')).toHaveFocus());
+    for (const key of [KEY.down, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(option('Vietnamese')).toHaveFocus();
+    }
+    await pressKey(KEY.up);
+    expect(option(labels().at(-2)!)).toHaveFocus();
+    await pressKey(KEY.back);
+    await waitFor(() => expect(screen.getByTestId(c.id)).toHaveFocus());
+  });
+
+  it('holds on the first choice: Up, Left and Right move nothing, Down moves by one', async () => {
+    await openSection();
+    await toRow();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: c.title });
+    const [first, second] = labels();
+    await waitFor(() => expect(option(first!)).toHaveFocus());
+    for (const key of [KEY.up, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(option(first!)).toHaveFocus();
+    }
+    await pressKey(KEY.down);
+    expect(option(second!)).toHaveFocus();
+  });
+
   it('is hidden when the server does not know the key', async () => {
     await introducedAt(c.key, 99, async () => {
       const { stored } = await openSection();

@@ -733,6 +733,33 @@ describe('Playback row: maximum bitrate', () => {
     expect(within(dialog()).getByRole('radio', { name: 'No limit' })).toHaveFocus();
   });
 
+  it('keeps the focus in the open list: Left, Right and the presses past its ends move nothing', async () => {
+    await openPlayback({ values: { 'playback.max_bitrate_kbps': 200_000 } });
+    await waitFor(() =>
+      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('200 Mbps'),
+    );
+    await toBitrate();
+    await pressKey(KEY.enter);
+    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
+    const option = (name: string) => within(dialog()).getByRole('radio', { name });
+    await waitFor(() => expect(option('200 Mbps')).toHaveFocus());
+    for (const key of [KEY.down, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(option('200 Mbps')).toHaveFocus();
+    }
+    // Inside the list Up and Down still move by one.
+    await pressKey(KEY.up);
+    expect(option('100 Mbps')).toHaveFocus();
+    for (let i = 0; i < 10; i += 1) await pressKey(KEY.up);
+    expect(option('No limit')).toHaveFocus();
+    for (const key of [KEY.up, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(option('No limit')).toHaveFocus();
+    }
+    await pressKey(KEY.down);
+    expect(option('1.5 Mbps')).toHaveFocus();
+  });
+
   it('OK on a number saves it at the profile scope, closes, and the focus is back on the row', async () => {
     const { writes } = await openPlayback();
     await toBitrate();

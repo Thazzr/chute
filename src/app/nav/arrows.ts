@@ -7,12 +7,16 @@ export type ArrowDirection = 'left' | 'right' | 'up' | 'down';
  * Decides an arrow press for the whole subtree of a FocusGroup: `fromKey` is the focused element.
  * True means "handled" (the handler moved the focus itself, or dropped the press) and the
  * library's spatial search does not run; false leaves the press to the next group up and, at the
- * top, to the library. Rows, grids and stacks of rows know where each element is, so they move
- * the focus by index; the library's search measures every sibling on every press.
+ * top or at a `boundary` group (a screen, a dialog), to the library. Rows, grids and stacks of rows
+ * know where each element is, so they move the focus by index; the library's search measures every
+ * sibling on every press.
  */
 export type ArrowHandler = (direction: ArrowDirection, fromKey: string) => boolean;
 
-/** The handler of the nearest FocusGroup that has one (its own and those of the groups above it). */
+/**
+ * The handler of the nearest FocusGroup that has one, chained with those of the groups above it up
+ * to the nearest `boundary`; null when no group up to there has one.
+ */
 export const ArrowContext = createContext<ArrowHandler | null>(null);
 
 /**

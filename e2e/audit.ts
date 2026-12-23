@@ -22,6 +22,10 @@
 // recorded as leaving (`AuditResult.left`) and not followed; the walk comes back with a focus() on
 // the node it needs.
 //
+// While a modal dialog is open, a key that puts the focus on anything outside it is a failure of its
+// own kind (`AuditResult.leftDialog`), on every screen, with or without a scope. A key that closes
+// the dialog leaves none open and is fine.
+//
 // Alongside, a report-only direction check (it never fails a test): dead directions next to an
 // element, skipped nearer neighbours and moves whose reverse does not return.
 //
@@ -101,6 +105,8 @@ interface Observation {
   focus: AuditItem | null;
   /** Nothing at all has the focus (it is on the page body): the keys have nothing to start from. */
   nothingFocused: boolean;
+  /** A modal dialog is open and the focused element is not inside it. */
+  outsideDialog: boolean;
   items: AuditItem[];
 }
 
@@ -195,9 +201,19 @@ const OBSERVE = `(async (args) => {
     items.push(item);
     byElement.set(el, item);
   }
+  const modals = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    );
+  });
+  const nothingFocused = !active || active === document.body;
   return {
     focus: (activeUsable && byElement.get(active)) || null,
-    nothingFocused: !active || active === document.body,
+    nothingFocused,
+    outsideDialog: !nothingFocused && modals.length > 0 && !modals.some((el) => el.contains(active)),
     items,
   };
 })`;
@@ -252,6 +268,8 @@ export interface AuditResult {
   lost: string[];
   /** Key presses that moved the focus out of the screen's `scope` (not followed). */
   left: string[];
+  /** Key presses after which a modal dialog was open and the focus was outside it. */
+  leftDialog: string[];
   /** Report-only: where the keys do not do what the layout suggests. */
   directions: DirectionFinding[];
 }
@@ -284,6 +302,7 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
   let reloads = 0;
   const lost: string[] = [];
   const left: string[] = [];
+  const leftDialog: string[] = [];
   let current: string | null = null;
 
   const directions: DirectionFinding[] = [];
@@ -347,6 +366,11 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
       const from = seen.get(before)!;
       left.push(`${key} from ${label(from)}`);
     }
+    const checkDialog = (now: Observation) => {
+      if (before !== null && now.outsideDialog)
+        leftDialog.push(`${key} from ${label(seen.get(before)!)}`);
+    };
+    checkDialog(obs);
     // An arrow key that leaves nothing focused strands the viewer, unless the next key brings the
     // focus back (the player's overlay hides after a while, and a key shows it again).
     if (before !== null && obs.nothingFocused) {
@@ -355,6 +379,7 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
       presses += 1;
       const again = await observe();
       current = record(again, again.focus?.id !== before);
+      checkDialog(again);
       if (again.nothingFocused) {
         lost.push(`${key} from ${from ? `${from.role} "${from.name}"` : before}`);
       }
@@ -560,6 +585,7 @@ export async function auditScreen(page: Page, screen: Screen): Promise<AuditResu
     reloads,
     lost: [...new Set(lost)],
     left: [...new Set(left)],
+    leftDialog: [...new Set(leftDialog)],
     directions,
   };
 }

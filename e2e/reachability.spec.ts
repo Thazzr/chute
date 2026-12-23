@@ -12,7 +12,8 @@ import { distIndexUrl } from './paths.ts';
 // Reachability audit (LG's app QA: every interactive element is reachable with the 5-way keys).
 // Each screen is entered the way a viewer lands on it and explored with the arrow keys only (see
 // audit.ts); the test fails on every interactive element the keys never reach, unless it is listed
-// in KNOWN_GAPS, and on every KNOWN_GAPS entry that is reached now, so the list can only shrink.
+// in KNOWN_GAPS, on every key press that moves the focus out of a modal dialog that stays open, and
+// on every KNOWN_GAPS entry that is reached now, so the list can only shrink.
 //
 // "Reached" means an arrow key moved the focus onto the element: the one that has the focus when a
 // screen opens counts only when a key reaches it again from somewhere else (unless it is the only
@@ -108,10 +109,12 @@ function printDirections(screen: string, findings: DirectionFinding[]) {
 async function expectAudit(page: Page, screen: Screen) {
   const result = await auditScreen(page, screen);
   const gaps = KNOWN_GAPS.filter((gap) => gap.screen === screen.name);
-  // A key press that leaves nothing focused is a gap of its own kind (no key works from there).
+  // A key press that leaves nothing focused is a gap of its own kind (no key works from there), and
+  // so is one that moves the focus behind a modal dialog that stays open.
   const unreached = [
     ...result.unreached.map(describe),
     ...result.lost.map((press) => `focus lost: ${press}`),
+    ...result.leftDialog.map((press) => `focus left the open dialog: ${press}`),
   ];
   if (process.env.AUDIT_DUMP) {
     const detail = result.unreached.map(
@@ -119,7 +122,7 @@ async function expectAudit(page: Page, screen: Screen) {
         `${describe(item)} testid=${item.testId} box=${JSON.stringify(item.box)} id=${item.id}`,
     );
     console.log(
-      `[${screen.name}] presses=${result.presses} reloads=${result.reloads} seen=${result.seen.length} reached=${result.reached.size} lost=${JSON.stringify(result.lost)} left=${JSON.stringify(result.left)}\n  unreached:\n    ${detail.join('\n    ')}`,
+      `[${screen.name}] presses=${result.presses} reloads=${result.reloads} seen=${result.seen.length} reached=${result.reached.size} lost=${JSON.stringify(result.lost)} left=${JSON.stringify(result.left)} leftDialog=${JSON.stringify(result.leftDialog)}\n  unreached:\n    ${detail.join('\n    ')}`,
     );
   }
   printDirections(screen.name, result.directions);
@@ -132,7 +135,7 @@ async function expectAudit(page: Page, screen: Screen) {
   const fixed = gaps.filter((gap) => !unreached.includes(gap.element)).map((gap) => gap.element);
   expect(
     unexpected,
-    `${screen.name}: interactive elements the arrow keys never reach (or that strand the focus)`,
+    `${screen.name}: interactive elements the arrow keys never reach (or that strand the focus, or leave an open dialog)`,
   ).toEqual([]);
   expect(fixed, `${screen.name}: KNOWN_GAPS entries that are reached now (remove them)`).toEqual(
     [],

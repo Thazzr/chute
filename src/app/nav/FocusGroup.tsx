@@ -15,7 +15,11 @@ export interface FocusGroupProps extends HTMLAttributes<HTMLDivElement> {
   onFocusSelf?: () => void;
   /** Called with true when the focus moves onto an element inside the group, with false when it leaves. */
   onFocusWithin?: (within: boolean) => void;
-  /** Arrow keys cannot leave the group (screens, dialogs). */
+  /**
+   * Arrow keys cannot leave the group (screens, dialogs): the spatial search stays inside, and no
+   * press is handed to the groups above, wherever the group is rendered. React context passes
+   * through a portal too, so a dialog opened from a settings row sits below that row's handlers.
+   */
   boundary?: boolean;
   /** Focus another child when the focused one disappears; off for dialogs that restore it themselves. */
   autoRestoreFocus?: boolean;
@@ -25,7 +29,8 @@ export interface FocusGroupProps extends HTMLAttributes<HTMLDivElement> {
   preferredChildFocusKey?: string;
   /**
    * Decides the arrow presses of everything inside the group (see ArrowHandler); presses it
-   * declines go to the group above, then to the library's spatial search.
+   * declines go to the group above, then to the library's spatial search. A `boundary` ends that
+   * chain: what its own handler declines goes straight to the search, which stays inside.
    */
   onArrow?: ArrowHandler;
   children: ReactNode;
@@ -45,7 +50,8 @@ export function FocusGroup({
   children,
   ...rest
 }: FocusGroupProps) {
-  const parentArrow = useContext(ArrowContext);
+  const above = useContext(ArrowContext);
+  const parentArrow = boundary ? null : above;
   const handler = useRef(onArrow);
   useEffect(() => {
     handler.current = onArrow;

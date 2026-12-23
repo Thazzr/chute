@@ -327,6 +327,41 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 10000 }) }]);
 });
 
+test('Settings: Left and Down past the last option stay in the open maximum bitrate list, and Back closes it onto its row', async ({
+  page,
+}) => {
+  // The fake answers the settings contract, which brings the Playback section, with `subtitles`.
+  const { origin } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await openSettingsFromHome(page, origin);
+  await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const bitrate = page.getByTestId('settings-bitrate');
+  await expect(bitrate).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Maximale Bitrate' });
+  await expect(dialog.getByRole('radio', { name: 'Kein Limit' })).toBeFocused();
+
+  await page.keyboard.press('ArrowLeft');
+  // A focus that moved away would take this Down with it: it lands on the second option only from
+  // the first one.
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('radio', { name: '1,5 Mbps' })).toBeFocused();
+  for (let i = 0; i < 10; i += 1) await page.keyboard.press('ArrowDown');
+  const last = dialog.getByRole('radio', { name: '200 Mbps' });
+  await expect(last).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.getByRole('radio', { name: '100 Mbps' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(last).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(bitrate).toBeFocused();
+});
+
 test('Settings: the Language & Subtitles section sets the subtitle language through its list and the behavior by pill, each written for the profile', async ({
   page,
 }) => {

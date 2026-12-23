@@ -73,8 +73,9 @@ export function ChoiceDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Up and Down walk the list by index. Every other press, and Up or Down past an end, is left to
-  // the group's focus boundary, which keeps the focus inside the dialog.
+  // Up and Down walk the list by index. Every other press, and Up or Down past an end, is
+  // declined: the group is a boundary, so neither a handler of the page behind nor the spatial
+  // search can take the focus out of the dialog.
   const onArrow: ArrowHandler = (direction, fromKey) => {
     if (direction !== 'up' && direction !== 'down') return false;
     const at = choices.findIndex((choice) => choice.key === fromKey);

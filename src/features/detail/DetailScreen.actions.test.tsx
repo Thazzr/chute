@@ -918,6 +918,26 @@ describe('the More menu', () => {
     expect(writes[1]).toMatchObject({ method: 'DELETE', group: 'not-interested', id: 'm1' });
   });
 
+  it('keeps the focus in the open menu: Left, Right and the presses past its ends move nothing', async () => {
+    serveDetail(server, movieServe());
+    setup();
+    const menu = await open();
+    const entry = (name: string) => within(menu).getByRole('button', { name });
+    await waitFor(() => expect(entry('Add to Watchlist')).toHaveFocus());
+    for (const key of [KEY.up, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(entry('Add to Watchlist')).toHaveFocus();
+    }
+    await pressKey(KEY.down);
+    expect(entry('Not Interested')).toHaveFocus();
+    for (const key of [KEY.down, KEY.left, KEY.right]) {
+      await pressKey(key);
+      expect(entry('Not Interested')).toHaveFocus();
+    }
+    await pressKey(KEY.up);
+    expect(entry('Add to Watchlist')).toHaveFocus();
+  });
+
   it('closes on Back and returns the focus to the More button', async () => {
     serveDetail(server, movieServe());
     setup();
