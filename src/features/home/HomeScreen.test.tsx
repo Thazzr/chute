@@ -474,6 +474,27 @@ describe('HomeScreen: removing from Continue Watching', () => {
     }
   });
 
+  it('asks about the card under the cursor when the pointer is held on it, and the release answers nothing', async () => {
+    const calls = serveHome(server, { sections: [cw('e1', 'e2')] });
+    const { onOpenDetail } = setup();
+    await focusKeyIs(key('cw', 'e1'));
+    const card = document.querySelector(`[data-focus-key="${key('cw', 'e2')}"]`)!;
+    fireEvent.mouseMove(card);
+    await focusKeyIs(key('cw', 'e2'));
+    fireEvent.mouseDown(card);
+    await sleep(HOLD_OK_MS + 100);
+    const dialog = screen.getByTestId('remove-dialog');
+    expect(dialog).toHaveTextContent('Remove Show e2 from Continue Watching?');
+    // The cursor rests on "Remove" by now: the button's release there must not confirm.
+    const remove = within(dialog).getByRole('button', { name: 'Remove' });
+    fireEvent.mouseUp(remove);
+    fireEvent.click(remove);
+    await sleep(50);
+    expect(screen.getByTestId('remove-dialog')).toBeInTheDocument();
+    expect(calls.dismissals).toEqual([]);
+    expect(onOpenDetail).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the yellow key', async () => void fireEvent.keyDown(window, { keyCode: 405 })],
     [

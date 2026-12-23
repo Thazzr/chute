@@ -1418,6 +1418,45 @@ test('Home: OK held on a Continue Watching card asks about removing it, and the 
   await expect(card).toBeFocused();
 });
 
+test('Home: the pointer held on a Continue Watching card asks about removing it, and the release does not answer the question', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  // The arrow key scrolls the row into view; the pointer scrolls nothing.
+  await page.keyboard.press('ArrowDown');
+  const card = page.getByRole('button', { name: /Second Title/ });
+  await expect(card).toBeFocused();
+  // Waits until the card stands still and does nothing else: the page slides to the row first.
+  await card.hover({ trial: true });
+
+  const box = (await card.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
+  await page.mouse.move(at.x, at.y - 40);
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await page.mouse.down();
+  const question = page.getByTestId('remove-dialog');
+  await expect(question).toContainText('Second Title');
+  const cancel = page.getByRole('button', { name: 'Abbrechen' });
+  await expect(cancel).toBeFocused();
+  await page.mouse.up();
+  // Longer than a click needs to close the question or to open the card's page.
+  await page.waitForTimeout(300);
+  await expect(question).toBeVisible();
+  await expect(cancel).toBeFocused();
+
+  // A click of its own answers: Cancel closes the question and the card is still there.
+  await cancel.click();
+  await expect(question).toHaveCount(0);
+  await expect(card).toBeFocused();
+});
+
 test('Home: a sibling hop from a Continue Watching episode replaces its page, and Back lands on Home on the original card', async ({
   page,
 }) => {

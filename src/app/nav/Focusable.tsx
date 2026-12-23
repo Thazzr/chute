@@ -30,8 +30,9 @@ interface ItemOptions {
 
 interface HoldOption {
   /**
-   * OK held down (HOLD_OK_MS), or the yellow key. With it a tap of OK acts on release, because until
-   * then it could still become a hold; without it OK acts on key-down.
+   * OK held down (HOLD_OK_MS), with the arrow keys' focus or the pointer's cursor on the element, or
+   * the yellow key. With it a tap of OK acts on release, because until then it could still become a
+   * hold; without it OK acts on key-down. A click of the pointer acts on release either way.
    */
   onHold?: () => void;
 }

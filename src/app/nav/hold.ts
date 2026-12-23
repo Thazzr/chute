@@ -1,6 +1,13 @@
 // OK held down on an element: one press machine for the whole app. An element with an `onHold`
-// (Focusable.tsx) registers here; the window's key listeners look up the focused one, so a render or
-// a new handler during the press changes nothing about the press itself.
+// (Focusable.tsx) registers here; the window's listeners look up the focused one (a key) or the one
+// under the cursor (the pointer), so a render or a new handler during the press changes nothing about
+// the press itself.
+//
+// While the Magic Remote's cursor shows, OK is the primary mouse button and sends no key event. A
+// hold recorded on the test TV: `pointerdown` and `mousedown` at 0 ms, `pointercancel` at 850 ms
+// (1570 ms in another one) with the button still down, `pointerup` and `mouseup` at the release after
+// 3000 ms, and no `click`. So the press is read from the mouse events: the pointer events report an
+// end that is none. A short press ends in the usual `click`, which stays the browser's own.
 import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { getPlatform } from '../../platform';
 
@@ -22,6 +29,7 @@ const targets = new Map<string, HoldTarget>();
 let waiting: {
   focusKey: string;
   target: HoldTarget;
+  by: 'key' | 'pointer';
   timer: ReturnType<typeof setTimeout>;
 } | null = null;
 /**
@@ -30,21 +38,37 @@ let waiting: {
  * repeat always follows its press, so the release has nothing to reset.
  */
 let ours = false;
+/**
+ * The pointer's latest press became a hold, so the `click` of its release must reach nothing, be it
+ * the element or what `onHold` put under the cursor. A desktop browser sends that click, the TV does
+ * not: the next press of the button or of a key, which every other click begins with, ends the wait.
+ */
+let clickSpent = false;
 
 function forget(): void {
   clearTimeout(waiting?.timer);
   waiting = null;
 }
 
+function wait(focusKey: string, target: HoldTarget, by: 'key' | 'pointer'): void {
+  const timer = setTimeout(() => {
+    waiting = null;
+    clickSpent = by === 'pointer';
+    target.hold();
+  }, HOLD_OK_MS);
+  waiting = { focusKey, target, by, timer };
+}
+
 // Not stopImmediatePropagation: the other capture listeners of the window (the pointer's focus is
-// forgotten, the viewer has acted) must still learn of the key press. The library listens in the
+// forgotten, the viewer has acted) must still learn of the press. The library listens in the
 // bubble phase, and the element is not reached at all.
-function swallow(e: KeyboardEvent): void {
+function swallow(e: Event): void {
   e.stopPropagation();
   e.preventDefault();
 }
 
 function onKeyDown(e: KeyboardEvent): void {
+  clickSpent = false;
   const key = getPlatform().mapKey(e);
   if (key !== 'enter' && key !== 'yellow') return;
   const focusKey = getCurrentFocusKey();
@@ -67,27 +91,64 @@ function onKeyDown(e: KeyboardEvent): void {
   ours = target !== undefined;
   if (!target) return;
   swallow(e);
-  const timer = setTimeout(() => {
-    waiting = null;
-    target.hold();
-  }, HOLD_OK_MS);
-  waiting = { focusKey, target, timer };
+  wait(focusKey, target, 'key');
 }
 
 function onKeyUp(e: KeyboardEvent): void {
-  if (getPlatform().mapKey(e) !== 'enter') return;
-  const tapped = waiting?.target;
+  if (getPlatform().mapKey(e) !== 'enter' || waiting?.by !== 'key') return;
+  const { target } = waiting;
   forget();
-  tapped?.click();
+  target.click();
 }
 
-/** Starts watching OK and the yellow key; `initNavigation` calls it and stops it with the service. */
+/** The focus key of the element under the cursor. */
+function focusKeyAt(e: MouseEvent): string | null {
+  if (!(e.target instanceof Element)) return null;
+  return e.target.closest('[data-focus-key]')?.getAttribute('data-focus-key') ?? null;
+}
+
+function onMouseDown(e: MouseEvent): void {
+  if (e.button !== 0) return;
+  clickSpent = false;
+  // The latest press counts, as with the keys: one hold at most when the two overlap.
+  forget();
+  const focusKey = focusKeyAt(e);
+  if (focusKey === null) return;
+  const target = targets.get(focusKey);
+  if (target) wait(focusKey, target, 'pointer');
+}
+
+function onMouseUp(e: MouseEvent): void {
+  if (e.button === 0 && waiting?.by === 'pointer') forget();
+}
+
+// The focus alone does not tell that the cursor left: in the gap between two cards it stays where it
+// was. Read from movement, not `mouseleave`, which also fires when only the layout changes.
+function onMouseMove(e: MouseEvent): void {
+  if (waiting?.by === 'pointer' && focusKeyAt(e) !== waiting.focusKey) forget();
+}
+
+function onClick(e: MouseEvent): void {
+  if (!clickSpent) return;
+  clickSpent = false;
+  swallow(e);
+}
+
+/** Starts watching OK, the yellow key and the pointer; `initNavigation` calls it and stops it with the service. */
 export function startHoldTracking(): () => void {
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('mousedown', onMouseDown, true);
+  window.addEventListener('mouseup', onMouseUp, true);
+  window.addEventListener('mousemove', onMouseMove, true);
+  window.addEventListener('click', onClick, true);
   return () => {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('mousedown', onMouseDown, true);
+    window.removeEventListener('mouseup', onMouseUp, true);
+    window.removeEventListener('mousemove', onMouseMove, true);
+    window.removeEventListener('click', onClick, true);
     forget();
   };
 }

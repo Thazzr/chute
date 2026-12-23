@@ -10,6 +10,7 @@ import {
   HOLD_OK_MS,
   setFocus,
 } from '.';
+import { startHoldTracking } from './hold';
 
 const YELLOW = 405;
 
@@ -25,7 +26,7 @@ interface Options {
   onHold?: () => void;
   disabled?: boolean;
   shown?: boolean;
-  /** Another element that can be held, without the focus. */
+  /** Another element that can be held ("other"), without the focus. */
   other?: boolean;
 }
 
@@ -246,7 +247,7 @@ describe('OK on an element with onHold', () => {
     }
   });
 
-  it('leaves a mouse click alone', async () => {
+  it('leaves a click without a press alone', async () => {
     const { onCard, onHold, view } = await setup();
     fireEvent.click(view.getByText('card'));
     expect(onCard).toHaveBeenCalledTimes(1);
@@ -284,6 +285,222 @@ describe('the yellow key', () => {
   });
 });
 
+/** The pointer's events the way Chromium sends them: with the button that went down or up. */
+const press = (el: Element, button = 0) => fireEvent.mouseDown(el, { button });
+const release = (el: Element, button = 0) => fireEvent.mouseUp(el, { button });
+/** A whole click elsewhere: true when it reached the element's handlers uncancelled. */
+const tapOn = (el: Element) => {
+  press(el);
+  release(el);
+  return fireEvent.click(el);
+};
+
+describe('the pointer on an element with onHold', () => {
+  it('runs onHold once at the hold time, and the release does not click', async () => {
+    const { onCard, onHold, view } = await setup();
+    const card = view.getByText('card');
+    press(card);
+    await pass(HOLD_OK_MS - 1);
+    expect(onHold).not.toHaveBeenCalled();
+    await pass(1);
+    expect(onHold).toHaveBeenCalledTimes(1);
+    await pass(HOLD_OK_MS * 3);
+    release(card);
+    expect(fireEvent.click(card)).toBe(false);
+    expect(onHold).toHaveBeenCalledTimes(1);
+    expect(onCard).not.toHaveBeenCalled();
+  });
+
+  it('swallows the click of the release on what lies under the cursor by then, and only that one', async () => {
+    const { onPlain, onHold, view } = await setup();
+    const plain = view.getByText('plain');
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledTimes(1);
+    release(plain);
+    fireEvent.click(plain);
+    expect(onPlain).not.toHaveBeenCalled();
+    // Without a press of its own, so that only the swallowed click can have ended the wait.
+    fireEvent.click(plain);
+    expect(onPlain).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the next click elsewhere alone when no click followed the hold (the TV)', async () => {
+    const { onPlain, view } = await setup();
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS);
+    release(view.getByText('card'));
+    expect(tapOn(view.getByText('plain'))).toBe(true);
+    expect(onPlain).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves OK of the keys alone when no click followed the hold', async () => {
+    const { onCard, view } = await setup();
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS);
+    release(view.getByText('card'));
+    // A tap of OK clicks the element from code: a click without a press of the button.
+    down(KEY.enter);
+    up(KEY.enter);
+    expect(onCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a tap to the browser: one click, and no hold afterwards', async () => {
+    const { onCard, onHold, view } = await setup();
+    const card = view.getByText('card');
+    expect(press(card)).toBe(true);
+    await pass(HOLD_OK_MS - 1);
+    expect(release(card)).toBe(true);
+    expect(onCard).not.toHaveBeenCalled();
+    expect(fireEvent.click(card)).toBe(true);
+    expect(onCard).toHaveBeenCalledTimes(1);
+    await pass(HOLD_OK_MS);
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('holds the element under the cursor, also by its content and without the focus', async () => {
+    const onCardHold = vi.fn();
+    const onPictureHold = vi.fn();
+    vi.useFakeTimers();
+    const view = render(
+      <main>
+        <Focusable focusKey="card" autoFocus onHold={onCardHold}>
+          card
+        </Focusable>
+        <Focusable focusKey="picture" onHold={onPictureHold}>
+          <span>art</span>
+        </Focusable>
+      </main>,
+    );
+    await pass(50);
+    expect(getCurrentFocusKey()).toBe('card');
+    press(view.getByText('art'));
+    // The cursor trembles on the pressed element, which does not have the focus yet.
+    fireEvent.mouseMove(view.getByText('art'));
+    await pass(HOLD_OK_MS);
+    expect(onPictureHold).toHaveBeenCalledTimes(1);
+    expect(onCardHold).not.toHaveBeenCalled();
+  });
+
+  it('ignores the other buttons, and a hold goes on when one of them is released', async () => {
+    const { onHold, view } = await setup();
+    const card = view.getByText('card');
+    press(card, 2);
+    await pass(HOLD_OK_MS);
+    release(card, 2);
+    expect(onHold).not.toHaveBeenCalled();
+    press(card);
+    release(card, 2);
+    await pass(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['plain', 'other'])('is dropped when the cursor moves to "%s"', async (name) => {
+    const { onHold, view } = await setup({ other: true });
+    press(view.getByText('card'));
+    await pass(100);
+    fireEvent.mouseMove(view.getByText(name));
+    await pass(HOLD_OK_MS);
+    expect(getCurrentFocusKey()).toBe(name);
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('is dropped when the cursor moves off the element into empty space, where the focus stays', async () => {
+    const { onHold, view } = await setup();
+    press(view.getByText('card'));
+    fireEvent.mouseMove(view.getByRole('main'));
+    await pass(HOLD_OK_MS);
+    expect(getCurrentFocusKey()).toBe('card');
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('goes on while the cursor moves on the element, and through mouseleave and pointercancel', async () => {
+    const { onHold, view } = await setup();
+    const card = view.getByText('card');
+    press(card);
+    fireEvent.mouseMove(card);
+    fireEvent.mouseLeave(card);
+    fireEvent.pointerCancel(card);
+    await pass(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('is dropped when an arrow key takes the focus away', async () => {
+    const { onHold, view } = await setup();
+    press(view.getByText('card'));
+    down(KEY.down);
+    await pass(HOLD_OK_MS);
+    expect(getCurrentFocusKey()).toBe('plain');
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('starts anew when the release never came', async () => {
+    const { onHold, view } = await setup();
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS - 100);
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS - 1);
+    expect(onHold).not.toHaveBeenCalled();
+    await pass(1);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an element without onHold as it was', async () => {
+    const { onPlain, onHold, view } = await setup();
+    const plain = view.getByText('plain');
+    expect(press(plain)).toBe(true);
+    await pass(HOLD_OK_MS);
+    release(plain);
+    expect(fireEvent.click(plain)).toBe(true);
+    expect(onPlain).toHaveBeenCalledTimes(1);
+    expect(onHold).not.toHaveBeenCalled();
+  });
+});
+
+describe('a key and the pointer pressed at once', () => {
+  it('OK during a press of the pointer: one hold', async () => {
+    const { onHold, view } = await setup();
+    press(view.getByText('card'));
+    await pass(100);
+    down(KEY.enter);
+    // The button's release says nothing about the key, which is the later press.
+    release(view.getByText('card'));
+    await pass(HOLD_OK_MS);
+    up(KEY.enter);
+    await pass(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press of the pointer during OK: one hold, and the key released meanwhile does not click', async () => {
+    const { onCard, onHold, view } = await setup();
+    down(KEY.enter);
+    await pass(100);
+    press(view.getByText('card'));
+    up(KEY.enter);
+    expect(onCard).not.toHaveBeenCalled();
+    await pass(HOLD_OK_MS * 2);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press of the pointer on nothing focusable during OK: neither a hold nor a click', async () => {
+    const { onCard, onHold, view } = await setup();
+    down(KEY.enter);
+    press(view.getByRole('main'));
+    await pass(HOLD_OK_MS);
+    up(KEY.enter);
+    expect(onHold).not.toHaveBeenCalled();
+    expect(onCard).not.toHaveBeenCalled();
+  });
+
+  it('a cursor that moves elsewhere without taking the focus does not drop OK', async () => {
+    const { onHold, view } = await setup();
+    down(KEY.enter);
+    fireEvent.mouseMove(view.getByRole('main'));
+    await pass(HOLD_OK_MS);
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('OK on an element without onHold', () => {
   it('acts on key-down and not on release', async () => {
     const { onPlain } = await setup();
@@ -307,6 +524,31 @@ describe('stopping the navigation', () => {
     expect(down(YELLOW)).toBe(true);
     expect(onHold).not.toHaveBeenCalled();
     expect(onCard).not.toHaveBeenCalled();
+  });
+
+  it('ends a press of the pointer that is under way and hears the pointer no more', async () => {
+    const { onHold, view } = await setup();
+    press(view.getByText('card'));
+    destroyNavigation();
+    await pass(HOLD_OK_MS);
+    press(view.getByText('card'));
+    await pass(HOLD_OK_MS);
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('leaves no listener behind', async () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    try {
+      const types = ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'click'];
+      const stop = startHoldTracking();
+      expect(added.mock.calls.map(([type]) => type)).toEqual(types);
+      stop();
+      expect(removed.mock.calls).toEqual(added.mock.calls);
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+    }
   });
 
   it('leaves no key listener behind', async () => {
