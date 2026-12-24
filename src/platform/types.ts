@@ -39,8 +39,8 @@ export interface DeviceInfo {
 /** The TV's own HDR and audio flags, from named config keys only. */
 export interface HdrConfig {
   /**
-   * True when the TV answered the supportHDR call, the flag the display evidence rests on; false
-   * means "unknown", not "unsupported". The other flags read false when their own call failed.
+   * True when the TV reported a recognized supportHDR value. Otherwise the playback profile
+   * falls back to the display query to determine HDR support.
    */
   known: boolean;
   hdr: boolean;
