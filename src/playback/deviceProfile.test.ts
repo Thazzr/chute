@@ -16,6 +16,17 @@ import {
   buildPlaybackContext,
 } from './deviceProfile';
 
+const ALL_HDR = {
+  hdr10: true,
+  hdr10_plus: false,
+  hlg: true,
+  dolby_vision_profiles: [5, 8],
+  dolby_vision_profile_levels: [
+    { profile: 5, max_level: 6 },
+    { profile: 8, max_level: 6 },
+  ],
+};
+
 // The profile is built inside each test, not while the file is collected: Stryker's per-test coverage
 // only credits code that runs inside a test, so a describe-level build would leave its mutants unkilled.
 describe('buildClientCapabilities, TV probe', () => {
@@ -67,17 +78,13 @@ describe('HDR, Dolby Vision and Atmos follow the TV flags', () => {
   it('reports HDR10, HLG and Dolby Vision 5 and 8 with all flags and probe answers', () => {
     const caps = buildClientCapabilities(tvProbe({ hdr: hdrFlags }));
     expect(caps.hdr).toBe(true);
-    expect(caps.hdr_details).toEqual({
-      hdr10: true,
-      hdr10_plus: false,
-      hlg: true,
-      dolby_vision_profiles: [5, 8],
-    });
+    expect(caps.hdr_details).toEqual(ALL_HDR);
   });
 
   it('reports no HDR at all without the flags, whatever the probe answers', () => {
     const caps = buildClientCapabilities(tvProbe({ hdr: noFlags }));
     expect(caps.hdr).toBe(false);
+    expect(caps.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
     expect(caps.hdr_details).toEqual({
       hdr10: false,
       hdr10_plus: false,
@@ -612,6 +619,7 @@ describe('HDR flags', () => {
     const caps = hdrOf({ ...noFlags, dolbyVision: true }, [mk('h264-high-40')]);
     expect(caps.hdr).toBe(false);
     expect(caps.hdr_details?.dolby_vision_profiles).toEqual([]);
+    expect(caps.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
   });
 
   it.each([
@@ -625,6 +633,12 @@ describe('HDR flags', () => {
     expect(on.hdr_details?.dolby_vision_profiles).toEqual(profiles);
     expect(on.hdr).toBe(profiles.length > 0);
     expect(hdrOf(noFlags, [mk(id)]).hdr_details?.dolby_vision_profiles).toEqual([]);
+    const [profile] = profiles;
+    if (profile === undefined) {
+      expect(on.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
+    } else {
+      expect(on.hdr_details?.dolby_vision_profile_levels).toEqual([{ profile, max_level: 6 }]);
+    }
   });
 
   it('never claims HDR10+', () => {
@@ -679,10 +693,7 @@ describe('HDR when the TV flags cannot be read', () => {
 
   it('still claims Dolby Vision 5 and 8 next to HDR10 when the DV flag is set', () => {
     const probe = tvProbe({ hdr: { ...unreadable, dolbyVision: true }, display: query(true) });
-    expect(buildClientCapabilities(probe).hdr_details).toEqual({
-      ...HDR_ON,
-      dolby_vision_profiles: [5, 8],
-    });
+    expect(buildClientCapabilities(probe).hdr_details).toEqual(ALL_HDR);
   });
 });
 
@@ -706,7 +717,6 @@ describe('the playback context, exact', () => {
     transformations: [],
     subtitles: SUBTITLES,
   };
-  const ALL_HDR = { hdr10: true, hdr10_plus: false, hlg: true, dolby_vision_profiles: [5, 8] };
 
   it('exports the client features and the hls.js feature id', () => {
     expect(CLIENT_FEATURES).toEqual(['playback_plan_v3', 'paused_timeout_v1']);

@@ -122,6 +122,10 @@ function hdrDetails(probe: ProfileProbe): Hdr {
     hdr10_plus: false,
     hlg: hdr,
     dolby_vision_profiles: dolbyVision,
+    // All four dvh1/dvhe probes test level 06. Without a bound, Silo allows any level.
+    ...(dolbyVision.length > 0 && {
+      dolby_vision_profile_levels: dolbyVision.map((profile) => ({ profile, max_level: 6 })),
+    }),
   };
 }
 
