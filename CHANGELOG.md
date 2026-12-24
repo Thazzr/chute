@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.9.1] - 2026-12-24
+
+### Changed
+
+- **roadmap**: What issue #1 fixed, what is unknown and what is still to build
+
+### Fixed
+
+- **player**: A stream that fails after a quality change recovers instead of ending the playback
+- **player**: A media error of hls.js rebuilds the stream twice before it counts as a failure
+
 ## [0.9.0] - 2026-12-23
 
 ### Added
