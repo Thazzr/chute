@@ -431,6 +431,51 @@ describe('useDeviceLogin expiry', () => {
   });
 });
 
+describe('useDeviceLogin waits longer than the code lives', () => {
+  /** A code of 900 s, polled for the first time after 5 s. */
+  const start = async () =>
+    ok(deviceStart({ expires_at: new Date(Date.now() + 900_000).toISOString() }));
+
+  // 3,000,000 s is more than setTimeout can hold; unclamped it fires at once, again and again.
+  it.each<[string, () => Result]>([
+    ['Retry-After: 3000000', () => failure(429, { 'Retry-After': '3000000' })],
+    [
+      'a Retry-After date far ahead',
+      () => failure(429, { 'Retry-After': new Date(Date.now() + 3_000_000_000).toUTCString() }),
+    ],
+    ['poll_after 3000000', () => ok(devicePoll({ poll_after: 3_000_000 }))],
+    ['Retry-After: 3600', () => failure(429, { 'Retry-After': '3600' })],
+  ])('does not poll again after %s, and expires with the code', async (_name, answer) => {
+    const { calls } = setup({ start, poll: async () => answer() });
+    const { result } = mount();
+    await settle();
+    await advance(5_000);
+    expect(calls.poll).toHaveLength(1);
+    await advance(895_000);
+    expect(calls.poll).toHaveLength(1);
+    expect(result.current.state.phase).toBe('waiting');
+    // The code is dead once its last millisecond has passed.
+    await advance(1);
+    expect(result.current.state).toEqual({ phase: 'expired' });
+    expect(calls.poll).toHaveLength(1);
+  });
+
+  it('waits at least a second when the code has less than that left', async () => {
+    const { calls } = setup({
+      start: async () =>
+        ok(deviceStart({ expires_at: new Date(Date.now() + 5_200).toISOString() })),
+    });
+    const { result } = mount();
+    await settle();
+    await advance(5_000);
+    await advance(999);
+    expect(result.current.state.phase).toBe('waiting');
+    await advance(1);
+    expect(result.current.state).toEqual({ phase: 'expired' });
+    expect(calls.poll).toHaveLength(1);
+  });
+});
+
 describe('useDeviceLogin poll failures', () => {
   const problem = (status: number) => async () => failure(status);
 
