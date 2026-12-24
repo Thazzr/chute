@@ -7,6 +7,9 @@ import type {
   TimeRange,
 } from './PlayerEngine';
 
+/** How often one source may rebuild its MediaSource after a fatal media error. */
+const MAX_MEDIA_RECOVERIES = 2;
+
 function ranges(list: TimeRanges): TimeRange[] {
   const out: TimeRange[] = [];
   for (let i = 0; i < list.length; i += 1) out.push({ start: list.start(i), end: list.end(i) });
@@ -21,6 +24,12 @@ export class HtmlVideoEngine implements PlayerEngine {
   private hls: Hls | null = null;
   /** The fatal hls.js error of the current source; the element itself has none to report. */
   private hlsError: EngineError | null = null;
+  /** Counts the sources, to tell a new one's metadata from that of a rebuilt MediaSource. */
+  private loads = 0;
+  /** Where a rebuild interrupted the source; the element itself is at 0 until it has data again. */
+  private heldTime: number | null = null;
+  /** Paused on purpose, unlike an element that a load has only just reset. */
+  private halted = false;
   private readonly errorHandlers = new Set<() => void>();
   private readonly dataHandlers = new Set<() => void>();
 
@@ -29,6 +38,9 @@ export class HtmlVideoEngine implements PlayerEngine {
     this.subscribe('waiting', () => (this.stalled = true));
     this.subscribe('playing', () => (this.stalled = false));
     this.subscribe('emptied', () => (this.stalled = false));
+    this.subscribe('loadeddata', () => (this.heldTime = null));
+    this.subscribe('pause', () => (this.halted = true));
+    this.subscribe('play', () => (this.halted = false));
   }
 
   private subscribe(name: string, handler: () => void): () => void {
@@ -44,6 +56,9 @@ export class HtmlVideoEngine implements PlayerEngine {
   setSource(url: string, options: SourceOptions): void {
     this.destroyHls();
     this.hlsError = null;
+    this.loads += 1;
+    this.heldTime = null;
+    this.halted = false;
     // Server HLS can use EXT-X-DEFINE, which webOS's native player rejects; hls.js over MSE
     // handles it. The URL is opaque and goes to hls.js untouched; its requests authenticate with
     // headers, so the URL carries no token.
@@ -64,9 +79,18 @@ export class HtmlVideoEngine implements PlayerEngine {
             }
           : {}),
       });
+      let mediaErrors = 0;
       hls.on(Hls.Events.ERROR, (_event, data) => {
         // Non-fatal errors are hls.js's own to recover from.
         if (!data.fatal || this.hls !== hls || this.hlsError) return;
+        // A decode hiccup of a TV's MSE pipeline is often cured by a rebuilt MediaSource, the
+        // second time with the other AAC codec string. The third failure is the route's.
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaErrors < MAX_MEDIA_RECOVERIES) {
+          mediaErrors += 1;
+          if (mediaErrors === MAX_MEDIA_RECOVERIES) hls.swapAudioCodec();
+          this.rebuild(hls);
+          return;
+        }
         const code =
           data.type === Hls.ErrorTypes.NETWORK_ERROR
             ? 2
@@ -87,6 +111,14 @@ export class HtmlVideoEngine implements PlayerEngine {
     }
     // The element's own player cannot send headers: HLS that falls back to it needs the token URL.
     this.el.src = options.hls && options.nativeUrl ? options.nativeUrl() : url;
+  }
+
+  /** Rebuilds the MediaSource; hls.js returns to the position, the rest is kept here. */
+  private rebuild(hls: Hls): void {
+    this.heldTime = this.currentTime;
+    hls.recoverMediaError();
+    // The rebuild reloads the element, whose autoplay would start a paused playback.
+    if (this.halted) this.el.pause();
   }
 
   private destroyHls(): void {
@@ -110,7 +142,7 @@ export class HtmlVideoEngine implements PlayerEngine {
   }
 
   get currentTime(): number {
-    return this.el.currentTime;
+    return this.heldTime ?? this.el.currentTime;
   }
 
   get duration(): number {
@@ -180,6 +212,16 @@ export class HtmlVideoEngine implements PlayerEngine {
         offProgress();
         this.dataHandlers.delete(handler);
       };
+    }
+    if (event === 'loadedmetadata') {
+      // A rebuilt MediaSource brings metadata again; taken for a new source, it would move the
+      // playhead back to the plan's start.
+      let seen = -1;
+      return this.subscribe(event, () => {
+        if (seen === this.loads) return;
+        seen = this.loads;
+        handler();
+      });
     }
     if (event !== 'error') return this.subscribe(event, handler);
     // A fatal hls.js error is reported once; an element error that follows it is the same failure.
