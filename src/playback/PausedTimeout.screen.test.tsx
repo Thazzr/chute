@@ -135,6 +135,7 @@ async function open(options: { seekable?: boolean } = {}) {
   );
   await screen.findByTestId('player');
   const video = () => view.container.querySelector('video')!;
+  fireEvent.loadedMetadata(video());
   fireEvent.playing(video());
   return { calls, ends, progress, replans, onExit, view, video };
 }

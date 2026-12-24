@@ -134,6 +134,7 @@ async function mount(options: MountOptions = {}) {
   const video = () => view.container.querySelector('video')!;
   const state = fakeVideo(video());
   state.duration = 5400;
+  fireEvent.loadedMetadata(video());
   fireEvent.playing(video());
   // The overlay's amounts name the settings as known.
   await screen.findByLabelText(lang === 'de' ? '10 Sekunden zurück' : '10 seconds back');

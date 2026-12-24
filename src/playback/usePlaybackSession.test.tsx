@@ -80,6 +80,12 @@ async function ready(hook: ReturnType<typeof setup>) {
   await waitFor(() => expect(hook.result.current.state.kind).toBe('ready'));
 }
 
+/** What the screen does for each load: its own element, whose position the test can set. */
+function mountPlayer(hook: ReturnType<typeof setup>, read: () => PlayerReading) {
+  hook.result.current.attachEngine(new FakeEngine());
+  hook.result.current.bindPlayer(read);
+}
+
 /** A player that reports a settable position. */
 function player(position = 42) {
   const reading: PlayerReading = { position, paused: false };
@@ -663,7 +669,7 @@ describe('progress', () => {
     const hook = setup();
     await ready(hook);
     const p = player(42);
-    hook.result.current.bindPlayer(p.read);
+    mountPlayer(hook, p.read);
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     act(() => hook.result.current.onPlaying());
 
@@ -699,7 +705,7 @@ describe('progress', () => {
     const hook = setup();
     await ready(hook);
     const p = player(30);
-    hook.result.current.bindPlayer(p.read);
+    mountPlayer(hook, p.read);
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     act(() => hook.result.current.onPlaying());
     expect(calls.progress).toHaveLength(0);
@@ -746,7 +752,7 @@ describe('continuing after a paused timeout', () => {
     );
     const hook = setup();
     await ready(hook);
-    hook.result.current.bindPlayer(player(754).read);
+    mountPlayer(hook, player(754).read);
     // A live session has nothing to continue.
     act(() => hook.result.current.continueAt(10));
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -819,7 +825,7 @@ describe('where a paused timeout continues', () => {
     const hook = setup();
     await ready(hook);
     const p = player(754);
-    hook.result.current.bindPlayer(p.read);
+    mountPlayer(hook, p.read);
     act(() => hook.result.current.onPlaying());
     // The progress report waits for its answer while a replan ends the session first.
     act(() => hook.result.current.onPause());
@@ -840,7 +846,7 @@ describe('stop', () => {
     const hook = setup();
     await ready(hook);
     const p = player(77);
-    hook.result.current.bindPlayer(p.read);
+    mountPlayer(hook, p.read);
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     act(() => hook.result.current.onPlaying());
     vi.advanceTimersByTime(PROGRESS_INTERVAL_MS);
@@ -887,7 +893,7 @@ describe('stop', () => {
     const calls = servePlayback(server);
     const hook = setup();
     await ready(hook);
-    hook.result.current.bindPlayer(player(61).read);
+    mountPlayer(hook, player(61).read);
     act(() => hook.result.current.onPlaying());
     hook.unmount();
     await until(() => calls.stop.length === 1);
@@ -899,7 +905,7 @@ describe('stop', () => {
     const calls = servePlayback(server);
     const hook = setup();
     await ready(hook);
-    hook.result.current.bindPlayer(player().read);
+    mountPlayer(hook, player().read);
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     act(() => hook.result.current.onPlaying());
     await act(() => hook.result.current.stop());
@@ -924,7 +930,7 @@ describe('progress in single flight', () => {
     );
     const hook = setup();
     await ready(hook);
-    hook.result.current.bindPlayer(player(50).read);
+    mountPlayer(hook, player(50).read);
     act(() => hook.result.current.onPlaying());
 
     // The pause report is slow; the resume report has to wait behind it.
@@ -955,7 +961,7 @@ describe('progress in single flight', () => {
     );
     const hook = setup();
     await ready(hook);
-    hook.result.current.bindPlayer(player(50).read);
+    mountPlayer(hook, player(50).read);
     act(() => hook.result.current.onPlaying());
     act(() => hook.result.current.onPause());
     await until(() => sequences.length === 1);
@@ -990,7 +996,7 @@ describe('failure-driven replan', () => {
     const hook = setup();
     await ready(hook);
     const first = hook.result.current.state;
-    hook.result.current.bindPlayer(player(120).read);
+    mountPlayer(hook, player(120).read);
     act(() => hook.result.current.onPlaying());
 
     act(() => hook.result.current.onMediaError(failure));
@@ -1031,11 +1037,13 @@ describe('failure-driven replan', () => {
     const calls = servePlayback(server);
     const hook = setup();
     await ready(hook);
+    hook.result.current.attachEngine(new FakeEngine());
     act(() => hook.result.current.onMediaError(failure));
     await waitFor(() => {
       const state = hook.result.current.state;
       expect(state.kind === 'ready' && state.plan.plan_id).toBe('plan:2');
     });
+    hook.result.current.attachEngine(new FakeEngine());
     act(() => hook.result.current.onMediaError({ code: 4, message: 'again' }));
     await waitFor(() => expect(hook.result.current.state.kind).toBe('error'));
     expect(hook.result.current.state).toMatchObject({ reason: 'failed' });
@@ -1050,6 +1058,7 @@ describe('failure-driven replan', () => {
     const calls = servePlayback(server);
     const hook = setup();
     await ready(hook);
+    hook.result.current.attachEngine(new FakeEngine());
     act(() => {
       hook.result.current.onMediaError(failure);
       hook.result.current.onMediaError(failure);
@@ -1065,6 +1074,7 @@ describe('failure-driven replan', () => {
     const calls = servePlayback(server);
     const hook = setup();
     await ready(hook);
+    hook.result.current.attachEngine(new FakeEngine());
     act(() => hook.result.current.onMediaError({ code: 2, message: 'network' }));
     await until(() => calls.replan.length === 1);
     expect(calls.replan[0]?.body.failure).toMatchObject({ classification: 'transport_stall' });
@@ -1097,6 +1107,7 @@ describe('failure-driven replan', () => {
     servePlayback(server, { replan: [terminalDecision('Nothing else works.')] });
     const hook = setup();
     await ready(hook);
+    hook.result.current.attachEngine(new FakeEngine());
     act(() => hook.result.current.onMediaError(failure));
     await waitFor(() => expect(hook.result.current.state.kind).toBe('error'));
     expect(hook.result.current.state).toMatchObject({

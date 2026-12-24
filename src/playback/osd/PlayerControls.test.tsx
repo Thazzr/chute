@@ -98,7 +98,10 @@ async function mount(
   const video = view.container.querySelector('video')!;
   const state = fakeVideo(video);
   state.duration = 5400;
-  if (firstFrame) fireEvent.playing(video);
+  if (firstFrame) {
+    fireEvent.loadedMetadata(video);
+    fireEvent.playing(video);
+  }
   if (options.settings) {
     // Wait for the profile's values: the overlay names the skip amounts.
     await screen.findByLabelText(

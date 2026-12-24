@@ -163,10 +163,17 @@ async function setup(options: Options = {}) {
     buffering: options.noBufferingDep ? undefined : () => settings,
     bandwidthCap: () => options.cap ?? null,
     onBuffering: (view) => views.push(view),
-    onState: (state) => states.push(state),
+    onState: (state) => {
+      states.push(state);
+      // The screen replaces the element of a new load; one fake engine stands in for all of them.
+      if (state.kind !== 'ready' || state.loadId === mounted) return;
+      mounted = state.loadId;
+      if (mounted > 1) controller.attachEngine(engine);
+    },
     onMediaError: () => undefined,
     onEnded: () => undefined,
   });
+  let mounted = 0;
   const engine = new FakeEngine();
   // A playing element advances; a stood-still position would be a frozen pipeline.
   engine.autoAdvance = true;
@@ -639,6 +646,7 @@ describe('Restore quality', () => {
     expect(ctx.view().offer).toBeNull();
     // The title is answered: more stalls lower nothing.
     await ctx.wait(STARTUP_GRACE_MS + 1);
+    ctx.controller.onLoadedMetadata();
     ctx.controller.onPlaying();
     await ctx.wait(STARTUP_GRACE_MS + 1);
     await ctx.twoStalls();
@@ -660,6 +668,7 @@ describe('Restore quality', () => {
     expect(ctx.view().offer).toBeNull();
     // The lowered plan keeps buffering: it lowers again from its own bitrate.
     await ctx.wait(STARTUP_GRACE_MS + 1);
+    ctx.controller.onLoadedMetadata();
     ctx.controller.onPlaying();
     await ctx.wait(STARTUP_GRACE_MS + 1);
     await ctx.twoStalls();

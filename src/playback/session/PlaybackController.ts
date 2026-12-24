@@ -129,8 +129,15 @@ export class PlaybackController {
   private tracks: Tracks;
   private read: (() => PlayerReading | null) | null = null;
   private engine: PlayerEngine | null = null;
+  /**
+   * The load the attached engine plays. A plan with a new load is adopted before the screen has
+   * replaced the element, and until then the old one still reports.
+   */
+  private engineLoad = 0;
   /** The container's own first timestamp: Chromium keeps it for Matroska. Set at loadedmetadata. */
   private origin = 0;
+  /** The current load has shown its metadata. */
+  private metadataShown = false;
   private lastReading: PlayerReading | null = null;
   private playing = false;
   private wasPaused = false;
@@ -232,6 +239,7 @@ export class PlaybackController {
       adopt: (plan, sessionId, options) => this.adopt(plan, sessionId, options),
       engine: () => this.engine,
       origin: () => this.origin,
+      metadataShown: () => this.metadataShown,
       recoveryActive: () => this.recovery.active,
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
@@ -494,6 +502,7 @@ export class PlaybackController {
       // A new load must prove itself again before progress counts, and finds its own origin.
       this.hasPlayed = false;
       this.origin = 0;
+      this.metadataShown = false;
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
     }
@@ -610,10 +619,16 @@ export class PlaybackController {
     // The last position must be taken while the engine can still tell it.
     if (!engine) this.reading();
     this.engine = engine;
+    this.engineLoad = this.loadId;
     this.buffering.attach(engine);
     this.watchdog.expect(engine !== null && !this.stopped);
     if (engine && !this.stopped) this.freeze.start();
     else this.freeze.clear();
+  }
+
+  /** What the attached engine reports is about a load that another one has replaced. */
+  private get outdated(): boolean {
+    return this.engineLoad !== this.loadId;
   }
 
   /** Unloads the video: the decoder is freed and the element has no source. Safe to repeat. */
@@ -651,13 +666,15 @@ export class PlaybackController {
 
   /** The container's first timestamp is the origin; then the player moves to the plan's start. */
   onLoadedMetadata(): void {
+    if (this.outdated) return;
     const engine = this.engine;
     const plan = this.plan;
     this.watchdog.disarm();
     if (!engine || !plan) return;
+    this.metadataShown = true;
     this.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
-    // A seek the viewer asked for during the replan that started this load replaces the plan's
-    // start seek: one seek, from the new origin.
+    // A seek the viewer asked for before this, on this load or during the replan that started it,
+    // replaces the plan's start seek: one seek, from the new origin.
     const owed = this.replanner.takeLoadSeek(this.loadId);
     if (owed !== null) void this.replanner.seekTo(owed);
     // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
@@ -668,7 +685,7 @@ export class PlaybackController {
   }
 
   onPlaying(): void {
-    if (this.stopped) return;
+    if (this.stopped || this.outdated) return;
     this.hasPlayed = true;
     this.playing = true;
     this.buffering.playing();
@@ -693,7 +710,7 @@ export class PlaybackController {
 
   onPause(): void {
     // The element's own pause event follows a pause made here: report once.
-    if (this.stopped || this.wasPaused) return;
+    if (this.stopped || this.outdated || this.wasPaused) return;
     this.buffering.paused();
     this.playing = false;
     this.wasPaused = true;
@@ -703,16 +720,17 @@ export class PlaybackController {
 
   /** The stream played to its end: stop with the end position, then hand over. */
   onEnded(): void {
-    if (this.stopped) return;
+    if (this.stopped || this.outdated) return;
     this.buffering.interrupted();
     void this.stop();
     if (!this.disposed) this.deps.onEnded();
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
-  onMediaError(failure: MediaFailure, classification?: string): Promise<void> {
+  async onMediaError(failure: MediaFailure, classification?: string): Promise<void> {
+    if (this.outdated) return;
     this.buffering.interrupted();
-    return this.recovery.onMediaError(failure, classification);
+    await this.recovery.onMediaError(failure, classification);
   }
 
   /** A hidden document (the viewer left the app) pauses and reports at once. */

@@ -122,7 +122,10 @@ async function playing(
   await screen.findByTestId('player');
   const video = ctx.currentVideo()!;
   // Progress and stop report the element's position only after a frame has played.
-  if (firstFrame) fireEvent.playing(video);
+  if (firstFrame) {
+    fireEvent.loadedMetadata(video);
+    fireEvent.playing(video);
+  }
   return { ...ctx, video, state: fakeVideo(video) };
 }
 
@@ -289,25 +292,29 @@ describe('PlayerScreen playback', () => {
   });
 
   it('seeks to the plan start after load, and keeps the container origin as the lower bound', async () => {
-    const { video, state } = await playing({
-      start: [
-        playableDecision(
-          playbackPlan({
-            timeline: {
-              can_seek_anywhere: true,
-              player_start_seconds: 12.5,
-              seek_restoration: 'player_position',
-              source_start_seconds: 12.5,
-              stream_origin_seconds: 0,
-              timeline_offset_seconds: 0,
-            },
-          }),
-        ),
-      ],
-    });
+    const { video, state } = await playing(
+      {
+        start: [
+          playableDecision(
+            playbackPlan({
+              timeline: {
+                can_seek_anywhere: true,
+                player_start_seconds: 12.5,
+                seek_restoration: 'player_position',
+                source_start_seconds: 12.5,
+                stream_origin_seconds: 0,
+                timeline_offset_seconds: 0,
+              },
+            }),
+          ),
+        ],
+      },
+      false,
+    );
     // Matroska in Chromium reports its first timestamp as currentTime.
     state.currentTime = 7;
     fireEvent.loadedMetadata(video);
+    fireEvent.playing(video);
     expect(state.seeks.at(-1)).toBe(19.5);
     state.duration = 100;
     state.currentTime = 8;
