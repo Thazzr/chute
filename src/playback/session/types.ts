@@ -131,6 +131,11 @@ export interface ReplanOptions {
   autoplay?: boolean;
   /** A `quality_change` that goes back to the quality before one that did not play. */
   fallback?: boolean;
+  /**
+   * A `track_change` that loads the same route again after a lost connection or a hung pipeline,
+   * which nobody asked for: the recovery chain goes on through it.
+   */
+  reconnect?: boolean;
   /** The buffering controller's lowering on Auto: the step-down estimate and what was measured. */
   lowering?: { estimateKbps: number; observedKbps: number | null };
   /** The buffering controller's undo: back to Auto, the learned limit cleared. */

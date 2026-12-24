@@ -376,6 +376,7 @@ export class Recovery {
           tracks: plan.selected_tracks,
           forceReload: true,
           autoplay: play,
+          reconnect: true,
         });
         if (deps.isStopped()) return;
         if (result.kind === 'applied' || result.kind === 'busy') return;

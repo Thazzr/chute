@@ -21,6 +21,7 @@ const NO_BUFFERING = { feature: false, mode: 'always' as const, keptKbps: null }
 
 /** The recovery chain's bounds: `attempt_count` 1-8 and 16 remembered plan keys (§6). */
 export const MAX_RECOVERIES = 8;
+export const MAX_ATTEMPTED_KEYS = 16;
 
 /** The problem code of a 410 for a session that stayed paused longer than the server allows. */
 export const PAUSED_TIMEOUT_CODE = 'playback_session_paused_timeout';
@@ -46,7 +47,6 @@ export interface ReplanState {
   installationId: string;
   attemptId: string;
   planAttemptId: string;
-  attemptedKeys: string[];
   /** The quality preference; null until a start decides it. */
   quality: string | null;
   startPosition: number;
@@ -92,8 +92,13 @@ export interface ReplanDeps {
 
 export class Replanner {
   private replanning = false;
-  /** Failure recoveries in this attempt: the `attempt_count` of the loop guard. */
+  /** Failure recoveries in this chain: the `attempt_count` of the loop guard. */
   private recoveries = 0;
+  /**
+   * The keys of the plans that failed in this chain, the newest last. The server excludes these
+   * routes from a recovery, so a plan that plays fine must not be among them.
+   */
+  private failedKeys: string[] = [];
   /**
    * The load a viewer's quality change started, with the preference from before it. While it has
    * not shown its first frame, a failure goes back to that preference instead of recovering.
@@ -120,9 +125,17 @@ export class Replanner {
     return this.fallbacks;
   }
 
-  /** A new session starts its recovery count over. */
-  resetRecoveries(): void {
+  /** A new session or an applied change that was wanted: the next failure starts a new chain. */
+  resetFailures(): void {
     this.recoveries = 0;
+    this.failedKeys = [];
+  }
+
+  /** The plan failed, whatever becomes of the request that says so. */
+  private recordFailure(key: string): void {
+    this.failedKeys = [...this.failedKeys.filter((failed) => failed !== key), key].slice(
+      -MAX_ATTEMPTED_KEYS,
+    );
   }
 
   /** A stop, an unload or a new start: a seek that waited for a replan is no longer wanted. */
@@ -235,10 +248,11 @@ export class Replanner {
 
   /**
    * Any replan operation of the protocol, with a fresh request id each time. Failure recoveries
-   * count against the loop guard (`attempt_count` up to 8, the last 16 attempted plan keys), and a
-   * plan they bring back that was already tried is a loop. A track, quality or seek replan may
-   * bring a known plan back: that is not a loop. The result tells what happened; the caller
-   * decides what it means for the screen.
+   * count against the loop guard (`attempt_count` up to 8, the keys of the last 16 failed plans),
+   * and a plan they bring back that already failed is a loop. A track, quality or seek replan may
+   * bring such a plan back: that is not a loop, and once applied it ends the chain. A reconnect and
+   * the way back from a quality that did not play are part of the chain and leave it as it is. The
+   * result tells what happened; the caller decides what it means for the screen.
    */
   async replan(operation: ReplanOperation, options: ReplanOptions = {}): Promise<ReplanResult> {
     let result = await this.run(operation, options);
@@ -322,6 +336,7 @@ export class Replanner {
       let profile = { capabilities, context };
       if (operation === 'output_change') profile = await this.deps.refreshProfile();
       if (recovery) this.recoveries += 1;
+      if (recovery || options.fallback) this.recordFailure(plan.plan_attempt_key);
       const before = this.deps.state();
       const cap = this.deps.bandwidthCap();
       const buffering = this.deps.buffering?.() ?? NO_BUFFERING;
@@ -343,7 +358,7 @@ export class Replanner {
             failed_plan_id: plan.plan_id,
             plan_attempt_id: before.planAttemptId,
             plan_attempt_key: plan.plan_attempt_key,
-            attempted_plan_keys: before.attemptedKeys,
+            attempted_plan_keys: this.failedKeys,
             attempt_count: Math.max(1, this.recoveries),
             quality_preference: preference,
             ...(cap !== null ? { bandwidth_cap_kbps: cap } : {}),
@@ -370,7 +385,7 @@ export class Replanner {
       const sessionId = data.session_id ?? data.playback_plan?.session_id ?? now.sessionId;
       if (data.outcome === 'playable' && data.playback_plan) {
         const next = data.playback_plan;
-        if (recovery && now.attemptedKeys.includes(next.plan_attempt_key)) {
+        if (recovery && this.failedKeys.includes(next.plan_attempt_key)) {
           return { kind: 'loop' };
         }
         // The new load starts here; until its first frame this is the position to report.
@@ -399,6 +414,8 @@ export class Replanner {
           qualityPick && !options.fallback && loadAfter !== loadBefore
             ? { loadId: loadAfter, previous }
             : null;
+        // Nothing failed here: routes that failed before are worth trying again from now on.
+        if (!recovery && !options.reconnect && !options.fallback) this.resetFailures();
         return { kind: 'applied' };
       }
       return { kind: 'terminal', message: data.terminal?.message, reason: data.terminal?.reason };

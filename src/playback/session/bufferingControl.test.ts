@@ -1222,8 +1222,8 @@ describe('a pending Restore, by how the replan in flight ends', () => {
   );
 
   it('is not sent behind a replan that ended in a loop', async () => {
-    // Plan 1 was the start's: bringing it back for a failure recovery is a loop.
-    const ctx = await setup({ replans: [plan(2, 6000), plan(1, 10_000)] });
+    // Plan 2 plays when the recovery is asked for: bringing the failed plan back is a loop.
+    const ctx = await setup({ replans: [plan(2, 6000), plan(2, 6000)] });
     await ctx.twoStalls();
     let release = () => {};
     ctx.hold.next = new Promise<void>((resolve) => (release = resolve));
