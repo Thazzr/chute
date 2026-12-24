@@ -114,15 +114,67 @@ function parseIPv6(text) {
 }
 
 /**
- * True for hosts that must not be reachable through the proxy: the TV itself and link-local
- * targets. Takes a host name or IP literal as in URL.hostname (IPv6 may be bracketed).
+ * An IPv6 literal without the brackets a URL puts around it; any other host unchanged.
+ * @param {string} hostname
+ */
+function withoutBrackets(hostname) {
+  return hostname.replace(/^\[(.*)\]$/, '$1');
+}
+
+/** @param {string} host */
+function normalizeHost(host) {
+  return withoutBrackets(host.toLowerCase()).replace(/\.$/, '');
+}
+
+/**
+ * True for the IPv4-mapped (::ffff:a.b.c.d) and the deprecated IPv4-compatible (::a.b.c.d) forms.
+ * @param {number[]} groups
+ */
+function embedsIPv4(groups) {
+  return (
+    groups.slice(0, 5).every(function (x) {
+      return x === 0;
+    }) &&
+    (groups[5] === 0xffff || groups[5] === 0)
+  );
+}
+
+/**
+ * One spelling per address, so two of them can be compared; a name stays as it is.
+ * @param {string} host
+ */
+function canonicalAddress(host) {
+  const h = normalizeHost(host);
+  const g = h.indexOf(':') === -1 ? null : parseIPv6(h);
+  if (!g) return h;
+  if (embedsIPv4(g)) return [g[6] >> 8, g[6] & 0xff, g[7] >> 8, g[7] & 0xff].join('.');
+  return g.join(':');
+}
+
+/**
+ * Every address of this device, in canonical form.
+ * @param {Record<string, { address: string }[] | undefined>} interfaces as os.networkInterfaces()
+ * @returns {string[]}
+ */
+function addressesOf(interfaces) {
+  /** @type {string[]} */
+  const out = [];
+  Object.keys(interfaces).forEach(function (name) {
+    (interfaces[name] || []).forEach(function (entry) {
+      out.push(canonicalAddress(entry.address));
+    });
+  });
+  return out;
+}
+
+/**
+ * True for hosts that are refused on every device: loopback and link-local targets.
+ * Takes a host name or IP literal as in URL.hostname (IPv6 may be bracketed).
  * Private LAN ranges (10/8, 172.16/12, 192.168/16, fc00::/7) stay allowed on purpose.
  * @param {string} host
  */
 function isBlockedHost(host) {
-  let h = host.toLowerCase();
-  if (h.charAt(0) === '[' && h.charAt(h.length - 1) === ']') h = h.slice(1, -1);
-  if (h.charAt(h.length - 1) === '.') h = h.slice(0, -1);
+  const h = normalizeHost(host);
   if (h === 'localhost' || /\.localhost$/.test(h)) return true;
 
   const v4 = /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/.exec(h);
@@ -131,23 +183,30 @@ function isBlockedHost(host) {
   if (h.indexOf(':') !== -1) {
     const g = parseIPv6(h);
     if (!g) return true; // unparsable literal: refuse rather than guess
-    const zeroPrefix = g.slice(0, 5).every(function (x) {
-      return x === 0;
-    });
-    if (zeroPrefix && g[5] === 0 && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true; // :: and ::1
     if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
-    // IPv4-mapped (::ffff:a.b.c.d) and the deprecated IPv4-compatible (::a.b.c.d) forms.
-    if (zeroPrefix && (g[5] === 0xffff || g[5] === 0)) return isBlockedIPv4(g[6] >> 8, g[6] & 0xff);
+    // Covers :: and ::1 too: read as IPv4 they are 0.0.0.0 and 0.0.0.1.
+    if (embedsIPv4(g)) return isBlockedIPv4(g[6] >> 8, g[6] & 0xff);
   }
   return false;
 }
 
 /**
- * Wraps a dns.lookup-style function so a name that resolves to a blocked address fails.
+ * The rule for every target, literal or resolved: neither blocked in general nor this device
+ * under one of its own network addresses.
+ * @param {string} host
+ * @param {string[]} ownAddresses canonical, from addressesOf()
+ */
+function isRefusedHost(host, ownAddresses) {
+  return isBlockedHost(host) || ownAddresses.indexOf(canonicalAddress(host)) !== -1;
+}
+
+/**
+ * Wraps a dns.lookup-style function so a name that resolves to a refused address fails.
  * Uses the callback API only, which exists on old Node versions.
  * @param {Function} realLookup
+ * @param {string[]} ownAddresses canonical, from addressesOf()
  */
-function createGuardedLookup(realLookup) {
+function createGuardedLookup(realLookup, ownAddresses) {
   /**
    * @param {string} hostname
    * @param {any} options
@@ -167,7 +226,7 @@ function createGuardedLookup(realLookup) {
         if (err) return /** @type {Function} */ (cb)(err);
         const list = Array.isArray(address) ? address : [{ address: address }];
         for (let i = 0; i < list.length; i++) {
-          if (isBlockedHost(String(list[i].address))) {
+          if (isRefusedHost(String(list[i].address), ownAddresses)) {
             return /** @type {Function} */ (cb)(new Error('host resolves to a blocked address'));
           }
         }
@@ -208,9 +267,10 @@ function sanitizeHeaders(headers) {
  * Validates a fetch request. Returns { error } or { error: null, url, method }.
  * The path restriction keeps the service from becoming a general proxy for other apps on the TV.
  * @param {any} params
+ * @param {string[]} ownAddresses canonical, from addressesOf()
  * @returns {{ error: string, url?: undefined, method?: undefined } | { error: null, url: URL, method: string }}
  */
-function validateRequest(params) {
+function validateRequest(params, ownAddresses) {
   if (!params || typeof params.url !== 'string') return { error: 'url is required' };
   let url;
   try {
@@ -221,7 +281,7 @@ function validateRequest(params) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { error: 'only http and https URLs are allowed' };
   }
-  if (isBlockedHost(url.hostname)) {
+  if (isRefusedHost(url.hostname, ownAddresses)) {
     return { error: 'requests to this host are not allowed' };
   }
   // Checked on the raw path: URL normalisation would hide a smuggled "\" or "%2f" from the prefix
@@ -242,15 +302,26 @@ function validateRequest(params) {
 /**
  * @param {{ http: { request: Function }, https: { request: Function } }} [transports]
  *   injectable for tests; defaults to the Node modules
- * @param {{ lookup?: Function }} [deps] `lookup` (dns.lookup signature) is injectable for tests
+ * @param {{ lookup?: Function, networkInterfaces?: () => Record<string, { address: string }[] | undefined> }} [deps]
+ *   `lookup` (dns.lookup signature) and `networkInterfaces` (as in os) are injectable for tests
  */
 function createProxy(transports, deps) {
   const transport = transports || { http: require('http'), https: require('https') };
-  const lookup = createGuardedLookup((deps && deps.lookup) || require('dns').lookup);
+  const realLookup = (deps && deps.lookup) || require('dns').lookup;
+  const networkInterfaces = (deps && deps.networkInterfaces) || require('os').networkInterfaces;
 
   /** @param {any} params */
   function doFetch(params) {
-    const checked = validateRequest(params);
+    /** @type {string[]} */
+    let ownAddresses;
+    try {
+      // Read per request: the TV's address changes with its network.
+      ownAddresses = addressesOf(networkInterfaces());
+    } catch (error) {
+      // Without them the TV itself cannot be told from a server, so nothing is sent.
+      return Promise.resolve(fail(error instanceof Error ? error.message : String(error)));
+    }
+    const checked = validateRequest(params, ownAddresses);
     if (checked.url === undefined) return Promise.resolve(fail(checked.error));
     const url = checked.url;
     const timeoutMs =
@@ -285,13 +356,14 @@ function createProxy(transports, deps) {
       if (hasBody) headers['Content-Length'] = String(Buffer.byteLength(body));
       const options = {
         protocol: url.protocol,
-        hostname: url.hostname,
+        // Node takes a bracketed address for a name and asks the DNS for it.
+        hostname: withoutBrackets(url.hostname),
         port: url.port || undefined,
         path: url.pathname + url.search,
         method: checked.method,
         headers: headers,
         // Blocks names that resolve to the TV itself or a link-local address (DNS rebinding).
-        lookup: lookup,
+        lookup: createGuardedLookup(realLookup, ownAddresses),
       };
 
       try {

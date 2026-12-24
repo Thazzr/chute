@@ -2,6 +2,7 @@
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { networkInterfaces as networkInterfacesOfThisMachine } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import pkg from '../../service/package.json';
@@ -321,7 +322,9 @@ describe('isBlockedHost', () => {
     'https://silo.example.test/api/v2/x',
   ])('fetch allows %s', async (url) => {
     const { transport, sent } = fakeTransport({});
-    expect(await createProxy(transport).fetch({ url })).toMatchObject({ returnValue: true });
+    // Without the interfaces of the machine that runs the test: it may have one of these addresses.
+    const proxy = createProxy(transport, { networkInterfaces: () => ({}) });
+    expect(await proxy.fetch({ url })).toMatchObject({ returnValue: true });
     expect(sent).toHaveLength(1);
   });
 });
@@ -332,7 +335,7 @@ describe('DNS guard', () => {
     cb(null, address, 4);
 
   function resolveWith(address: string, opts: Record<string, unknown> = {}) {
-    const guarded = createGuardedLookup(lookupTo(address));
+    const guarded = createGuardedLookup(lookupTo(address), []);
     return new Promise<{ err: Error | null; address?: unknown }>((resolve) =>
       guarded('silo.example.test', opts, (err: Error | null, addr: unknown) =>
         resolve({ err, address: addr }),
@@ -357,7 +360,7 @@ describe('DNS guard', () => {
         { address: '192.168.1.20', family: 4 },
         { address: '127.0.0.1', family: 4 },
       ]);
-    const guarded = createGuardedLookup(all);
+    const guarded = createGuardedLookup(all, []);
     const err = await new Promise<Error | null>((resolve) =>
       guarded('h.example.test', { all: true }, (e: Error | null) => resolve(e)),
     );
@@ -367,7 +370,7 @@ describe('DNS guard', () => {
   it('passes lookup errors through and supports the two-argument form', async () => {
     const failing = (_h: string, _o: unknown, cb: LookupCb) => cb(new Error('ENOTFOUND'));
     const err = await new Promise<Error | null>((resolve) =>
-      createGuardedLookup(failing)('h.example.test', (e: Error | null) => resolve(e)),
+      createGuardedLookup(failing, [])('h.example.test', (e: Error | null) => resolve(e)),
     );
     expect(err?.message).toBe('ENOTFOUND');
   });
@@ -398,6 +401,111 @@ describe('DNS guard', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("the TV's own addresses", () => {
+  type LookupCb = (err: Error | null, address?: unknown, family?: number) => void;
+  const lookupTo = (address: string) => (_host: string, _opts: unknown, cb: LookupCb) =>
+    cb(null, address);
+  const networkInterfaces = () => ({
+    lo: [{ address: '127.0.0.1' }],
+    eth0: [{ address: '192.168.1.50' }, { address: 'fd00::50' }],
+  });
+
+  it.each([
+    'http://192.168.1.50:3000/api/v2/x',
+    'http://[fd00::50]:3000/api/v2/x',
+    'http://[fd00:0:0::0050]/api/v2/x',
+    'http://[::ffff:192.168.1.50]/api/v2/x',
+  ])('refuses %s without sending anything', async (url) => {
+    const { transport, sent } = fakeTransport({});
+    expect(await createProxy(transport, { networkInterfaces }).fetch({ url })).toEqual({
+      returnValue: false,
+      errorText: 'requests to this host are not allowed',
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each([
+    'http://192.168.1.51:3000/api/v2/x',
+    'http://[fd00::51]:3000/api/v2/x',
+    'http://[::ffff:192.168.1.51]/api/v2/x',
+  ])('allows the neighbour %s', async (url) => {
+    const { transport, sent } = fakeTransport({});
+    expect(await createProxy(transport, { networkInterfaces }).fetch({ url })).toMatchObject({
+      returnValue: true,
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  async function resolved(address: string) {
+    const { transport, sent } = fakeTransport({});
+    await createProxy(transport, { networkInterfaces, lookup: lookupTo(address) }).fetch({
+      url: API,
+    });
+    const lookup = sent[0]?.options.lookup as ReturnType<typeof createGuardedLookup>;
+    return new Promise<Error | null>((resolve) =>
+      lookup('silo.example.test', {}, (e: Error | null) => resolve(e)),
+    );
+  }
+
+  it.each(['192.168.1.50', 'fd00::50', '::ffff:192.168.1.50'])(
+    'refuses a name that resolves to %s',
+    async (address) => {
+      expect((await resolved(address))?.message).toMatch(/blocked/);
+    },
+  );
+
+  it.each(['192.168.1.51', 'fd00::51'])('allows a name that resolves to %s', async (address) => {
+    expect(await resolved(address)).toBeNull();
+  });
+
+  it('reads the interfaces for every request, because the address can change', async () => {
+    let own = '192.168.1.50';
+    const { transport } = fakeTransport({});
+    const proxy = createProxy(transport, {
+      networkInterfaces: () => ({ eth0: [{ address: own }] }),
+    });
+    const url = 'http://192.168.1.60/api/v2/x';
+    expect(await proxy.fetch({ url })).toMatchObject({ returnValue: true });
+    own = '192.168.1.60';
+    expect(await proxy.fetch({ url })).toMatchObject({ returnValue: false });
+  });
+
+  it("reads this machine's interfaces by default", async () => {
+    const own = Object.values(networkInterfacesOfThisMachine())
+      .flatMap((list) => list ?? [])
+      .find((entry) => !entry.internal && entry.family === 'IPv4');
+    // A machine without a network has no address to test with.
+    if (!own) return;
+    const { transport, sent } = fakeTransport({});
+    await createProxy(transport).fetch({ url: `http://${own.address}/api/v2/x` });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('refuses the request when the interfaces cannot be read', async () => {
+    const { transport, sent } = fakeTransport({});
+    const proxy = createProxy(transport, {
+      networkInterfaces: () => {
+        throw new Error('uv_interface_addresses failed');
+      },
+    });
+    expect(await proxy.fetch({ url: API })).toEqual({
+      returnValue: false,
+      errorText: 'uv_interface_addresses failed',
+    });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe('IPv6 literals', () => {
+  it('hands the address to the request without the brackets of the URL', async () => {
+    const { transport, sent } = fakeTransport({});
+    const proxy = createProxy(transport, { networkInterfaces: () => ({}) });
+    await proxy.fetch({ url: 'http://[fd00::5]:8096/api/v2/x' });
+    // With brackets Node takes it for a name and asks the DNS for it.
+    expect(sent[0]?.options).toMatchObject({ hostname: 'fd00::5', port: '8096' });
   });
 });
 
@@ -568,11 +676,11 @@ describe('guarded lookup details', () => {
       cb(null, '93.184.216.34', 4);
     };
     const options = { all: false, family: 4, hints: 1024 };
-    createGuardedLookup(real)('silo.example.test', options, () => {});
+    createGuardedLookup(real, [])('silo.example.test', options, () => {});
     expect(received).toHaveLength(1);
     expect(received[0]).toBe(options);
     const all = { all: true, family: 4, hints: 32 };
-    createGuardedLookup(real)('silo.example.test', all, () => {});
+    createGuardedLookup(real, [])('silo.example.test', all, () => {});
     expect(received[1]).toBe(all);
   });
 
@@ -584,7 +692,9 @@ describe('guarded lookup details', () => {
         { address: '93.184.216.35', family: 4 },
       ]);
     const err = await new Promise<Error | null>((resolve) =>
-      createGuardedLookup(real)('h.example.test', { all: true }, (e: Error | null) => resolve(e)),
+      createGuardedLookup(real, [])('h.example.test', { all: true }, (e: Error | null) =>
+        resolve(e),
+      ),
     );
     expect(err?.message).toMatch(/blocked/);
   });
@@ -592,7 +702,7 @@ describe('guarded lookup details', () => {
   it('passes address and family through for a non-all lookup', async () => {
     const real = (_h: string, _o: unknown, cb: Cb) => cb(null, '93.184.216.34', 4);
     const args = await new Promise<unknown[]>((resolve) =>
-      createGuardedLookup(real)('h.example.test', {}, (...a: unknown[]) => resolve(a)),
+      createGuardedLookup(real, [])('h.example.test', {}, (...a: unknown[]) => resolve(a)),
     );
     expect(args).toEqual([null, '93.184.216.34', 4]);
   });
