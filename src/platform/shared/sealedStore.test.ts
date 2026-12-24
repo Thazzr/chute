@@ -322,28 +322,118 @@ describe('openSealedStore', () => {
   });
 
   describe('a write that fails', () => {
-    it('removes the record, keeps a marked plain copy and raises no rejection', async () => {
+    /** A store holding `a` in a landed record, reopened with writes that can be made to fail. */
+    async function sealedA() {
       const deps = await newDeps();
       const seed = await openSealedStore(deps);
-      seed.set('seed', 's');
-      await nextRecord(deps.backing, null);
-      let broken = true;
-      let attempts = 0;
-      const flaky = withEncrypt((...args) => {
-        attempts += 1;
-        return broken ? Promise.reject(new Error('no encrypt')) : subtle.encrypt(...args);
+      seed.set('a', 'token-a');
+      const record = await nextRecord(deps.backing, null);
+      let broken = false;
+      let failed = 0;
+      const refuse = () => {
+        failed += 1;
+      };
+      const backing: KeyValueStore = {
+        get: (key) => deps.backing.get(key),
+        set: (key, value) => (broken ? refuse() : deps.backing.set(key, value)),
+        remove: (key) => deps.backing.remove(key),
+      };
+      const rejecting = withEncrypt((...args) => {
+        if (!broken) return subtle.encrypt(...args);
+        refuse();
+        return Promise.reject(new Error('no encrypt'));
       });
-      deps.backing.set('k', 'plain');
-      const store = await openSealedStore({ ...deps, subtle: flaky });
+      return {
+        deps,
+        record,
+        dropsWrites: { ...deps, backing },
+        rejectsEncrypt: { ...deps, subtle: rejecting },
+        setBroken: (value: boolean) => (broken = value),
+        /** Waits until `count` writes failed and their clean-up ran. */
+        async failures(count: number) {
+          await vi.waitFor(() => expect(failed).toBe(count));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        },
+      };
+    }
+
+    it.each(['dropsWrites', 'rejectsEncrypt'] as const)(
+      'keeps the previous record, and the next write tries again (%s)',
+      async (how) => {
+        const t = await sealedA();
+        const store = await openSealedStore(t[how]);
+        t.setBroken(true);
+        store.set('b', 'token-b');
+        await t.failures(1);
+        expect(store.get('b')).toBe('token-b');
+        expect(t.deps.backing.get(SEALED_RECORD_KEY)).toBe(t.record);
+        const reopened = await openSealedStore(t.deps);
+        expect(reopened.get('a')).toBe('token-a');
+        expect(reopened.get('b')).toBeNull();
+        t.setBroken(false);
+        store.set('c', 'token-c');
+        await landed(t.deps, 'c', 'token-c');
+        await landed(t.deps, 'b', 'token-b');
+      },
+    );
+
+    it('keeps a record that this store wrote itself', async () => {
+      const t = await sealedA();
+      const store = await openSealedStore(t.dropsWrites);
+      store.set('b', 'token-b');
+      const own = await nextRecord(t.deps.backing, t.record);
+      t.setBroken(true);
+      store.set('c', 'token-c');
+      await t.failures(1);
+      expect(t.deps.backing.get(SEALED_RECORD_KEY)).toBe(own);
+    });
+
+    it.each(['dropsWrites', 'rejectsEncrypt'] as const)(
+      'removes a record that still holds a removed entry (%s)',
+      async (how) => {
+        const t = await sealedA();
+        const store = await openSealedStore(t[how]);
+        t.setBroken(true);
+        // A sign-out must not be undone by the next launch.
+        store.remove('a');
+        await vi.waitFor(() => expect(t.deps.backing.get(SEALED_RECORD_KEY)).toBeNull());
+        await landed(t.deps, 'a', null);
+      },
+    );
+
+    it('removes a record that could not be read when the store opened', async () => {
+      const t = await sealedA();
+      t.deps.backing.set(SEALED_RECORD_KEY, '{nope');
+      const store = await openSealedStore(t.dropsWrites);
+      t.setBroken(true);
+      store.set('b', 'token-b');
+      await vi.waitFor(() => expect(t.deps.backing.get(SEALED_RECORD_KEY)).toBeNull());
+    });
+
+    it('removes a record that the failed write damaged', async () => {
+      const t = await sealedA();
+      const damaging: KeyValueStore = {
+        ...t.dropsWrites.backing,
+        set: (key, value) => t.deps.backing.set(key, value.slice(0, 20)),
+      };
+      const store = await openSealedStore({ ...t.deps, backing: damaging });
+      store.set('b', 'token-b');
+      await vi.waitFor(() => expect(t.deps.backing.get(SEALED_RECORD_KEY)).toBeNull());
+    });
+
+    it('keeps a marked plain copy and raises no rejection', async () => {
+      const t = await sealedA();
+      t.deps.backing.set('k', 'plain');
+      const store = await openSealedStore(t.rejectsEncrypt);
+      t.setBroken(true);
       expect(store.get('k')).toBe('plain');
-      await vi.waitFor(() => expect(deps.backing.get(SEALED_RECORD_KEY)).toBeNull());
-      expect(attempts).toBe(1);
-      expect(deps.backing.get('k')).toBe('plain');
+      await t.failures(1);
+      expect(t.deps.backing.get('k')).toBe('plain');
       // The mark survives: the next write that lands takes the plain copy away.
-      broken = false;
+      t.setBroken(false);
       store.set('other', 'o');
-      await vi.waitFor(() => expect(deps.backing.get('k')).toBeNull());
-      await landed(deps, 'k', 'plain');
+      await vi.waitFor(() => expect(t.deps.backing.get('k')).toBeNull());
+      await landed(t.deps, 'k', 'plain');
     });
 
     it('removes the record and keeps the plain copy when the read-back differs', async () => {
