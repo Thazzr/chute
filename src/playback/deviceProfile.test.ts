@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DisplayInfo, ProbeRow } from '../platform';
+import { getPlatform, type DisplayInfo, type ProbeRow } from '../platform';
 import {
   browserProbe,
   browserRows,
@@ -717,6 +717,41 @@ describe('the playback context, exact', () => {
     transformations: [],
     subtitles: SUBTITLES,
   };
+
+  const ac3 = 'audio/mp4; codecs="ac-3"';
+  const eac3 = 'audio/mp4; codecs="ec-3"';
+  const sharedAc3 = 'video/mp4; codecs="ac-3,avc1.42E01E"';
+  const sharedEac3 = 'video/mp4; codecs="ec-3,avc1.42E01E"';
+
+  it.each([
+    ['LG C1: standalone Dolby audio only', [ac3, eac3], ['aac', 'mp3']],
+    ['only AC-3 with video', [ac3, eac3, sharedAc3], ['aac', 'mp3', 'ac3']],
+    ['only E-AC-3 with video', [ac3, eac3, sharedEac3], ['aac', 'mp3', 'eac3']],
+    ['only AC-3 standalone', [ac3, sharedAc3, sharedEac3], ['aac', 'mp3', 'ac3']],
+    ['only E-AC-3 standalone', [eac3, sharedAc3, sharedEac3], ['aac', 'mp3', 'eac3']],
+  ])('requires standalone and shared MSE for hls.js Dolby audio (%s)', (_, dolby, expected) => {
+    const supported = new Set([
+      'audio/mpeg',
+      'audio/mp4; codecs="mp4a.40.2"',
+      'video/mp4; codecs="mp4a.40.2,avc1.42E01E"',
+      'video/mp4; codecs="avc1.42E01E"',
+      'video/mp4; codecs="hvc1.2.4.L153.B0"',
+      ...dolby,
+    ]);
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => tvRows.find((row) => row.mime === mime)?.canPlayType ?? '',
+      isTypeSupported: (mime) => supported.has(mime),
+    });
+    const { deliveries, output } = buildPlaybackContext(tvProbe({ media, hlsJs: true }));
+    const native = buildPlaybackContext(tvProbe({ media })).deliveries.hls;
+    expect(native?.audio_decode_codecs).toEqual(['aac', 'mp3', 'ac3', 'eac3']);
+    expect(deliveries.original_http?.audio_decode_codecs).toEqual(
+      expect.arrayContaining(['ac3', 'eac3']),
+    );
+    expect(output.hdr_details).toEqual(ALL_HDR);
+    expect(deliveries.hls?.video_codecs).toEqual(['h264', 'hevc']);
+    expect(deliveries.hls?.audio_decode_codecs).toEqual(expected);
+  });
 
   it('exports the client features and the hls.js feature id', () => {
     expect(CLIENT_FEATURES).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
