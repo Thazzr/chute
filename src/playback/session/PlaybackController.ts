@@ -682,7 +682,7 @@ export class PlaybackController {
     const owed = this.replanner.takeLoadSeek(this.loadId);
     if (owed !== null) void this.replanner.seekTo(owed);
     // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
-    this.replanner.releaseRestore(owed ?? undefined);
+    this.replanner.releaseRestore();
     if (owed !== null) return;
     const start = plan.timeline.player_start_seconds;
     if (start > 0) engine.seek(this.origin + start);

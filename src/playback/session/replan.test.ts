@@ -914,7 +914,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     expect(right.replanner.takeLoadSeek(2)).toBeNull();
   });
 
-  it('lets a seek after the applied reload update the owed one, and a stop or another replan drop it', async () => {
+  it('lets a seek after the applied reload update the owed one, a stop or a new wish drop it, and a recovery carry it on', async () => {
     const e = engineOf(5400);
     const t = setup([], { engine: e });
     t.world.plan = timeline(true, 0);
@@ -944,8 +944,18 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     await superseded.replanner.seekTo(40);
     s2.release();
     await s2.done;
-    await superseded.replanner.replan('failure_recovery');
-    expect(superseded.replanner.takeLoadSeek(2)).toBeNull();
+    await superseded.replanner.replan('quality_change', { quality: '480p' });
+    expect(superseded.replanner.takeLoadSeek(3)).toBeNull();
+
+    const recovered = setup([], { engine: e });
+    recovered.world.plan = timeline(true, 0);
+    recovered.world.adoptReloads = true;
+    const s3 = slowReplan(recovered, () => recovered.replanner.replan('track_change'));
+    await recovered.replanner.seekTo(40);
+    s3.release();
+    await s3.done;
+    await recovered.replanner.replan('failure_recovery');
+    expect(recovered.replanner.takeLoadSeek(3)).toBe(40);
   });
 
   it.each([

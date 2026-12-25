@@ -70,7 +70,7 @@ export interface ReplanDeps {
   onQualityFallback?(): void;
   /** The display or output changed: the device profile is read again and kept. */
   refreshProfile(): Promise<{ capabilities: ClientCapabilities; context: PlaybackContext }>;
-  /** The new load starts here; until its first frame this is the position to report. */
+  /** The load starts here; until its first frame this is the position to report. */
   setStartPosition(position: number): void;
   setQuality(quality: string): void;
   /** Takes the plan as the current one (the controller decides whether the video reloads). */
@@ -117,7 +117,10 @@ export class Replanner {
   private fallbacks = 0;
   /** The newest seek asked for while a replan ran: one slot, applied when the replan settles. */
   private queuedSeek: number | null = null;
-  /** The load that is still to show its metadata, with the seek it owes. */
+  /**
+   * The load that is still to show its metadata, with the seek it owes. When that load fails, the
+   * seek goes on to the load its recovery brings.
+   */
   private loadSeek: { loadId: number; seconds: number } | null = null;
   /** The load id the running replan's adopt started; null when the stream played on. */
   private reloadedTo: number | null = null;
@@ -157,11 +160,16 @@ export class Replanner {
   /**
    * The seek a new load owes, once its metadata is known (the origin is set then): the position
    * to seek to instead of the plan's start, or null. A seek bound to another load is gone.
+   *
+   * Until a frame has played, the player's position is not read, but the start position: that is
+   * the seek's target from here on, or whatever asks before the frame would undo the seek.
    */
   takeLoadSeek(loadId: number): number | null {
     const owed = this.loadSeek;
     this.loadSeek = null;
-    return owed && owed.loadId === loadId ? owed.seconds : null;
+    if (owed?.loadId !== loadId) return null;
+    this.deps.setStartPosition(this.withinSource(owed.seconds));
+    return owed.seconds;
   }
 
   /** The pending quality load, once: a failure uses it or it is gone. */
@@ -241,7 +249,7 @@ export class Replanner {
    */
   async qualityChange(
     label: string,
-    extra: Pick<ReplanOptions, 'lowering' | 'restore' | 'position'> = {},
+    extra: Pick<ReplanOptions, 'lowering' | 'restore'> = {},
   ): Promise<ReplanResult> {
     if (extra.restore && this.replanning) {
       // Silo: a Restore that cannot be sent at once is sent after the replan in flight.
@@ -292,30 +300,22 @@ export class Replanner {
    * The Restore that waited for a replan goes out once that replan has ended with an answer under
    * which the session goes on (applied, refused, transient, busy), and only then: after
    * `afterReplan` has applied a queued seek that needs no new load (a seek that starts a replan of
-   * its own makes the Restore wait for that one too), and not while a seek is still owed to a
-   * load the ended replan started. That seek is taken at the load's metadata (`releaseRestore`
-   * is called from there); sending the Restore first would null it in `run()`. A later replan
-   * (a failure recovery for a load that never reached its metadata) nulls it as well, and the
-   * Restore goes out after that one. While a recovery owns the load, it waits for the metadata of
-   * the load that one brings. Settling a terminal, ended or gone answer comes first for the caller,
-   * so those drop the Restore instead.
-   *
-   * `position` is the seek just taken at the metadata: until a frame has played, the player's
-   * position is still the load's start, and a Restore from there would undo the seek.
+   * its own makes the Restore wait for that one too), and never before the current load has shown
+   * its metadata (`releaseRestore` is called from there): a seek owed to that load is taken first,
+   * and `run()` would drop it. A load that has shown it may be dead: while a recovery owns the
+   * load, the Restore waits for the metadata of the load that one brings. Settling a terminal,
+   * ended or gone answer comes first for the caller, so those drop the Restore instead.
    */
-  releaseRestore(position?: number): void {
-    void this.sendPendingRestore(position).catch(() => undefined);
+  releaseRestore(): void {
+    void this.sendPendingRestore().catch(() => undefined);
   }
 
-  private async sendPendingRestore(position?: number): Promise<void> {
-    if (!this.restorePending || this.replanning || this.loadSeek !== null) return;
+  private async sendPendingRestore(): Promise<void> {
+    if (!this.restorePending || this.replanning || !this.deps.metadataShown()) return;
     if (this.deps.recoveryOwnsLoad()) return;
     this.restorePending = false;
     if (this.deps.isStopped()) return;
-    await this.qualityChange('auto', {
-      restore: true,
-      position: position === undefined ? undefined : this.withinSource(position),
-    });
+    await this.qualityChange('auto', { restore: true });
   }
 
   /** A position on the source's timeline, never past its ends. */
@@ -359,8 +359,10 @@ export class Replanner {
     const recovery = operation === 'failure_recovery' || operation === 'seek_failure_recovery';
     if (recovery && this.recoveries >= MAX_RECOVERIES) return { kind: 'loop' };
     this.replanning = true;
-    // Any replan supersedes what an earlier load still owed.
-    this.loadSeek = null;
+    /** Part of what follows a failure, not something the viewer or the app asked for. */
+    const chained = recovery || Boolean(options.reconnect || options.fallback);
+    // A new wish supersedes what the load still owed; the recovery of that load carries it over.
+    if (!chained) this.loadSeek = null;
     this.reloadedTo = null;
     try {
       let profile = { capabilities, context };
@@ -440,12 +442,13 @@ export class Replanner {
         // the quality it came from. The way back itself has no way back.
         const loadAfter = this.deps.state().loadId;
         this.reloadedTo = loadAfter !== loadBefore ? loadAfter : null;
+        if (this.loadSeek) this.loadSeek = { ...this.loadSeek, loadId: loadAfter };
         this.qualityLoad =
           picked !== undefined && !options.fallback && loadAfter !== loadBefore
             ? { loadId: loadAfter, previous }
             : null;
         // Nothing failed here: routes that failed before are worth trying again from now on.
-        if (!recovery && !options.reconnect && !options.fallback) this.resetFailures();
+        if (!chained) this.resetFailures();
         return { kind: 'applied' };
       }
       return { kind: 'terminal', message: data.terminal?.message, reason: data.terminal?.reason };

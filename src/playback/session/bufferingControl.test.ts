@@ -27,6 +27,7 @@ import {
   type BufferingMode,
 } from './bufferingQuality';
 import type { BufferingView } from './BufferingManager';
+import { METADATA_TIMEOUT_MS } from './recovery';
 import type { SessionState } from './types';
 import { PlaybackController } from './PlaybackController';
 import { clearInstallationCache } from './startSession';
@@ -90,7 +91,7 @@ interface Options {
 
 async function setup(options: Options = {}) {
   vi.useFakeTimers();
-  const log = { start: [] as Json[], replan: [] as Json[] };
+  const log = { start: [] as Json[], replan: [] as Json[], progress: [] as Json[] };
   const settings = { mode: options.mode ?? 'always', feature: options.feature ?? true };
   const replans = options.replans ?? [plan(2, 6000)];
   /** The next replan answers only when this resolves (a replan in flight). */
@@ -140,6 +141,7 @@ async function setup(options: Options = {}) {
         }
         return gate.then(() => ({ data: playableDecision(answer), response: ok() }));
       }
+      if (path.endsWith('/progress')) log.progress.push(init.body);
       return Promise.resolve({ response: ok() });
     }),
     DELETE: vi.fn(() => Promise.resolve({ response: ok(204) })),
@@ -968,6 +970,7 @@ describe('a Restore that meets a replan in flight', () => {
     expect(ctx.log.replan).toHaveLength(2);
     release();
     await change;
+    ctx.controller.onLoadedMetadata();
     await ctx.wait(1);
     expect(ctx.log.replan).toHaveLength(3);
     const restore = ctx.log.replan[2]!;
@@ -985,6 +988,7 @@ describe('a Restore that meets a replan in flight', () => {
     const { ctx, release, change } = await pressed({ feature: false });
     release();
     await change;
+    ctx.controller.onLoadedMetadata();
     await ctx.wait(1);
     expect(ctx.log.replan[2]).toMatchObject({
       operation: 'quality_change',
@@ -1222,6 +1226,7 @@ describe('a pending Restore, by how the replan in flight ends', () => {
         replans: [plan(2, 6000), plan(3, 6000)],
         replanKinds: { 2: kind },
       });
+      ctx.controller.onLoadedMetadata();
       release();
       await change;
       await ctx.wait(1000);
@@ -1438,10 +1443,11 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
     kind: 'transient' | 'refused' | 'terminal' | 'gone' | 'applied',
     asked: { seek?: number; restore?: boolean; failsAgain?: boolean },
     extra: Partial<S['PlaybackPlan']> = {},
+    later: Options['replanKinds'] = {},
   ) {
     const ctx = await setup({
       replans: [2, 3, 4, 5, 6].map((n) => plan(n, 6000, extra)),
-      replanKinds: kind === 'applied' ? {} : { 2: kind },
+      replanKinds: kind === 'applied' ? later : { ...later, 2: kind },
     });
     await ctx.twoStalls();
     ctx.engine.autoAdvance = false;
@@ -1592,6 +1598,25 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
   });
 
   it.each([
+    ['the recovery', 'applied', 'applied', {}],
+    ['the recovery', 'applied', 'refused', { 3: 'refused' }],
+    ['the reconnect', 'transient', 'applied', {}],
+    ['the reconnect', 'transient', 'refused', { 4: 'refused' }],
+  ] as const)(
+    'on the load of %s (%s), a track change that is %s before the metadata does not release the Restore',
+    async (_name, kind, _answer, later) => {
+      const t = await recovering(kind, { restore: true }, {}, later);
+      const before = t.sent();
+      await t.controller.trackChange({ audio: { id: 'file:1:audio:0', index: 0 } }, 'audio');
+      await t.wait(0);
+      expect(t.sent()).toEqual([...before, 'track_change']);
+      await t.metadata();
+      expect(t.sent()).toEqual([...before, 'track_change', 'restore']);
+      expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 77 });
+    },
+  );
+
+  it.each([
     ['refused', 'a Restore', { restore: true }, {}],
     ['refused', 'a seek', { seek: 300 }, {}],
     ['refused', 'a seek that needs the server', { seek: 300 }, fixed],
@@ -1606,5 +1631,268 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
     await t.metadata();
     expect(t.sent()).toEqual(['failure_recovery']);
     expect(t.loads()).toBe(0);
+  });
+});
+
+describe('a seek that waits for the metadata of a load', () => {
+  const track = { audio: { id: 'file:1:audio:0', index: 0 } };
+  /** On a stream that is not seekable, a seek needs a replan of its own (and with it a load). */
+  const fixed: Partial<S['PlaybackPlan']> = {
+    timeline: { ...playbackPlan().timeline, can_seek_anywhere: false },
+  };
+  const DECODE = { code: 3, message: 'decode' };
+  const NETWORK = { code: 2, message: 'net' };
+
+  /**
+   * Playing at 77 s, a track change (or, with `lowered`, the lowering) brings load 2, and the
+   * viewer seeks to 300 before it shows its metadata. `kinds` are the answers to the replans after
+   * that change; the ones it does not name are applied.
+   */
+  async function owing(
+    kinds: Options['replanKinds'] = {},
+    options: { extra?: Partial<S['PlaybackPlan']>; lowered?: boolean; seek?: number } = {},
+  ) {
+    const ctx = await setup({
+      replans: [2, 3, 4, 5, 6].map((n) => plan(n, 6000, options.extra)),
+      replanKinds: Object.fromEntries(Object.entries(kinds).map(([n, kind]) => [+n + 1, kind])),
+    });
+    ctx.engine.duration = 5400;
+    ctx.engine.autoAdvance = false;
+    ctx.engine.currentTime = 77;
+    if (options.lowered) await ctx.twoStalls();
+    else await ctx.controller.trackChange(track, 'audio');
+    await ctx.controller.seekTo(options.seek ?? 300);
+    return {
+      ...ctx,
+      /** The current load shows its metadata: a new element at its own 0. */
+      metadata: async () => {
+        ctx.engine.currentTime = 0;
+        ctx.engine.seeks.length = 0;
+        ctx.controller.onLoadedMetadata();
+        await ctx.wait(0);
+      },
+      /** What was sent after the change that brought load 2, with the position it named. */
+      sent: () => ctx.log.replan.slice(1).map((b) => [b.operation, b.position_seconds]),
+      loadId: () => ctx.states.reduce((id, s) => (s.kind === 'ready' ? s.loadId : id), 0),
+    };
+  }
+
+  describe('and the load fails before that', () => {
+    it.each([
+      ['a decoder failure', DECODE, {}, [['failure_recovery', 77]]],
+      [
+        'a decoder failure, recovered by the reconnect',
+        DECODE,
+        { 1: 'transient', 2: 'transient' },
+        [
+          ['failure_recovery', 77],
+          ['track_change', 77],
+          ['track_change', 77],
+        ],
+      ],
+      ['a network failure', NETWORK, {}, [['failure_recovery', 77]]],
+      [
+        'a network failure, recovered by the reconnect',
+        NETWORK,
+        { 1: 'transient' },
+        [
+          ['failure_recovery', 77],
+          ['track_change', 77],
+        ],
+      ],
+      ['no metadata in time', null, {}, [['failure_recovery', 77]]],
+    ] as const)('%s: the seek is taken on the load the recovery brings', async (...row) => {
+      const [, failure, kinds, sent] = row;
+      const t = await owing(kinds);
+      if (failure) void t.controller.onMediaError(failure);
+      else await t.wait(METADATA_TIMEOUT_MS);
+      await t.wait(4000);
+      expect(t.sent()).toEqual(sent);
+      expect(t.loadId()).toBe(3);
+      expect(t.engine.seeks).toEqual([]);
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([300]);
+      expect(t.sent()).toEqual(sent);
+    });
+
+    it.each([
+      ['applied', {}, ['quality_change']],
+      ['refused', { 1: 'refused' }, ['quality_change', 'failure_recovery']],
+    ] as const)(
+      'the way back from a lowering that did not play is %s: the seek is taken on its load',
+      async (_name, kinds, operations) => {
+        const t = await owing(kinds, { lowered: true });
+        void t.controller.onMediaError(DECODE);
+        await t.wait(0);
+        expect(t.sent().map(([operation]) => operation)).toEqual(operations);
+        await t.metadata();
+        expect(t.engine.seeks).toEqual([300]);
+      },
+    );
+
+    it('goes on to the next load when the recovered one fails too', async () => {
+      const t = await owing();
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      expect(t.loadId()).toBe(4);
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([300]);
+      // Taken once: the load after that starts where its plan says.
+      await t.controller.trackChange(track, 'audio');
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([]);
+    });
+
+    it('is a server seek on the recovered load when the stream needs one', async () => {
+      const t = await owing({}, { extra: fixed });
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([]);
+      expect(t.sent()).toEqual([
+        ['failure_recovery', 77],
+        ['seek_reanchor', 300],
+      ]);
+    });
+
+    it('a later seek during the recovery replaces it', async () => {
+      const t = await owing();
+      void t.controller.onMediaError(DECODE);
+      void t.controller.seekTo(400);
+      await t.wait(0);
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([400]);
+    });
+
+    it.each(['track', 'quality'] as const)(
+      'a %s change the viewer asks for between two retries drops it',
+      async (kind) => {
+        const t = await owing({ 1: 'transient' });
+        void t.controller.onMediaError(DECODE);
+        await t.wait(10);
+        if (kind === 'track') await t.controller.trackChange(track, 'audio');
+        else await t.controller.qualityChange('720p');
+        // The reconnect that goes on does not bring it back.
+        await t.wait(1000);
+        expect(t.loadId()).toBe(4);
+        await t.metadata();
+        expect(t.engine.seeks).toEqual([]);
+      },
+    );
+
+    it('a session that starts anew does not take it', async () => {
+      const t = await owing({ 1: 'gone' });
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      expect(t.log.start[1]).toMatchObject({ start_position: 77 });
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([]);
+    });
+
+    it.each(['refused', 'terminal'] as const)('%s: the error stays and drops it', async (kind) => {
+      const t = await owing({ 1: kind });
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      expect(t.states.at(-1)?.kind).toBe('error');
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([]);
+    });
+  });
+
+  describe('is the position from then on, before a frame has played', () => {
+    async function taken(...args: Parameters<typeof owing>) {
+      const t = await owing(...args);
+      await t.metadata();
+      return t;
+    }
+
+    it('for a failure recovery, and the reconnect it leads to', async () => {
+      const t = await taken({ 1: 'transient' });
+      expect(t.engine.seeks).toEqual([300]);
+      void t.controller.onMediaError(DECODE);
+      await t.wait(1000);
+      expect(t.sent()).toEqual([
+        ['failure_recovery', 300],
+        ['track_change', 300],
+      ]);
+    });
+
+    it('for the way back from a lowering that did not play', async () => {
+      const t = await taken({}, { lowered: true });
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
+      expect(t.sent()).toEqual([['quality_change', 300]]);
+    });
+
+    it('for a track change, a quality change and a new session', async () => {
+      const a = await taken();
+      await a.controller.trackChange(track, 'audio');
+      expect(a.sent()).toEqual([['track_change', 300]]);
+      const b = await taken();
+      await b.controller.qualityChange('720p');
+      expect(b.sent()).toEqual([['quality_change', 300]]);
+      const c = await taken({ 1: 'gone' });
+      await c.controller.trackChange(track, 'audio');
+      expect(c.log.start[1]).toMatchObject({ start_position: 300 });
+    });
+
+    it('for a progress report', async () => {
+      const t = await taken();
+      t.controller.onPause();
+      expect(t.log.progress.at(-1)).toMatchObject({ position: 300, is_paused: true });
+    });
+
+    it('inside the source when the seek went past its end', async () => {
+      const t = await taken({}, { seek: 99_999 });
+      await t.controller.trackChange(track, 'audio');
+      expect(t.sent()).toEqual([['track_change', 5400]]);
+    });
+
+    it('until a frame plays: then the player says where it is', async () => {
+      const t = await taken();
+      t.engine.currentTime = 310;
+      t.controller.onPlaying();
+      await t.controller.trackChange(track, 'audio');
+      expect(t.sent()).toEqual([['track_change', 310]]);
+    });
+
+    describe('when the server has to seek', () => {
+      /** The metadata sent the seek_reanchor, and its answer is still out. */
+      async function reanchoring(kinds: Options['replanKinds'] = {}) {
+        const t = await owing(kinds, { extra: fixed });
+        let release = () => {};
+        t.hold.next = new Promise<void>((resolve) => (release = resolve));
+        await t.metadata();
+        expect(t.sent()).toEqual([['seek_reanchor', 300]]);
+        return { ...t, release };
+      }
+
+      it('for a progress report while the server is asked', async () => {
+        const t = await reanchoring();
+        t.controller.onPause();
+        expect(t.log.progress.at(-1)).toMatchObject({ position: 300 });
+      });
+
+      it('for the recovery of a load that failed while the server was asked', async () => {
+        const t = await reanchoring({ 1: 'transient' });
+        void t.controller.onMediaError(DECODE);
+        t.release();
+        await t.wait(0);
+        expect(t.sent().slice(1)).toEqual([['failure_recovery', 300]]);
+      });
+
+      it.each(['applied', 'refused'] as const)(
+        'for a track change after it was %s',
+        async (kind) => {
+          const t = await reanchoring(kind === 'refused' ? { 1: kind } : {});
+          t.release();
+          await t.wait(0);
+          await t.controller.trackChange(track, 'audio');
+          expect(t.sent().slice(1)).toEqual([['track_change', 300]]);
+        },
+      );
+    });
   });
 });
