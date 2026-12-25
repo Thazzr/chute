@@ -546,6 +546,85 @@ describe('Recovery guards', () => {
   });
 });
 
+describe('Recovery of a failure that arrived during a replan', () => {
+  /** A replan runs when the failure arrives; `end` ends it, on this load unless told otherwise. */
+  async function held(over: Parameters<typeof make>[0] = {}, classification?: string) {
+    const h = make({ isReplanning: vi.fn(() => true), ...over });
+    await h.rec.onMediaError(FAIL, classification);
+    const end = () => {
+      h.deps.isReplanning.mockReturnValue(false);
+      h.rec.replanEnded();
+    };
+    return { h, end };
+  }
+
+  it('handles it when the replan has ended, with the classification it came with', async () => {
+    const { h, end } = await held({}, 'transport_stall');
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+    end();
+    expect(h.deps.reportFailure.mock.calls).toEqual([[FAIL]]);
+    expect(replanCalls(h)).toEqual([
+      ['failure_recovery', { failure: { classification: 'transport_stall', message: 'decode' } }],
+    ]);
+  });
+
+  it('handles the latest of two, once', async () => {
+    const { h, end } = await held();
+    const later = { code: 4, message: 'later' };
+    await h.rec.onMediaError(later);
+    end();
+    end();
+    expect(h.deps.reportFailure.mock.calls).toEqual([[later]]);
+  });
+
+  it('keeps it while another replan still runs', async () => {
+    const { h, end } = await held({}, 'transport_stall');
+    h.rec.replanEnded();
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+    end();
+    expect(replanCalls(h)).toEqual([
+      ['failure_recovery', { failure: { classification: 'transport_stall', message: 'decode' } }],
+    ]);
+  });
+
+  it('forgets it when the replan started a new load, whose watchdog goes on', async () => {
+    const { h, end } = await held();
+    h.deps.disarmWatchdog.mockClear();
+    h.deps.loadId.mockReturnValue(2);
+    end();
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+    expect(h.deps.disarmWatchdog).not.toHaveBeenCalled();
+  });
+
+  it('does nothing after a stop', async () => {
+    const { h, end } = await held();
+    h.deps.isStopped.mockReturnValue(true);
+    end();
+    expect(h.deps.reportFailure).not.toHaveBeenCalled();
+    expect(h.deps.replan).not.toHaveBeenCalled();
+  });
+
+  it("remembers nothing during a reconnect's own replan", async () => {
+    let answer: (result: ReplanResult) => void = () => {};
+    const h = make({
+      hasPlayed: vi.fn(() => true),
+      shownAt: vi.fn(() => Date.now()),
+      replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
+    });
+    // The return from the background reconnects without a wait: its replan is in flight at once.
+    const running = h.rec.onMediaError(FAIL);
+    h.deps.isReplanning.mockReturnValue(true);
+    // A load the reconnect did not start: only what is remembered could bring it back.
+    h.deps.loadId.mockReturnValue(2);
+    await h.rec.onMediaError(FAIL);
+    h.deps.isReplanning.mockReturnValue(false);
+    answer({ kind: 'busy' });
+    await running;
+    h.rec.replanEnded();
+    expect(h.deps.reportFailure).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Recovery failure classification', () => {
   it.each([
     [1, 'transport_stall'],

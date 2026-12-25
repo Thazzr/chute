@@ -239,6 +239,12 @@ export class Recovery {
   private failedLoad = -1;
   /** The return (`shownAt`) whose failed restore was reloaded already: once per return. */
   private reloadedReturn: number | null = null;
+  /** The latest failure that arrived while a replan ran, with the load it was for. */
+  private heldFailure: {
+    loadId: number;
+    failure: MediaFailure;
+    classification: string | undefined;
+  } | null = null;
 
   constructor(private readonly deps: RecoveryDeps) {}
 
@@ -252,7 +258,13 @@ export class Recovery {
     const deps = this.deps;
     // Whatever the error is, the load has an answer now and the watchdog has nothing to add.
     deps.disarmWatchdog();
-    if (deps.isStopped() || deps.isReplanning() || this.reconnecting || this.restarting) return;
+    if (deps.isStopped() || this.reconnecting || this.restarting) return;
+    if (deps.isReplanning()) {
+      // The server switches transports before it answers, so the player being replaced can fail
+      // first. Only the answer tells whether this load is still wanted (see `replanEnded`).
+      this.heldFailure = { loadId: deps.loadId(), failure, classification };
+      return;
+    }
     if (!deps.ready()) return;
     // A second report of the same load (an error after the watchdog fired) is not a new failure.
     if (this.failedLoad === deps.loadId()) return;
@@ -322,6 +334,18 @@ export class Recovery {
       default:
         deps.fail('failed');
     }
+  }
+
+  /**
+   * A replan ended and the session goes on: a failure that arrived meanwhile is handled now, as if
+   * it had just happened, unless the replan started a new load. `onMediaError` recovers a load only
+   * once, so a later replan's end changes nothing, and it holds the failure on while another
+   * replan runs.
+   */
+  replanEnded(): void {
+    const held = this.heldFailure;
+    if (held?.loadId !== this.deps.loadId()) return;
+    void this.onMediaError(held.failure, held.classification);
   }
 
   /**

@@ -241,6 +241,7 @@ export class PlaybackController {
       origin: () => this.origin,
       metadataShown: () => this.metadataShown,
       recoveryActive: () => this.recovery.active,
+      replanEnded: () => this.recovery.replanEnded(),
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
       restartAt: (position) => this.recovery.restartAt(position),

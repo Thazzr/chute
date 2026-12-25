@@ -1230,6 +1230,31 @@ describe('a pending Restore, by how the replan in flight ends', () => {
     },
   );
 
+  it.each(['refused', 'transient'] as const)(
+    'waits for the load of the reconnect when the player failed behind a replan that ended %s',
+    async (kind) => {
+      const { ctx, release, change } = await pressed({
+        replans: [plan(2, 6000), plan(3, 6000), plan(4, 6000)],
+        replanKinds: { 2: kind },
+      });
+      ctx.controller.onPlaying();
+      await ctx.controller.onMediaError({ code: 2, message: 'net' });
+      release();
+      await change;
+      await ctx.wait(2000);
+      // Sent earlier, it would load the video once for itself and once more for the reconnect.
+      expect(ctx.log.replan.map((b) => b.operation)).toEqual([
+        'quality_change',
+        'track_change',
+        'track_change',
+      ]);
+      ctx.controller.onLoadedMetadata();
+      await ctx.wait(1);
+      expect(restores(ctx)).toHaveLength(1);
+      expect(ctx.log.replan).toHaveLength(4);
+    },
+  );
+
   it('is not sent behind a replan that ended in a loop', async () => {
     // Plan 2 plays when the recovery is asked for: bringing the failed plan back is a loop.
     const ctx = await setup({ replans: [plan(2, 6000), plan(2, 6000)] });
