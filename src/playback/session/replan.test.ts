@@ -10,7 +10,7 @@ import type { ClientCapabilities, PlaybackContext } from '../deviceProfile';
 import type { PlayerEngine } from '../engine/PlayerEngine';
 import { CLIENT_FEATURES } from '../deviceProfile';
 import { MAX_RECOVERIES, Replanner, classifyRefusal, type ReplanState } from './replan';
-import type { Plan, PlayerReading } from './types';
+import { Load, type Plan, type PlayerReading } from './types';
 
 type Decision = components['schemas']['PlaybackDecision'];
 type Json = Record<string, unknown>;
@@ -48,13 +48,11 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     stopped: false,
     plan: planN(1) as Plan | null,
     recoveryActive: false,
-    /** Whether adopting a plan starts a new load (the load id moves). */
+    /** Whether adopting a plan starts a new load (a new record). */
     adoptReloads: false,
     capabilities: capabilities as ClientCapabilities | null,
     context: context as PlaybackContext | null,
-    origin: 0,
-    /** The current load has shown its metadata; a new load has not. */
-    metadataShown: true,
+    load: Object.assign(new Load(1), { hasPlayed: true, metadataShown: true }),
     cap: null as number | null,
     reading: { position: 100, paused: false } as PlayerReading | null,
     state: {
@@ -64,8 +62,6 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
       planAttemptId: 'pa-1',
       quality: null,
       startPosition: 30,
-      hasPlayed: true,
-      loadId: 1,
     } as ReplanState,
   };
   const calls = {
@@ -77,10 +73,9 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     setQuality: vi.fn(),
     refreshProfile: vi.fn(async () => ({ capabilities, context })),
   };
-  // Adopting a plan loads it: the load id moves unless the test says the stream stayed.
-  const adopt = vi.fn<(plan: Plan, session: string, options: AdoptOptions) => void>(() => {
-    world.state = { ...world.state, loadId: world.state.loadId + (world.adoptReloads ? 1 : 0) };
-    if (world.adoptReloads) world.metadataShown = false;
+  const adopt = vi.fn<(plan: Plan, session: string, options: AdoptOptions) => boolean>(() => {
+    if (world.adoptReloads) world.load = new Load(world.load.id + 1);
+    return world.adoptReloads;
   });
   const replanner = new Replanner({
     client: { POST: post } as unknown as SiloClient,
@@ -89,6 +84,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     capabilities: () => world.capabilities,
     context: () => world.context,
     state: () => world.state,
+    load: () => world.load,
     reading: () => world.reading,
     bandwidthCap: () => world.cap,
     refreshProfile: calls.refreshProfile,
@@ -99,8 +95,6 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     },
     adopt,
     engine: () => (overrides.engine === undefined ? null : overrides.engine),
-    origin: () => world.origin,
-    metadataShown: () => world.metadataShown,
     recoveryActive: () => world.recoveryActive,
     recoveryOwnsLoad: () => world.recoveryActive,
     replanEnded: calls.replanEnded,
@@ -229,7 +223,7 @@ describe('Replanner.replan', () => {
 
   it('reports the start position before the first frame, the reading after it, an explicit position first', async () => {
     const before = setup();
-    before.world.state = { ...before.world.state, hasPlayed: false };
+    before.world.load.hasPlayed = false;
     await before.replanner.replan('track_change');
     expect(before.bodies[0]!.position_seconds).toBe(30);
 
@@ -543,23 +537,21 @@ describe('Replanner quality changes', () => {
     t.world.state = { ...t.world.state, quality: '1080p' };
     expect(await t.replanner.qualityChange('480p')).toEqual({ kind: 'applied' });
     expect(t.setQuality).toHaveBeenCalledWith('480p');
-    expect(t.replanner.takeQualityLoad()).toEqual({ loadId: 2, previous: '1080p' });
-    // taken once: a second take finds nothing
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load).toMatchObject({ id: 2, qualityBefore: '1080p' });
   });
 
   it('names auto as the previous quality when none was decided', async () => {
     const t = setup();
     t.world.adoptReloads = true;
     await t.replanner.qualityChange('720p');
-    expect(t.replanner.takeQualityLoad()).toMatchObject({ previous: 'auto' });
+    expect(t.world.load.qualityBefore).toBe('auto');
   });
 
   it('has no way back when the new plan did not start a new load', async () => {
     const t = setup();
     await t.replanner.qualityChange('720p');
     expect(t.setQuality).toHaveBeenCalledWith('720p');
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
   });
 
   it('counts a fallback, and the way back itself has no way back', async () => {
@@ -568,7 +560,7 @@ describe('Replanner quality changes', () => {
     expect(t.replanner.qualityFallbacks).toBe(0);
     await t.replanner.replan('quality_change', { quality: '1080p', fallback: true });
     expect(t.replanner.qualityFallbacks).toBe(1);
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
     await t.replanner.replan('quality_change', { quality: 'auto', fallback: true });
     expect(t.replanner.qualityFallbacks).toBe(2);
   });
@@ -577,9 +569,11 @@ describe('Replanner quality changes', () => {
     const t = setup();
     t.world.adoptReloads = true;
     await t.replanner.qualityChange('480p');
+    // The stream plays on: the load of the pick is still the current one.
+    t.world.adoptReloads = false;
     await t.replanner.replan('track_change', { fallback: true });
     expect(t.replanner.qualityFallbacks).toBe(0);
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
   });
 
   it('leaves the preference alone when the answer is refused', async () => {
@@ -587,7 +581,7 @@ describe('Replanner quality changes', () => {
     t.world.adoptReloads = true;
     expect(await t.replanner.qualityChange('480p')).toEqual({ kind: 'refused' });
     expect(t.setQuality).not.toHaveBeenCalled();
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
   });
 });
 
@@ -774,7 +768,7 @@ describe('Replanner request contract', () => {
     t.world.adoptReloads = true;
     await t.replanner.replan('quality_change', {});
     expect(t.setQuality).not.toHaveBeenCalled();
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
     await t.replanner.replan('track_change', { quality: 'x' });
     expect(t.setQuality).not.toHaveBeenCalled();
     expect(t.bodies[1]!.quality_preference).toBe('x');
@@ -790,7 +784,7 @@ describe('Replanner request contract', () => {
     const t = setup();
     t.world.adoptReloads = true;
     await t.replanner.replan('track_change');
-    expect(t.replanner.takeQualityLoad()).toBeNull();
+    expect(t.world.load.qualityBefore).toBeNull();
   });
 
   it('is terminal, not applied, when a non-playable outcome still carries a plan', async () => {
@@ -1046,7 +1040,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     const e = engineOf(5000);
     const t = setup([], { engine: e });
     t.world.plan = timeline(true, 10);
-    t.world.origin = 100;
+    t.world.load.origin = 100;
     await t.replanner.seekTo(200);
     expect(e.seek).toHaveBeenLastCalledWith(290);
     await t.replanner.seekTo(0);
@@ -1059,7 +1053,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     const e = engineOf(5000, [{ start: 150, end: 400 }]);
     const t = setup([], { engine: e });
     t.world.plan = timeline(false, 10);
-    t.world.origin = 100;
+    t.world.load.origin = 100;
     await t.replanner.seekTo(250);
     expect(e.seek).toHaveBeenCalledWith(340);
     expect(t.post).not.toHaveBeenCalled();
@@ -1074,7 +1068,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       const e = engineOf(duration);
       const t = setup([], { engine: e });
       t.world.plan = timeline(true, 10);
-      t.world.origin = 100;
+      t.world.load.origin = 100;
       await t.replanner.seekTo(99_999);
       // origin + runtime (5400) - offset
       expect(e.seek).toHaveBeenCalledWith(5490);

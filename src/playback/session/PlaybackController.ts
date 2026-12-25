@@ -50,6 +50,7 @@ import {
   type Installation,
 } from './startSession';
 import {
+  Load,
   SessionError,
   type Heading,
   type MediaFailure,
@@ -125,7 +126,7 @@ export class PlaybackController {
   private startPosition = 0;
   private resumeAt: number | null = null;
   private heading: Heading | null = null;
-  private loadId = 0;
+  private load = new Load(0);
   /** The quality preference; null until a start decides it (the intent's, else the profile's). */
   private quality: string | null;
   private readonly pinnedFile: boolean;
@@ -136,15 +137,8 @@ export class PlaybackController {
    * The load the attached engine plays. A plan with a new load is adopted before the screen has
    * replaced the element, and until then the old one still reports.
    */
-  private engineLoad = 0;
-  /** The container's own first timestamp: Chromium keeps it for Matroska. Set at loadedmetadata. */
-  private origin = 0;
-  /** The current load has shown its metadata. */
-  private metadataShown = false;
+  private engineLoad = this.load;
   private lastReading: PlayerReading | null = null;
-  private playing = false;
-  private wasPaused = false;
-  private hasPlayed = false;
   /** What the viewer wants: a reload after a lost connection or session follows it. */
   private viewerPaused = false;
   /** When the page became visible again after being hidden; the recovery reads the return from it. */
@@ -184,8 +178,8 @@ export class PlaybackController {
       sessionId: () => this.sessionId,
       isStopped: () => this.stopped,
       reading: () => this.reading(),
-      hasPlayed: () => this.hasPlayed,
-      isPlaying: () => this.playing,
+      hasPlayed: () => this.load.hasPlayed,
+      isPlaying: () => this.load.playing,
       onEnded: (pausedTimeout) => this.sessionGone(pausedTimeout),
       onExpired: (position) => void this.recovery.restartAt(position),
     });
@@ -202,8 +196,8 @@ export class PlaybackController {
     });
     this.freeze = new FreezeWatchdog({
       isReplanning: () => this.replanner.isReplanning,
-      loadId: () => this.loadId,
-      hasPlayed: () => this.hasPlayed,
+      loadId: () => this.load.id,
+      hasPlayed: () => this.load.hasPlayed,
       engine: () => this.engine,
       onFreeze: () => void this.recovery.onFreeze(),
     });
@@ -220,9 +214,8 @@ export class PlaybackController {
         planAttemptId: this.planAttemptId,
         quality: this.quality,
         startPosition: this.startPosition,
-        hasPlayed: this.hasPlayed,
-        loadId: this.loadId,
       }),
+      load: () => this.load,
       reading: () => this.reading(),
       bandwidthCap: () => this.deps.bandwidthCap?.() ?? null,
       buffering: () => ({ ...this.bufferingSettings(), keptKbps: this.buffering.keptKbps }),
@@ -241,8 +234,6 @@ export class PlaybackController {
       },
       adopt: (plan, sessionId, options) => this.adopt(plan, sessionId, options),
       engine: () => this.engine,
-      origin: () => this.origin,
-      metadataShown: () => this.metadataShown,
       recoveryActive: () => this.recovery.active,
       recoveryOwnsLoad: () => this.recovery.ownsLoad,
       replanEnded: () => this.recovery.replanEnded(),
@@ -254,8 +245,7 @@ export class PlaybackController {
       isStopped: () => this.stopped,
       isReplanning: () => this.replanner.isReplanning,
       ready: () => Boolean(this.plan && this.capabilities && this.context),
-      loadId: () => this.loadId,
-      hasPlayed: () => this.hasPlayed,
+      load: () => this.load,
       playedSeconds: () => this.freeze.playedSeconds,
       viewerPaused: () => this.viewerPaused,
       shownAt: () => this.shownAt,
@@ -263,11 +253,7 @@ export class PlaybackController {
       reading: () => this.reading(),
       plan: () => this.plan,
       reportFailure: (failure) => this.deps.onMediaError(failure),
-      markNotPlaying: () => {
-        this.playing = false;
-      },
       disarmWatchdog: () => this.watchdog.disarm(),
-      takeQualityLoad: () => this.replanner.takeQualityLoad(),
       replan: (operation, options) => this.replanner.replan(operation, options),
       seekTarget: () => this.replanner.seekTarget(),
       sendPausedProgress: () => this.progress.send(true),
@@ -306,7 +292,7 @@ export class PlaybackController {
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
-    this.recovery.endReconnect();
+    this.recovery.release();
     // What waited for the load of a recovery that failed must not bring the playback back.
     this.replanner.dropQueuedSeek();
     this.set({
@@ -474,12 +460,13 @@ export class PlaybackController {
   /**
    * Takes a plan as the current one. The video loads again only when the stream is another one
    * (a new URL or timeline) or the old transport is dead; a plan on the same stream plays on.
+   * Returns whether it loads again.
    */
   private adopt(
     plan: Plan,
     sessionId: string,
     options: { forceReload?: boolean; autoplay?: boolean; hold?: boolean } = {},
-  ): void {
+  ): boolean {
     const previous = this.plan;
     // A replan that moved the subtitle by itself (not to the one just asked for) made the server's
     // choice: it stays, and the settings no longer decide.
@@ -511,18 +498,13 @@ export class PlaybackController {
     this.mediaUrl = url;
     this.buffering.adopted(reload);
     if (reload) {
-      this.loadId += 1;
-      this.playing = false;
-      this.wasPaused = false;
-      // A new load must prove itself again before progress counts, and finds its own origin.
-      this.hasPlayed = false;
-      this.origin = 0;
-      this.metadataShown = false;
+      this.load = new Load(this.load.id + 1);
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
     }
     // `hold`: the plan is the current one, but the screen waits for the replan that follows.
     if (!options.hold) this.publishReady(plan, options.autoplay);
+    return reload;
   }
 
   private publishReady(plan: Plan, autoplay?: boolean): void {
@@ -531,7 +513,7 @@ export class PlaybackController {
       plan,
       sessionId: this.sessionId,
       mediaUrl: this.mediaUrl,
-      loadId: this.loadId,
+      loadId: this.load.id,
       autoplay: autoplay ?? !this.viewerPaused,
       heading: this.heading,
       previews: previewFacts(plan, this.versions, this.server),
@@ -619,7 +601,7 @@ export class PlaybackController {
     this.progress.reset();
     this.replanner.sessionReplaced();
     this.plan = null;
-    this.hasPlayed = false;
+    this.load.hasPlayed = false;
   }
 
   // --- Player ---------------------------------------------------------------------------------
@@ -634,7 +616,7 @@ export class PlaybackController {
     // The last position must be taken while the engine can still tell it.
     if (!engine) this.reading();
     this.engine = engine;
-    this.engineLoad = this.loadId;
+    this.engineLoad = this.load;
     this.buffering.attach(engine);
     this.watchdog.expect(engine !== null && !this.stopped);
     if (engine && !this.stopped) this.freeze.start();
@@ -643,7 +625,7 @@ export class PlaybackController {
 
   /** What the attached engine reports is about a load that another one has replaced. */
   private get outdated(): boolean {
-    return this.engineLoad !== this.loadId;
+    return this.engineLoad !== this.load;
   }
 
   /** Unloads the video: the decoder is freed and the element has no source. Safe to repeat. */
@@ -661,7 +643,7 @@ export class PlaybackController {
       return this.lastReading ?? { position: this.startPosition, paused: raw.paused };
     }
     // Until a frame has played the element is at its own 0: the plan's start is the position.
-    const live = raw && !this.hasPlayed ? { ...raw, position: this.startPosition } : raw;
+    const live = raw && !this.load.hasPlayed ? { ...raw, position: this.startPosition } : raw;
     if (live) this.lastReading = live;
     return live ?? this.lastReading;
   }
@@ -673,7 +655,7 @@ export class PlaybackController {
     return {
       // NaN for a time that cannot be one, which reading() turns into the last good position.
       position: plausible(engine.currentTime)
-        ? Math.max(0, engine.currentTime - this.origin) + offset
+        ? Math.max(0, engine.currentTime - this.load.origin) + offset
         : Number.NaN,
       paused: engine.paused,
     };
@@ -686,9 +668,9 @@ export class PlaybackController {
     const plan = this.plan;
     this.watchdog.disarm();
     if (!engine || !plan) return;
-    this.metadataShown = true;
-    this.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
-    // First: a reconnect this load makes needless would keep the seek and the Restore from it.
+    this.load.metadataShown = true;
+    this.load.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
+    // First: what still runs for the load before would keep the seek and the Restore from it.
     this.recovery.loadShown();
     // A seek the viewer asked for before this, on this load or during the replan that started it,
     // replaces the plan's start seek: one seek, from the new origin. One that only the server can
@@ -696,7 +678,7 @@ export class PlaybackController {
     const owed = this.replanner.takeLoadSeek();
     const start = plan.timeline.player_start_seconds;
     if (start > 0 && (owed === null || this.replanner.playerTarget(plan, engine, owed) === null)) {
-      engine.seek(this.origin + start);
+      engine.seek(this.load.origin + start);
     }
     if (owed !== null) void this.replanner.seekTo(owed);
     // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
@@ -705,12 +687,12 @@ export class PlaybackController {
 
   onPlaying(): void {
     if (this.stopped || this.outdated) return;
-    this.hasPlayed = true;
-    this.playing = true;
+    this.load.hasPlayed = true;
+    this.load.playing = true;
     this.buffering.playing();
     this.viewerPaused = false;
-    if (this.wasPaused) {
-      this.wasPaused = false;
+    if (this.load.wasPaused) {
+      this.load.wasPaused = false;
       this.progress.send(false);
     }
     this.progress.startHeartbeat();
@@ -729,10 +711,10 @@ export class PlaybackController {
 
   onPause(): void {
     // The element's own pause event follows a pause made here: report once.
-    if (this.stopped || this.outdated || this.wasPaused) return;
+    if (this.stopped || this.outdated || this.load.wasPaused) return;
     this.buffering.paused();
-    this.playing = false;
-    this.wasPaused = true;
+    this.load.playing = false;
+    this.load.wasPaused = true;
     this.viewerPaused = true;
     this.progress.send(true);
   }

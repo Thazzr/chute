@@ -68,8 +68,8 @@ function setup(over: Partial<ControllerDeps> = {}) {
   const replans: Call[] = [];
   const progress: string[] = [];
   const stopped: string[] = [];
-  /** What the next progress report is answered with. */
-  const report = { status: 200, code: '' };
+  /** What the next progress report is answered with, once `held` is through. */
+  const report = { status: 200, code: '', held: Promise.resolve() };
   const pending = (list: Call[], body: Json, sessionId?: string) =>
     new Promise<unknown>((resolve, reject) => {
       list.push({
@@ -96,6 +96,7 @@ function setup(over: Partial<ControllerDeps> = {}) {
         if (path.endsWith('/start')) return pending(starts, init.body);
         if (path.endsWith('/replan')) return pending(replans, init.body, id);
         progress.push(id!);
+        await report.held;
         return report.status === 200
           ? { response: ok() }
           : { error: problem(report.code, report.status), response: ok(report.status) };
@@ -468,6 +469,56 @@ async function playingAt77(extra: Partial<S['PlaybackPlan']> = {}) {
   };
 }
 
+describe('a recovery whose session was replaced before its answer', () => {
+  it('leaves the new session alone after a paused timeout: a seek there is taken at once', async () => {
+    const t = await playingAt77();
+    void t.controller.onMediaError(DECODE);
+    Object.assign(t.report, { status: 410, code: 'playback_session_paused_timeout' });
+    await t.wait(10_000);
+    expect(t.state()?.kind).toBe('pausedTimeout');
+    t.report.status = 200;
+    void t.controller.continueAt(77);
+    await t.wait(0);
+    await t.starts[1]!.answer(playable('s2'));
+    const engine = t.play(77);
+    void t.controller.seekTo(300);
+    expect(engine.seeks).toEqual([300]);
+    await t.replans[0]!.answer(playable('s1', 2));
+    await t.wait(5000);
+    expect(t.sent()).toHaveLength(1);
+    expect(t.state()).toMatchObject({ kind: 'ready', sessionId: 's2' });
+  });
+
+  it.each([
+    ['decoder', DECODE],
+    ['connection', NETWORK],
+  ])(
+    'the way back from a quality whose %s failed asks nothing of the new session',
+    async (_name, failure) => {
+      const t = await playingAt77();
+      let release = () => {};
+      t.report.held = new Promise((resolve) => (release = resolve));
+      await t.wait(10_000);
+      void t.controller.qualityChange('480p');
+      await t.replans[0]!.answer(playable('s1', 2));
+      t.controller.attachEngine(new FakeEngine());
+      void t.controller.onMediaError(failure);
+      expect(t.replans[1]?.body).toMatchObject({ quality_preference: 'auto' });
+      // The report from before the pick finds the session unknown.
+      Object.assign(t.report, { status: 404, code: 'playback_session_not_found' });
+      release();
+      await t.wait(0);
+      t.report.status = 200;
+      await t.starts[1]!.answer(playable('s2'));
+      t.play(87);
+      await t.replans[1]!.answer(REFUSED);
+      await t.wait(5000);
+      expect(t.replans).toHaveLength(2);
+      expect(t.state()).toMatchObject({ kind: 'ready', sessionId: 's2' });
+    },
+  );
+});
+
 describe('a seek the server was asked for, and that fails', () => {
   /** The seek to 900 s is out, on a stream only the server can seek. */
   async function seeking() {
@@ -695,6 +746,43 @@ describe('a seek asked during a reconnect', () => {
       await t.replans[1]!.answer(TRANSIENT);
       expect(engine.seeks).toEqual([77, 300]);
     });
+  });
+});
+
+describe('the load before a session that starts anew', () => {
+  /** The server does not know session s1 any more; the start of the next one, at 300 s, is out. */
+  async function restarting() {
+    const t = await playingAt77();
+    void t.controller.onMediaError(NETWORK);
+    void t.controller.seekTo(300);
+    await t.wait(1000);
+    await t.replans[0]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
+    return t;
+  }
+
+  it('says no longer where the viewer is: that is where the new session starts', async () => {
+    const t = await restarting();
+    expect(t.controller.reading()?.position).toBe(300);
+  });
+
+  it('still takes a pause, and the new session then waits for the viewer', async () => {
+    const t = await restarting();
+    t.controller.onPause();
+    await t.starts[1]!.answer(playable('s2'));
+    expect(t.state()).toMatchObject({ kind: 'ready', sessionId: 's2', autoplay: false });
+  });
+
+  it('takes the way back of its quality pick along: the new one has a recovery instead', async () => {
+    const t = await playingAt77();
+    void t.controller.qualityChange('480p');
+    await t.replans[0]!.answer(playable('s1', 2));
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[1]!.answer(GONE);
+    await t.starts[1]!.answer(playable('s2'));
+    t.controller.attachEngine(new FakeEngine());
+    void t.controller.onMediaError(DECODE);
+    expect(t.replans[2]?.body).toMatchObject({ operation: 'failure_recovery' });
   });
 });
 

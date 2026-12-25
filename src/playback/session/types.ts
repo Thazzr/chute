@@ -118,6 +118,27 @@ export interface MediaFailure {
   message: string;
 }
 
+/** What is known about one load of the video. The next load starts with a record of its own. */
+export class Load {
+  playing = false;
+  /** A pause was reported, and nothing has played since. */
+  wasPaused = false;
+  /** It showed a frame: before that no progress counts. */
+  hasPlayed = false;
+  /** It has shown its metadata: its engine can seek and its origin is known. */
+  metadataShown = false;
+  /** The container's own first timestamp: Chromium keeps it for Matroska. */
+  origin = 0;
+  /** Its failure was accepted by the recovery already: one failure is recovered once. */
+  failureHandled = false;
+  /** The latest failure that arrived while a replan ran. */
+  heldFailure: { failure: MediaFailure; classification: string | undefined } | null = null;
+  /** The preference from before the viewer's quality change that started it: the way back. */
+  qualityBefore: string | null = null;
+
+  constructor(readonly id: number) {}
+}
+
 /** What a replan call may change besides the operation itself. */
 export interface ReplanOptions {
   failure?: { classification: string; message?: string };

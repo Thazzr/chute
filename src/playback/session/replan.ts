@@ -8,6 +8,7 @@ import { uuidV4 } from '../uuid';
 import { bufferingFields, clientFeatures, type BufferingMode } from './bufferingQuality';
 import { inRanges } from './facts';
 import type {
+  Load,
   Plan,
   PlayerReading,
   ReplanOperation,
@@ -35,12 +36,6 @@ export function classifyRefusal(status: number, code: string): ReplanResult {
   return { kind: 'refused' };
 }
 
-/** The load a viewer's quality change started, with the preference from before it. */
-export interface QualityLoad {
-  loadId: number;
-  previous: string;
-}
-
 /** What a request is built from besides the plan and the device profile. */
 export interface ReplanState {
   sessionId: string;
@@ -50,8 +45,6 @@ export interface ReplanState {
   /** The quality preference; null until a start decides it. */
   quality: string | null;
   startPosition: number;
-  hasPlayed: boolean;
-  loadId: number;
 }
 
 export interface ReplanDeps {
@@ -61,6 +54,8 @@ export interface ReplanDeps {
   capabilities(): ClientCapabilities | null;
   context(): PlaybackContext | null;
   state(): ReplanState;
+  /** The current load. */
+  load(): Load;
   reading(): PlayerReading | null;
   /** The profile's bitrate cap in kbit/s; null = none. Sent with every operation. */
   bandwidthCap(): number | null;
@@ -73,17 +68,13 @@ export interface ReplanDeps {
   /** The load starts here; until its first frame this is the position to report. */
   setStartPosition(position: number): void;
   setQuality(quality: string): void;
-  /** Takes the plan as the current one (the controller decides whether the video reloads). */
+  /** Takes the plan as the current one; true when that started a new load. */
   adopt(
     plan: Plan,
     sessionId: string,
     options: { forceReload?: boolean; autoplay?: boolean },
-  ): void;
-  /** For seeking: the player and the container's own first timestamp. */
+  ): boolean;
   engine(): PlayerEngine | null;
-  origin(): number;
-  /** The current load has shown its metadata: its engine can seek and its origin is known. */
-  metadataShown(): boolean;
   /** A reconnect or a restart is running: a seek is the target of the load it brings. */
   recoveryActive(): boolean;
   /**
@@ -109,11 +100,6 @@ export class Replanner {
    * routes from a recovery, so a plan that plays fine must not be among them.
    */
   private failedKeys: string[] = [];
-  /**
-   * The load a viewer's quality change started, with the preference from before it. While it has
-   * not shown its first frame, a failure goes back to that preference instead of recovering.
-   */
-  private qualityLoad: QualityLoad | null = null;
   /** Fallbacks to the previous quality so far (see `SessionState.qualityFallbacks`). */
   private fallbacks = 0;
   /**
@@ -190,13 +176,6 @@ export class Replanner {
     return this.queuedSeek?.reload ? this.withinSource(this.queuedSeek.position) : null;
   }
 
-  /** The pending quality load, once: a failure uses it or it is gone. */
-  takeQualityLoad(): QualityLoad | null {
-    const pick = this.qualityLoad;
-    this.qualityLoad = null;
-    return pick;
-  }
-
   // --- Seeking --------------------------------------------------------------------------------
 
   /**
@@ -217,7 +196,7 @@ export class Replanner {
     const plan = this.deps.plan();
     const engine = this.deps.engine();
     if (!plan || !engine) return;
-    if (!this.deps.metadataShown()) {
+    if (!this.deps.load().metadataShown) {
       // The engine is still the old load's, or it would take the seek for its start position and
       // report that as the container's first timestamp. The newest seek waits for the metadata.
       this.loadSeek = sourceSeconds;
@@ -227,7 +206,7 @@ export class Replanner {
     if (target !== null) {
       engine.seek(target);
       this.deps.setStartPosition(
-        this.withinSource(target - this.deps.origin() + plan.timeline.timeline_offset_seconds),
+        this.withinSource(target - this.deps.load().origin + plan.timeline.timeline_offset_seconds),
       );
       return;
     }
@@ -240,7 +219,7 @@ export class Replanner {
    * null when only the server can move there.
    */
   playerTarget(plan: Plan, engine: PlayerEngine, sourceSeconds: number): number | null {
-    const origin = this.deps.origin();
+    const origin = this.deps.load().origin;
     const offset = plan.timeline.timeline_offset_seconds;
     const total = plan.source.duration_seconds;
     const wanted = origin + sourceSeconds - offset;
@@ -358,7 +337,7 @@ export class Replanner {
   }
 
   private async sendPendingRestore(): Promise<void> {
-    if (!this.restorePending || !this.deps.metadataShown()) return;
+    if (!this.restorePending || !this.deps.load().metadataShown) return;
     if (this.deps.recoveryOwnsLoad()) return;
     this.restorePending = false;
     if (this.deps.isStopped()) return;
@@ -426,7 +405,7 @@ export class Replanner {
       const cap = this.deps.bandwidthCap();
       const buffering = this.deps.buffering?.() ?? NO_BUFFERING;
       const preference = options.quality ?? before.quality ?? 'auto';
-      const reading = before.hasPlayed ? this.deps.reading() : null;
+      const reading = this.deps.load().hasPlayed ? this.deps.reading() : null;
       const position =
         this.seekTarget() ?? options.position ?? reading?.position ?? before.startPosition;
       const { data, error, response } = await this.deps.client.POST(
@@ -486,20 +465,15 @@ export class Replanner {
           // The stepped-down plan did not play: what it was lowered with is no longer wanted.
           this.deps.onQualityFallback?.();
         }
-        const loadBefore = this.deps.state().loadId;
         // After a failure the old transport is dead, so its URL is no reason to keep it.
-        this.deps.adopt(next, sessionId, {
+        this.reloaded = this.deps.adopt(next, sessionId, {
           forceReload: options.forceReload || recovery,
           autoplay: options.autoplay,
         });
         // A new load from the viewer's pick may fail before its first frame: then the way back is
         // the quality it came from. The way back itself has no way back.
-        const loadAfter = this.deps.state().loadId;
-        this.reloaded = loadAfter !== loadBefore;
-        this.qualityLoad =
-          picked !== undefined && !options.fallback && this.reloaded
-            ? { loadId: loadAfter, previous }
-            : null;
+        this.deps.load().qualityBefore =
+          picked !== undefined && !options.fallback && this.reloaded ? previous : null;
         // Nothing failed here: routes that failed before are worth trying again from now on.
         if (!chained) this.resetFailures();
         return { kind: 'applied' };
