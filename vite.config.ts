@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { flexGap } from './build/flexGap.ts';
 import { webosHtml } from './build/webosHtml.ts';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
@@ -22,6 +23,7 @@ const mutation = Boolean(process.env.SILO_MUTATION);
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react(), webosHtml()],
+  css: { postcss: { plugins: [flexGap] } },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

@@ -20,6 +20,14 @@ import './styles/search.css';
 import './styles/player-menus.css';
 import './styles/subtitle-dialog.css';
 
+// Chromium 79 accepts gap for grids. Only a layout measurement distinguishes flex support.
+const probe = document.createElement('div');
+probe.style.cssText = 'position:absolute;display:flex;flex-direction:column;row-gap:1px';
+probe.append(document.createElement('div'), document.createElement('div'));
+document.body.append(probe);
+if (probe.offsetHeight === 0) document.documentElement.classList.add('no-flex-gap');
+probe.remove();
+
 // Before the first render: focusable elements register with the service as they mount.
 initNavigation();
 
