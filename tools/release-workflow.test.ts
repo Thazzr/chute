@@ -17,10 +17,11 @@ const read = () => readYaml('workflows/ci.yml');
 const job = (name: string) => jobText(read(), name);
 
 describe('when CI runs', () => {
-  it('runs on pushes to main, on pull requests and by hand with an optional tag, never on a tag push', () => {
+  it('runs on pushes to main, on pull requests and by hand with an optional tag and summary, never on a tag push', () => {
     const triggers = read().slice(read().indexOf('\non:\n'), read().indexOf('\npermissions:\n'));
     expect(triggers).toMatch(/\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/);
     expect(triggers).toMatch(/\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
+    expect(triggers).toMatch(/\n {6}summary:\n {8}description: [^\n]+\n {8}type: string\n/);
     expect(triggers).not.toContain('tags:');
     expect(triggers).not.toContain('required: true');
   });
@@ -39,15 +40,17 @@ describe('the token', () => {
     expect(job('publish')).toContain('    permissions:\n      contents: write\n');
   });
 
-  it('reaches exactly one place: the env of the gh release create step', () => {
-    expect(read().match(/GH_TOKEN/g)).toHaveLength(1);
-    expect(read().match(/github\.token/g)).toHaveLength(1);
+  it('reaches exactly two places: the env of the steps that set the tag and create the release', () => {
+    expect(read().match(/GH_TOKEN/g)).toHaveLength(2);
+    expect(read().match(/github\.token/g)).toHaveLength(2);
     expect(read()).not.toMatch(/secrets[.:]/);
-    const step = stepText(read(), 'Create the release');
-    const env = step.slice(step.indexOf('env:'), step.indexOf('run: |'));
-    expect(env).toContain('GH_TOKEN: ${{ github.token }}');
-    expect(env).toContain('GH_REPO: ${{ github.repository }}');
-    expect(env).toContain('TAG: ${{ needs.plan.outputs.tag }}');
+    for (const name of ['Set the tag', 'Create the release']) {
+      const step = stepText(job('publish'), name);
+      const env = step.slice(step.indexOf('env:'), step.indexOf('run: |'));
+      expect(env).toContain('GH_TOKEN: ${{ github.token }}');
+      expect(env).toContain('GH_REPO: ${{ github.repository }}');
+      expect(env).toContain('TAG: ${{ needs.plan.outputs.tag }}');
+    }
   });
 
   it('never meets third-party code: publish has no checkout, no set-up and no npm', () => {
@@ -90,8 +93,19 @@ describe('plan', () => {
     const step = stepText(read(), 'Find the version tag to publish');
     expect(step).toContain("if: github.event_name == 'push' || inputs.tag\n");
     expect(step).toContain('TAG: ${{ inputs.tag }}');
-    expect(step).toContain('node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG"');
-    expect(job('plan')).toContain('      tag: ${{ steps.release.outputs.tag }}\n');
+    expect(step).toContain('SUMMARY: ${{ inputs.summary }}');
+    // "=" and not a space: a summary may start with a dash.
+    expect(step).toContain(
+      'node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG" --ref "$GITHUB_REF" --summary="$SUMMARY"\n',
+    );
+  });
+
+  it.each(['tag', 'latest', 'create', 'summary'])('hands on the output %s', (name) => {
+    expect(job('plan')).toContain(`      ${name}: \${{ steps.release.outputs.${name} }}\n`);
+  });
+
+  it("reads the commit's parents: a merge's second parent may be the release commit", () => {
+    expect(stepText(job('plan'), 'Check out')).toContain('          fetch-depth: 2\n');
   });
 
   it("checks the versions in the tag's own tree", () => {
@@ -102,7 +116,15 @@ describe('plan', () => {
     expect(find).toBeGreaterThan(0);
     expect(checkout).toBeGreaterThan(find);
     expect(check).toBeGreaterThan(checkout);
-    expect(plan.match(/if: steps\.release\.outputs\.tag\n/g)).toHaveLength(2);
+    expect(stepText(plan, 'Check that the tag matches the versions')).toContain(
+      '        if: steps.release.outputs.tag\n',
+    );
+  });
+
+  it("checks the versions in the run's own commit when the tag is still to be created", () => {
+    expect(stepText(job('plan'), 'Check out the tag')).toContain(
+      "        if: steps.release.outputs.tag && steps.release.outputs.create != 'true'\n",
+    );
   });
 
   it('fails when the versions do not match: the check is the whole command', () => {
@@ -116,10 +138,10 @@ describe('plan', () => {
 });
 
 describe('gate', () => {
-  it('calls the reusable gate, for the tag when there is one', () => {
+  it("calls the reusable gate, for the tag when there is one and for the run's commit when it is still to be created", () => {
     expect(job('gate')).toContain('    uses: ./.github/workflows/gate.yml\n');
     expect(job('gate')).toContain(
-      "ref: ${{ needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}",
+      "ref: ${{ needs.plan.outputs.create == 'true' && github.sha || needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}",
     );
   });
 });
@@ -144,10 +166,27 @@ describe('assets and publish', () => {
     expect(npx[0]).toMatch(/^npx --no-install git-cliff /);
   });
 
-  it('check out the tag with the full history, which git-cliff reads', () => {
-    expect(job('assets')).toMatch(
-      /ref: refs\/tags\/\$\{\{ needs\.plan\.outputs\.tag \}\}\n {10}fetch-depth: 0\n/,
+  it('check out the tag or the commit it will be on, with the full history, which git-cliff reads', () => {
+    expect(job('assets')).toContain(
+      "ref: ${{ needs.plan.outputs.create == 'true' && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}\n          fetch-depth: 0\n",
     );
+  });
+
+  it('tag the commit locally for the notes, only when the tag is to be created', () => {
+    const step = stepText(job('assets'), 'Tag the commit locally');
+    expect(step).toContain("        if: needs.plan.outputs.create == 'true'\n");
+    expect(step).toContain('SUMMARY: ${{ needs.plan.outputs.summary }}');
+    expect(job('assets').indexOf(step)).toBeLessThan(job('assets').indexOf('git-cliff -c'));
+  });
+
+  it('set the tag on GitHub only in publish, only when it is to be created, and before the release', () => {
+    const publish = job('publish');
+    expect(read().match(/git\/(tags|refs)"/g)).toEqual(['git/tags"', 'git/refs"']);
+    const step = stepText(publish, 'Set the tag');
+    expect(step.match(/git\/(tags|refs)"/g)).toHaveLength(2);
+    expect(step).toContain("        if: needs.plan.outputs.create == 'true'\n");
+    expect(step).toContain('SUMMARY: ${{ needs.plan.outputs.summary }}');
+    expect(publish.indexOf('name: Create the release')).toBeGreaterThan(publish.indexOf(step));
   });
 
   it('hand over the same artifact: the .ipk, its checksum, the notices and the notes', () => {
@@ -209,6 +248,64 @@ describe('the scripts of assets and publish, run', () => {
     dir = mkdtempSync(join(tmpdir(), 'release-steps-'));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('assets tags the commit with the summary, which the notes then read', () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf-8' });
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid'];
+    git('init', '-q');
+    git('config', 'tag.gpgsign', 'false');
+    git(...identity, 'commit', '-q', '--allow-empty', '--no-gpg-sign', '-m', 'commit');
+    // Git takes a line with "#" for a comment, and the shell must leave the rest alone.
+    const summary = '#4: "quotes", $HOME and `id`';
+    // No identity of its own, as on the runner.
+    const env = { ...process.env, HOME: dir, TAG: 'v0.8.0', SUMMARY: summary };
+    const script = stepScript(read(), 'Tag the commit locally');
+    expect(spawnSync('bash', ['-e', '-c', script], { cwd: dir, env }).status).toBe(0);
+    expect(git('for-each-ref', 'refs/tags/v0.8.0', '--format=%(objecttype) %(contents)')).toBe(
+      `tag ${summary}\n\n`,
+    );
+    expect(git('rev-parse', 'v0.8.0^{commit}')).toBe(git('rev-parse', 'HEAD'));
+  });
+
+  // Runs "Set the tag" with a stub `gh` that answers the call for `failing` with an error.
+  const setTag = (failing: string) => {
+    const calls = join(dir, 'gh-calls');
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/bash\nprintf '%s\\n' "$*" >> "${calls}"\n[[ "$*" == *"${failing}"* ]] && exit 1\necho object-sha\n`,
+      { mode: 0o755 },
+    );
+    const { status } = spawnSync('bash', ['-e', '-c', stepScript(read(), 'Set the tag')], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        GH_REPO: 'owner/repo',
+        GITHUB_SHA: 'commit-sha',
+        TAG: 'v0.8.0',
+        SUMMARY: 'What it is about',
+      },
+    });
+    return { status, gh: readFileSync(calls, 'utf-8').trim().split('\n') };
+  };
+  const TAG_CALL =
+    'api --method POST repos/owner/repo/git/tags --jq .sha -f tag=v0.8.0 -f message=What it is about -f object=commit-sha -f type=commit';
+
+  it("publish creates the tag object on the run's commit, then the ref that names it", () => {
+    expect(setTag('nothing')).toEqual({
+      status: 0,
+      gh: [
+        TAG_CALL,
+        'api --method POST repos/owner/repo/git/refs --silent -f ref=refs/tags/v0.8.0 -f sha=object-sha',
+      ],
+    });
+  });
+
+  it('publish stops when the tag object cannot be created, and fails when the ref cannot', () => {
+    expect(setTag('git/tags')).toEqual({ status: 1, gh: [TAG_CALL] });
+    rmSync(join(dir, 'gh-calls'));
+    expect(setTag('git/refs').status).toBe(1);
+  });
 
   // Runs a step with `count` packages in `out` and a stub `gh` that notes its arguments, one a line.
   const run = (step: string, out: string, count: number) => {

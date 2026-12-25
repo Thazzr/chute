@@ -86,9 +86,10 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
      1. raise the version in `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json`;
      2. `pwsh tools/update-changelog.ps1 -Tag v0.X.0` writes the changelog as that version and sets no tag;
      3. commit the version files and `CHANGELOG.md` together as `chore(release): 0.X.0`;
-     4. `git tag -a v0.X.0 -m "<short description>"` on that commit;
-     5. after the full gate and the user's word: `git push --atomic origin main v0.X.0`.
-   - Nothing is committed between the tag and the push. A tag that reached GitHub without its commit's run is published by a manual CI run with that tag.
+     4. give that commit's body the line `Release-Summary: <short description>`, which becomes the tag's message;
+     5. after the full gate and the user's word, bring it to `main` as the last commit of a push or of a merged pull request (a merge commit or a rebase, never a squash). The CI run then sets the tag `v0.X.0` once its gate is green, and publishes.
+   - CI sets the tag (user decision 2026-12-25: a cloud session cannot push tags, and the merge button put a commit above the tagged one twice). Setting it locally still works: `git tag -a v0.X.0 -m "<short description>"` on the last commit, then `git push --atomic origin main v0.X.0`, with nothing committed between the tag and the push.
+   - A release commit that reached `main` without its summary line, or a tag that reached GitHub without its commit's run, is published by a manual CI run on `main` with the tag as input (and `summary` when the tag does not exist yet).
 4. **Suggest the next steps.**
 5. **Carry nothing over.** Before the next phase starts, `git status` is clean.
 
@@ -97,7 +98,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - **Scheme:** SemVer `0.MINOR.PATCH` while the project is pre-1.0. MAJOR stays `0` until the user explicitly declares the app stable for everyday use.
 - **Bump:** MINOR when the phase contains at least one `feat` or breaking commit, otherwise PATCH.
 - **Version in the app:** `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json` carry the same version. The release commit raises all four, and the release run checks them against the tag.
-- **Tags** are set locally. Pushing is a separate, explicit step.
+- **Tags** are set by the CI run that publishes the release (see *After EVERY phase*), or locally; pushing a local tag is a separate, explicit step.
 
 ## MemPalace (project memory)
 

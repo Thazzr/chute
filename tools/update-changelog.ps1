@@ -12,11 +12,14 @@
 #   git commit -m "docs(changelog): update" CHANGELOG.md   # does not itself show up in the changelog
 #
 # A release. -Tag writes the unreleased commits as that version and does not create the tag: the changelog
-# belongs into the release commit, and the tag onto it, because CI publishes a tag only when it is on the
-# last commit of the push (.github/workflows/ci.yml).
+# belongs into the release commit, and the tag onto it or onto the merge commit that brings it to main.
 #   1. raise the version in package.json, package-lock.json, public/appinfo.json and service/package.json
 #   2. pwsh tools/update-changelog.ps1 -Tag v0.2.0
 #   3. commit those files and CHANGELOG.md as "chore(release): 0.2.0" (cliff.toml leaves that commit out)
+# Then CI sets the tag (.github/workflows/ci.yml):
+#   4. give the release commit's body the line "Release-Summary: Short description of the phase"
+#   5. push it to main as the last commit, or merge its branch with it as the last commit (no squash merge)
+# or the tag is set locally, on the last commit of the push:
 #   4. git tag -a v0.2.0 -m "Short description of the phase"
 #   5. git push --atomic origin main v0.2.0
 #
