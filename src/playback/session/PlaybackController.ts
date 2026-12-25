@@ -294,7 +294,7 @@ export class PlaybackController {
     this.freeze.clear();
     this.recovery.release();
     // What waited for the load of a recovery that failed must not bring the playback back.
-    this.replanner.dropQueuedSeek();
+    this.replanner.dropPending();
     this.set({
       kind: 'error',
       reason,
@@ -401,7 +401,7 @@ export class PlaybackController {
     /** The session was stopped, or started again, while this start waited. */
     const unwanted = () => this.stopped || this.newestStart !== start;
     this.set({ kind: 'starting' });
-    this.replanner.dropQueuedSeek();
+    this.replanner.dropPending();
     this.buffering.started();
     this.startPosition = position;
     try {
@@ -675,14 +675,12 @@ export class PlaybackController {
     // A seek the viewer asked for before this, on this load or during the replan that started it,
     // replaces the plan's start seek: one seek, from the new origin. One that only the server can
     // do leaves the player at the plan's start until the server has answered.
-    const owed = this.replanner.takeLoadSeek();
+    const owed = this.replanner.dueSeek();
     const start = plan.timeline.player_start_seconds;
     if (start > 0 && (owed === null || this.replanner.playerTarget(plan, engine, owed) === null)) {
       engine.seek(this.load.origin + start);
     }
-    if (owed !== null) void this.replanner.seekTo(owed);
-    // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
-    this.replanner.releaseRestore();
+    this.replanner.settlePending();
   }
 
   onPlaying(): void {
@@ -815,7 +813,6 @@ export class PlaybackController {
   private endSession(): Promise<void> {
     this.stopped = true;
     this.clearTimers();
-    this.replanner.dropQueuedSeek();
     this.progress.dropPending();
     // The final reading first, then the unload, then (later) the stop: see STOP_AFTER_UNLOAD_MS.
     const reading = this.sessionId ? this.reading() : null;
