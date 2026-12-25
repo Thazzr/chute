@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
-## [0.9.1] - 2026-12-24
+## [0.9.1] - 2026-12-25
 
 ### Changed
 
@@ -17,6 +17,12 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 
 - **player**: A stream that fails after a quality change recovers instead of ending the playback
 - **player**: A media error of hls.js rebuilds the stream twice before it counts as a failure
+- **player**: A change that stays on the stream no longer loads it again while paused
+- **player**: A new load takes no events from the element before it, and no seek before its metadata
+- **auth**: The sign-in code's wait never outlasts the code
+- **platform**: A failed write no longer erases the other stored sign-ins
+- **service**: The proxy refuses the TV's own network address and reaches IPv6 servers
+- **cards**: Recognize Dolby Vision by its full name in combined badges
 
 ## [0.9.0] - 2026-12-23
 
