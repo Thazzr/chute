@@ -677,15 +677,19 @@ export class PlaybackController {
     if (!engine || !plan) return;
     this.metadataShown = true;
     this.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
+    // First: a reconnect this load makes needless would keep the seek and the Restore from it.
+    this.recovery.loadShown();
     // A seek the viewer asked for before this, on this load or during the replan that started it,
-    // replaces the plan's start seek: one seek, from the new origin.
-    const owed = this.replanner.takeLoadSeek(this.loadId);
+    // replaces the plan's start seek: one seek, from the new origin. One that only the server can
+    // do leaves the player at the plan's start until the server has answered.
+    const owed = this.replanner.takeLoadSeek();
+    const start = plan.timeline.player_start_seconds;
+    if (start > 0 && (owed === null || this.replanner.playerTarget(plan, engine, owed) === null)) {
+      engine.seek(this.origin + start);
+    }
     if (owed !== null) void this.replanner.seekTo(owed);
     // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
     this.replanner.releaseRestore();
-    if (owed !== null) return;
-    const start = plan.timeline.player_start_seconds;
-    if (start > 0) engine.seek(this.origin + start);
   }
 
   onPlaying(): void {

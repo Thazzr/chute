@@ -118,12 +118,12 @@ export class Replanner {
   /** The newest seek asked for while a replan ran: one slot, applied when the replan settles. */
   private queuedSeek: number | null = null;
   /**
-   * The load that is still to show its metadata, with the seek it owes. When that load fails, the
-   * seek goes on to the load its recovery brings.
+   * The seek the current load owes until it shows its metadata. When that load fails, the seek goes
+   * on to the load its recovery brings.
    */
-  private loadSeek: { loadId: number; seconds: number } | null = null;
-  /** The load id the running replan's adopt started; null when the stream played on. */
-  private reloadedTo: number | null = null;
+  private loadSeek: number | null = null;
+  /** The newest replan's adopt started a new load; false when the stream played on. */
+  private reloaded = false;
   /** A Restore that met a running replan: sent when that replan has ended (one at most). */
   private restorePending = false;
 
@@ -159,17 +159,14 @@ export class Replanner {
 
   /**
    * The seek a new load owes, once its metadata is known (the origin is set then): the position
-   * to seek to instead of the plan's start, or null. A seek bound to another load is gone.
-   *
-   * Until a frame has played, the player's position is not read, but the start position: that is
-   * the seek's target from here on, or whatever asks before the frame would undo the seek.
+   * to seek to instead of the plan's start, or null. A load that has failed can still show its
+   * metadata: the seek stays for the load its recovery brings.
    */
-  takeLoadSeek(loadId: number): number | null {
+  takeLoadSeek(): number | null {
     const owed = this.loadSeek;
+    if (owed === null || this.deps.recoveryOwnsLoad()) return null;
     this.loadSeek = null;
-    if (owed?.loadId !== loadId) return null;
-    this.deps.setStartPosition(this.withinSource(owed.seconds));
-    return owed.seconds;
+    return owed;
   }
 
   /** The pending quality load, once: a failure uses it or it is gone. */
@@ -184,7 +181,8 @@ export class Replanner {
   /**
    * Moves to a position on the source's timeline. The player seeks by itself where the plan lets
    * it (it can seek anywhere, or the target is in the seekable range); otherwise the server moves
-   * the timeline (a seek_reanchor replan) and the new plan loads at the position.
+   * the timeline (a seek_reanchor replan) and the new plan loads at the position. A seek the player
+   * takes is the start position from then on, for whatever asks before a frame has played.
    */
   async seekTo(sourceSeconds: number): Promise<void> {
     const plan = this.deps.plan();
@@ -199,9 +197,26 @@ export class Replanner {
     if (!this.deps.metadataShown()) {
       // The engine is still the old load's, or it would take the seek for its start position and
       // report that as the container's first timestamp. The newest seek waits for the metadata.
-      this.loadSeek = { loadId: this.deps.state().loadId, seconds: sourceSeconds };
+      this.loadSeek = sourceSeconds;
       return;
     }
+    const target = this.playerTarget(plan, engine, sourceSeconds);
+    if (target !== null) {
+      engine.seek(target);
+      this.deps.setStartPosition(
+        this.withinSource(target - this.deps.origin() + plan.timeline.timeline_offset_seconds),
+      );
+      return;
+    }
+    const position = this.withinSource(sourceSeconds);
+    await this.settle(await this.replan('seek_reanchor', { position }), position);
+  }
+
+  /**
+   * Where the player itself can go for a position on the source's timeline, on its own timeline;
+   * null when only the server can move there.
+   */
+  playerTarget(plan: Plan, engine: PlayerEngine, sourceSeconds: number): number | null {
     const origin = this.deps.origin();
     const offset = plan.timeline.timeline_offset_seconds;
     const total = plan.source.duration_seconds;
@@ -212,16 +227,8 @@ export class Replanner {
       : total !== undefined
         ? origin + total - offset
         : Infinity;
-    if (plan.timeline.can_seek_anywhere) {
-      engine.seek(Math.min(end, Math.max(origin, wanted)));
-      return;
-    }
-    if (inRanges(engine.seekable, wanted)) {
-      engine.seek(wanted);
-      return;
-    }
-    const position = this.withinSource(sourceSeconds);
-    await this.settle(await this.replan('seek_reanchor', { position }), position);
+    if (plan.timeline.can_seek_anywhere) return Math.min(end, Math.max(origin, wanted));
+    return inRanges(engine.seekable, wanted) ? wanted : null;
   }
 
   /** What a replan the viewer asked for (not a failure) leaves to do. */
@@ -251,8 +258,9 @@ export class Replanner {
     label: string,
     extra: Pick<ReplanOptions, 'lowering' | 'restore'> = {},
   ): Promise<ReplanResult> {
-    if (extra.restore && this.replanning) {
-      // Silo: a Restore that cannot be sent at once is sent after the replan in flight.
+    if (extra.restore && (this.replanning || this.loadSeek !== null)) {
+      // Silo: a Restore that cannot be sent at once is sent after the replan in flight. One that
+      // meets a seek the load still owes waits for it, or it would take the seek's place.
       this.restorePending = true;
       return { kind: 'busy' };
     }
@@ -273,6 +281,11 @@ export class Replanner {
    * result tells what happened; the caller decides what it means for the screen.
    */
   async replan(operation: ReplanOperation, options: ReplanOptions = {}): Promise<ReplanResult> {
+    // Until a frame has played, whatever asks for the position gets the start position: the target
+    // of a seek while the server is asked for it, and where the load stands when it says no.
+    const stood = this.deps.state().startPosition;
+    const seek = operation === 'seek_reanchor' ? options.position : undefined;
+    if (seek !== undefined) this.deps.setStartPosition(seek);
     let result = await this.run(operation, options);
     // A subtitle no route shows ends in a `subtitle_*` terminal. The viewer's pick is refused; the
     // plan that plays goes on (the session did not end).
@@ -286,6 +299,10 @@ export class Replanner {
     const over = ['terminal', 'ended', 'gone', 'loop'].includes(result.kind);
     // First, so that a queued seek and a Restore see the recovery of a dead player and wait for it.
     if (!over) this.deps.replanEnded();
+    // The recovery of a player that died meanwhile goes to the target instead.
+    if (seek !== undefined && result.kind !== 'applied' && !this.deps.recoveryOwnsLoad()) {
+      this.deps.setStartPosition(stood);
+    }
     this.afterReplan(result);
     if (over) {
       // The session does not go on this way (the caller settles it): a Restore has nothing to do.
@@ -311,7 +328,7 @@ export class Replanner {
   }
 
   private async sendPendingRestore(): Promise<void> {
-    if (!this.restorePending || this.replanning || !this.deps.metadataShown()) return;
+    if (!this.restorePending || !this.deps.metadataShown()) return;
     if (this.deps.recoveryOwnsLoad()) return;
     this.restorePending = false;
     if (this.deps.isStopped()) return;
@@ -332,17 +349,17 @@ export class Replanner {
    */
   private afterReplan(result: ReplanResult): void {
     if (this.queuedSeek === null || this.replanning) return;
-    const newLoad = result.kind === 'applied' ? this.reloadedTo : null;
-    if (newLoad === null && this.deps.recoveryOwnsLoad()) return;
+    const newLoad = result.kind === 'applied' && this.reloaded;
+    if (!newLoad && this.deps.recoveryOwnsLoad()) return;
     const wanted = this.queuedSeek;
     this.queuedSeek = null;
     const settled =
       result.kind === 'applied' || result.kind === 'refused' || result.kind === 'transient';
     if (!settled || this.deps.isStopped()) return;
-    if (newLoad !== null) {
+    if (newLoad) {
       // A new load: the engine and the origin are still the old ones. The seek waits for the
       // load's own metadata and replaces the plan's start seek there.
-      this.loadSeek = { loadId: newLoad, seconds: wanted };
+      this.loadSeek = wanted;
       return;
     }
     // The normal path: it clamps, and runs its own replan when the new plan needs one.
@@ -356,14 +373,14 @@ export class Replanner {
     if (this.deps.isStopped() || this.replanning || !plan || !capabilities || !context) {
       return { kind: 'busy' };
     }
-    const recovery = operation === 'failure_recovery' || operation === 'seek_failure_recovery';
+    const recovery = operation === 'failure_recovery';
     if (recovery && this.recoveries >= MAX_RECOVERIES) return { kind: 'loop' };
     this.replanning = true;
     /** Part of what follows a failure, not something the viewer or the app asked for. */
     const chained = recovery || Boolean(options.reconnect || options.fallback);
     // A new wish supersedes what the load still owed; the recovery of that load carries it over.
     if (!chained) this.loadSeek = null;
-    this.reloadedTo = null;
+    this.reloaded = false;
     try {
       let profile = { capabilities, context };
       if (operation === 'output_change') profile = await this.deps.refreshProfile();
@@ -441,10 +458,9 @@ export class Replanner {
         // A new load from the viewer's pick may fail before its first frame: then the way back is
         // the quality it came from. The way back itself has no way back.
         const loadAfter = this.deps.state().loadId;
-        this.reloadedTo = loadAfter !== loadBefore ? loadAfter : null;
-        if (this.loadSeek) this.loadSeek = { ...this.loadSeek, loadId: loadAfter };
+        this.reloaded = loadAfter !== loadBefore;
         this.qualityLoad =
-          picked !== undefined && !options.fallback && loadAfter !== loadBefore
+          picked !== undefined && !options.fallback && this.reloaded
             ? { loadId: loadAfter, previous }
             : null;
         // Nothing failed here: routes that failed before are worth trying again from now on.

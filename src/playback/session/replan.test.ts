@@ -194,7 +194,6 @@ describe('Replanner.replan', () => {
     'track_change',
     'seek_reanchor',
     'failure_recovery',
-    'seek_failure_recovery',
     'output_change',
   ] as const)(
     'sends bandwidth_cap_kbps with %s only when the profile has a cap',
@@ -412,14 +411,13 @@ describe('Replanner recovery budget', () => {
       expect(t.bodies[i - 1]!.attempt_count).toBe(i);
     }
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'loop' });
-    expect(await t.replanner.replan('seek_failure_recovery')).toEqual({ kind: 'loop' });
     expect(t.post).toHaveBeenCalledTimes(MAX_RECOVERIES);
   });
 
-  it('counts a recovery that came back refused, and a seek recovery too', async () => {
+  it('counts a recovery that came back refused', async () => {
     const t = setup([{ status: 503 }]);
     await t.replanner.replan('failure_recovery');
-    await t.replanner.replan('seek_failure_recovery');
+    await t.replanner.replan('failure_recovery');
     expect(t.bodies[1]!.attempt_count).toBe(2);
   });
 
@@ -468,18 +466,15 @@ describe('Replanner failed plan keys', () => {
     return t.bodies.at(-1);
   }
 
-  it.each(['failure_recovery', 'seek_failure_recovery'] as const)(
-    'records the plan a %s reports, even when the request does not get through',
-    async (operation) => {
-      const t = setup([{ status: 503 }]);
-      expect(await t.replanner.replan(operation)).toEqual({ kind: 'transient' });
-      expect(t.bodies[0]!.attempted_plan_keys).toEqual(['k1']);
-      expect(await failPlan(t, 2)).toMatchObject({
-        attempted_plan_keys: ['k1', 'k2'],
-        attempt_count: 2,
-      });
-    },
-  );
+  it('records the plan a failure recovery reports, even when the request does not get through', async () => {
+    const t = setup([{ status: 503 }]);
+    expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'transient' });
+    expect(t.bodies[0]!.attempted_plan_keys).toEqual(['k1']);
+    expect(await failPlan(t, 2)).toMatchObject({
+      attempted_plan_keys: ['k1', 'k2'],
+      attempt_count: 2,
+    });
+  });
 
   it('sends the failed keys with an operation that is no recovery too, without its own plan', async () => {
     const t = await recovered();
@@ -886,32 +881,19 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     expect(e.seek).toHaveBeenCalledWith(15);
   });
 
-  it('keeps the seek for the new load when the replan applied one, and hands it out once, for that load only', async () => {
+  it('keeps the seek for the new load when the replan applied one, and hands it out once', async () => {
     const e = engineOf(5400);
-    const wrong = setup([], { engine: e });
-    wrong.world.plan = timeline(true, 0);
-    wrong.world.adoptReloads = true;
-    const first = slowReplan(wrong, () =>
-      wrong.replanner.replan('quality_change', { quality: '480p' }),
-    );
-    await wrong.replanner.seekTo(40);
-    first.release();
-    await first.done;
+    const t = setup([], { engine: e });
+    t.world.plan = timeline(true, 0);
+    t.world.adoptReloads = true;
+    const slow = slowReplan(t, () => t.replanner.replan('track_change'));
+    await t.replanner.seekTo(40);
+    slow.release();
+    await slow.done;
     // The engine is still the old one: nothing may seek on it.
     expect(e.seek).not.toHaveBeenCalled();
-    expect(wrong.replanner.takeLoadSeek(3)).toBeNull();
-    // A seek bound to another load is gone for good.
-    expect(wrong.replanner.takeLoadSeek(2)).toBeNull();
-
-    const right = setup([], { engine: e });
-    right.world.plan = timeline(true, 0);
-    right.world.adoptReloads = true;
-    const second = slowReplan(right, () => right.replanner.replan('track_change'));
-    await right.replanner.seekTo(40);
-    second.release();
-    await second.done;
-    expect(right.replanner.takeLoadSeek(2)).toBe(40);
-    expect(right.replanner.takeLoadSeek(2)).toBeNull();
+    expect(t.replanner.takeLoadSeek()).toBe(40);
+    expect(t.replanner.takeLoadSeek()).toBeNull();
   });
 
   it('lets a seek after the applied reload update the owed one, a stop or a new wish drop it, and a recovery carry it on', async () => {
@@ -925,7 +907,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     await slow.done;
     await t.replanner.seekTo(50);
     expect(e.seek).not.toHaveBeenCalled();
-    expect(t.replanner.takeLoadSeek(2)).toBe(50);
+    expect(t.replanner.takeLoadSeek()).toBe(50);
 
     const stopped = setup([], { engine: e });
     stopped.world.plan = timeline(true, 0);
@@ -935,7 +917,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     s1.release();
     await s1.done;
     stopped.replanner.dropQueuedSeek();
-    expect(stopped.replanner.takeLoadSeek(2)).toBeNull();
+    expect(stopped.replanner.takeLoadSeek()).toBeNull();
 
     const superseded = setup([], { engine: e });
     superseded.world.plan = timeline(true, 0);
@@ -945,7 +927,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     s2.release();
     await s2.done;
     await superseded.replanner.replan('quality_change', { quality: '480p' });
-    expect(superseded.replanner.takeLoadSeek(3)).toBeNull();
+    expect(superseded.replanner.takeLoadSeek()).toBeNull();
 
     const recovered = setup([], { engine: e });
     recovered.world.plan = timeline(true, 0);
@@ -955,7 +937,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     s3.release();
     await s3.done;
     await recovered.replanner.replan('failure_recovery');
-    expect(recovered.replanner.takeLoadSeek(3)).toBe(40);
+    expect(recovered.replanner.takeLoadSeek()).toBe(40);
   });
 
   it.each([

@@ -231,10 +231,11 @@ export interface RecoveryDeps {
 }
 
 export class Recovery {
-  private reconnecting = false;
+  /** The reconnect that runs, with the load it was started for. */
+  private reconnection: { lostLoad: number } | null = null;
   private restarting = false;
   /** An accepted failure is being handled: its replans and what their answers lead to. */
-  private recovering = false;
+  private recovering: object | null = null;
   private restarts = 0;
   private wake: (() => void) | null = null;
   /** The load whose failure was handled already: one failure is recovered once. */
@@ -252,7 +253,7 @@ export class Recovery {
 
   /** A reconnect or a restart is running. */
   get active(): boolean {
-    return this.reconnecting || this.restarting;
+    return this.reconnection !== null || this.restarting;
   }
 
   /**
@@ -261,7 +262,18 @@ export class Recovery {
    * that may follow it.
    */
   get ownsLoad(): boolean {
-    return this.recovering || this.active;
+    return this.recovering !== null || this.active;
+  }
+
+  /**
+   * The current load has shown its metadata. When a reconnect still runs for the load before it, a
+   * change the viewer asked for between two retries brought this one: the stream is back, and what
+   * happens to it from here on is none of that reconnect's business.
+   */
+  loadShown(): void {
+    if (!this.reconnection || this.reconnection.lostLoad === this.deps.loadId()) return;
+    this.reconnection = null;
+    this.recovering = null;
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -269,7 +281,7 @@ export class Recovery {
     const deps = this.deps;
     // Whatever the error is, the load has an answer now and the watchdog has nothing to add.
     deps.disarmWatchdog();
-    if (deps.isStopped() || this.reconnecting || this.restarting) return;
+    if (deps.isStopped() || this.active) return;
     if (deps.isReplanning()) {
       // The server switches transports before it answers, so the player being replaced can fail
       // first. Only the answer tells whether this load is still wanted (see `replanEnded`).
@@ -280,11 +292,13 @@ export class Recovery {
     // A second report of the same load (an error after the watchdog fired) is not a new failure.
     if (this.failedLoad === deps.loadId()) return;
     this.failedLoad = deps.loadId();
-    this.recovering = true;
+    const run = {};
+    this.recovering = run;
     try {
       await this.recover(failure, classification);
     } finally {
-      this.recovering = false;
+      // A later load's failure may be handled by now (see `loadShown`).
+      if (this.recovering === run) this.recovering = null;
     }
   }
 
@@ -377,7 +391,7 @@ export class Recovery {
    */
   async onFreeze(): Promise<void> {
     const deps = this.deps;
-    if (deps.isStopped() || deps.isReplanning() || this.reconnecting || this.restarting) return;
+    if (deps.isStopped() || deps.isReplanning() || this.active) return;
     if (!deps.ready()) return;
     if (deps.playedSeconds() >= FREEZE_PLAYED_S) {
       deps.markNotPlaying();
@@ -394,13 +408,14 @@ export class Recovery {
    * The route did not fail, the connection did: retry an unchanged track_change at the saved
    * position, 1 s doubling to 15 s, for about two minutes. A session the server no longer knows
    * starts anew at that position. The budget running out is a failure as before. `immediate`
-   * skips the first wait (the failure was not a lost connection).
+   * skips the first wait (the failure was not a lost connection). A load that came by another way
+   * ends it (see `loadShown`).
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
-    const plan = deps.plan();
-    if (this.reconnecting || !plan) return;
-    this.reconnecting = true;
+    if (this.reconnection || !deps.plan()) return;
+    const run = { lostLoad: deps.loadId() };
+    this.reconnection = run;
     const saved = deps.reading()?.position ?? deps.startPosition();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
@@ -416,10 +431,11 @@ export class Recovery {
           delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
         }
         skipWait = false;
-        if (deps.isStopped()) return;
+        if (deps.isStopped() || this.reconnection !== run) return;
         const result = await deps.replan('track_change', {
           position: saved,
-          tracks: plan.selected_tracks,
+          // Read anew: the viewer may have changed the tracks since the last retry.
+          tracks: deps.plan()?.selected_tracks,
           forceReload: true,
           autoplay: play,
           reconnect: true,
@@ -434,6 +450,8 @@ export class Recovery {
           deps.sessionGone(result.pausedTimeout);
           return;
         }
+        // The load that ended this reconnect plays on, unless the server has lost the session.
+        if (this.reconnection !== run && result.kind !== 'gone') return;
         if (result.kind !== 'transient') {
           // Anything but a retryable answer means the session did not survive.
           restart = true;
@@ -445,7 +463,7 @@ export class Recovery {
         }
       }
     } finally {
-      this.reconnecting = false;
+      if (this.reconnection === run) this.reconnection = null;
       if (restart) await this.restartAt(saved);
     }
   }

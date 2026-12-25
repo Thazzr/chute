@@ -233,7 +233,6 @@ describe('replan', () => {
 
   it.each([
     ['failure_recovery', true],
-    ['seek_failure_recovery', true],
     ['seek_reanchor', false],
     ['track_change', false],
     ['quality_change', false],
