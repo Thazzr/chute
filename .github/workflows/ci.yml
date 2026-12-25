@@ -1,13 +1,22 @@
 # The same gate as on the developer's machine (tools/verify.ps1), on every push to main and every pull
 # request, and the release of a version, in one run.
 #
-# How a release happens: raise the version, write the changelog (tools/update-changelog.ps1 -Tag vX.Y.Z),
-# commit both as `chore(release): X.Y.Z`, tag that commit, and push the two together:
-# `git push --atomic origin main vX.Y.Z`. The run for that push finds the tag on the pushed commit,
-# verifies the commit and publishes the GitHub release. Only the last commit of a push counts, so the
-# tagged commit must be the last one. A pushed tag alone starts nothing. A tag that was pushed without
-# its commit's run is published by hand: run this workflow with the tag as input `tag`, and the gate
-# runs for that tag first. (The tag's tree needs this gate, so that works for tags newer than v0.7.0.)
+# How a release happens: raise the version, write the changelog (tools/update-changelog.ps1 -Tag vX.Y.Z)
+# and commit both as `chore(release): X.Y.Z`. Then the version tag, in one of three ways:
+#   - This workflow sets it. The release commit has a line `Release-Summary: <text>` in its body and gets
+#     to main as the last commit of a push or as the second parent of the merge commit there. The run
+#     verifies the pushed commit, sets the annotated tag on it with that text and publishes the release.
+#     A release commit without that line, or for a version that is tagged elsewhere, fails the run. (A
+#     squash merge appends the pull request's number to the subject, which then names no version.)
+#   - It is pushed with the commit: `git push --atomic origin main vX.Y.Z`. The run for that push finds the
+#     tag on the pushed commit, verifies the commit and publishes the release. The tagged commit must be
+#     the last one of the push, and a pushed tag alone starts nothing.
+#   - By hand: run this workflow with the tag as input `tag`. A tag that exists, e.g. one pushed without
+#     its commit's run, is published after the gate ran for it. (The tag's tree needs this gate, so that
+#     works for tags newer than v0.7.0.) A tag that does not exist needs the input `summary` and a run on
+#     main, and is set on that run's commit.
+# A tag this workflow sets is set after the gate, right before the release. If only the release failed
+# after it, run all jobs again, not the failed ones alone: the plan then finds the tag on the commit.
 #
 # The release carries the .ipk the gate built, its SHA-256 and the third-party license notices; the
 # notes are the tag's annotation followed by git-cliff's section for this version. A tag with a SemVer
@@ -17,7 +26,8 @@
 #
 # The token that can write to the repository never meets third-party code: everything that runs npm ci
 # (install scripts), the tests, the build or git-cliff has read-only permissions and no token at all;
-# "publish" only downloads the finished files and calls gh, with no checkout and no npm.
+# "publish" only downloads the finished files and calls gh (which also sets the tag), with no checkout
+# and no npm.
 # No secrets are used or needed beyond that token (live checks skip themselves without .env.local).
 name: CI
 
@@ -29,6 +39,9 @@ on:
     inputs:
       tag:
         description: A version tag to verify and publish (empty = only run the gate)
+        type: string
+      summary:
+        description: The new tag's message in one line, needed only for a tag that does not exist yet
         type: string
 
 permissions:
@@ -49,10 +62,14 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       latest: ${{ steps.release.outputs.latest }}
+      create: ${{ steps.release.outputs.create }}
+      summary: ${{ steps.release.outputs.summary }}
     steps:
+      # The commit and its parents: a merge's second parent may be the release commit.
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       # No npm ci: the two scripts have no dependencies.
@@ -67,10 +84,12 @@ jobs:
         if: github.event_name == 'push' || inputs.tag
         env:
           TAG: ${{ inputs.tag }}
-        run: node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG"
+          SUMMARY: ${{ inputs.summary }}
+        run: node scripts/release-tag.mjs --commit "$GITHUB_SHA" --tag "$TAG" --ref "$GITHUB_REF" --summary="$SUMMARY"
 
+      # A tag that is still to be created goes on this run's commit, which is checked out already.
       - name: Check out the tag
-        if: steps.release.outputs.tag
+        if: steps.release.outputs.tag && steps.release.outputs.create != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ steps.release.outputs.tag }}
@@ -87,7 +106,7 @@ jobs:
     needs: plan
     uses: ./.github/workflows/gate.yml
     with:
-      ref: ${{ needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      ref: ${{ needs.plan.outputs.create == 'true' && github.sha || needs.plan.outputs.tag && format('refs/tags/{0}', needs.plan.outputs.tag) }}
 
   assets:
     name: Release assets
@@ -102,9 +121,19 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.plan.outputs.tag }}
+          ref: ${{ needs.plan.outputs.create == 'true' && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
           fetch-depth: 0
           persist-credentials: false
+
+      # Only in this working copy, for the notes below; "publish" sets the tag on GitHub. The clean-up mode
+      # keeps a summary that starts with "#", which git would drop as a comment.
+      - name: Tag the commit locally
+        if: needs.plan.outputs.create == 'true'
+        env:
+          SUMMARY: ${{ needs.plan.outputs.summary }}
+        run: |
+          git -c user.name='github-actions[bot]' -c user.email='github-actions[bot]@users.noreply.github.com' \
+            tag -a "$TAG" --cleanup=whitespace -m "$SUMMARY"
 
       - name: Set up
         uses: ./.github/actions/setup
@@ -166,6 +195,19 @@ jobs:
         with:
           name: release-assets
           path: release
+
+      # An annotated tag takes two calls: the tag object, then the ref that names it.
+      - name: Set the tag
+        if: needs.plan.outputs.create == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SUMMARY: ${{ needs.plan.outputs.summary }}
+        run: |
+          object=$(gh api --method POST "repos/$GH_REPO/git/tags" --jq .sha \
+            -f tag="$TAG" -f message="$SUMMARY" -f object="$GITHUB_SHA" -f type=commit)
+          gh api --method POST "repos/$GH_REPO/git/refs" --silent -f ref="refs/tags/$TAG" -f sha="$object"
 
       - name: Create the release
         env:
