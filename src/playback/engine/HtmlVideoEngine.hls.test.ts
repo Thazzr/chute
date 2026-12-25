@@ -21,6 +21,8 @@ const mock = vi.hoisted(() => {
     loadSource = vi.fn();
     detachMedia = vi.fn();
     destroy = vi.fn();
+    recoverMediaError = vi.fn();
+    swapAudioCodec = vi.fn();
     constructor(config: unknown) {
       this.config = config;
       FakeHls.instances.push(this);
@@ -49,6 +51,8 @@ const URL = 'https://media.example/api/v2/stream/x/index.m3u8?st=abc';
 class FakeElement extends EventTarget {
   src = '';
   error: { code: number; message: string } | null = null;
+  currentTime = 0;
+  pause = vi.fn();
   load = vi.fn();
   removeAttribute = vi.fn((name: string) => {
     if (name === 'src') this.src = '';
@@ -58,6 +62,13 @@ class FakeElement extends EventTarget {
 function setup() {
   const el = new FakeElement();
   return { el, engine: new HtmlVideoEngine(el as unknown as HTMLVideoElement) };
+}
+
+const mediaFailure = { fatal: true, type: 'mediaError', details: 'bufferAppendError' };
+
+/** Fails one source until its media error is reported: two are recovered from, the third is not. */
+function failForGood(hls: InstanceType<typeof FakeHls>) {
+  for (let i = 0; i < 3; i += 1) hls.fail(mediaFailure);
 }
 
 beforeEach(() => {
@@ -245,10 +256,10 @@ describe('HtmlVideoEngine hls.js errors', () => {
     expect(engine.error?.code).toBe(2);
   });
 
-  it('maps a fatal media error to 3 and any other fatal error to 4', () => {
+  it('maps a media error it cannot recover from to 3 and any other fatal error to 4', () => {
     const media = setup();
     media.engine.setSource(URL, { hls: true });
-    FakeHls.instances[0]!.fail({ fatal: true, type: 'mediaError', details: 'x' });
+    failForGood(FakeHls.instances[0]!);
     expect(media.engine.error?.code).toBe(3);
     const other = setup();
     other.engine.setSource(URL, { hls: true });
@@ -271,7 +282,7 @@ describe('HtmlVideoEngine hls.js errors', () => {
     const seen = vi.fn();
     engine.on('error', seen);
     engine.setSource(URL, { hls: true });
-    FakeHls.instances[0]!.fail({ fatal: true, type: 'mediaError', details: 'x' });
+    failForGood(FakeHls.instances[0]!);
     el.dispatchEvent(new Event('error'));
     expect(seen).toHaveBeenCalledTimes(1);
   });
@@ -288,6 +299,157 @@ describe('HtmlVideoEngine hls.js errors', () => {
   });
 });
 
+describe('HtmlVideoEngine media error recovery', () => {
+  function playing() {
+    const { el, engine } = setup();
+    const seen = vi.fn();
+    engine.on('error', seen);
+    engine.setSource(URL, { hls: true });
+    return { el, engine, seen, hls: FakeHls.instances[0]! };
+  }
+
+  it('rebuilds the MediaSource at the first fatal media error and reports nothing', () => {
+    const { engine, seen, hls } = playing();
+    hls.fail(mediaFailure);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+    expect(hls.swapAudioCodec).not.toHaveBeenCalled();
+    expect(seen).not.toHaveBeenCalled();
+    expect(engine.error).toBeNull();
+  });
+
+  it('swaps the audio codec before the second rebuild and still reports nothing', () => {
+    const { engine, seen, hls } = playing();
+    hls.fail(mediaFailure);
+    hls.fail(mediaFailure);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(2);
+    expect(hls.swapAudioCodec).toHaveBeenCalledTimes(1);
+    const [first, second] = hls.recoverMediaError.mock.invocationCallOrder;
+    const swap = hls.swapAudioCodec.mock.invocationCallOrder[0]!;
+    expect(swap).toBeGreaterThan(first!);
+    expect(swap).toBeLessThan(second!);
+    expect(seen).not.toHaveBeenCalled();
+    expect(engine.error).toBeNull();
+  });
+
+  it('reports the third as code 3, once, and rebuilds no more', () => {
+    const { engine, seen, hls } = playing();
+    for (let i = 0; i < 4; i += 1) hls.fail(mediaFailure);
+    expect(engine.error).toEqual({ code: 3, message: 'hls.js mediaError: bufferAppendError' });
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(2);
+    expect(hls.swapAudioCodec).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts anew for the next source and leaves the replaced instance alone', () => {
+    const { engine, seen, hls: old } = playing();
+    old.fail(mediaFailure);
+    old.fail(mediaFailure);
+    engine.setSource(URL, { hls: true });
+    const next = FakeHls.instances[1]!;
+    next.fail(mediaFailure);
+    expect(next.recoverMediaError).toHaveBeenCalledTimes(1);
+    expect(next.swapAudioCodec).not.toHaveBeenCalled();
+    old.fail(mediaFailure);
+    expect(old.recoverMediaError).toHaveBeenCalledTimes(2);
+    expect(seen).not.toHaveBeenCalled();
+    expect(engine.error).toBeNull();
+  });
+
+  it('does not rebuild a replaced instance that had recoveries left', () => {
+    const { engine, seen, hls: old } = playing();
+    engine.setSource(URL, { hls: true });
+    old.fail(mediaFailure);
+    expect(old.recoverMediaError).not.toHaveBeenCalled();
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('neither rebuilds nor reports after release', () => {
+    const { engine, seen, hls } = playing();
+    engine.release();
+    hls.fail(mediaFailure);
+    hls.fail(mediaFailure);
+    expect(hls.recoverMediaError).not.toHaveBeenCalled();
+    expect(hls.swapAudioCodec).not.toHaveBeenCalled();
+    expect(seen).not.toHaveBeenCalled();
+    expect(engine.error).toBeNull();
+  });
+
+  it('reports a fatal network error between media errors at once, with no rebuild for it', () => {
+    const { engine, seen, hls } = playing();
+    hls.fail(mediaFailure);
+    hls.fail({ fatal: true, type: 'networkError', details: 'fragLoadError' });
+    expect(engine.error?.code).toBe(2);
+    expect(seen).toHaveBeenCalledTimes(1);
+    hls.fail(mediaFailure);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+    expect(hls.swapAudioCodec).not.toHaveBeenCalled();
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps reading the interrupted position until the rebuilt source has data', () => {
+    const { el, engine, hls } = playing();
+    // What hls.js does to the element: a reload puts it at 0.
+    hls.recoverMediaError.mockImplementation(() => (el.currentTime = 0));
+    el.currentTime = 41.5;
+    hls.fail(mediaFailure);
+    expect(engine.currentTime).toBe(41.5);
+    // A second failure before any data must not take the reset element's 0 for the position.
+    hls.fail(mediaFailure);
+    expect(engine.currentTime).toBe(41.5);
+    el.currentTime = 41.3;
+    el.dispatchEvent(new Event('loadeddata'));
+    expect(engine.currentTime).toBe(41.3);
+  });
+
+  it('drops the interrupted position with its source', () => {
+    const { el, engine, hls } = playing();
+    el.currentTime = 41.5;
+    hls.fail(mediaFailure);
+    el.currentTime = 0;
+    engine.setSource(URL, { hls: true });
+    expect(engine.currentTime).toBe(0);
+  });
+
+  it('passes on the metadata of a source once, not again for a rebuilt MediaSource', () => {
+    const { el, engine, hls } = playing();
+    const metadata = vi.fn();
+    engine.on('loadedmetadata', metadata);
+    // A rebuild before the first metadata leaves it to be passed on.
+    hls.fail(mediaFailure);
+    el.dispatchEvent(new Event('loadedmetadata'));
+    expect(metadata).toHaveBeenCalledTimes(1);
+    hls.fail(mediaFailure);
+    el.dispatchEvent(new Event('loadedmetadata'));
+    expect(metadata).toHaveBeenCalledTimes(1);
+    engine.setSource(URL, { hls: true });
+    el.dispatchEvent(new Event('loadedmetadata'));
+    expect(metadata).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a paused playback paused through a rebuild', () => {
+    const { el, hls } = playing();
+    el.dispatchEvent(new Event('pause'));
+    hls.fail(mediaFailure);
+    expect(el.pause).toHaveBeenCalledTimes(1);
+    expect(el.pause.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      hls.recoverMediaError.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('does not pause a playback that runs, resumed, or belongs to the next source', () => {
+    const { el, engine, hls } = playing();
+    hls.fail(mediaFailure);
+    el.dispatchEvent(new Event('pause'));
+    el.dispatchEvent(new Event('play'));
+    hls.fail(mediaFailure);
+    expect(el.pause).not.toHaveBeenCalled();
+    el.dispatchEvent(new Event('pause'));
+    engine.setSource(URL, { hls: true });
+    FakeHls.instances[1]!.fail(mediaFailure);
+    expect(el.pause).not.toHaveBeenCalled();
+  });
+});
+
 describe('stale state after a source change', () => {
   it('clears the error on the next source and reports a new fatal error again', () => {
     const { engine } = setup();
@@ -298,7 +460,7 @@ describe('stale state after a source change', () => {
     expect(engine.error?.code).toBe(2);
     engine.setSource(URL, { hls: true });
     expect(engine.error).toBeNull();
-    FakeHls.instances[1]!.fail({ fatal: true, type: 'mediaError', details: 'y' });
+    failForGood(FakeHls.instances[1]!);
     expect(seen).toHaveBeenCalledTimes(2);
     expect(engine.error?.code).toBe(3);
   });

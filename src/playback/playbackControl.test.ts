@@ -27,7 +27,7 @@ import {
 } from '../test/playbackFixtures';
 import { memoryStorage, testDevice } from '../test/renderFlow';
 import type { StartIntent } from './resume';
-import { MAX_ATTEMPTED_KEYS, PlaybackController } from './session/PlaybackController';
+import { PlaybackController } from './session/PlaybackController';
 import { MAX_RECOVERIES } from './session/replan';
 import { PROGRESS_INTERVAL_MS } from './session/ProgressReporter';
 import { clearInstallationCache } from './session/startSession';
@@ -189,7 +189,8 @@ describe('seekTo', () => {
       operation: 'seek_reanchor',
       position_seconds: 900,
       failed_plan_id: 'plan:1',
-      attempted_plan_keys: ['v3:key-1'],
+      // Nothing failed: the plan that played is not named as a failed one.
+      attempted_plan_keys: [],
       quality_preference: 'auto',
     });
     expect(body).not.toHaveProperty('failure');
@@ -267,14 +268,16 @@ describe('replan', () => {
     expect(calls.replan).toHaveLength(8);
   });
 
-  it('remembers only the last 16 attempted plan keys', async () => {
+  it('remembers only the last 16 failed plan keys', async () => {
     const { controller, calls } = await playing({ serve: { replan: keys(20) } });
-    for (let i = 0; i < 19; i += 1) await controller.replan('track_change');
-    const sent = calls.replan.at(-1)?.body.attempted_plan_keys as string[];
-    expect(sent).toHaveLength(MAX_ATTEMPTED_KEYS);
+    // A chain of recoveries ends after 8; the way back from a quality records without counting.
+    for (let i = 0; i < 19; i += 1) {
+      await controller.replan('quality_change', { quality: 'auto', fallback: true });
+    }
     // The newest keys stay, the oldest fall away.
-    expect(sent.at(-1)).toBe('v3:key-19');
-    expect(sent).not.toContain('v3:key-1');
+    expect(calls.replan.at(-1)?.body.attempted_plan_keys).toEqual(
+      Array.from({ length: 16 }, (_, i) => `v3:key-${i + 4}`),
+    );
   });
 
   it('treats a plan already tried as a loop after a failure, but not after a track or quality change', async () => {

@@ -60,7 +60,6 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
       installationId: 'install-1',
       attemptId: 'attempt-1',
       planAttemptId: 'pa-1',
-      attemptedKeys: ['k1'],
       quality: null,
       startPosition: 30,
       hasPlayed: true,
@@ -172,7 +171,7 @@ describe('Replanner.replan', () => {
       failed_plan_id: 'plan:1',
       plan_attempt_id: 'pa-1',
       plan_attempt_key: 'k1',
-      attempted_plan_keys: ['k1'],
+      attempted_plan_keys: [],
       attempt_count: 1,
       quality_preference: 'auto',
       position_seconds: 100,
@@ -384,7 +383,6 @@ describe('Replanner recovery budget', () => {
     const t = setup();
     for (let i = 1; i <= MAX_RECOVERIES; i += 1) {
       // every answer brings a plan not tried before
-      t.world.state = { ...t.world.state, attemptedKeys: ['k1'] };
       expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
       expect(t.bodies[i - 1]!.attempt_count).toBe(i);
     }
@@ -409,16 +407,15 @@ describe('Replanner recovery budget', () => {
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
   });
 
-  it('starts over after resetRecoveries', async () => {
+  it('starts over after resetFailures', async () => {
     const t = setup();
     for (let i = 0; i < MAX_RECOVERIES; i += 1) {
-      t.world.state = { ...t.world.state, attemptedKeys: [] };
       await t.replanner.replan('failure_recovery');
     }
-    t.replanner.resetRecoveries();
-    t.world.state = { ...t.world.state, attemptedKeys: [] };
+    t.replanner.resetFailures();
+    t.world.plan = planN(50);
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
-    expect(t.bodies.at(-1)!.attempt_count).toBe(1);
+    expect(t.bodies.at(-1)).toMatchObject({ attempt_count: 1, attempted_plan_keys: ['k50'] });
   });
 
   it('calls a recovery plan that was already tried a loop, but not a track change', async () => {
@@ -427,6 +424,95 @@ describe('Replanner recovery budget', () => {
     expect(t.adopt).not.toHaveBeenCalled();
     expect(await t.replanner.replan('track_change')).toEqual({ kind: 'applied' });
     expect(t.adopt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Replanner failed plan keys', () => {
+  /** One plan failed and its recovery was applied: `k1` is on the list, `k2` plays. */
+  async function recovered(answers: Answer[] = []) {
+    const t = setup([playableDecision(planN(2)), ...answers]);
+    await t.replanner.replan('failure_recovery');
+    t.world.plan = planN(2);
+    return t;
+  }
+
+  /** The next failure, of plan `n`: what its recovery sends. */
+  async function failPlan(t: ReturnType<typeof setup>, n: number) {
+    t.world.plan = planN(n);
+    await t.replanner.replan('failure_recovery');
+    return t.bodies.at(-1);
+  }
+
+  it.each(['failure_recovery', 'seek_failure_recovery'] as const)(
+    'records the plan a %s reports, even when the request does not get through',
+    async (operation) => {
+      const t = setup([{ status: 503 }]);
+      expect(await t.replanner.replan(operation)).toEqual({ kind: 'transient' });
+      expect(t.bodies[0]!.attempted_plan_keys).toEqual(['k1']);
+      expect(await failPlan(t, 2)).toMatchObject({
+        attempted_plan_keys: ['k1', 'k2'],
+        attempt_count: 2,
+      });
+    },
+  );
+
+  it('sends the failed keys with an operation that is no recovery too, without its own plan', async () => {
+    const t = await recovered();
+    await t.replanner.replan('track_change');
+    expect(t.bodies[1]!.attempted_plan_keys).toEqual(['k1']);
+  });
+
+  it('names a plan that failed twice once, as the newest', async () => {
+    const t = await recovered();
+    await failPlan(t, 2);
+    expect(await failPlan(t, 1)).toMatchObject({ attempted_plan_keys: ['k2', 'k1'] });
+  });
+
+  it.each([
+    ['quality_change', { quality: '480p' }],
+    ['quality_change', { quality: 'auto', lowering: { estimateKbps: 4000, observedKbps: 3000 } }],
+    ['quality_change', { quality: 'auto', restore: true }],
+    ['track_change', {}],
+    ['seek_reanchor', { position: 900 }],
+    ['output_change', {}],
+  ] as const)('starts a new chain after an applied %s (%o)', async (operation, options) => {
+    const t = await recovered();
+    expect(await t.replanner.replan(operation, options)).toEqual({ kind: 'applied' });
+    expect(await failPlan(t, 9)).toMatchObject({ attempted_plan_keys: ['k9'], attempt_count: 1 });
+  });
+
+  it.each([
+    ['refused', { status: 400 }],
+    ['transient', { status: 503 }],
+    ['terminal', terminalDecision('No.')],
+  ] as const)('goes on with the chain after a %s change', async (kind, answer) => {
+    const t = await recovered([answer]);
+    expect(await t.replanner.replan('quality_change', { quality: '480p' })).toMatchObject({ kind });
+    expect(await failPlan(t, 9)).toMatchObject({
+      attempted_plan_keys: ['k1', 'k9'],
+      attempt_count: 2,
+    });
+  });
+
+  it('goes on with the chain after an applied reconnect, which records nothing', async () => {
+    const t = await recovered();
+    expect(await t.replanner.replan('track_change', { reconnect: true })).toEqual({
+      kind: 'applied',
+    });
+    expect(await failPlan(t, 9)).toMatchObject({
+      attempted_plan_keys: ['k1', 'k9'],
+      attempt_count: 2,
+    });
+  });
+
+  it('records the quality that did not play and goes on with the chain after the way back', async () => {
+    const t = await recovered();
+    await t.replanner.replan('quality_change', { quality: 'auto', fallback: true });
+    expect(t.bodies[1]!.attempted_plan_keys).toEqual(['k1', 'k2']);
+    expect(await failPlan(t, 9)).toMatchObject({
+      attempted_plan_keys: ['k1', 'k2', 'k9'],
+      attempt_count: 2,
+    });
   });
 });
 

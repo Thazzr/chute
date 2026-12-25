@@ -62,9 +62,6 @@ import {
   type SessionState,
 } from './types';
 
-/** The recovery chain remembers this many plan keys (§6). */
-export const MAX_ATTEMPTED_KEYS = 16;
-
 export interface ControllerDeps {
   client: SiloClient;
   baseUrl: string;
@@ -120,7 +117,6 @@ export class PlaybackController {
   private plan: Plan | null = null;
   private planAttemptId = '';
   private mediaUrl = '';
-  private attemptedKeys: string[] = [];
   private capabilities: ClientCapabilities | null = null;
   private context: PlaybackContext | null = null;
   private startPosition = 0;
@@ -212,7 +208,6 @@ export class PlaybackController {
         installationId: this.server.id,
         attemptId: this.attemptId,
         planAttemptId: this.planAttemptId,
-        attemptedKeys: this.attemptedKeys,
         quality: this.quality,
         startPosition: this.startPosition,
         hasPlayed: this.hasPlayed,
@@ -490,10 +485,6 @@ export class PlaybackController {
     this.sessionId = sessionId;
     this.syncControl();
     this.planAttemptId = uuidV4();
-    if (!this.attemptedKeys.includes(plan.plan_attempt_key)) {
-      this.attemptedKeys.push(plan.plan_attempt_key);
-    }
-    this.attemptedKeys = this.attemptedKeys.slice(-MAX_ATTEMPTED_KEYS);
     this.mediaUrl = url;
     this.buffering.adopted(reload);
     if (reload) {
@@ -602,8 +593,7 @@ export class PlaybackController {
     this.closeControl();
     this.sessionId = '';
     this.progress.reset();
-    this.attemptedKeys = [];
-    this.replanner.resetRecoveries();
+    this.replanner.resetFailures();
     this.plan = null;
     this.hasPlayed = false;
   }

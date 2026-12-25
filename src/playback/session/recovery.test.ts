@@ -743,7 +743,13 @@ describe('Recovery reconnect', () => {
     expect(replanCalls(h)).toEqual([
       [
         'track_change',
-        { position: 42, tracks: PLAN.selected_tracks, forceReload: true, autoplay: true },
+        {
+          position: 42,
+          tracks: PLAN.selected_tracks,
+          forceReload: true,
+          autoplay: true,
+          reconnect: true,
+        },
       ],
     ]);
     expect(h.rec.active).toBe(false);
@@ -937,7 +943,13 @@ describe('Recovery return from the background', () => {
     expect(replanCalls(h)).toEqual([
       [
         'track_change',
-        { position: 42, tracks: PLAN.selected_tracks, forceReload: true, autoplay: true },
+        {
+          position: 42,
+          tracks: PLAN.selected_tracks,
+          forceReload: true,
+          autoplay: true,
+          reconnect: true,
+        },
       ],
     ]);
     expect(h.deps.sendPausedProgress).toHaveBeenCalledTimes(1);
@@ -1168,6 +1180,7 @@ describe('Recovery onFreeze', () => {
           tracks: PLAN.selected_tracks,
           forceReload: true,
           autoplay: true,
+          reconnect: true,
         },
       ],
     ]);
