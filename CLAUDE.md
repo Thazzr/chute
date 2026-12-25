@@ -34,6 +34,12 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - parameters a middleware replaces.
 
   A surviving mutant whose code can never matter is a reason to remove that code, not an equivalent to accept. Only a check that TypeScript needs to narrow a type stays, and it is written so that it is visibly that.
+- **Compact and readable; replace before you add** (user decision 2026-12-25). Code stays short and easy to read. A fault is not fixed by default with one more flag, guard or special case beside the code that has it:
+  - first ask whether the code that produced the fault can be rewritten so that the fault cannot happen, and replace it where that is sensible;
+  - a fix that only adds is the choice when the existing code is right and merely lacks the case;
+  - when a second or third fix lands on the same place, that is the sign to rework the place instead of adding to it.
+
+  A package names this in its acceptance criteria, and the review of a diff asks it: could this have replaced something instead?
 - After a completed implementation task, run the relevant verification before answering.
 - Commit completed, verified work with Conventional Commits, in English.
 - `CHANGELOG.md` is **generated** by [git-cliff](https://git-cliff.org) from the commit messages: config `cliff.toml`, helper `tools/update-changelog.ps1`. **Never edit it by hand.**
