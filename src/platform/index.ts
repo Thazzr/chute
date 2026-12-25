@@ -26,7 +26,7 @@ export type {
 } from './types';
 export { chromeMajorFromUserAgent } from './shared/deviceBasics';
 export { isValidYouTubeVideoId } from './shared/youtube';
-export { CANDIDATES } from './shared/mediaProbe';
+export { CANDIDATES, DOLBY_VISION_PROFILES } from './shared/mediaProbe';
 
 let current: Platform | null = null;
 

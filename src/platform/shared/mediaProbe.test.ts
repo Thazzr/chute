@@ -23,6 +23,27 @@ describe('probeMedia', () => {
     expect(rows.find((r) => r.id === 'h264-high-40')).toMatchObject({ canPlayType: '', mse: true });
   });
 
+  it.each(['dvh1.05', 'dvhe.05', 'dvh1.08', 'dvhe.08'])(
+    'probes Dolby Vision levels 01 through 13 for %s and keeps the level 06 ID',
+    (codec) => {
+      const prefix = `video/mp4; codecs="${codec}.`;
+      const media = probeMedia({ canPlayType: () => '' });
+      const rows = media.filter((row) => row.mime.startsWith(prefix));
+      const legacy = rows.find((row) => row.mime === `${prefix}06"`);
+      expect(legacy?.id).toBe(`dv-${codec.replace('.', '-')}`);
+      expect(rows.map((row) => row.mime).sort()).toEqual(
+        Array.from({ length: 13 }, (_, i) => `${prefix}${String(i + 1).padStart(2, '0')}"`),
+      );
+    },
+  );
+
+  it('gives each HEVC Dolby Vision probe a distinct ID and diagnostic label', () => {
+    const media = probeMedia({ canPlayType: () => '' });
+    const rows = media.filter(({ mime }) => /codecs="dvh[1e]\.0[58]\./.test(mime));
+    expect(new Set(rows.map(({ id }) => id)).size).toBe(52);
+    expect(new Set(rows.map(({ label }) => label)).size).toBe(52);
+  });
+
   it('normalizes unexpected canPlayType answers to an empty string', () => {
     const rows = probeMedia({ canPlayType: () => 'no way' });
     expect(rows.every((r) => r.canPlayType === '')).toBe(true);

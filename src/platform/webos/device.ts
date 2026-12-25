@@ -59,19 +59,17 @@ const KEY_DOLBY_VISION = 'tv.model.supportDolbyVisionHDR';
 const KEY_DOLBY_HDR_CONTENTS = 'tv.config.supportDolbyHDRContents';
 const KEY_ATMOS = 'tv.config.supportDolbyTVATMOS';
 
-function flag(value: unknown): boolean {
-  return value === true || value === 'true' || value === 1;
-}
-
-/** One named config key, or null when the call was refused, failed or timed out. */
-async function readConfigKey(key: string): Promise<Record<string, unknown> | null> {
+/** A successful call can still omit the flag or return an unrecognized value. */
+async function readConfigKey(key: string): Promise<boolean | null> {
   try {
     const answer = await lunaCall<{ configs?: Record<string, unknown> }>(
       'luna://com.webos.service.config/getConfigs',
       { configNames: [key] },
     );
-    const configs = answer.configs;
-    return configs && typeof configs === 'object' ? configs : null;
+    const value = answer.configs?.[key];
+    if (value === true || value === 'true' || value === 1) return true;
+    if (value === false || value === 'false' || value === 0) return false;
+    return null;
   } catch {
     return null;
   }
@@ -81,9 +79,8 @@ async function readConfigKey(key: string): Promise<Record<string, unknown> | nul
  * Reads the HDR and Atmos flags the device profile needs. Only these named keys are queried: the
  * wildcard dump of getConfigs also contains the TV's serial number. Each key is its own call
  * because newer firmware refuses a whole call as soon as one of its keys is restricted (measured
- * 2026-11-17: tv.model.supportDolbyVisionHDR answers "Access denied", -6). A refused, failed or
- * timed-out key reads as false and does not affect the others. Dolby Vision counts when either
- * of its two keys says so. `known` rests on the supportHDR call: the display evidence needs it.
+ * 2026-11-17: tv.model.supportDolbyVisionHDR answers "Access denied", -6). Dolby Vision counts
+ * when either of its two keys says so. An unreadable supportHDR leaves the display query in charge.
  */
 export async function readHdrConfig(): Promise<HdrConfig> {
   const [hdr, dolbyVision, dolbyHdrContents, atmos] = await Promise.all([
@@ -94,10 +91,9 @@ export async function readHdrConfig(): Promise<HdrConfig> {
   ]);
   return {
     known: hdr !== null,
-    hdr: flag(hdr?.[KEY_HDR]),
-    dolbyVision:
-      flag(dolbyVision?.[KEY_DOLBY_VISION]) || flag(dolbyHdrContents?.[KEY_DOLBY_HDR_CONTENTS]),
-    atmos: flag(atmos?.[KEY_ATMOS]),
+    hdr: hdr === true,
+    dolbyVision: dolbyVision === true || dolbyHdrContents === true,
+    atmos: atmos === true,
   };
 }
 
