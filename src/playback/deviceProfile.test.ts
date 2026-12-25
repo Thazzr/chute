@@ -787,16 +787,43 @@ describe('the playback context, exact', () => {
 
   const ac3 = 'audio/mp4; codecs="ac-3"';
   const eac3 = 'audio/mp4; codecs="ec-3"';
-  const sharedAc3 = 'video/mp4; codecs="ac-3,avc1.42E01E"';
-  const sharedEac3 = 'video/mp4; codecs="ec-3,avc1.42E01E"';
+  const paired = [
+    'video/mp4; codecs="ac-3,avc1.42E01E"',
+    'video/mp4; codecs="ec-3,avc1.42E01E"',
+    'video/mp4; codecs="ac-3,hvc1.2.4.L153.B0"',
+    'video/mp4; codecs="ec-3,hvc1.2.4.L153.B0"',
+  ];
+
+  it('keeps paired diagnostics alone out of codec claims for direct playback and native HLS', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType(mime) {
+        if (mime === 'application/vnd.apple.mpegurl') return 'maybe';
+        return paired.includes(mime) ? 'probably' : '';
+      },
+      isTypeSupported: (mime) => paired.includes(mime),
+    });
+    const probe = tvProbe({ media });
+    expect(buildClientCapabilities(probe)).toMatchObject({ codecs_audio: [], codecs_video: [] });
+    const { original_http, hls } = buildPlaybackContext(probe).deliveries;
+    for (const delivery of [original_http, hls]) {
+      expect(delivery).toMatchObject({ enabled: true, audio_decode_codecs: [], video_codecs: [] });
+    }
+  });
+
+  it('offers both Dolby codecs through hls.js on standalone MSE support alone', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: () => '',
+      isTypeSupported: (mime) => mime === ac3 || mime === eac3,
+    });
+    const { hls } = buildPlaybackContext(tvProbe({ media, hlsJs: true })).deliveries;
+    expect(hls?.audio_decode_codecs).toEqual(['ac3', 'eac3']);
+  });
 
   it.each([
-    ['LG C1: standalone Dolby audio only', [ac3, eac3], ['aac', 'mp3']],
-    ['only AC-3 with video', [ac3, eac3, sharedAc3], ['aac', 'mp3', 'ac3']],
-    ['only E-AC-3 with video', [ac3, eac3, sharedEac3], ['aac', 'mp3', 'eac3']],
-    ['only AC-3 standalone', [ac3, sharedAc3, sharedEac3], ['aac', 'mp3', 'ac3']],
-    ['only E-AC-3 standalone', [eac3, sharedAc3, sharedEac3], ['aac', 'mp3', 'eac3']],
-  ])('requires standalone and shared MSE for hls.js Dolby audio (%s)', (_, dolby, expected) => {
+    ['all pairs rejected', [ac3, eac3], ['aac', 'mp3', 'ac3', 'eac3']],
+    ['only AC-3 standalone', [ac3, ...paired], ['aac', 'mp3', 'ac3']],
+    ['only E-AC-3 standalone', [eac3, ...paired], ['aac', 'mp3', 'eac3']],
+  ])('uses standalone MSE for hls.js Dolby audio (%s)', (_, dolby, expected) => {
     const supported = new Set([
       'audio/mpeg',
       'audio/mp4; codecs="mp4a.40.2"',
@@ -806,7 +833,8 @@ describe('the playback context, exact', () => {
       ...dolby,
     ]);
     const media = getPlatform().probeMedia({
-      canPlayType: (mime) => tvRows.find((row) => row.mime === mime)?.canPlayType ?? '',
+      canPlayType: (mime) =>
+        paired.includes(mime) ? '' : (tvRows.find((row) => row.mime === mime)?.canPlayType ?? ''),
       isTypeSupported: (mime) => supported.has(mime),
     });
     const { deliveries, output } = buildPlaybackContext(tvProbe({ media, hlsJs: true }));

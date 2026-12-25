@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
+import { getPlatform } from '../platform';
 import { makeReport } from '../test/probeFixture';
 import { ProbeScreen } from './ProbeScreen';
 import type { ProbeReport } from './runProbe';
@@ -67,6 +68,31 @@ describe('ProbeScreen sections', () => {
     expect(hevc).not.toHaveTextContent('MSE');
     expect(grid.querySelector('[data-media="dv-dvh1-05"]')).toBeInTheDocument();
     expect(grid.querySelector('[data-media="truehd"]')).toBeInTheDocument();
+  });
+
+  it('shows separate native and MSE answers for each Dolby audio and video pair', async () => {
+    const native = new Map([
+      ['video/mp4; codecs="ac-3,avc1.42E01E"', 'probably'],
+      ['video/mp4; codecs="ec-3,avc1.42E01E"', 'maybe'],
+      ['video/mp4; codecs="ac-3,hvc1.2.4.L153.B0"', 'probably'],
+      ['video/mp4; codecs="ec-3,hvc1.2.4.L153.B0"', 'maybe'],
+    ]);
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => native.get(mime) ?? '',
+      isTypeSupported: (mime) =>
+        mime === 'video/mp4; codecs="ac-3,avc1.42E01E"' ||
+        mime === 'video/mp4; codecs="ec-3,hvc1.2.4.L153.B0"',
+    });
+    renderScreen(() => Promise.resolve(makeReport({ media })));
+    const grid = within(await screen.findByTestId('media-grid'));
+    for (const name of [
+      'AC-3 + AVC probably MSE',
+      'E-AC-3 + AVC maybe –',
+      'AC-3 + HEVC probably –',
+      'E-AC-3 + HEVC maybe MSE',
+    ]) {
+      expect(grid.getByRole('row', { name })).toBeVisible();
+    }
   });
 
   it('shows the raw getConfigs dump as preformatted text', async () => {

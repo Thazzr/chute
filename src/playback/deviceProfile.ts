@@ -267,13 +267,11 @@ export function buildPlaybackContext(probe: ProfileProbe): PlaybackContext {
       hevc: startsWith(probe, 'hevc-'),
       aac: ['aac-lc', 'he-aac'],
       mp3: ['mp3'],
+      ac3: ['ac3'],
+      eac3: ['eac3'],
     };
     hlsVideo = hlsVideo.filter((c) => mseOk(probe, ...(mseIds[c] ?? [])));
-    hlsAudio = hlsAudio.filter((c) => {
-      // MSE can accept Dolby audio alone but reject it in a shared buffer with video.
-      if (c === 'ac3' || c === 'eac3') return mseOk(probe, c) && mseOk(probe, `${c}-avc`);
-      return mseOk(probe, ...(mseIds[c] ?? []));
-    });
+    hlsAudio = hlsAudio.filter((c) => mseOk(probe, ...(mseIds[c] ?? [])));
   }
 
   const output: S['OutputContextV3'] = { hdr_details: hdr, sink_type: 'hdmi' };

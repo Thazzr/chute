@@ -79,6 +79,8 @@ export const CANDIDATES: readonly Candidate[] = [
   audio('eac3', 'E-AC-3', 'mp4', 'ec-3'),
   mp4('ac3-avc', 'AC-3 + AVC', 'ac-3,avc1.42E01E'),
   mp4('eac3-avc', 'E-AC-3 + AVC', 'ec-3,avc1.42E01E'),
+  mp4('ac3-hevc', 'AC-3 + HEVC', 'ac-3,hvc1.2.4.L153.B0'),
+  mp4('eac3-hevc', 'E-AC-3 + HEVC', 'ec-3,hvc1.2.4.L153.B0'),
   audio('opus-mp4', 'Opus (MP4)', 'mp4', 'opus'),
   audio('opus-webm', 'Opus (WebM)', 'webm', 'opus'),
   audio('flac', 'FLAC', 'mp4', 'flac'),
