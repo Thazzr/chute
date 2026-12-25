@@ -53,6 +53,8 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     capabilities: capabilities as ClientCapabilities | null,
     context: context as PlaybackContext | null,
     origin: 0,
+    /** The current load has shown its metadata; a new load has not. */
+    metadataShown: true,
     cap: null as number | null,
     reading: { position: 100, paused: false } as PlayerReading | null,
     state: {
@@ -77,6 +79,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
   // Adopting a plan loads it: the load id moves unless the test says the stream stayed.
   const adopt = vi.fn<(plan: Plan, session: string, options: AdoptOptions) => void>(() => {
     world.state = { ...world.state, loadId: world.state.loadId + (world.adoptReloads ? 1 : 0) };
+    if (world.adoptReloads) world.metadataShown = false;
   });
   const replanner = new Replanner({
     client: { POST: post } as unknown as SiloClient,
@@ -96,6 +99,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     adopt,
     engine: () => (overrides.engine === undefined ? null : overrides.engine),
     origin: () => world.origin,
+    metadataShown: () => world.metadataShown,
     recoveryActive: () => world.recoveryActive,
     fail: calls.fail,
     sessionGone: calls.sessionGone,

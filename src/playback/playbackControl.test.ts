@@ -103,6 +103,7 @@ async function playing(options: Parameters<typeof make>[0] = {}) {
   const ctx = make(options);
   await ctx.controller.begin();
   ctx.controller.attachEngine(ctx.engine);
+  ctx.controller.onLoadedMetadata();
   ctx.engine.paused = false;
   ctx.controller.onPlaying();
   return ctx;
@@ -199,6 +200,7 @@ describe('seekTo', () => {
     expect(state.plan.plan_id).toBe('plan:2');
     // A new stream URL and timeline: the video loads again, and the offset applies to readings.
     expect(state.loadId).toBe(before + 1);
+    controller.attachEngine(engine);
     engine.currentTime = 20;
     controller.onPlaying();
     expect(controller.reading()?.position).toBe(920);
@@ -455,6 +457,7 @@ describe('progress answers', () => {
         return HttpResponse.json({ outcome: 'applied' });
       }),
     );
+    controller.attachEngine(engine);
     controller.onPlaying();
     engine.currentTime = 90;
     controller.onPause();
@@ -473,6 +476,7 @@ describe('progress answers', () => {
       controller.onPause();
       await until(() => calls.start.length === round + 2 && states.at(-1)?.kind === 'ready');
       engine.currentTime += 1;
+      controller.attachEngine(engine);
     }
     controller.onPlaying();
     controller.onPause();
@@ -734,6 +738,7 @@ describe('position before the first frame', () => {
       await ctx.controller.seekTo(900);
       // The new load has not played yet and the element is back at its own 0.
       ctx.engine.currentTime = 0;
+      ctx.controller.attachEngine(ctx.engine);
       return ctx;
     }
 
@@ -1158,6 +1163,146 @@ describe('a seek during a replan that starts a new load', () => {
   });
 });
 
+describe('between a new load and its element', () => {
+  const planOn = (n: number) =>
+    playbackPlan({
+      plan_id: `plan:${n}`,
+      plan_attempt_key: `v3:key-${n}`,
+      stream: { ...playbackPlan().stream, url: `/api/v2/stream/${SESSION_ID}?st=load-${n}` },
+      timeline: timeline({ player_start_seconds: 120 }),
+    });
+
+  /** Playing at 77 s, then a quality change is applied: load 2 waits for its element. */
+  async function replaced() {
+    const ctx = await playing({
+      serve: { replan: [playableDecision(planOn(2)), playableDecision(planOn(3))] },
+    });
+    ctx.engine.currentTime = 77;
+    expect(await ctx.controller.qualityChange('720p')).toEqual({ kind: 'applied' });
+    expect(ctx.ready().loadId).toBe(2);
+    const mount = () => {
+      const next = new FakeEngine();
+      ctx.controller.attachEngine(null);
+      ctx.controller.attachEngine(next);
+      return next;
+    };
+    return { ...ctx, mount };
+  }
+
+  const FAILURE = { code: 4, message: 'unsupported' };
+
+  it("leaves the new load its seek when the old element's metadata comes late", async () => {
+    const { controller, engine, mount } = await replaced();
+    await controller.seekTo(300);
+    controller.onLoadedMetadata();
+    expect(engine.seeks).toEqual([]);
+    const next = mount();
+    next.currentTime = 5;
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([305]);
+    expect(engine.seeks).toEqual([]);
+  });
+
+  it('keeps the way back to the previous quality when the old element still reports playing', async () => {
+    const { controller, calls, ready, mount } = await replaced();
+    controller.onPlaying();
+    mount();
+    await controller.onMediaError(FAILURE);
+    expect(calls.replan.map((c) => c.body.operation)).toEqual(['quality_change', 'quality_change']);
+    expect(calls.replan[1]?.body).toMatchObject({
+      quality_preference: 'auto',
+      position_seconds: 77,
+    });
+    expect(ready().qualityFallbacks).toBe(1);
+  });
+
+  it('does not take a late pause of the old element for a pause of the new load', async () => {
+    const { controller, calls, ready, mount } = await replaced();
+    controller.onPause();
+    mount();
+    // The next plan says what the viewer wants: the new load plays on.
+    await controller.trackChange({}, 'audio');
+    expect(ready().autoplay).toBe(true);
+    expect(calls.progress).toEqual([]);
+  });
+
+  it('does not count a late error of the old element as a failure of the new load', async () => {
+    const { controller, calls, ready, mount } = await replaced();
+    await controller.onMediaError(FAILURE);
+    expect(calls.replan).toHaveLength(1);
+    expect(ready().loadId).toBe(2);
+    // The new load's own failure still counts.
+    mount();
+    await controller.onMediaError(FAILURE);
+    expect(calls.replan).toHaveLength(2);
+  });
+
+  it('does not end the session when the old element reports its end', async () => {
+    const { controller, calls, onEnded, mount } = await replaced();
+    controller.onEnded();
+    expect(onEnded).not.toHaveBeenCalled();
+    const next = mount();
+    controller.onLoadedMetadata();
+    expect(next.released).toBe(false);
+    controller.onEnded();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    await until(() => calls.stop.length === 1);
+  });
+
+  it('still listens to the element after a replan that stays on its stream', async () => {
+    const { controller, calls } = await playing();
+    await controller.trackChange({}, 'audio');
+    controller.onPause();
+    await until(() => calls.progress.length === 1);
+    expect(calls.progress[0]?.body).toMatchObject({ is_paused: true });
+  });
+});
+
+describe('a seek on a load that has not shown its metadata', () => {
+  it('waits for the metadata, then replaces the start seek from the right origin', async () => {
+    const { controller, engine, calls } = make({
+      serve: {
+        start: [
+          playableDecision(
+            playbackPlan({
+              timeline: timeline({ player_start_seconds: 120, timeline_offset_seconds: 60 }),
+            }),
+          ),
+        ],
+      },
+    });
+    await controller.begin();
+    controller.attachEngine(engine);
+    // Before the metadata a seek would become the element's start position, and be taken for the
+    // container's first timestamp.
+    await controller.seekTo(200);
+    await controller.seekTo(300);
+    expect(engine.seeks).toEqual([]);
+    engine.currentTime = 7;
+    controller.onLoadedMetadata();
+    expect(engine.seeks).toEqual([247]);
+    // From here on the player seeks at once, also before it plays.
+    await controller.seekTo(100);
+    expect(engine.seeks).toEqual([247, 47]);
+    expect(calls.replan).toEqual([]);
+  });
+
+  it('waits again on the next load', async () => {
+    const { controller, engine, ready } = await playing();
+    controller.onLoadedMetadata();
+    await controller.replan('track_change', { forceReload: true });
+    expect(ready().loadId).toBe(2);
+    const next = new FakeEngine();
+    controller.attachEngine(null);
+    controller.attachEngine(next);
+    await controller.seekTo(300);
+    expect(next.seeks).toEqual([]);
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([300]);
+    expect(engine.seeks).toEqual([]);
+  });
+});
+
 describe('a seek that waits for a replan, then the session starts over or stops', () => {
   /** The replan answer waits for `release()`; it answers applied (same stream) or refused. */
   function gated(kind: 'applied' | 'refused') {
@@ -1296,6 +1441,7 @@ describe('frozen playback', () => {
     expect(log.replan.map((c) => c.body.operation)).toEqual(['track_change']);
     // The reload loads and plays for 3 s, then freezes again.
     engine.currentTime = 0;
+    controller.attachEngine(engine);
     controller.onLoadedMetadata();
     controller.onPlaying();
     for (let i = 0; i < 4; i++) {

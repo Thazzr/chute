@@ -81,6 +81,7 @@ async function playing(options: { engine?: boolean; serve?: Parameters<typeof se
   await ctx.controller.begin();
   if (options.engine !== false) {
     ctx.controller.attachEngine(ctx.engine);
+    ctx.controller.onLoadedMetadata();
     ctx.engine.paused = false;
     ctx.controller.onPlaying();
   }

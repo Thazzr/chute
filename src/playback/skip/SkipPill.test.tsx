@@ -110,6 +110,7 @@ async function mount(options: Options = {}) {
   const video = view.container.querySelector('video')!;
   const state = fakeVideo(video);
   state.duration = 5400;
+  fireEvent.loadedMetadata(video);
   fireEvent.playing(video);
   await screen.findByLabelText('15 seconds back');
   vi.useFakeTimers({
@@ -498,6 +499,7 @@ describe('while the profile settings are unknown', () => {
     const video = view.container.querySelector('video')!;
     const state = fakeVideo(video);
     state.duration = 5400;
+    fireEvent.loadedMetadata(video);
     fireEvent.playing(video);
     state.currentTime = 20;
     fireEvent.timeUpdate(video);

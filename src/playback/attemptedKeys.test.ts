@@ -121,6 +121,7 @@ function setup(answers: Answer[] = []) {
   /** The current load shows its first frame in an element of its own. */
   const play = (position = 77) => {
     const engine = mount();
+    controller.onLoadedMetadata();
     engine.currentTime = position;
     engine.paused = false;
     controller.onPlaying();

@@ -89,7 +89,10 @@ export function useDeviceLogin(onSignedIn: () => void) {
     if (Number.isNaN(deadline)) deadline = Date.now() + (expiresIn ?? 900) * 1000;
 
     const schedule = (seconds: number) => {
-      timer = setTimeout(() => void tick(), Math.max(1, seconds) * 1000);
+      // Never past the code's life: the server may name a wait of hours, and one above 2^31 ms
+      // would make the timer fire at once. The extra millisecond puts the tick past the deadline.
+      const untilExpired = deadline - Date.now() + 1;
+      timer = setTimeout(() => void tick(), Math.max(1000, Math.min(seconds * 1000, untilExpired)));
     };
 
     const tick = async () => {

@@ -1,9 +1,9 @@
-import { cleanup, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../api/session';
 import { BASE_URL, account } from '../test/apiFixtures';
-import { installFakeMedia } from '../test/fakeVideo';
+import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
   ACCESS_TOKEN,
   allStopped,
@@ -15,6 +15,7 @@ import { memoryStorage, renderWithSilo } from '../test/renderFlow';
 import { serveSettings } from '../test/settingsFixtures';
 import { HtmlVideoEngine } from './engine/HtmlVideoEngine';
 import { PlayerScreen } from './PlayerScreen';
+import { PlaybackController } from './session/PlaybackController';
 import { clearInstallationCache } from './session/startSession';
 
 const server = setupServer();
@@ -109,5 +110,71 @@ describe('PlayerScreen tells the engine whether the source is HLS', () => {
         url: '/api/v2/stream/x/playlist?st=1',
       }),
     ).toMatchObject({ hls: true });
+  });
+});
+
+describe('PlayerScreen sets the source once per load', () => {
+  const PLAY = 415;
+  const PAUSE = 19;
+  const press = (keyCode: number) => {
+    fireEvent.keyDown(window, { keyCode });
+    fireEvent.keyUp(window, { keyCode });
+  };
+
+  /** Playing, with the controller at hand: its replans are what the screen has to live with. */
+  async function playingScreen() {
+    const attach = vi.spyOn(PlaybackController.prototype, 'attachEngine');
+    await sourceFor({});
+    const setSource = vi.mocked(HtmlVideoEngine.prototype.setSource);
+    const controller = attach.mock.contexts[0] as PlaybackController;
+    const video = () => screen.getByTestId('player').querySelector('video')!;
+    const plays = () => {
+      fakeVideo(video()).paused = false;
+      fireEvent.playing(video());
+    };
+    const replan = (forceReload: boolean) =>
+      act(async () => {
+        expect(await controller.replan('track_change', { forceReload })).toEqual({
+          kind: 'applied',
+        });
+      });
+    plays();
+    return { setSource, video, plays, replan };
+  }
+
+  it('keeps the source when a replan stays on the stream while the viewer has paused', async () => {
+    const { setSource, video, replan } = await playingScreen();
+    expect(video().autoplay).toBe(true);
+    press(PAUSE);
+    await replan(false);
+    // The plan arrived: the screen knows that a load from now on starts paused.
+    expect(video().autoplay).toBe(false);
+    expect(setSource).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the source when a load that started paused plays and a replan stays on the stream', async () => {
+    const { setSource, video, plays, replan } = await playingScreen();
+    press(PAUSE);
+    await replan(true);
+    expect(video().autoplay).toBe(false);
+    expect(setSource).toHaveBeenCalledTimes(2);
+    press(PLAY);
+    plays();
+    await replan(false);
+    expect(video().autoplay).toBe(true);
+    expect(setSource).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the decoded frame as shown when the viewer paused a load before it had one', async () => {
+    const { video, replan } = await playingScreen();
+    await replan(true);
+    expect(video().autoplay).toBe(true);
+    fakeVideo(video()).paused = false;
+    press(PAUSE);
+    await replan(false);
+    expect(video().autoplay).toBe(false);
+    expect(screen.getByTestId('player-cue')).toBeInTheDocument();
+    fireEvent.loadedData(video());
+    await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
   });
 });

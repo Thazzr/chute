@@ -648,6 +648,13 @@ function PlayingView({
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
   useBackHandler(controls.back);
 
+  // A plan on the same stream may bring another `autoplay`: the effect below must not run again for
+  // it, because that would load the source anew.
+  const autoplayRef = useRef(autoplay);
+  useLayoutEffect(() => {
+    autoplayRef.current = autoplay;
+  }, [autoplay]);
+
   // Subscribed before the source is set, so no early event is missed.
   const hls = isHlsStream(plan.stream);
   useLayoutEffect(() => {
@@ -684,7 +691,7 @@ function PlayingView({
         // From here the controller's reading is the attempt's start, so the time and the scrubber
         // show where this load begins instead of 0:00 until playback resumes.
         setPosition(reading()?.position ?? 0);
-        if (autoplay) return;
+        if (autoplayRef.current) return;
         setShowing(true);
         setFramed(true);
         onStarted();
@@ -740,7 +747,6 @@ function PlayingView({
     hls,
     baseUrl,
     session,
-    autoplay,
     reading,
     onStarted,
     onLoadedMetadata,

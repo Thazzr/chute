@@ -82,6 +82,8 @@ export interface ReplanDeps {
   /** For seeking: the player and the container's own first timestamp. */
   engine(): PlayerEngine | null;
   origin(): number;
+  /** The current load has shown its metadata: its engine can seek and its origin is known. */
+  metadataShown(): boolean;
   /** A reconnect or a restart is running: a seek is dropped then. */
   recoveryActive(): boolean;
   /** What a replan the viewer asked for leaves to do. */
@@ -108,7 +110,7 @@ export class Replanner {
   private fallbacks = 0;
   /** The newest seek asked for while a replan ran: one slot, applied when the replan settles. */
   private queuedSeek: number | null = null;
-  /** The load an applied replan started that is still to show its metadata, with the seek it owes. */
+  /** The load that is still to show its metadata, with the seek it owes. */
   private loadSeek: { loadId: number; seconds: number } | null = null;
   /** The load id the running replan's adopt started; null when the stream played on. */
   private reloadedTo: number | null = null;
@@ -174,14 +176,15 @@ export class Replanner {
     const engine = this.deps.engine();
     if (!plan || !engine || this.deps.isStopped()) return;
     if (this.deps.recoveryActive()) return;
-    if (this.loadSeek) {
-      // The new load has not shown its metadata: the old engine is no place for this seek.
-      this.loadSeek.seconds = sourceSeconds;
-      return;
-    }
     if (this.replanning) {
       // The running replan decides the stream this seek belongs to; the newest one waits for it.
       this.queuedSeek = sourceSeconds;
+      return;
+    }
+    if (!this.deps.metadataShown()) {
+      // The engine is still the old load's, or it would take the seek for its start position and
+      // report that as the container's first timestamp. The newest seek waits for the metadata.
+      this.loadSeek = { loadId: this.deps.state().loadId, seconds: sourceSeconds };
       return;
     }
     const origin = this.deps.origin();
@@ -393,9 +396,9 @@ export class Replanner {
         // The viewer's pick is the preference from the plan on, so the state that comes with
         // the new plan already carries it.
         const previous = now.quality ?? 'auto';
-        const qualityPick = operation === 'quality_change' && options.quality !== undefined;
-        if (qualityPick) this.deps.setQuality(options.quality ?? previous);
-        if (qualityPick && options.fallback) {
+        const picked = operation === 'quality_change' ? options.quality : undefined;
+        if (picked !== undefined) this.deps.setQuality(picked);
+        if (picked !== undefined && options.fallback) {
           this.fallbacks += 1;
           // The stepped-down plan did not play: what it was lowered with is no longer wanted.
           this.deps.onQualityFallback?.();
@@ -411,7 +414,7 @@ export class Replanner {
         const loadAfter = this.deps.state().loadId;
         this.reloadedTo = loadAfter !== loadBefore ? loadAfter : null;
         this.qualityLoad =
-          qualityPick && !options.fallback && loadAfter !== loadBefore
+          picked !== undefined && !options.fallback && loadAfter !== loadBefore
             ? { loadId: loadAfter, previous }
             : null;
         // Nothing failed here: routes that failed before are worth trying again from now on.

@@ -36,28 +36,34 @@ async function obtainKey(deps: SealedStoreDeps): Promise<CryptoKey> {
   return key;
 }
 
-/** The entries of the stored record; anything that does not read back cleanly means "empty". */
-async function readRecord(deps: SealedStoreDeps, key: CryptoKey): Promise<Map<string, string>> {
+/** A record known to be readable, as stored, and its entries. */
+interface LandedRecord {
+  raw: string;
+  entries: Record<string, string>;
+}
+
+/** The stored record; null when there is none or it does not read back cleanly. */
+async function readRecord(deps: SealedStoreDeps, key: CryptoKey): Promise<LandedRecord | null> {
   try {
     const raw = deps.backing.get(SEALED_RECORD_KEY);
     // Narrows for JSON.parse; a fresh install has no record.
-    if (raw === null) return new Map();
+    if (raw === null) return null;
     // The shape is claimed, not checked: a wrong one fails below and reads as empty.
     const record = JSON.parse(raw) as { v?: unknown; iv: string; data: string };
-    if (record.v !== 1) return new Map();
+    if (record.v !== 1) return null;
     const plain = await deps.subtle.decrypt(
       { name: 'AES-GCM', iv: fromBase64(record.iv) as BufferSource },
       key,
       fromBase64(record.data) as BufferSource,
     );
     const parsed = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
-    const entries = new Map<string, string>();
+    const entries: Record<string, string> = {};
     for (const [name, value] of Object.entries(parsed)) {
-      if (typeof value === 'string') entries.set(name, value);
+      if (typeof value === 'string') entries[name] = value;
     }
-    return entries;
+    return { raw, entries };
   } catch {
-    return new Map();
+    return null;
   }
 }
 
@@ -71,10 +77,24 @@ async function readRecord(deps: SealedStoreDeps, key: CryptoKey): Promise<Map<st
  */
 export async function openSealedStore(deps: SealedStoreDeps): Promise<KeyValueStore> {
   const key = await obtainKey(deps);
-  const entries = await readRecord(deps, key);
+  let landed = await readRecord(deps, key);
+  const entries = new Map(Object.entries(landed?.entries ?? {}));
   // Keys whose plain copy in `backing` waits for the next landed write to be deleted.
   const plainCopies = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
+
+  /**
+   * Whether the backing still holds the last good record and that record may outlive a failed
+   * write. One that holds an entry removed since may not: it would undo a sign-out at the next
+   * launch.
+   */
+  function previousRecordStands(): boolean {
+    return (
+      landed !== null &&
+      deps.backing.get(SEALED_RECORD_KEY) === landed.raw &&
+      Object.keys(landed.entries).every((name) => entries.has(name))
+    );
+  }
 
   async function write(): Promise<void> {
     const snapshot = Object.fromEntries(entries);
@@ -94,13 +114,15 @@ export async function openSealedStore(deps: SealedStoreDeps): Promise<KeyValueSt
       deps.backing.set(SEALED_RECORD_KEY, record);
       // A write counts only when it reads back: a full or blocked storage drops it silently.
       if (deps.backing.get(SEALED_RECORD_KEY) !== record) throw new Error('write did not land');
+      landed = { raw: record, entries: snapshot };
       for (const name of covered) {
         deps.backing.remove(name);
         plainCopies.delete(name);
       }
     } catch {
-      // No stale record may outlive a failed write; the plain copies stay as the only copy.
-      deps.backing.remove(SEALED_RECORD_KEY);
+      // The change lives on in memory, and the next write tries again. Until then the previous
+      // record is the only copy of the other entries, so it goes only when it cannot be trusted.
+      if (!previousRecordStands()) deps.backing.remove(SEALED_RECORD_KEY);
     }
   }
 
