@@ -12,6 +12,7 @@ generated automatically from the commit messages with [git-cliff](https://git-cl
 ### Changed
 
 - **roadmap**: What issue #1 fixed, what is unknown and what is still to build
+- **ci**: The CI run sets a release's version tag itself
 
 ### Fixed
 
