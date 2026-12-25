@@ -111,9 +111,8 @@ export class FirstFrameWatchdog {
 
 export interface FreezeDeps {
   isReplanning(): boolean;
-  loadId(): number;
-  /** The load showed a frame: before that the first-frame watchdog owns it. */
-  hasPlayed(): boolean;
+  /** The current load. */
+  load(): Load;
   engine(): Pick<PlayerEngine, 'currentTime' | 'paused' | 'ended' | 'waiting'> | null;
   /** The position stood although the player should be advancing. */
   onFreeze(): void;
@@ -126,19 +125,11 @@ export interface FreezeDeps {
  */
 export class FreezeWatchdog {
   private timer: ReturnType<typeof setInterval> | undefined;
-  private load = -1;
-  private fired = false;
   /** The position at the last check; null until a check has seen the current stretch of play. */
   private last: number | null = null;
   private stoodMs = 0;
-  private played = 0;
 
   constructor(private readonly deps: FreezeDeps) {}
-
-  /** Seconds of media this load advanced by itself; a seek is no advance. */
-  get playedSeconds(): number {
-    return this.played;
-  }
 
   /** A new engine is attached: checks every second from now. */
   start(): void {
@@ -159,13 +150,7 @@ export class FreezeWatchdog {
 
   private readonly check = (): void => {
     const deps = this.deps;
-    const loadId = deps.loadId();
-    if (loadId !== this.load) {
-      this.load = loadId;
-      this.fired = false;
-      this.played = 0;
-      this.reset();
-    }
+    const load = deps.load();
     const engine = deps.engine();
     if (
       !engine ||
@@ -176,7 +161,8 @@ export class FreezeWatchdog {
       // A freeze counted during a replan would be dropped by the recovery and burn the load's one
       // firing; the replan may end without a new load.
       deps.isReplanning() ||
-      !deps.hasPlayed() ||
+      // Before its first frame the first-frame watchdog owns the load.
+      !load.hasPlayed ||
       // An unknown time (webOS reports INT64_MAX) says nothing about whether the player moves.
       !plausible(engine.currentTime)
     ) {
@@ -186,12 +172,12 @@ export class FreezeWatchdog {
     const time = engine.currentTime;
     if (this.last !== null) {
       const step = time - this.last;
-      if (step > 0 && step <= FREEZE_MAX_STEP_S) this.played += step;
+      if (step > 0 && step <= FREEZE_MAX_STEP_S) load.playedSeconds += step;
     }
     this.stoodMs = time === this.last ? this.stoodMs + FREEZE_CHECK_MS : 0;
     this.last = time;
-    if (this.stoodMs >= FREEZE_AFTER_MS && !this.fired) {
-      this.fired = true;
+    if (this.stoodMs >= FREEZE_AFTER_MS && !load.freezeReported) {
+      load.freezeReported = true;
       deps.onFreeze();
     }
   };
@@ -206,8 +192,6 @@ export interface RecoveryDeps {
   ready(): boolean;
   /** The current load. */
   load(): Load;
-  /** Seconds this load advanced by itself (the freeze watchdog counts them). */
-  playedSeconds(): number;
   /** What the viewer wants: a reload after a lost connection follows it. */
   viewerPaused(): boolean;
   /** When the page last became visible again after being hidden (epoch ms); null if never hidden. */
@@ -315,7 +299,6 @@ export class Recovery {
     if (load.qualityBefore !== null && !load.hasPlayed) {
       const back = await deps.replan('quality_change', {
         quality: load.qualityBefore,
-        position: deps.reading()?.position ?? deps.startPosition(),
         forceReload: true,
         fallback: true,
       });
@@ -389,7 +372,7 @@ export class Recovery {
     const deps = this.deps;
     if (deps.isStopped() || deps.isReplanning() || this.active) return;
     if (!deps.ready()) return;
-    if (deps.playedSeconds() >= FREEZE_PLAYED_S) {
+    if (deps.load().playedSeconds >= FREEZE_PLAYED_S) {
       deps.load().playing = false;
       await this.reconnect(true);
       return;

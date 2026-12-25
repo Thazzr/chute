@@ -7,6 +7,7 @@ import type { PlayerEngine } from '../engine/PlayerEngine';
 import { uuidV4 } from '../uuid';
 import { bufferingFields, clientFeatures, type BufferingMode } from './bufferingQuality';
 import { inRanges } from './facts';
+import type { Recovery } from './recovery';
 import type {
   Load,
   Plan,
@@ -50,6 +51,8 @@ export interface ReplanState {
 export interface ReplanDeps {
   client: SiloClient;
   isStopped(): boolean;
+  /** The session's epoch: a new session has a new one. */
+  epoch(): number;
   plan(): Plan | null;
   capabilities(): ClientCapabilities | null;
   context(): PlaybackContext | null;
@@ -75,19 +78,16 @@ export interface ReplanDeps {
     options: { forceReload?: boolean; autoplay?: boolean },
   ): boolean;
   engine(): PlayerEngine | null;
-  /** A recovery decides what becomes of the current load, which is dead or about to go. */
-  recoveryOwnsLoad(): boolean;
-  /** A replan ended and the session goes on: a failure that arrived meanwhile is due now. */
-  replanEnded(): void;
+  /** Asked whose the current load is, told when a replan ended, and called for a lost session. */
+  recovery(): Pick<Recovery, 'ownsLoad' | 'replanEnded' | 'restartAt'>;
   /** What a replan the viewer asked for leaves to do. */
   fail(reason: 'terminal', message?: string, code?: string): void;
   sessionGone(pausedTimeout: boolean): void;
-  restartAt(position: number): Promise<void>;
 }
 
 export class Replanner {
-  /** The replan that waits for its answer; null when none does. */
-  private running: object | null = null;
+  /** The epoch of the replan that waits for its answer; one of an earlier session holds no slot. */
+  private running: number | null = null;
   /** Failure recoveries in this chain: the `attempt_count` of the loop guard. */
   private recoveries = 0;
   /**
@@ -108,24 +108,15 @@ export class Replanner {
   constructor(private readonly deps: ReplanDeps) {}
 
   get isReplanning(): boolean {
-    return this.running !== null;
+    return this.running === this.deps.epoch();
   }
 
   get qualityFallbacks(): number {
     return this.fallbacks;
   }
 
-  /**
-   * Another session takes this one's place. The answer of a replan still out says nothing about the
-   * new session, which starts with a free slot and a chain of its own.
-   */
-  sessionReplaced(): void {
-    this.running = null;
-    this.resetFailures();
-  }
-
-  /** An applied change that was wanted: the next failure starts a new chain. */
-  private resetFailures(): void {
+  /** An applied change that was wanted, or a new session: the next failure starts a new chain. */
+  resetFailures(): void {
     this.recoveries = 0;
     this.failedKeys = [];
   }
@@ -148,7 +139,7 @@ export class Replanner {
 
   /** A running replan or a recovery decides which load is next. */
   private get undecided(): boolean {
-    return this.isReplanning || this.deps.recoveryOwnsLoad();
+    return this.isReplanning || this.deps.recovery().ownsLoad;
   }
 
   /**
@@ -237,7 +228,7 @@ export class Replanner {
   private async settle(result: ReplanResult, position: number): Promise<void> {
     if (result.kind === 'terminal') this.deps.fail('terminal', result.message, result.reason);
     else if (result.kind === 'ended') this.deps.sessionGone(result.pausedTimeout);
-    else if (result.kind === 'gone') await this.deps.restartAt(position);
+    else if (result.kind === 'gone') await this.deps.recovery().restartAt(position);
     // transient, refused and busy: the current plan keeps playing and the request is dropped.
   }
 
@@ -260,7 +251,7 @@ export class Replanner {
     label: string,
     extra: Pick<ReplanOptions, 'lowering' | 'restore'> = {},
   ): Promise<ReplanResult> {
-    if (extra.restore && this.running) {
+    if (extra.restore && this.isReplanning) {
       // Silo: a Restore that cannot be sent at once is sent after the replan in flight.
       this.restore = true;
       return { kind: 'busy' };
@@ -301,10 +292,10 @@ export class Replanner {
       return result;
     }
     // First, so that what is pending sees the recovery of a dead player and is left to it.
-    this.deps.replanEnded();
+    this.deps.recovery().replanEnded();
     // The server has answered the seek. Applied, the new load starts there; if not, a living player
     // stays where it is. Only a recovery that has just begun still goes to the target.
-    if (operation === 'seek_reanchor' && !this.deps.recoveryOwnsLoad() && this.seek === asked) {
+    if (operation === 'seek_reanchor' && !this.undecided && this.seek === asked) {
       this.seek = null;
     }
     this.settlePending();
@@ -321,15 +312,15 @@ export class Replanner {
     const plan = this.deps.plan();
     const capabilities = this.deps.capabilities();
     const context = this.deps.context();
-    if (this.deps.isStopped() || this.running || !plan || !capabilities || !context) {
+    if (this.deps.isStopped() || this.isReplanning || !plan || !capabilities || !context) {
       return { kind: 'busy' };
     }
     const recovery = operation === 'failure_recovery';
     if (recovery && this.recoveries >= MAX_RECOVERIES) return { kind: 'loop' };
-    const run = {};
-    this.running = run;
+    const epoch = this.deps.epoch();
+    this.running = epoch;
     /** The session was stopped, or another one took its place, before the answer. */
-    const unwanted = () => this.deps.isStopped() || this.running !== run;
+    const unwanted = () => this.deps.isStopped() || this.deps.epoch() !== epoch;
     /** Part of what follows a failure, not something the viewer or the app asked for. */
     const chained = recovery || Boolean(options.reconnect || options.fallback);
     try {
@@ -423,7 +414,7 @@ export class Replanner {
     } catch {
       return unwanted() ? { kind: 'busy' } : { kind: 'transient' };
     } finally {
-      if (this.running === run) this.running = null;
+      if (this.running === epoch) this.running = null;
     }
   }
 }

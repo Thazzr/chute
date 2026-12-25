@@ -80,6 +80,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
   const replanner = new Replanner({
     client: { POST: post } as unknown as SiloClient,
     isStopped: () => world.stopped,
+    epoch: () => 1,
     plan: () => world.plan,
     capabilities: () => world.capabilities,
     context: () => world.context,
@@ -95,11 +96,13 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     },
     adopt,
     engine: () => (overrides.engine === undefined ? null : overrides.engine),
-    recoveryOwnsLoad: () => world.recoveryOwnsLoad,
-    replanEnded: calls.replanEnded,
+    recovery: () => ({
+      ownsLoad: world.recoveryOwnsLoad,
+      replanEnded: calls.replanEnded,
+      restartAt: calls.restartAt,
+    }),
     fail: calls.fail,
     sessionGone: calls.sessionGone,
-    restartAt: calls.restartAt,
   });
   return { replanner, world, post, bodies, paths, adopt, ...calls };
 }
@@ -434,7 +437,7 @@ describe('Replanner recovery budget', () => {
     for (let i = 0; i < MAX_RECOVERIES; i += 1) {
       await t.replanner.replan('failure_recovery');
     }
-    t.replanner.sessionReplaced();
+    t.replanner.resetFailures();
     t.world.plan = planN(50);
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
     expect(t.bodies.at(-1)).toMatchObject({ attempt_count: 1, attempted_plan_keys: ['k50'] });

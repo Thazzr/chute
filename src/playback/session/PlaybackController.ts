@@ -103,8 +103,8 @@ export interface ControllerDeps {
 export class PlaybackController {
   private disposed = false;
   private stopped = false;
-  /** The newest start: the answer of an older one is not wanted any more. */
-  private newestStart: object | null = null;
+  /** Counts the starts, whatever asked for them: an answer from before the newest is not wanted. */
+  private epoch = 0;
   private profileId = '';
   /** What the server's capabilities say; empty until the first begin. */
   private server: Installation = {
@@ -196,14 +196,14 @@ export class PlaybackController {
     });
     this.freeze = new FreezeWatchdog({
       isReplanning: () => this.replanner.isReplanning,
-      loadId: () => this.load.id,
-      hasPlayed: () => this.load.hasPlayed,
+      load: () => this.load,
       engine: () => this.engine,
       onFreeze: () => void this.recovery.onFreeze(),
     });
     this.replanner = new Replanner({
       client: deps.client,
       isStopped: () => this.stopped,
+      epoch: () => this.epoch,
       plan: () => this.plan,
       capabilities: () => this.capabilities,
       context: () => this.context,
@@ -234,18 +234,15 @@ export class PlaybackController {
       },
       adopt: (plan, sessionId, options) => this.adopt(plan, sessionId, options),
       engine: () => this.engine,
-      recoveryOwnsLoad: () => this.recovery.ownsLoad,
-      replanEnded: () => this.recovery.replanEnded(),
+      recovery: () => this.recovery,
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
-      restartAt: (position) => this.recovery.restartAt(position),
     });
     this.recovery = new Recovery({
       isStopped: () => this.stopped,
       isReplanning: () => this.replanner.isReplanning,
       ready: () => Boolean(this.plan && this.capabilities && this.context),
       load: () => this.load,
-      playedSeconds: () => this.freeze.playedSeconds,
       viewerPaused: () => this.viewerPaused,
       shownAt: () => this.shownAt,
       startPosition: () => this.startPosition,
@@ -395,10 +392,9 @@ export class PlaybackController {
 
   /** Starts the playback at `position` seconds (0 means from the beginning). */
   async start(position: number, retryInstallation = true): Promise<void> {
-    const start = {};
-    this.newestStart = start;
+    const epoch = ++this.epoch;
     /** The session was stopped, or started again, while this start waited. */
-    const unwanted = () => this.stopped || this.newestStart !== start;
+    const unwanted = () => this.stopped || this.epoch !== epoch;
     this.set({ kind: 'starting' });
     this.replanner.dropPending();
     this.buffering.started();
@@ -598,7 +594,7 @@ export class PlaybackController {
     this.closeControl();
     this.sessionId = '';
     this.progress.reset();
-    this.replanner.sessionReplaced();
+    this.replanner.resetFailures();
     this.plan = null;
     this.load.hasPlayed = false;
   }

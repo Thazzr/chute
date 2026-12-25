@@ -133,6 +133,10 @@ export class Load {
   failureHandled = false;
   /** The latest failure that arrived while a replan ran. */
   heldFailure: { failure: MediaFailure; classification: string | undefined } | null = null;
+  /** Seconds of media it advanced by itself, as the freeze watchdog counts them; a seek is none. */
+  playedSeconds = 0;
+  /** The freeze watchdog reported it already: once per load. */
+  freezeReported = false;
   /** The preference from before the viewer's quality change that started it: the way back. */
   qualityBefore: string | null = null;
 

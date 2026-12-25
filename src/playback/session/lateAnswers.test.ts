@@ -207,6 +207,20 @@ describe('a start that is stopped before its answer', () => {
     expect(t.stopped).toEqual([]);
   });
 
+  it('is not the session that a viewer who goes on gets: that one is ended, the new one plays', async () => {
+    const t = await starting();
+    void t.controller.stop();
+    void t.controller.continueAt(77);
+    await t.wait(0);
+    expect(t.starts).toHaveLength(2);
+    await t.starts[0]!.answer(playable('s1'));
+    expect(t.state()?.kind).toBe('starting');
+    await t.starts[1]!.answer(playable('s2'));
+    await t.wait(5_000);
+    expect(t.stopped).toEqual(['s1']);
+    expect(t.states.filter((s) => s.kind === 'ready')).toMatchObject([{ sessionId: 's2' }]);
+  });
+
   it('is not sent when the stop came while the profile was still read', async () => {
     let settle: (quality: string) => void = () => {};
     const t = setup({ profileQuality: () => new Promise<string>((r) => (settle = r)) });
