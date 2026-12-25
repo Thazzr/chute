@@ -86,6 +86,11 @@ export interface ReplanDeps {
   metadataShown(): boolean;
   /** A reconnect or a restart is running: a seek is dropped then. */
   recoveryActive(): boolean;
+  /**
+   * A recovery decides what becomes of the current load, which is dead: a queued seek and a
+   * pending Restore wait for the load it brings.
+   */
+  recoveryOwnsLoad(): boolean;
   /** A replan ended and the session goes on: a failure that arrived meanwhile is due now. */
   replanEnded(): void;
   /** What a replan the viewer asked for leaves to do. */
@@ -142,7 +147,7 @@ export class Replanner {
     );
   }
 
-  /** A stop, an unload or a new start: a seek that waited for a replan is no longer wanted. */
+  /** A stop, an error or a new start: a seek or a Restore that waited is no longer wanted. */
   dropQueuedSeek(): void {
     this.queuedSeek = null;
     this.loadSeek = null;
@@ -207,7 +212,7 @@ export class Replanner {
       engine.seek(wanted);
       return;
     }
-    const position = Math.max(0, Math.min(total ?? Infinity, sourceSeconds));
+    const position = this.withinSource(sourceSeconds);
     await this.settle(await this.replan('seek_reanchor', { position }), position);
   }
 
@@ -236,7 +241,7 @@ export class Replanner {
    */
   async qualityChange(
     label: string,
-    extra: Pick<ReplanOptions, 'lowering' | 'restore'> = {},
+    extra: Pick<ReplanOptions, 'lowering' | 'restore' | 'position'> = {},
   ): Promise<ReplanResult> {
     if (extra.restore && this.replanning) {
       // Silo: a Restore that cannot be sent at once is sent after the replan in flight.
@@ -291,32 +296,44 @@ export class Replanner {
    * load the ended replan started. That seek is taken at the load's metadata (`releaseRestore`
    * is called from there); sending the Restore first would null it in `run()`. A later replan
    * (a failure recovery for a load that never reached its metadata) nulls it as well, and the
-   * Restore goes out after that one. While a reconnect runs, it waits for the metadata of the load
-   * that one brings. Settling a terminal, ended or gone answer comes first for the caller, so
-   * those drop the Restore instead.
+   * Restore goes out after that one. While a recovery owns the load, it waits for the metadata of
+   * the load that one brings. Settling a terminal, ended or gone answer comes first for the caller,
+   * so those drop the Restore instead.
+   *
+   * `position` is the seek just taken at the metadata: until a frame has played, the player's
+   * position is still the load's start, and a Restore from there would undo the seek.
    */
-  releaseRestore(): void {
-    void this.sendPendingRestore().catch(() => undefined);
+  releaseRestore(position?: number): void {
+    void this.sendPendingRestore(position).catch(() => undefined);
   }
 
-  private async sendPendingRestore(): Promise<void> {
+  private async sendPendingRestore(position?: number): Promise<void> {
     if (!this.restorePending || this.replanning || this.loadSeek !== null) return;
-    if (this.deps.recoveryActive()) return;
+    if (this.deps.recoveryOwnsLoad()) return;
     this.restorePending = false;
     if (this.deps.isStopped()) return;
-    await this.qualityChange('auto', { restore: true });
+    await this.qualityChange('auto', {
+      restore: true,
+      position: position === undefined ? undefined : this.withinSource(position),
+    });
+  }
+
+  /** A position on the source's timeline, never past its ends. */
+  private withinSource(seconds: number): number {
+    const total = this.deps.plan()?.source.duration_seconds ?? Infinity;
+    return Math.max(0, Math.min(total, seconds));
   }
 
   /**
    * A seek that waited for the replan is applied when it settled as applied, refused or
    * transient. Any other answer (terminal, ended, gone, loop, a stopped session) drops it. A
    * `busy` while another replan still runs is not a settle: the queue stays for that one. It
-   * also stays while a reconnect runs, for the load that one brings: the player now is dead.
+   * also stays while a recovery owns the load, for the one it brings: the player now is dead.
    */
   private afterReplan(result: ReplanResult): void {
     if (this.queuedSeek === null || this.replanning) return;
     const newLoad = result.kind === 'applied' ? this.reloadedTo : null;
-    if (newLoad === null && this.deps.recoveryActive()) return;
+    if (newLoad === null && this.deps.recoveryOwnsLoad()) return;
     const wanted = this.queuedSeek;
     this.queuedSeek = null;
     const settled =

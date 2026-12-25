@@ -546,6 +546,65 @@ describe('Recovery guards', () => {
   });
 });
 
+describe('Recovery.ownsLoad', () => {
+  it('holds while an accepted failure is handled, although no reconnect runs yet', async () => {
+    let answer: (result: ReplanResult) => void = () => {};
+    const h = make({
+      replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
+    });
+    expect(h.rec.ownsLoad).toBe(false);
+    const running = h.rec.onMediaError(FAIL);
+    expect(h.rec.ownsLoad).toBe(true);
+    // A seek is queued now; only a reconnect or a restart ignores it.
+    expect(h.rec.active).toBe(false);
+    answer({ kind: 'applied' });
+    await running;
+    expect(h.rec.ownsLoad).toBe(false);
+  });
+
+  it('holds while the reload after a freeze runs, which no media error started', async () => {
+    let answer: (result: ReplanResult) => void = () => {};
+    const h = make({
+      playedSeconds: vi.fn(() => FREEZE_PLAYED_S),
+      replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
+    });
+    const running = h.rec.onFreeze();
+    expect(h.rec.ownsLoad).toBe(true);
+    answer({ kind: 'applied' });
+    await running;
+    expect(h.rec.ownsLoad).toBe(false);
+  });
+
+  it('goes on when the same load reports again while its failure is handled', async () => {
+    let answer: (result: ReplanResult) => void = () => {};
+    const h = make({
+      replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
+    });
+    const running = h.rec.onMediaError(FAIL);
+    await h.rec.onMediaError(FAIL);
+    expect(h.rec.ownsLoad).toBe(true);
+    answer({ kind: 'applied' });
+    await running;
+    expect(h.rec.ownsLoad).toBe(false);
+  });
+
+  it('does not start again when the same load reports after its failure was handled', async () => {
+    const h = make();
+    await h.rec.onMediaError(FAIL);
+    await h.rec.onMediaError(FAIL);
+    expect(h.rec.ownsLoad).toBe(false);
+  });
+
+  it('ends when the restart after a failure throws', async () => {
+    const h = make({
+      replan: result('gone'),
+      start: vi.fn(() => Promise.reject(new Error('boom'))),
+    });
+    await expect(h.rec.onMediaError(FAIL)).rejects.toThrow('boom');
+    expect(h.rec.ownsLoad).toBe(false);
+  });
+});
+
 describe('Recovery of a failure that arrived during a replan', () => {
   /** A replan runs when the failure arrives; `end` ends it, on this load unless told otherwise. */
   async function held(over: Parameters<typeof make>[0] = {}, classification?: string) {

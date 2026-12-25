@@ -102,6 +102,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     origin: () => world.origin,
     metadataShown: () => world.metadataShown,
     recoveryActive: () => world.recoveryActive,
+    recoveryOwnsLoad: () => world.recoveryActive,
     replanEnded: calls.replanEnded,
     fail: calls.fail,
     sessionGone: calls.sessionGone,

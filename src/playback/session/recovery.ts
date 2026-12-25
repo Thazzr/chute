@@ -233,6 +233,8 @@ export interface RecoveryDeps {
 export class Recovery {
   private reconnecting = false;
   private restarting = false;
+  /** An accepted failure is being handled: its replans and what their answers lead to. */
+  private recovering = false;
   private restarts = 0;
   private wake: (() => void) | null = null;
   /** The load whose failure was handled already: one failure is recovered once. */
@@ -253,6 +255,15 @@ export class Recovery {
     return this.reconnecting || this.restarting;
   }
 
+  /**
+   * The current player is dead or about to go, and what happens next is decided here: also while
+   * an accepted failure is handled, from its first replan to the end of the reconnect or restart
+   * that may follow it.
+   */
+  get ownsLoad(): boolean {
+    return this.recovering || this.active;
+  }
+
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
   async onMediaError(failure: MediaFailure, classification?: string): Promise<void> {
     const deps = this.deps;
@@ -269,6 +280,17 @@ export class Recovery {
     // A second report of the same load (an error after the watchdog fired) is not a new failure.
     if (this.failedLoad === deps.loadId()) return;
     this.failedLoad = deps.loadId();
+    this.recovering = true;
+    try {
+      await this.recover(failure, classification);
+    } finally {
+      this.recovering = false;
+    }
+  }
+
+  /** What an accepted failure of the current load leads to. */
+  private async recover(failure: MediaFailure, classification?: string): Promise<void> {
+    const deps = this.deps;
     deps.reportFailure(failure);
     deps.markNotPlaying();
     // A quality the viewer picked that does not play before its first frame goes back to the

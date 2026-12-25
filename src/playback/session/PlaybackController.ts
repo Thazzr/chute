@@ -241,6 +241,7 @@ export class PlaybackController {
       origin: () => this.origin,
       metadataShown: () => this.metadataShown,
       recoveryActive: () => this.recovery.active,
+      recoveryOwnsLoad: () => this.recovery.ownsLoad,
       replanEnded: () => this.recovery.replanEnded(),
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
@@ -301,6 +302,8 @@ export class PlaybackController {
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
+    // What waited for the load of a recovery that failed must not bring the playback back.
+    this.replanner.dropQueuedSeek();
     this.set({
       kind: 'error',
       reason,
@@ -679,7 +682,7 @@ export class PlaybackController {
     const owed = this.replanner.takeLoadSeek(this.loadId);
     if (owed !== null) void this.replanner.seekTo(owed);
     // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
-    this.replanner.releaseRestore();
+    this.replanner.releaseRestore(owed ?? undefined);
     if (owed !== null) return;
     const start = plan.timeline.player_start_seconds;
     if (start > 0) engine.seek(this.origin + start);

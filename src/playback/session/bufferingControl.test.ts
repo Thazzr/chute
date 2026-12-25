@@ -1422,3 +1422,189 @@ describe('the controller, with its real manager, in the hard cases', () => {
     expect(ctx.views).toHaveLength(shown);
   });
 });
+
+describe('a seek and a Restore asked while a failure recovery is in flight', () => {
+  /** On a stream that is not seekable, a seek needs a replan of its own (and with it a load). */
+  const fixed: Partial<S['PlaybackPlan']> = {
+    timeline: { ...playbackPlan().timeline, can_seek_anywhere: false },
+  };
+
+  /**
+   * The lowered stream (load 2) plays at 77 s and its decoder fails. The failure recovery is in
+   * flight when the viewer asks for `asked`, and then ends as `kind`. With `failsAgain`, the
+   * same load reports a second error before that.
+   */
+  async function recovering(
+    kind: 'transient' | 'refused' | 'terminal' | 'gone' | 'applied',
+    asked: { seek?: number; restore?: boolean; failsAgain?: boolean },
+    extra: Partial<S['PlaybackPlan']> = {},
+  ) {
+    const ctx = await setup({
+      replans: [2, 3, 4, 5, 6].map((n) => plan(n, 6000, extra)),
+      replanKinds: kind === 'applied' ? {} : { 2: kind },
+    });
+    await ctx.twoStalls();
+    ctx.engine.autoAdvance = false;
+    ctx.engine.duration = 5400;
+    /** The current load shows its metadata: a new element at its own 0. */
+    const metadata = async () => {
+      ctx.engine.currentTime = 0;
+      ctx.engine.seeks.length = 0;
+      ctx.controller.onLoadedMetadata();
+      await ctx.wait(0);
+    };
+    await metadata();
+    ctx.engine.currentTime = 77;
+    ctx.controller.onPlaying();
+    let release = () => {};
+    ctx.hold.next = new Promise<void>((resolve) => (release = resolve));
+    void ctx.controller.onMediaError({ code: 3, message: 'decode' });
+    await ctx.wait(0);
+    if (asked.failsAgain) void ctx.controller.onMediaError({ code: 4, message: 'again' });
+    if (asked.seek !== undefined) void ctx.controller.seekTo(asked.seek);
+    if (asked.restore) ctx.controller.bufferingAnswer('restore');
+    release();
+    await ctx.wait(2000);
+    return {
+      ...ctx,
+      metadata,
+      /** What was sent after the lowering, a Restore by its name. */
+      sent: () =>
+        ctx.log.replan.slice(1).map((b) => (b.learned_limit === 'clear' ? 'restore' : b.operation)),
+      /** The loads after the lowered one. */
+      loads: () =>
+        new Set(ctx.states.flatMap((s) => (s.kind === 'ready' && s.loadId > 2 ? [s.loadId] : [])))
+          .size,
+    };
+  }
+
+  it('transient: the Restore waits for the load of the reconnect', async () => {
+    const t = await recovering('transient', { restore: true });
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.loads()).toBe(1);
+    await t.metadata();
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change', 'restore']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 77 });
+  });
+
+  it('transient: the Restore also waits when the dead load reported a second error', async () => {
+    const t = await recovering('transient', { restore: true, failsAgain: true });
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.loads()).toBe(1);
+    await t.metadata();
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change', 'restore']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 77 });
+  });
+
+  it.each([
+    ['on a seekable stream', {}],
+    ['on a stream that needs the server to seek', fixed],
+  ])('transient: the seek waits for the load of the reconnect, %s', async (_name, extra) => {
+    const t = await recovering('transient', { seek: 300 }, extra);
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.loads()).toBe(1);
+    await t.metadata();
+    if (extra === fixed) {
+      expect(t.log.replan.at(-1)).toMatchObject({
+        operation: 'seek_reanchor',
+        position_seconds: 300,
+      });
+    } else {
+      expect(t.engine.seeks).toEqual([300]);
+    }
+  });
+
+  it('transient: with both, the seek is taken first and the Restore reloads at its target', async () => {
+    const t = await recovering('transient', { seek: 300, restore: true });
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.loads()).toBe(1);
+    await t.metadata();
+    expect(t.engine.seeks).toEqual([300]);
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change', 'restore']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 300 });
+  });
+
+  it('transient: a Restore after a seek past the end reloads at the end', async () => {
+    const t = await recovering('transient', { seek: 99_999, restore: true });
+    await t.metadata();
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change', 'restore']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 5400 });
+  });
+
+  it.each(['transient', 'refused'] as const)(
+    'the Restore also waits when the way back from a lowering that did not play is %s',
+    async (kind) => {
+      const ctx = await setup({
+        replans: [2, 3, 4, 5].map((n) => plan(n, 6000)),
+        replanKinds: { 2: kind },
+      });
+      await ctx.twoStalls();
+      let release = () => {};
+      ctx.hold.next = new Promise<void>((resolve) => (release = resolve));
+      // The lowered load fails before its first frame: back to the quality before it.
+      void ctx.controller.onMediaError({ code: 3, message: 'decode' });
+      await ctx.wait(0);
+      ctx.controller.bufferingAnswer('restore');
+      release();
+      await ctx.wait(0);
+      const operations = () => ctx.log.replan.map((b) => b.operation);
+      // Sent earlier, it would take the place of the failure recovery.
+      expect(operations()).toEqual(['quality_change', 'quality_change', 'failure_recovery']);
+      ctx.controller.onLoadedMetadata();
+      await ctx.wait(0);
+      expect(operations().slice(3)).toEqual(['quality_change']);
+      expect(ctx.log.replan[3]).toMatchObject({ learned_limit: 'clear' });
+    },
+  );
+
+  it('gone: the session starts anew once, without the seek and the Restore', async () => {
+    const t = await recovering('gone', { seek: 300, restore: true });
+    expect(t.log.start).toHaveLength(2);
+    expect(t.log.start[1]).toMatchObject({ start_position: 77 });
+    await t.metadata();
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.sent()).toEqual(['failure_recovery']);
+    expect(t.loads()).toBe(1);
+    // Nor do they come back behind a later replan.
+    await t.controller.trackChange({ audio: { id: 'file:1:audio:0', index: 0 } }, 'audio');
+    await t.metadata();
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+  });
+
+  it('applied: both wait for the load the recovery brought', async () => {
+    const t = await recovering('applied', { seek: 300, restore: true });
+    expect(t.sent()).toEqual(['failure_recovery']);
+    await t.metadata();
+    expect(t.engine.seeks).toEqual([300]);
+    expect(t.sent()).toEqual(['failure_recovery', 'restore']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 300 });
+  });
+
+  it('applied: a Restore alone waits for the load the recovery brought', async () => {
+    const t = await recovering('applied', { restore: true });
+    expect(t.sent()).toEqual(['failure_recovery']);
+    expect(t.loads()).toBe(1);
+    await t.metadata();
+    expect(t.sent()).toEqual(['failure_recovery', 'restore']);
+  });
+
+  it.each([
+    ['refused', 'a Restore', { restore: true }, {}],
+    ['refused', 'a seek', { seek: 300 }, {}],
+    ['refused', 'a seek that needs the server', { seek: 300 }, fixed],
+    ['refused', 'both', { seek: 300, restore: true }, {}],
+    ['terminal', 'both', { seek: 300, restore: true }, {}],
+  ] as const)('%s: the error stays and %s is dropped', async (kind, _name, asked, extra) => {
+    const t = await recovering(kind, asked, extra);
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.sent()).toEqual(['failure_recovery']);
+    expect(t.states.at(-1)?.kind).toBe('error');
+    // The element is still there until the screen took it away: a late event of it sends nothing.
+    await t.metadata();
+    expect(t.sent()).toEqual(['failure_recovery']);
+    expect(t.loads()).toBe(0);
+  });
+});
