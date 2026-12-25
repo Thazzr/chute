@@ -1,7 +1,12 @@
 // The device profile for Silo playback protocol v3: what this TV can do, built only from what the
 // probes found. Pure; collecting the probes is in probe.ts.
 import type { components } from '../api/generated/schema';
-import type { DisplayInfo, HdrConfig, ProbeRow } from '../platform';
+import {
+  DOLBY_VISION_PROFILES,
+  type DisplayInfo,
+  type HdrConfig,
+  type ProbeRow,
+} from '../platform';
 
 type S = components['schemas'];
 export type ClientCapabilities = S['ClientCodecCapabilitiesV3'];
@@ -40,10 +45,14 @@ function row(probe: ProfileProbe, id: string): ProbeRow | undefined {
 }
 
 /** A codec counts when the engine answered "probably" or MSE accepts it; "maybe" alone is a guess. */
+function accepted(r: ProbeRow): boolean {
+  return r.canPlayType === 'probably' || r.mse === true;
+}
+
 function codecOk(probe: ProfileProbe, ...ids: string[]): boolean {
   return ids.some((id) => {
     const r = row(probe, id);
-    return r !== undefined && (r.canPlayType === 'probably' || r.mse === true);
+    return r !== undefined && accepted(r);
   });
 }
 
@@ -75,10 +84,14 @@ const HEVC_LEVELS: Record<string, number> = {
 };
 
 function maxLevel(probe: ProfileProbe, levels: Record<string, number>): number | undefined {
-  const ok = Object.keys(levels)
-    .filter((id) => codecOk(probe, id))
-    .map((id) => levels[id]!);
-  return ok.length > 0 ? Math.max(...ok) : undefined;
+  let highest: number | undefined;
+  for (const r of probe.media) {
+    const level = levels[r.id];
+    if (typeof level === 'number' && accepted(r) && (highest === undefined || level > highest)) {
+      highest = level;
+    }
+  }
+  return highest;
 }
 
 function videoCodecs(probe: ProfileProbe): string[] {
@@ -111,21 +124,20 @@ function audioCodecs(probe: ProfileProbe): string[] {
  * claimed: nothing has shown the TV plays it.
  */
 function hdrDetails(probe: ProfileProbe): Hdr {
-  const dolbyVision: number[] = [];
+  const dolbyVision: S['DolbyVisionProfileCapabilityV3'][] = [];
   if (probe.hdr.dolbyVision) {
-    if (codecOk(probe, 'dv-dvh1-05', 'dv-dvhe-05')) dolbyVision.push(5);
-    if (codecOk(probe, 'dv-dvh1-08', 'dv-dvhe-08')) dolbyVision.push(8);
+    for (const { profile, levels } of DOLBY_VISION_PROFILES) {
+      const max = maxLevel(probe, levels);
+      if (max !== undefined) dolbyVision.push({ profile, max_level: max });
+    }
   }
   const hdr = probe.hdr.known ? probe.hdr.hdr : probe.display.dynamicRangeHigh;
   return {
     hdr10: hdr,
     hdr10_plus: false,
     hlg: hdr,
-    dolby_vision_profiles: dolbyVision,
-    // All four dvh1/dvhe probes test level 06. Without a bound, Silo allows any level.
-    ...(dolbyVision.length > 0 && {
-      dolby_vision_profile_levels: dolbyVision.map((profile) => ({ profile, max_level: 6 })),
-    }),
+    dolby_vision_profiles: dolbyVision.map(({ profile }) => profile),
+    ...(dolbyVision.length > 0 && { dolby_vision_profile_levels: dolbyVision }),
   };
 }
 

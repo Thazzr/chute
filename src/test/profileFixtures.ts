@@ -13,12 +13,13 @@ function rows(answer: (id: string) => Answer): ProbeRow[] {
 
 const TV_UNSUPPORTED = new Set(['mkv', 'dv-dav1-10', 'dts-express', 'truehd']);
 
-/** The first test TV: H.264 to High 5.2, HEVC Main10 6.1, VP9, AV1, DV 5/8, no TrueHD, no MKV answer. */
+/** The first test TV: H.264 to High 5.2, HEVC Main10 6.1, VP9, AV1, no TrueHD, no MKV answer.
+ * Only level 06 was probed for DV 5/8, so leave unmeasured levels out of the recording. */
 export const tvRows: ProbeRow[] = rows((id) => {
   if (TV_UNSUPPORTED.has(id)) return '';
   if (id === 'mp4' || id === 'webm' || id === 'mpegts' || id.startsWith('hls-')) return 'maybe';
   return 'probably';
-});
+}).filter(({ mime }) => !/codecs="dvh[1e]\./.test(mime) || mime.endsWith('.06"'));
 
 /** A desktop browser: H.264 to 4.0, VP9 and AV1, no HEVC, no Dolby Vision, no HLS, no Matroska. */
 export const browserRows: ProbeRow[] = rows((id) => {

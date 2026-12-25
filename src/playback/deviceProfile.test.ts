@@ -128,6 +128,73 @@ describe('HDR, Dolby Vision and Atmos follow the TV flags', () => {
   });
 });
 
+describe('Dolby Vision levels from the media engine', () => {
+  function expectVision(
+    media: ProbeRow[],
+    levels: { profile: number; max_level: number }[],
+    dolbyVision = true,
+  ) {
+    const probe = tvProbe({ media, hdr: { ...noFlags, dolbyVision } });
+    const caps = buildClientCapabilities(probe);
+    const { output } = buildPlaybackContext(probe);
+    const expected = {
+      hdr10: false,
+      hdr10_plus: false,
+      hlg: false,
+      dolby_vision_profiles: levels.map(({ profile }) => profile),
+      ...(levels.length > 0 && { dolby_vision_profile_levels: levels }),
+    };
+    expect(caps.hdr_details).toEqual(expected);
+    expect(caps.hdr).toBe(levels.length > 0);
+    expect(output.hdr_details).toEqual(expected);
+    expect(output.display?.hdr_types).toEqual(expected);
+  }
+
+  it('reports level 09 for both profiles on the LG C1 only with the Dolby Vision flag', () => {
+    const supported = (mime: string) => /^video\/mp4; codecs="dvh[1e]\.0[58]\.0[1-9]"$/.test(mime);
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (supported(mime) ? 'probably' : ''),
+      isTypeSupported: supported,
+    });
+    expectVision(media, [], false);
+    expectVision(media, [
+      { profile: 5, max_level: 9 },
+      { profile: 8, max_level: 9 },
+    ]);
+  });
+
+  it('takes the highest confirmed level per profile across gaps and ignores higher maybes', () => {
+    const native = [
+      'video/mp4; codecs="dvhe.05.04"',
+      'video/mp4; codecs="dvhe.05.07"',
+      'video/mp4; codecs="dvh1.08.03"',
+    ];
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (native.includes(mime) ? 'probably' : 'maybe'),
+      isTypeSupported: (mime) => mime === 'video/mp4; codecs="dvhe.08.08"',
+    });
+    expectVision(media, [
+      { profile: 5, max_level: 7 },
+      { profile: 8, max_level: 8 },
+    ]);
+  });
+
+  it('accepts level 13 on MSE alone even when the other tag answers at a lower level', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (mime === 'video/mp4; codecs="dvhe.05.09"' ? 'probably' : ''),
+      isTypeSupported: (mime) => mime === 'video/mp4; codecs="dvh1.05.13"',
+    });
+    expectVision(media, [{ profile: 5, max_level: 13 }]);
+  });
+
+  it('reports a profile supported only below level 06 and omits a maybe-only profile', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (mime === 'video/mp4; codecs="dvh1.08.01"' ? 'probably' : 'maybe'),
+    });
+    expectVision(media, [{ profile: 8, max_level: 1 }]);
+  });
+});
+
 describe('buildPlaybackContext', () => {
   const contextOf = () => buildPlaybackContext(tvProbe());
 

@@ -25,6 +25,23 @@ function audio(id: string, label: string, container: 'mp4' | 'webm', codec: stri
   return { id, label, mime: `audio/${container}; codecs="${codec}"` };
 }
 
+export const DOLBY_VISION_PROFILES = [5, 8].map((profile) => {
+  const candidates: Candidate[] = [];
+  const levels: Record<string, number> = {};
+  for (const tag of ['dvh1', 'dvhe']) {
+    const base = `dv-${tag}-0${profile}`;
+    for (let level = 1; level <= 13; level++) {
+      const code = String(level).padStart(2, '0');
+      // The original probe recorded only level 06, without a level suffix.
+      const id = level === 6 ? base : `${base}-${code}`;
+      const label = `Dolby Vision ${profile} L${code} (${tag})`;
+      candidates.push(mp4(id, label, `${tag}.0${profile}.${code}`));
+      levels[id] = level;
+    }
+  }
+  return { profile, candidates, levels };
+});
+
 export const CANDIDATES: readonly Candidate[] = [
   { id: 'mp4', label: 'MP4', mime: 'video/mp4' },
   { id: 'webm', label: 'WebM', mime: 'video/webm' },
@@ -53,10 +70,7 @@ export const CANDIDATES: readonly Candidate[] = [
   mp4('av1-main-10-51', 'AV1 Main 5.1 10-bit', 'av01.0.13M.10'),
   mp4('av1-main-10-60', 'AV1 Main 6.0 10-bit', 'av01.0.16M.10'),
 
-  mp4('dv-dvh1-05', 'Dolby Vision 5 (dvh1)', 'dvh1.05.06'),
-  mp4('dv-dvhe-05', 'Dolby Vision 5 (dvhe)', 'dvhe.05.06'),
-  mp4('dv-dvh1-08', 'Dolby Vision 8 (dvh1)', 'dvh1.08.06'),
-  mp4('dv-dvhe-08', 'Dolby Vision 8 (dvhe)', 'dvhe.08.06'),
+  ...DOLBY_VISION_PROFILES.flatMap(({ candidates }) => candidates),
   mp4('dv-dav1-10', 'Dolby Vision 10 (AV1)', 'dav1.10.06'),
 
   audio('aac-lc', 'AAC-LC', 'mp4', 'mp4a.40.2'),
