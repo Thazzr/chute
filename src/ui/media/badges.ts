@@ -68,7 +68,7 @@ function resolutionText(resolution: string | undefined): string | null {
 /** The dynamic range as the combined badges show it: any Dolby Vision is "DV", "HDR10+" stays, the rest is "HDR". */
 function compactHdr(hdr: string | undefined): string | null {
   if (!hdr?.trim()) return null;
-  if (hdr.includes('DV')) return 'DV';
+  if (hdr.includes('DV') || hdr.includes('Dolby Vision')) return 'DV';
   return hdr.includes('HDR10+') ? 'HDR10+' : 'HDR';
 }
 

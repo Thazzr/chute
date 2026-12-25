@@ -352,6 +352,19 @@ describe("the web's value formats", () => {
     expect(combined('HDR10+')).toEqual(['4K HDR10+']);
     expect(combined('HDR10')).toEqual(['4K HDR']);
     expect(combined('HLG')).toEqual(['4K HDR']);
+    expect(combined('Dolby Vision')).toEqual(['4K DV']);
+  });
+
+  it('prefers Dolby Vision over HDR10+ in the combined badge with audio', () => {
+    const item = catalogItem({
+      overlay_summary: { resolution: '2160p', hdr: 'HDR10+ Dolby Vision', audio: 'EAC3' },
+    });
+    expect(texts(item, only({ resolution_hdr_audio: {} }), 'top-left')).toEqual(['4K DV EAC3']);
+  });
+
+  it('keeps the full Dolby Vision name on the standalone range badge', () => {
+    const item = catalogItem({ overlay_summary: { hdr: 'Dolby Vision' } });
+    expect(texts(item, only({ hdr: {} }), 'top-left')).toEqual(['Dolby Vision']);
   });
 
   it('joins resolution, range and audio with single spaces and leaves out what is missing', () => {
