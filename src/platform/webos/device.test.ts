@@ -153,9 +153,18 @@ describe('readHdrConfig', () => {
     expect((await readHdrConfig()).dolbyVision).toBe(true);
   });
 
-  it('is unknown when supportHDR is refused, but still reads the other keys', async () => {
-    answerKeys({ [DV]: true, [ATMOS]: true });
-    expect(await readHdrConfig()).toEqual({
+  it.each([
+    ['refused', { [DV]: true }],
+    // JSON omits supportHDR from a successful reply; only the contents key confirms Dolby Vision.
+    ['missing', { [HDR]: undefined, [DV_CONTENTS]: true }],
+    ['null', { [HDR]: null, [DV]: true }],
+    ['unrecognized', { [HDR]: 'unknown', [DV]: true }],
+    ['2', { [HDR]: 2, [DV]: true }],
+  ])('is unknown when supportHDR is %s, but still reads the other keys', async (_, answer) => {
+    answerKeys({ ...answer, [ATMOS]: true });
+    const config = await readHdrConfig();
+    expect(fake.calls).toHaveLength(4);
+    expect(config).toEqual({
       known: false,
       hdr: false,
       dolbyVision: true,
@@ -163,11 +172,16 @@ describe('readHdrConfig', () => {
     });
   });
 
-  it('takes the string "true" as true and a missing key as false', async () => {
+  it.each([false, 0, 'false'])('treats supportHDR %j as a known negative', async (value) => {
+    answerKeys({ [HDR]: value });
+    expect(await readHdrConfig()).toEqual({ ...NONE, known: true });
+  });
+
+  it.each(['true', 1])('takes supportHDR %j as true and a missing key as false', async (value) => {
     installFakeBridge();
     fake.responders.set(CONFIGS, (params) =>
       (params as { configNames: string[] }).configNames[0] === HDR
-        ? JSON.stringify({ returnValue: true, configs: { [HDR]: 'true' } })
+        ? JSON.stringify({ returnValue: true, configs: { [HDR]: value } })
         : JSON.stringify({ returnValue: true, configs: {} }),
     );
     expect(await readHdrConfig()).toEqual({

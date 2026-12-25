@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DisplayInfo, ProbeRow } from '../platform';
+import { getPlatform, type DisplayInfo, type ProbeRow } from '../platform';
 import {
   browserProbe,
   browserRows,
@@ -16,6 +16,17 @@ import {
   buildClientCapabilities,
   buildPlaybackContext,
 } from './deviceProfile';
+
+const ALL_HDR = {
+  hdr10: true,
+  hdr10_plus: false,
+  hlg: true,
+  dolby_vision_profiles: [5, 8],
+  dolby_vision_profile_levels: [
+    { profile: 5, max_level: 6 },
+    { profile: 8, max_level: 6 },
+  ],
+};
 
 // The profile is built inside each test, not while the file is collected: Stryker's per-test coverage
 // only credits code that runs inside a test, so a describe-level build would leave its mutants unkilled.
@@ -68,17 +79,13 @@ describe('HDR, Dolby Vision and Atmos follow the TV flags', () => {
   it('reports HDR10, HLG and Dolby Vision 5 and 8 with all flags and probe answers', () => {
     const caps = buildClientCapabilities(tvProbe({ hdr: hdrFlags }));
     expect(caps.hdr).toBe(true);
-    expect(caps.hdr_details).toEqual({
-      hdr10: true,
-      hdr10_plus: false,
-      hlg: true,
-      dolby_vision_profiles: [5, 8],
-    });
+    expect(caps.hdr_details).toEqual(ALL_HDR);
   });
 
   it('reports no HDR at all without the flags, whatever the probe answers', () => {
     const caps = buildClientCapabilities(tvProbe({ hdr: noFlags }));
     expect(caps.hdr).toBe(false);
+    expect(caps.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
     expect(caps.hdr_details).toEqual({
       hdr10: false,
       hdr10_plus: false,
@@ -119,6 +126,73 @@ describe('HDR, Dolby Vision and Atmos follow the TV flags', () => {
     const off = buildPlaybackContext(tvProbe({ hdr: { ...hdrFlags, atmos: false } }));
     expect(on.device.platform_details?.dolby_atmos).toBe('true');
     expect(off.device.platform_details?.dolby_atmos).toBe('false');
+  });
+});
+
+describe('Dolby Vision levels from the media engine', () => {
+  function expectVision(
+    media: ProbeRow[],
+    levels: { profile: number; max_level: number }[],
+    dolbyVision = true,
+  ) {
+    const probe = tvProbe({ media, hdr: { ...noFlags, dolbyVision } });
+    const caps = buildClientCapabilities(probe);
+    const { output } = buildPlaybackContext(probe);
+    const expected = {
+      hdr10: false,
+      hdr10_plus: false,
+      hlg: false,
+      dolby_vision_profiles: levels.map(({ profile }) => profile),
+      ...(levels.length > 0 && { dolby_vision_profile_levels: levels }),
+    };
+    expect(caps.hdr_details).toEqual(expected);
+    expect(caps.hdr).toBe(levels.length > 0);
+    expect(output.hdr_details).toEqual(expected);
+    expect(output.display?.hdr_types).toEqual(expected);
+  }
+
+  it('reports level 09 for both profiles on the LG C1 only with the Dolby Vision flag', () => {
+    const supported = (mime: string) => /^video\/mp4; codecs="dvh[1e]\.0[58]\.0[1-9]"$/.test(mime);
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (supported(mime) ? 'probably' : ''),
+      isTypeSupported: supported,
+    });
+    expectVision(media, [], false);
+    expectVision(media, [
+      { profile: 5, max_level: 9 },
+      { profile: 8, max_level: 9 },
+    ]);
+  });
+
+  it('takes the highest confirmed level per profile across gaps and ignores higher maybes', () => {
+    const native = [
+      'video/mp4; codecs="dvhe.05.04"',
+      'video/mp4; codecs="dvhe.05.07"',
+      'video/mp4; codecs="dvh1.08.03"',
+    ];
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (native.includes(mime) ? 'probably' : 'maybe'),
+      isTypeSupported: (mime) => mime === 'video/mp4; codecs="dvhe.08.08"',
+    });
+    expectVision(media, [
+      { profile: 5, max_level: 7 },
+      { profile: 8, max_level: 8 },
+    ]);
+  });
+
+  it('accepts level 13 on MSE alone even when the other tag answers at a lower level', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (mime === 'video/mp4; codecs="dvhe.05.09"' ? 'probably' : ''),
+      isTypeSupported: (mime) => mime === 'video/mp4; codecs="dvh1.05.13"',
+    });
+    expectVision(media, [{ profile: 5, max_level: 13 }]);
+  });
+
+  it('reports a profile supported only below level 06 and omits a maybe-only profile', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) => (mime === 'video/mp4; codecs="dvh1.08.01"' ? 'probably' : 'maybe'),
+    });
+    expectVision(media, [{ profile: 8, max_level: 1 }]);
   });
 });
 
@@ -624,6 +698,7 @@ describe('HDR flags', () => {
     const caps = hdrOf({ ...noFlags, dolbyVision: true }, [mk('h264-high-40')]);
     expect(caps.hdr).toBe(false);
     expect(caps.hdr_details?.dolby_vision_profiles).toEqual([]);
+    expect(caps.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
   });
 
   it.each([
@@ -637,6 +712,12 @@ describe('HDR flags', () => {
     expect(on.hdr_details?.dolby_vision_profiles).toEqual(profiles);
     expect(on.hdr).toBe(profiles.length > 0);
     expect(hdrOf(noFlags, [mk(id)]).hdr_details?.dolby_vision_profiles).toEqual([]);
+    const [profile] = profiles;
+    if (profile === undefined) {
+      expect(on.hdr_details).not.toHaveProperty('dolby_vision_profile_levels');
+    } else {
+      expect(on.hdr_details?.dolby_vision_profile_levels).toEqual([{ profile, max_level: 6 }]);
+    }
   });
 
   it('never claims HDR10+', () => {
@@ -691,10 +772,7 @@ describe('HDR when the TV flags cannot be read', () => {
 
   it('still claims Dolby Vision 5 and 8 next to HDR10 when the DV flag is set', () => {
     const probe = tvProbe({ hdr: { ...unreadable, dolbyVision: true }, display: query(true) });
-    expect(buildClientCapabilities(probe).hdr_details).toEqual({
-      ...HDR_ON,
-      dolby_vision_profiles: [5, 8],
-    });
+    expect(buildClientCapabilities(probe).hdr_details).toEqual(ALL_HDR);
   });
 });
 
@@ -718,7 +796,69 @@ describe('the playback context, exact', () => {
     transformations: [],
     subtitles: SUBTITLES,
   };
-  const ALL_HDR = { hdr10: true, hdr10_plus: false, hlg: true, dolby_vision_profiles: [5, 8] };
+
+  const ac3 = 'audio/mp4; codecs="ac-3"';
+  const eac3 = 'audio/mp4; codecs="ec-3"';
+  const paired = [
+    'video/mp4; codecs="ac-3,avc1.42E01E"',
+    'video/mp4; codecs="ec-3,avc1.42E01E"',
+    'video/mp4; codecs="ac-3,hvc1.2.4.L153.B0"',
+    'video/mp4; codecs="ec-3,hvc1.2.4.L153.B0"',
+  ];
+
+  it('keeps paired diagnostics alone out of codec claims for direct playback and native HLS', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType(mime) {
+        if (mime === 'application/vnd.apple.mpegurl') return 'maybe';
+        return paired.includes(mime) ? 'probably' : '';
+      },
+      isTypeSupported: (mime) => paired.includes(mime),
+    });
+    const probe = tvProbe({ media });
+    expect(buildClientCapabilities(probe)).toMatchObject({ codecs_audio: [], codecs_video: [] });
+    const { original_http, hls } = buildPlaybackContext(probe).deliveries;
+    for (const delivery of [original_http, hls]) {
+      expect(delivery).toMatchObject({ enabled: true, audio_decode_codecs: [], video_codecs: [] });
+    }
+  });
+
+  it('offers both Dolby codecs through hls.js on standalone MSE support alone', () => {
+    const media = getPlatform().probeMedia({
+      canPlayType: () => '',
+      isTypeSupported: (mime) => mime === ac3 || mime === eac3,
+    });
+    const { hls } = buildPlaybackContext(tvProbe({ media, hlsJs: true })).deliveries;
+    expect(hls?.audio_decode_codecs).toEqual(['ac3', 'eac3']);
+  });
+
+  it.each([
+    ['all pairs rejected', [ac3, eac3], ['aac', 'mp3', 'ac3', 'eac3']],
+    ['only AC-3 standalone', [ac3, ...paired], ['aac', 'mp3', 'ac3']],
+    ['only E-AC-3 standalone', [eac3, ...paired], ['aac', 'mp3', 'eac3']],
+  ])('uses standalone MSE for hls.js Dolby audio (%s)', (_, dolby, expected) => {
+    const supported = new Set([
+      'audio/mpeg',
+      'audio/mp4; codecs="mp4a.40.2"',
+      'video/mp4; codecs="mp4a.40.2,avc1.42E01E"',
+      'video/mp4; codecs="avc1.42E01E"',
+      'video/mp4; codecs="hvc1.2.4.L153.B0"',
+      ...dolby,
+    ]);
+    const media = getPlatform().probeMedia({
+      canPlayType: (mime) =>
+        paired.includes(mime) ? '' : (tvRows.find((row) => row.mime === mime)?.canPlayType ?? ''),
+      isTypeSupported: (mime) => supported.has(mime),
+    });
+    const { deliveries, output } = buildPlaybackContext(tvProbe({ media, hlsJs: true }));
+    const native = buildPlaybackContext(tvProbe({ media })).deliveries.hls;
+    expect(native?.audio_decode_codecs).toEqual(['aac', 'mp3', 'ac3', 'eac3']);
+    expect(deliveries.original_http?.audio_decode_codecs).toEqual(
+      expect.arrayContaining(['ac3', 'eac3']),
+    );
+    expect(output.hdr_details).toEqual(ALL_HDR);
+    expect(deliveries.hls?.video_codecs).toEqual(['h264', 'hevc']);
+    expect(deliveries.hls?.audio_decode_codecs).toEqual(expected);
+  });
 
   it('exports the client features and the HLS feature ids', () => {
     expect(CLIENT_FEATURES).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
