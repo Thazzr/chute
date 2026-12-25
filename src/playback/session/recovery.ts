@@ -232,12 +232,15 @@ export interface RecoveryDeps {
   start(position: number): Promise<void>;
 }
 
+/** What decides about a load, and the load it began with. The object is its own token. */
+interface Owner {
+  /** `recovering`: an accepted failure is handled, and may turn into one of the other two. */
+  kind: 'recovering' | 'reconnecting' | 'restarting';
+  load: number;
+}
+
 export class Recovery {
-  /** The reconnect that runs, with the load it was started for. */
-  private reconnection: { lostLoad: number } | null = null;
-  private restarting = false;
-  /** An accepted failure is being handled: its replans and what their answers lead to. */
-  private recovering: object | null = null;
+  private owner: Owner | null = null;
   private restarts = 0;
   private wake: (() => void) | null = null;
   /** The load whose failure was handled already: one failure is recovered once. */
@@ -255,7 +258,7 @@ export class Recovery {
 
   /** A reconnect or a restart is running. */
   get active(): boolean {
-    return this.reconnection !== null || this.restarting;
+    return this.owner !== null && this.owner.kind !== 'recovering';
   }
 
   /**
@@ -264,7 +267,12 @@ export class Recovery {
    * that may follow it.
    */
   get ownsLoad(): boolean {
-    return this.recovering !== null || this.active;
+    return this.owner !== null;
+  }
+
+  /** Takes the load over from whatever owned it, which can then no longer release it. */
+  private own(kind: Owner['kind']): Owner {
+    return (this.owner = { kind, load: this.deps.loadId() });
   }
 
   /**
@@ -273,14 +281,13 @@ export class Recovery {
    * happens to it from here on is none of that reconnect's business.
    */
   loadShown(): void {
-    if (!this.reconnection || this.reconnection.lostLoad === this.deps.loadId()) return;
-    this.endReconnect();
+    const owner = this.owner;
+    if (owner?.kind === 'reconnecting' && owner.load !== this.deps.loadId()) this.endReconnect();
   }
 
-  /** The playback failed for good, goes on with another load or starts anew: no retry is wanted. */
+  /** The playback failed for good or goes on with another load: no retry is wanted. */
   endReconnect(): void {
-    this.reconnection = null;
-    this.recovering = null;
+    this.owner = null;
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -299,13 +306,11 @@ export class Recovery {
     // A second report of the same load (an error after the watchdog fired) is not a new failure.
     if (this.failedLoad === deps.loadId()) return;
     this.failedLoad = deps.loadId();
-    const run = {};
-    this.recovering = run;
+    const owner = this.own('recovering');
     try {
       await this.recover(failure, classification);
     } finally {
-      // A later load's failure may be handled by now (see `loadShown`).
-      if (this.recovering === run) this.recovering = null;
+      if (this.owner === owner) this.owner = null;
     }
   }
 
@@ -357,26 +362,20 @@ export class Recovery {
         message: failure.message.slice(0, 512),
       },
     });
-    switch (result.kind) {
-      case 'applied':
-      case 'busy':
-        return;
-      case 'terminal':
-        deps.fail('terminal', result.message, result.reason);
-        return;
-      case 'ended':
-        deps.sessionGone(result.pausedTimeout);
-        return;
-      case 'gone':
-        await this.restartAt(deps.reading()?.position ?? deps.startPosition());
-        return;
-      case 'transient':
-        // The recovery could not reach the server: it joins the reconnect.
-        await this.reconnect();
-        return;
-      default:
-        deps.fail('failed');
-    }
+    if (this.settled(result)) return;
+    // A recovery that could not reach the server joins the reconnect.
+    if (result.kind === 'transient') await this.reconnect();
+    else if (result.kind === 'gone') {
+      await this.restartAt(deps.reading()?.position ?? deps.startPosition());
+    } else deps.fail('failed');
+  }
+
+  /** Whether an answer needs no further attempt; one that ends the playback is shown here. */
+  private settled(result: ReplanResult): boolean {
+    if (result.kind === 'terminal') this.deps.fail('terminal', result.message, result.reason);
+    else if (result.kind === 'ended') this.deps.sessionGone(result.pausedTimeout);
+    else return result.kind === 'applied' || result.kind === 'busy';
+    return true;
   }
 
   /**
@@ -421,13 +420,11 @@ export class Recovery {
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
-    if (this.reconnection || !deps.plan()) return;
-    const run = { lostLoad: deps.loadId() };
-    this.reconnection = run;
+    if (this.active || !deps.plan()) return;
+    const owner = this.own('reconnecting');
     const saved = deps.reading()?.position ?? deps.startPosition();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
-    let restart = false;
     try {
       let delay = RECONNECT_FIRST_DELAY_MS;
       let waited = 0;
@@ -439,7 +436,7 @@ export class Recovery {
           delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
         }
         skipWait = false;
-        if (deps.isStopped() || this.reconnection !== run) return;
+        if (deps.isStopped() || this.owner !== owner) return;
         // A change the viewer asked for is still out, and its answer decides what is to be loaded:
         // this retry is left out. Whatever the answer leaves dead is the next one's.
         if (deps.isReplanning()) continue;
@@ -451,21 +448,12 @@ export class Recovery {
           autoplay: play,
           reconnect: true,
         });
-        if (deps.isStopped()) return;
-        if (result.kind === 'applied' || result.kind === 'busy') return;
-        if (result.kind === 'terminal') {
-          deps.fail('terminal', result.message, result.reason);
-          return;
-        }
-        if (result.kind === 'ended') {
-          deps.sessionGone(result.pausedTimeout);
-          return;
-        }
+        if (deps.isStopped() || this.settled(result)) return;
         // The load that ended this reconnect plays on, unless the server has lost the session.
-        if (this.reconnection !== run && result.kind !== 'gone') return;
+        if (this.owner !== owner && result.kind !== 'gone') return;
         if (result.kind !== 'transient') {
           // Anything but a retryable answer means the session did not survive.
-          restart = true;
+          await this.restartAt(saved);
           return;
         }
         if (waited >= RECONNECT_BUDGET_MS) {
@@ -474,8 +462,7 @@ export class Recovery {
         }
       }
     } finally {
-      if (this.reconnection === run) this.reconnection = null;
-      if (restart) await this.restartAt(saved);
+      if (this.owner === owner) this.owner = null;
     }
   }
 
@@ -484,20 +471,19 @@ export class Recovery {
    * target of the recovery, with the tracks playing now.
    */
   async restartAt(position: number): Promise<void> {
-    if (this.deps.isStopped() || this.restarting) return;
+    if (this.deps.isStopped() || this.owner?.kind === 'restarting') return;
     if (this.restarts >= MAX_RESTARTS) {
       this.deps.sessionGone(false);
       return;
     }
     const target = this.deps.seekTarget() ?? position;
     this.restarts += 1;
-    this.restarting = true;
-    this.endReconnect();
+    this.own('restarting');
     try {
       this.deps.prepareRestart();
       await this.deps.start(target);
     } finally {
-      this.restarting = false;
+      this.owner = null;
     }
   }
 

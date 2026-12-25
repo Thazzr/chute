@@ -631,15 +631,21 @@ describe('a seek asked during a reconnect', () => {
     expect(t.sent().at(-1)).toEqual(['track_change', 300]);
   });
 
-  it('is where a new session starts when a retry finds the old one unknown', async () => {
-    const t = await reconnecting();
-    void t.controller.seekTo(300);
-    await t.wait(1000);
-    await t.replans[0]!.answer(GONE);
-    expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
-    await t.starts[1]!.answer(playable('s2'));
-    expect(t.play(0).seeks).toEqual([]);
-  });
+  it.each([
+    [300, 300],
+    [99_999, 5400],
+  ])(
+    'to %i is where a new session starts when a retry finds the old one unknown',
+    async (seconds, position) => {
+      const t = await reconnecting();
+      void t.controller.seekTo(seconds);
+      await t.wait(1000);
+      await t.replans[0]!.answer(GONE);
+      expect(t.starts[1]?.body).toMatchObject({ start_position: position });
+      await t.starts[1]!.answer(playable('s2'));
+      expect(t.play(0).seeks).toEqual([]);
+    },
+  );
 
   it('is where a new session starts when a progress report finds the old one unknown', async () => {
     const t = await reconnecting();
