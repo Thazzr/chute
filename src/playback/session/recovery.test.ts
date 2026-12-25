@@ -542,7 +542,7 @@ describe('Recovery guards', () => {
       start: vi.fn(() => new Promise<void>((r) => (release = r))),
     });
     expect(h.rec.active).toBe(false);
-    const restart = h.rec.restartAt(5);
+    const restart = h.rec.restart();
     expect(h.rec.active).toBe(true);
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
@@ -1011,7 +1011,7 @@ describe('Recovery reconnect', () => {
   });
 
   it.each([['gone'], ['refused'], ['loop']] as const)(
-    'restarts at the saved position when the answer is %s',
+    'restarts where the player is when the answer is %s',
     async (kind) => {
       const h = lostConnection({ replan: result(kind) });
       const run = h.rec.onMediaError(lost);
@@ -1244,12 +1244,13 @@ describe('Recovery return from the background', () => {
   });
 });
 
-describe('Recovery restartAt', () => {
-  it('prepares, then starts at the position', async () => {
+describe('Recovery restart', () => {
+  it('prepares, then starts at the position from before', async () => {
     const h = make();
-    await h.rec.restartAt(7);
+    h.deps.prepareRestart.mockImplementation(() => h.deps.reading.mockReturnValue(null));
+    await h.rec.restart();
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(1);
-    expect(h.deps.start).toHaveBeenCalledWith(7);
+    expect(h.deps.start).toHaveBeenCalledWith(42);
     expect(h.deps.prepareRestart.mock.invocationCallOrder[0]).toBeLessThan(
       h.deps.start.mock.invocationCallOrder[0]!,
     );
@@ -1258,7 +1259,7 @@ describe('Recovery restartAt', () => {
 
   it('does nothing once the session is stopped', async () => {
     const h = make({ isStopped: vi.fn(() => true) });
-    await h.rec.restartAt(7);
+    await h.rec.restart();
     expect(h.deps.prepareRestart).not.toHaveBeenCalled();
     expect(h.deps.start).not.toHaveBeenCalled();
     expect(h.deps.sessionGone).not.toHaveBeenCalled();
@@ -1266,12 +1267,12 @@ describe('Recovery restartAt', () => {
 
   it('allows three restarts, then calls the session gone', async () => {
     const h = make();
-    await h.rec.restartAt(1);
-    await h.rec.restartAt(2);
-    await h.rec.restartAt(3);
+    await h.rec.restart();
+    await h.rec.restart();
+    await h.rec.restart();
     expect(h.deps.start).toHaveBeenCalledTimes(3);
     expect(h.deps.sessionGone).not.toHaveBeenCalled();
-    await h.rec.restartAt(4);
+    await h.rec.restart();
     expect(h.deps.start).toHaveBeenCalledTimes(3);
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(3);
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
@@ -1281,8 +1282,8 @@ describe('Recovery restartAt', () => {
   it('ignores a second restart while one runs', async () => {
     let release = () => {};
     const h = make({ start: vi.fn(() => new Promise<void>((r) => (release = r))) });
-    const first = h.rec.restartAt(1);
-    await h.rec.restartAt(2);
+    const first = h.rec.restart();
+    await h.rec.restart();
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(1);
     expect(h.deps.start).toHaveBeenCalledTimes(1);
     release();
@@ -1292,10 +1293,10 @@ describe('Recovery restartAt', () => {
   it('is not stuck after a start that threw', async () => {
     const h = make();
     h.deps.start.mockRejectedValueOnce(new Error('boom'));
-    await expect(h.rec.restartAt(1)).rejects.toThrow('boom');
+    await expect(h.rec.restart()).rejects.toThrow('boom');
     expect(h.rec.active).toBe(false);
-    await h.rec.restartAt(2);
-    expect(h.deps.start).toHaveBeenLastCalledWith(2);
+    await h.rec.restart();
+    expect(h.deps.start).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -1413,7 +1414,7 @@ describe('Recovery onFreeze', () => {
       load: { playedSeconds: 60 },
       start: vi.fn(() => new Promise<void>((r) => (release = r))),
     });
-    const restart = h.rec.restartAt(5);
+    const restart = h.rec.restart();
     await h.rec.onFreeze();
     expect(h.deps.replan).not.toHaveBeenCalled();
     release();

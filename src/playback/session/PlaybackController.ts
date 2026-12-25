@@ -181,7 +181,7 @@ export class PlaybackController {
       hasPlayed: () => this.load.hasPlayed,
       isPlaying: () => this.load.playing,
       onEnded: (pausedTimeout) => this.sessionGone(pausedTimeout),
-      onExpired: (position) => void this.recovery.restartAt(position),
+      onExpired: () => void this.recovery.restart(),
     });
     this.stopSequence = new StopSequence({
       client: deps.client,

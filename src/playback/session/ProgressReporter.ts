@@ -19,8 +19,8 @@ export interface ProgressDeps {
   isPlaying(): boolean;
   /** 410: the server ended the session on purpose; `pausedTimeout` when it was paused too long. */
   onEnded(pausedTimeout: boolean): void;
-  /** 404: the session expired; a new attempt picks up at `position`. */
-  onExpired(position: number): void;
+  /** 404: the session expired; a new attempt picks up where the viewer is by now. */
+  onExpired(): void;
 }
 
 /** The one progress request that may be on its way, and the session it belongs to. */
@@ -111,9 +111,9 @@ export class ProgressReporter {
           if (response.status === 410) {
             this.deps.onEnded(toApiError(error, response).code === PAUSED_TIMEOUT_CODE);
           }
-          // ... an expired one (404) is, where the viewer was (stale_sample and replayed are fine).
+          // ... an expired one (404) is (stale_sample and replayed are fine).
           else if (response.status === 404 && toApiError(error, response).code !== 'not_found') {
-            this.deps.onExpired(reading.position);
+            this.deps.onExpired();
           }
         },
         () => undefined,

@@ -823,6 +823,47 @@ describe('a seek asked during a reconnect', () => {
       expect(t.sent().at(-1)).toEqual(['track_change', 305]);
     });
 
+    /** The seeks to `seconds` came first; the pick's load starts at the last, and has shown nothing. */
+    async function startedAt(position: number, ...seconds: number[]) {
+      const t = await reconnecting(serverSeeks());
+      for (const to of seconds) void t.controller.seekTo(to);
+      void t.controller.trackChange(PICK, 'audio');
+      await t.replans[0]!.answer(playable('s1', 2, serverSeeks(position)));
+      return t;
+    }
+
+    it.each([
+      ['a seek', 900, [900]],
+      ['the later of two', 900, [300, 900]],
+      ['the end, for a seek past it', 5400, [99_999]],
+    ])('is where every later retry goes: %s', async (_name, position, seconds) => {
+      const t = await startedAt(position, ...seconds);
+      await t.wait(1000);
+      await t.replans[1]!.answer(TRANSIENT);
+      await t.wait(2000);
+      expect(t.sent().slice(1)).toEqual([
+        ['track_change', position],
+        ['track_change', position],
+      ]);
+    });
+
+    it('gives way to one that the load of a second pick started at', async () => {
+      const t = await startedAt(900, 900);
+      void t.controller.seekTo(1200);
+      void t.controller.trackChange(PICK, 'audio');
+      await t.replans[1]!.answer(playable('s1', 3, serverSeeks(1200)));
+      await t.wait(1000);
+      expect(t.sent().at(-1)).toEqual(['track_change', 1200]);
+      expect(t.sent()).toHaveLength(3);
+    });
+
+    it('is where a new session starts when a retry finds the old one unknown', async () => {
+      const t = await startedAt(900, 900);
+      await t.wait(1000);
+      await t.replans[1]!.answer(GONE);
+      expect(t.starts[1]?.body).toMatchObject({ start_position: 900 });
+    });
+
     it('waits for a retry that is still out when that load shows its metadata', async () => {
       const t = await picked();
       await t.wait(1000);
@@ -832,6 +873,73 @@ describe('a seek asked during a reconnect', () => {
       await t.replans[1]!.answer(TRANSIENT);
       expect(engine.seeks).toEqual([77, 300]);
     });
+  });
+});
+
+describe('a session found unknown by an answer that comes late', () => {
+  /** A progress report is out that names 87 s; the function answers it. */
+  async function reporting(extra: Partial<S['PlaybackPlan']> = {}) {
+    const t = await playingAt77(extra);
+    let release = () => {};
+    t.report.held = new Promise((resolve) => (release = resolve));
+    await t.wait(10_000);
+    expect(t.progress).toEqual(['s1']);
+    const unknown = async () => {
+      Object.assign(t.report, { status: 404, code: 'playback_session_not_found' });
+      release();
+      await t.wait(0);
+      return t.starts[1]?.body.start_position;
+    };
+    return { ...t, unknown };
+  }
+
+  it('a report: the new one starts at the seek the player took meanwhile', async () => {
+    const t = await reporting();
+    void t.controller.seekTo(900);
+    expect(t.engine.seeks).toEqual([900]);
+    expect(await t.unknown()).toBe(900);
+  });
+
+  it('a report: the new one starts at the seek the server was asked for meanwhile', async () => {
+    const t = await reporting(serverSeeks());
+    void t.controller.seekTo(900);
+    expect(t.sent()).toEqual([['seek_reanchor', 900]]);
+    expect(await t.unknown()).toBe(900);
+  });
+
+  it('a report: without a seek the new one starts where the player is by then', async () => {
+    const t = await reporting();
+    await t.wait(3000);
+    expect(await t.unknown()).toBe(90);
+  });
+
+  it('a change: the new one starts where the player is by then', async () => {
+    const t = await playingAt77();
+    void t.controller.trackChange(PICK, 'audio');
+    await t.wait(3000);
+    await t.replans[0]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 80 });
+  });
+
+  it('a retry: the new one starts where the lost player got to with what it had', async () => {
+    const t = await playingAt77();
+    void t.controller.onMediaError(NETWORK);
+    await t.wait(3000);
+    expect(t.sent()).toEqual([['track_change', 77]]);
+    await t.replans[0]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 80 });
+  });
+
+  it('a retry: the new one starts where the load that ended the reconnect is by then', async () => {
+    const t = await playingAt77();
+    void t.controller.onMediaError(NETWORK);
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[0]!.answer(playable('s1', 2));
+    await t.wait(1000);
+    t.play(500);
+    await t.wait(3000);
+    await t.replans[1]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 503 });
   });
 });
 

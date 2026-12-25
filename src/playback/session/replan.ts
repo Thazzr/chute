@@ -78,8 +78,11 @@ export interface ReplanDeps {
     options: { forceReload?: boolean; autoplay?: boolean },
   ): boolean;
   engine(): PlayerEngine | null;
-  /** Asked whose the current load is, told when a replan ended, and called for a lost session. */
-  recovery(): Pick<Recovery, 'ownsLoad' | 'replanEnded' | 'restartAt'>;
+  /**
+   * Asked whose the current load is, told when a seek has to wait and when a replan ended, and
+   * called for a lost session.
+   */
+  recovery(): Pick<Recovery, 'ownsLoad' | 'seekAsked' | 'replanEnded' | 'restart'>;
   /** What a replan the viewer asked for leaves to do. */
   fail(reason: 'terminal', message?: string, code?: string): void;
   sessionGone(pausedTimeout: boolean): void;
@@ -188,6 +191,7 @@ export class Replanner {
       // still the old load's (a new one would take the seek for its start position and report that
       // as the container's first timestamp).
       this.seek = sourceSeconds;
+      this.deps.recovery().seekAsked(this.withinSource(sourceSeconds));
       return;
     }
     const plan = this.deps.plan();
@@ -202,7 +206,7 @@ export class Replanner {
       return;
     }
     this.seek = sourceSeconds;
-    await this.settle(await this.replan('seek_reanchor'), this.withinSource(sourceSeconds));
+    await this.settle(await this.replan('seek_reanchor'));
   }
 
   /**
@@ -225,10 +229,10 @@ export class Replanner {
   }
 
   /** What a replan the viewer asked for (not a failure) leaves to do. */
-  private async settle(result: ReplanResult, position: number): Promise<void> {
+  private async settle(result: ReplanResult): Promise<void> {
     if (result.kind === 'terminal') this.deps.fail('terminal', result.message, result.reason);
     else if (result.kind === 'ended') this.deps.sessionGone(result.pausedTimeout);
-    else if (result.kind === 'gone') await this.deps.recovery().restartAt(position);
+    else if (result.kind === 'gone') await this.deps.recovery().restart();
     // transient, refused and busy: the current plan keeps playing and the request is dropped.
   }
 
@@ -238,8 +242,7 @@ export class Replanner {
    */
   async trackChange(selected: SelectedTracks): Promise<ReplanResult> {
     const result = await this.replan('track_change', { tracks: selected });
-    const state = this.deps.state();
-    await this.settle(result, this.deps.reading()?.position ?? state.startPosition);
+    await this.settle(result);
     return result;
   }
 
@@ -257,8 +260,7 @@ export class Replanner {
       return { kind: 'busy' };
     }
     const result = await this.replan('quality_change', { quality: label, ...extra });
-    const state = this.deps.state();
-    await this.settle(result, this.deps.reading()?.position ?? state.startPosition);
+    await this.settle(result);
     return result;
   }
 

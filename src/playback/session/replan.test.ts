@@ -68,7 +68,8 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     replanEnded: vi.fn(),
     fail: vi.fn(),
     sessionGone: vi.fn(),
-    restartAt: vi.fn<(position: number) => Promise<void>>(async () => undefined),
+    seekAsked: vi.fn<(position: number) => void>(),
+    restart: vi.fn(async () => undefined),
     setStartPosition: vi.fn(),
     setQuality: vi.fn(),
     refreshProfile: vi.fn(async () => ({ capabilities, context })),
@@ -99,7 +100,8 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     recovery: () => ({
       ownsLoad: world.recoveryOwnsLoad,
       replanEnded: calls.replanEnded,
-      restartAt: calls.restartAt,
+      seekAsked: calls.seekAsked,
+      restart: calls.restart,
     }),
     fail: calls.fail,
     sessionGone: calls.sessionGone,
@@ -615,17 +617,10 @@ describe('Replanner settle (viewer-asked replans)', () => {
     expect(t.sessionGone).toHaveBeenCalledWith(true);
   });
 
-  it('restarts at the playing position when the server does not know the session', async () => {
+  it('restarts when the server does not know the session', async () => {
     const t = setup([{ status: 404, code: 'session_not_found' }]);
     expect(await t.replanner.trackChange({})).toEqual({ kind: 'gone' });
-    expect(t.restartAt).toHaveBeenCalledWith(100);
-  });
-
-  it('restarts at the start position when the player has no reading', async () => {
-    const t = setup([{ status: 404, code: 'session_not_found' }]);
-    t.world.reading = null;
-    await t.replanner.qualityChange('480p');
-    expect(t.restartAt).toHaveBeenCalledWith(30);
+    expect(t.restart).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -636,7 +631,7 @@ describe('Replanner settle (viewer-asked replans)', () => {
     expect(await t.replanner.trackChange({})).toEqual({ kind });
     expect(t.fail).not.toHaveBeenCalled();
     expect(t.sessionGone).not.toHaveBeenCalled();
-    expect(t.restartAt).not.toHaveBeenCalled();
+    expect(t.restart).not.toHaveBeenCalled();
   });
 
   it('does nothing after an applied replan', async () => {
@@ -644,7 +639,7 @@ describe('Replanner settle (viewer-asked replans)', () => {
     await t.replanner.trackChange({});
     expect(t.fail).not.toHaveBeenCalled();
     expect(t.sessionGone).not.toHaveBeenCalled();
-    expect(t.restartAt).not.toHaveBeenCalled();
+    expect(t.restart).not.toHaveBeenCalled();
   });
 
   it('sends the track change with the selected tracks the viewer picked', async () => {
@@ -706,7 +701,8 @@ describe('Replanner.seekTo', () => {
     t.world.plan = plan(false);
     await t.replanner.seekTo(99_999);
     expect(t.bodies[0]!.position_seconds).toBe(5400);
-    expect(t.restartAt).toHaveBeenCalledWith(5400);
+    expect(t.restart).toHaveBeenCalledTimes(1);
+    expect(t.replanner.seekTarget()).toBe(5400);
   });
 
   it('keeps the seek for the load a reconnect brings, and never sends it to the dead player', async () => {
@@ -809,10 +805,10 @@ describe('Replanner request contract', () => {
     expect(t.adopt).not.toHaveBeenCalled();
   });
 
-  it('restarts at the reading position after a quality change that ends gone', async () => {
+  it('restarts after a quality change that ends gone', async () => {
     const t = setup([{ status: 404, code: 'session_not_found' }]);
     expect(await t.replanner.qualityChange('480p')).toEqual({ kind: 'gone' });
-    expect(t.restartAt).toHaveBeenCalledWith(100);
+    expect(t.restart).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1096,7 +1092,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       await slow.done;
       expect(e.seek).not.toHaveBeenCalled();
       // An error drops it; the notice of an ended session and a new session name it as the position.
-      const told = { terminal: t.fail, ended: t.sessionGone, gone: t.restartAt }[kind];
+      const told = { terminal: t.fail, ended: t.sessionGone, gone: t.restart }[kind];
       expect(told).toHaveBeenCalledTimes(1);
       expect(t.replanner.seekTarget()).toBe(10);
     },

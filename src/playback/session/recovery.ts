@@ -224,6 +224,8 @@ interface Owner {
 export class Recovery {
   private owner: Owner | null = null;
   private restarts = 0;
+  /** Where the running reconnect goes, in source seconds; the viewer's seek replaces it. */
+  private reconnectTo = 0;
   private wake: (() => void) | null = null;
   /** The return (`shownAt`) whose failed restore was reloaded already: once per return. */
   private reloadedReturn: number | null = null;
@@ -261,6 +263,20 @@ export class Recovery {
   /** The playback failed for good or goes on with another load: nothing owns it any more. */
   release(): void {
     this.owner = null;
+  }
+
+  /**
+   * The viewer asked for a seek no player can take yet. A reconnect goes there from now on, also
+   * after a load that did not end it has started at the seek.
+   */
+  seekAsked(position: number): void {
+    this.reconnectTo = position;
+  }
+
+  /** Where the viewer is: at a seek that waits, else where the player is by now. */
+  private position(): number {
+    const deps = this.deps;
+    return deps.seekTarget() ?? deps.reading()?.position ?? deps.startPosition();
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -339,9 +355,8 @@ export class Recovery {
     if (this.settled(result)) return;
     // A recovery that could not reach the server joins the reconnect.
     if (result.kind === 'transient') await this.reconnect();
-    else if (result.kind === 'gone') {
-      await this.restartAt(deps.reading()?.position ?? deps.startPosition());
-    } else deps.fail('failed');
+    else if (result.kind === 'gone') await this.restart();
+    else deps.fail('failed');
   }
 
   /** Whether an answer needs no further attempt; one that ends the playback is shown here. */
@@ -384,10 +399,10 @@ export class Recovery {
   }
 
   /**
-   * The route did not fail, the connection did: retry an unchanged track_change at the saved
-   * position (a pending seek's target, else the player's), or at the newest seek asked meanwhile
-   * (the replan puts it in its place), 1 s doubling to 15 s, for about two minutes. A session the
-   * server no longer knows starts anew there. The budget running out is a failure as before.
+   * The route did not fail, the connection did: retry an unchanged track_change where the viewer
+   * was when it began, or at the newest seek asked since, 1 s doubling to 15 s, for about two
+   * minutes. A session the server no longer knows starts anew. The budget running out is a failure
+   * as before.
    * `immediate` skips the first wait (the failure was not a lost connection). A load that came by
    * another way ends it (see `loadShown`), and so does a change of the viewer's that ends the
    * session.
@@ -396,7 +411,7 @@ export class Recovery {
     const deps = this.deps;
     if (!deps.plan()) return;
     const owner = this.own('reconnecting');
-    const saved = deps.seekTarget() ?? deps.reading()?.position ?? deps.startPosition();
+    this.reconnectTo = this.position();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
     try {
@@ -415,7 +430,7 @@ export class Recovery {
         // this retry is left out. Whatever the answer leaves dead is the next one's.
         if (deps.isReplanning()) continue;
         const result = await deps.replan('track_change', {
-          position: saved,
+          position: this.reconnectTo,
           // Read anew: the viewer may have changed the tracks since the last retry.
           tracks: deps.plan()?.selected_tracks,
           forceReload: true,
@@ -427,7 +442,7 @@ export class Recovery {
         if (this.owner !== owner && result.kind !== 'gone') return;
         if (result.kind !== 'transient') {
           // Anything but a retryable answer means the session did not survive.
-          await this.restartAt(saved);
+          await this.restart();
           return;
         }
         if (waited >= RECONNECT_BUDGET_MS) {
@@ -441,21 +456,21 @@ export class Recovery {
   }
 
   /**
-   * The session is gone on the server: a new attempt at `position`, or at the pending seek, with
-   * the tracks playing now.
+   * The session is gone on the server: a new attempt where the viewer is by now, with the tracks
+   * playing now.
    */
-  async restartAt(position: number): Promise<void> {
+  async restart(): Promise<void> {
     if (this.deps.isStopped() || this.owner?.kind === 'restarting') return;
     if (this.restarts >= MAX_RESTARTS) {
       this.deps.sessionGone(false);
       return;
     }
-    const target = this.deps.seekTarget() ?? position;
+    const position = this.position();
     this.restarts += 1;
     this.own('restarting');
     try {
       this.deps.prepareRestart();
-      await this.deps.start(target);
+      await this.deps.start(position);
     } finally {
       this.owner = null;
     }
