@@ -47,7 +47,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
   const world = {
     stopped: false,
     plan: planN(1) as Plan | null,
-    recoveryActive: false,
+    recoveryOwnsLoad: false,
     /** Whether adopting a plan starts a new load (a new record). */
     adoptReloads: false,
     capabilities: capabilities as ClientCapabilities | null,
@@ -95,8 +95,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     },
     adopt,
     engine: () => (overrides.engine === undefined ? null : overrides.engine),
-    recoveryActive: () => world.recoveryActive,
-    recoveryOwnsLoad: () => world.recoveryActive,
+    recoveryOwnsLoad: () => world.recoveryOwnsLoad,
     replanEnded: calls.replanEnded,
     fail: calls.fail,
     sessionGone: calls.sessionGone,
@@ -711,14 +710,14 @@ describe('Replanner.seekTo', () => {
     const e = engine([]);
     const t = setup([], { engine: e });
     t.world.plan = plan(true);
-    t.world.recoveryActive = true;
+    t.world.recoveryOwnsLoad = true;
     await t.replanner.seekTo(10);
     expect(e.seek).not.toHaveBeenCalled();
     expect(t.post).not.toHaveBeenCalled();
     expect(t.replanner.seekTarget()).toBe(10);
     t.replanner.settlePending();
     expect(e.seek).not.toHaveBeenCalled();
-    t.world.recoveryActive = false;
+    t.world.recoveryOwnsLoad = false;
     t.replanner.settlePending();
     expect(e.seek).toHaveBeenCalledWith(10);
   });
@@ -913,7 +912,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     expect(e.seek.mock.calls).toEqual([[40]]);
   });
 
-  it('lets a seek after the applied reload update the owed one, a stop or a new wish drop it, and a recovery carry it on', async () => {
+  it('lets a seek after the applied reload replace the pending one, a new start drop it, and every later request carry it on', async () => {
     const e = engineOf(5400);
     const t = setup([], { engine: e });
     t.world.plan = timeline(true, 0);
@@ -938,27 +937,20 @@ describe('Replanner.seekTo arithmetic and guards', () => {
     showMetadata(stopped);
     expect(e.seek).toHaveBeenCalledTimes(1);
 
-    const superseded = setup([], { engine: e });
-    superseded.world.plan = timeline(true, 0);
-    superseded.world.adoptReloads = true;
-    const s2 = slowReplan(superseded, () => superseded.replanner.replan('track_change'));
-    await superseded.replanner.seekTo(40);
-    s2.release();
-    await s2.done;
-    await superseded.replanner.replan('quality_change', { quality: '480p' });
-    showMetadata(superseded);
-    expect(e.seek).toHaveBeenCalledTimes(1);
-
-    const recovered = setup([], { engine: e });
-    recovered.world.plan = timeline(true, 0);
-    recovered.world.adoptReloads = true;
-    const s3 = slowReplan(recovered, () => recovered.replanner.replan('track_change'));
-    await recovered.replanner.seekTo(40);
-    s3.release();
-    await s3.done;
-    await recovered.replanner.replan('failure_recovery');
-    showMetadata(recovered);
-    expect(e.seek).toHaveBeenLastCalledWith(40);
+    for (const operation of ['quality_change', 'failure_recovery'] as const) {
+      e.seek.mockClear();
+      const carried = setup([], { engine: e });
+      carried.world.plan = timeline(true, 0);
+      carried.world.adoptReloads = true;
+      const s2 = slowReplan(carried, () => carried.replanner.replan('track_change'));
+      await carried.replanner.seekTo(40);
+      s2.release();
+      await s2.done;
+      await carried.replanner.replan(operation, { quality: '480p' });
+      expect(carried.bodies.map((body) => body.position_seconds)).toEqual([100, 40]);
+      showMetadata(carried);
+      expect(e.seek.mock.calls).toEqual([[40]]);
+    }
   });
 
   describe('what becomes of a pending seek and a Restore', () => {
@@ -985,7 +977,7 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       expect(t.replanner.dueSeek()).toBe(40);
     });
 
-    it('drops a seek that met a refused replan before the metadata with the next change', async () => {
+    it('sends the next change at a seek that met a refused replan before the metadata', async () => {
       const t = playing(true, [{ status: 400 }]);
       t.world.load.metadataShown = false;
       const slow = slowReplan(t, () => t.replanner.replan('track_change'));
@@ -993,20 +985,25 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       slow.release();
       await slow.done;
       await t.replanner.replan('quality_change', { quality: '480p' });
+      expect(sent(t).at(-1)).toEqual(['quality_change', 40]);
       showMetadata(t);
-      expect(t.e.seek).not.toHaveBeenCalled();
+      expect(t.e.seek.mock.calls).toEqual([[40]]);
     });
 
-    it('drops a seek the load of a reconnect owes with the next change', async () => {
+    it('sends the next change at a seek the load of a reconnect has not taken', async () => {
       const t = playing();
       t.world.adoptReloads = true;
-      t.world.recoveryActive = true;
+      t.world.recoveryOwnsLoad = true;
       await t.replanner.seekTo(40);
       await t.replanner.replan('track_change', { reconnect: true });
-      t.world.recoveryActive = false;
+      t.world.recoveryOwnsLoad = false;
       await t.replanner.replan('quality_change', { quality: '480p' });
+      expect(sent(t)).toEqual([
+        ['track_change', 40],
+        ['quality_change', 40],
+      ]);
       showMetadata(t);
-      expect(t.e.seek).not.toHaveBeenCalled();
+      expect(t.e.seek.mock.calls).toEqual([[40]]);
     });
 
     it('asks the server for a seek to where the replan was sent when the stream plays on', async () => {
@@ -1021,21 +1018,18 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       ]);
     });
 
-    it('asks the server for a seek a lost load owed, also where its recovery starts', async () => {
+    it('does not ask the server again for a seek the recovery of a lost load asked for', async () => {
       const t = playing(false, [playableDecision(serverSeeks)]);
       Object.assign(t.world, { adoptReloads: true, load: new Load(1) });
       await t.replanner.seekTo(30);
       await t.replanner.replan('failure_recovery');
       showMetadata(t);
-      expect(sent(t)).toEqual([
-        ['failure_recovery', 30],
-        ['seek_reanchor', 30],
-      ]);
+      expect(sent(t)).toEqual([['failure_recovery', 30]]);
     });
 
     it('sends a Restore pressed between two retries at once, at the seek asked before it', async () => {
       const t = playing();
-      t.world.recoveryActive = true;
+      t.world.recoveryOwnsLoad = true;
       await t.replanner.seekTo(40);
       await t.replanner.qualityChange('auto', { restore: true });
       expect(sent(t)).toEqual([['quality_change', 40]]);
@@ -1051,35 +1045,59 @@ describe('Replanner.seekTo arithmetic and guards', () => {
       expect(t.post).toHaveBeenCalledTimes(1);
     });
 
-    it('drops a Restore that waits for the metadata on an error or a new start', async () => {
+    it('drops a seek and a Restore that wait for the metadata on an error or a new start', async () => {
       const t = playing();
-      t.world.load.metadataShown = false;
+      t.world.adoptReloads = true;
+      const slow = slowReplan(t, () => t.replanner.replan('track_change'));
       await t.replanner.seekTo(40);
       await t.replanner.qualityChange('auto', { restore: true });
+      slow.release();
+      await slow.done;
       t.replanner.dropPending();
       showMetadata(t);
       expect(t.e.seek).not.toHaveBeenCalled();
-      expect(t.post).not.toHaveBeenCalled();
+      expect(t.post).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      ['applied', undefined],
+      ['refused', { status: 400 }],
+    ] as const)(
+      'is nothing once the server has answered the seek itself: %s, the stream plays on',
+      async (_kind, answer) => {
+        const t = playing(false, answer ? [answer] : []);
+        await t.replanner.seekTo(40);
+        expect(t.replanner.seekTarget()).toBeNull();
+        await t.replanner.replan('track_change');
+        expect(sent(t)).toEqual([
+          ['seek_reanchor', 40],
+          ['track_change', 100],
+        ]);
+      },
+    );
   });
 
   it.each([
     ['terminal', terminalDecision('No.')],
     ['ended', { status: 410 }],
     ['gone', { status: 404, code: 'session_not_found' }],
-  ] as const)('drops the queued seek when the replan ended %s', async (_kind, answer) => {
-    const e = engineOf(5400);
-    const t = setup([answer], { engine: e });
-    t.world.plan = timeline(true, 0);
-    const slow = slowReplan(t, () => t.replanner.trackChange({}));
-    await t.replanner.seekTo(10);
-    slow.release();
-    await slow.done;
-    expect(e.seek).not.toHaveBeenCalled();
-    // And it does not come back with a later replan.
-    await t.replanner.replan('track_change');
-    expect(e.seek).not.toHaveBeenCalled();
-  });
+  ] as const)(
+    'leaves the queued seek to the caller when the replan ended %s',
+    async (kind, answer) => {
+      const e = engineOf(5400);
+      const t = setup([answer], { engine: e });
+      t.world.plan = timeline(true, 0);
+      const slow = slowReplan(t, () => t.replanner.trackChange({}));
+      await t.replanner.seekTo(10);
+      slow.release();
+      await slow.done;
+      expect(e.seek).not.toHaveBeenCalled();
+      // An error drops it; the notice of an ended session and a new session name it as the position.
+      const told = { terminal: t.fail, ended: t.sessionGone, gone: t.restartAt }[kind];
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(t.replanner.seekTarget()).toBe(10);
+    },
+  );
 
   it('drops the queued seek on a stop, a new start and a stopped session', async () => {
     const e = engineOf(5400);

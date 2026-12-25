@@ -1505,26 +1505,23 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
   it.each([
     ['on a seekable stream', {}],
     ['on a stream that needs the server to seek', fixed],
-  ])('transient: the seek waits for the load of the reconnect, %s', async (_name, extra) => {
+  ])('transient: the reconnect asks for the target of the seek, %s', async (_name, extra) => {
     const t = await recovering('transient', { seek: 300 }, extra);
     expect(t.engine.seeks).toEqual([]);
     expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 300 });
     expect(t.loads()).toBe(1);
     await t.metadata();
-    if (extra === fixed) {
-      expect(t.log.replan.at(-1)).toMatchObject({
-        operation: 'seek_reanchor',
-        position_seconds: 300,
-      });
-    } else {
-      expect(t.engine.seeks).toEqual([300]);
-    }
+    expect(t.engine.seeks).toEqual(extra === fixed ? [] : [300]);
+    // Nor is the server asked a second time.
+    expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
   });
 
-  it('transient: with both, the seek is taken first and the Restore reloads at its target', async () => {
+  it('transient: with both, the reconnect and then the Restore ask for the target of the seek', async () => {
     const t = await recovering('transient', { seek: 300, restore: true });
     expect(t.engine.seeks).toEqual([]);
     expect(t.sent()).toEqual(['failure_recovery', 'track_change']);
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 300 });
     expect(t.loads()).toBe(1);
     await t.metadata();
     expect(t.engine.seeks).toEqual([300]);
@@ -1532,8 +1529,9 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
     expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 300 });
   });
 
-  it('transient: a Restore after a seek past the end reloads at the end', async () => {
+  it('transient: after a seek past the end, the reconnect and the Restore ask for the end', async () => {
     const t = await recovering('transient', { seek: 99_999, restore: true });
+    expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 5400 });
     await t.metadata();
     expect(t.sent()).toEqual(['failure_recovery', 'track_change', 'restore']);
     expect(t.log.replan.at(-1)).toMatchObject({ position_seconds: 5400 });
@@ -1565,10 +1563,10 @@ describe('a seek and a Restore asked while a failure recovery is in flight', () 
     },
   );
 
-  it('gone: the session starts anew once, without the seek and the Restore', async () => {
+  it('gone: the session starts anew once, at the target of the seek and without the Restore', async () => {
     const t = await recovering('gone', { seek: 300, restore: true });
     expect(t.log.start).toHaveLength(2);
-    expect(t.log.start[1]).toMatchObject({ start_position: 77 });
+    expect(t.log.start[1]).toMatchObject({ start_position: 300 });
     await t.metadata();
     expect(t.engine.seeks).toEqual([]);
     expect(t.sent()).toEqual(['failure_recovery']);
@@ -1679,52 +1677,62 @@ describe('a seek that waits for the metadata of a load', () => {
 
   describe('and the load fails before that', () => {
     it.each([
-      ['a decoder failure', DECODE, {}, [['failure_recovery', 77]]],
+      ['a decoder failure', DECODE, {}, [['failure_recovery', 300]]],
       [
         'a decoder failure, recovered by the reconnect',
         DECODE,
         { 1: 'transient', 2: 'transient' },
         [
-          ['failure_recovery', 77],
-          ['track_change', 77],
-          ['track_change', 77],
+          ['failure_recovery', 300],
+          ['track_change', 300],
+          ['track_change', 300],
         ],
       ],
-      ['a network failure', NETWORK, {}, [['failure_recovery', 77]]],
+      ['a network failure', NETWORK, {}, [['failure_recovery', 300]]],
       [
         'a network failure, recovered by the reconnect',
         NETWORK,
         { 1: 'transient' },
         [
-          ['failure_recovery', 77],
-          ['track_change', 77],
+          ['failure_recovery', 300],
+          ['track_change', 300],
         ],
       ],
-      ['no metadata in time', null, {}, [['failure_recovery', 77]]],
-    ] as const)('%s: the seek is taken on the load the recovery brings', async (...row) => {
-      const [, failure, kinds, sent] = row;
-      const t = await owing(kinds);
-      if (failure) void t.controller.onMediaError(failure);
-      else await t.wait(METADATA_TIMEOUT_MS);
-      await t.wait(4000);
-      expect(t.sent()).toEqual(sent);
-      expect(t.loadId()).toBe(3);
-      expect(t.engine.seeks).toEqual([]);
-      await t.metadata();
-      expect(t.engine.seeks).toEqual([300]);
-      expect(t.sent()).toEqual(sent);
-    });
+      ['no metadata in time', null, {}, [['failure_recovery', 300]]],
+    ] as const)(
+      '%s: every request asks for the target, and the seek is taken on their load',
+      async (...row) => {
+        const [, failure, kinds, sent] = row;
+        const t = await owing(kinds);
+        if (failure) void t.controller.onMediaError(failure);
+        else await t.wait(METADATA_TIMEOUT_MS);
+        await t.wait(4000);
+        expect(t.sent()).toEqual(sent);
+        expect(t.loadId()).toBe(3);
+        expect(t.engine.seeks).toEqual([]);
+        await t.metadata();
+        expect(t.engine.seeks).toEqual([300]);
+        expect(t.sent()).toEqual(sent);
+      },
+    );
 
     it.each([
-      ['applied', {}, ['quality_change']],
-      ['refused', { 1: 'refused' }, ['quality_change', 'failure_recovery']],
+      ['applied', {}, [['quality_change', 300]]],
+      [
+        'refused',
+        { 1: 'refused' },
+        [
+          ['quality_change', 300],
+          ['failure_recovery', 300],
+        ],
+      ],
     ] as const)(
-      'the way back from a lowering that did not play is %s: the seek is taken on its load',
-      async (_name, kinds, operations) => {
+      'the way back from a lowering that did not play is %s: it asks for the target, and the seek is taken on its load',
+      async (_name, kinds, sent) => {
         const t = await owing(kinds, { lowered: true });
         void t.controller.onMediaError(DECODE);
         await t.wait(0);
-        expect(t.sent().map(([operation]) => operation)).toEqual(operations);
+        expect(t.sent()).toEqual(sent);
         await t.metadata();
         expect(t.engine.seeks).toEqual([300]);
       },
@@ -1745,16 +1753,13 @@ describe('a seek that waits for the metadata of a load', () => {
       expect(t.engine.seeks).toEqual([]);
     });
 
-    it('is a server seek on the recovered load when the stream needs one', async () => {
+    it('asks the server once on a stream only it can seek: with the recovery', async () => {
       const t = await owing({}, { extra: fixed });
       void t.controller.onMediaError(DECODE);
       await t.wait(0);
       await t.metadata();
       expect(t.engine.seeks).toEqual([]);
-      expect(t.sent()).toEqual([
-        ['failure_recovery', 77],
-        ['seek_reanchor', 300],
-      ]);
+      expect(t.sent()).toEqual([['failure_recovery', 300]]);
     });
 
     it('a later seek during the recovery replaces it', async () => {
@@ -1767,18 +1772,23 @@ describe('a seek that waits for the metadata of a load', () => {
     });
 
     it.each(['track', 'quality'] as const)(
-      'a %s change the viewer asks for between two retries drops it',
+      'a %s change the viewer asks for between two retries starts there',
       async (kind) => {
         const t = await owing({ 1: 'transient' });
         void t.controller.onMediaError(DECODE);
         await t.wait(10);
         if (kind === 'track') await t.controller.trackChange(track, 'audio');
         else await t.controller.qualityChange('720p');
-        // The reconnect that goes on does not bring it back.
+        // And so does the reconnect that goes on.
         await t.wait(1000);
+        expect(t.sent()).toEqual([
+          ['failure_recovery', 300],
+          [`${kind}_change`, 300],
+          ['track_change', 300],
+        ]);
         expect(t.loadId()).toBe(4);
         await t.metadata();
-        expect(t.engine.seeks).toEqual([]);
+        expect(t.engine.seeks).toEqual([300]);
       },
     );
 
@@ -1801,11 +1811,11 @@ describe('a seek that waits for the metadata of a load', () => {
       expect(t.engine.seeks).toEqual([300]);
     });
 
-    it('a session that starts anew does not take it', async () => {
+    it('a session that starts anew starts there', async () => {
       const t = await owing({ 1: 'gone' });
       void t.controller.onMediaError(DECODE);
       await t.wait(0);
-      expect(t.log.start[1]).toMatchObject({ start_position: 77 });
+      expect(t.log.start[1]).toMatchObject({ start_position: 300 });
       await t.metadata();
       expect(t.engine.seeks).toEqual([]);
     });
@@ -1839,37 +1849,41 @@ describe('a seek that waits for the metadata of a load', () => {
   });
 
   describe('and Restore is pressed after it, on the lowered load', () => {
-    it('the Restore waits for the metadata and goes out at the target', async () => {
+    it('the Restore goes out at once, at the target', async () => {
       const t = await owing({}, { lowered: true });
       t.controller.bufferingAnswer('restore');
       await t.wait(0);
-      expect(t.sent()).toEqual([]);
+      expect(t.sent()).toEqual([['quality_change', 300]]);
+      expect(t.log.replan.at(-1)).toMatchObject({ learned_limit: 'clear' });
+      await t.metadata();
+      expect(t.engine.seeks).toEqual([300]);
+      expect(t.sent()).toHaveLength(1);
+    });
+
+    it('a failure of the lowered load while the Restore is out changes nothing', async () => {
+      const t = await owing({}, { lowered: true });
+      t.controller.bufferingAnswer('restore');
+      void t.controller.onMediaError(DECODE);
+      await t.wait(0);
       await t.metadata();
       expect(t.engine.seeks).toEqual([300]);
       expect(t.sent()).toEqual([['quality_change', 300]]);
       expect(t.log.replan.at(-1)).toMatchObject({ learned_limit: 'clear' });
     });
 
-    it('both go on to the load that replaces a failed one', async () => {
-      const t = await owing({}, { lowered: true });
-      t.controller.bufferingAnswer('restore');
-      void t.controller.onMediaError(DECODE);
-      await t.wait(0);
-      expect(t.sent()).toEqual([['quality_change', 77]]);
-      expect(t.log.replan.at(-1)).not.toHaveProperty('learned_limit');
-      await t.metadata();
-      expect(t.engine.seeks).toEqual([300]);
-      expect(t.sent().slice(1)).toEqual([['quality_change', 300]]);
-      expect(t.log.replan.at(-1)).toMatchObject({ learned_limit: 'clear' });
-    });
-
-    it('the Restore also waits for the load of a seek the server answers', async () => {
+    it('the Restore is the one request on a stream only the server can seek', async () => {
       const t = await owing({}, { lowered: true, extra: fixed });
       t.controller.bufferingAnswer('restore');
       await t.metadata();
-      expect(t.sent()).toEqual([['seek_reanchor', 300]]);
+      expect(t.engine.seeks).toEqual([]);
+      expect(t.sent()).toEqual([['quality_change', 300]]);
+    });
+
+    it('a refused Restore leaves the seek to the load that is there', async () => {
+      const t = await owing({ 1: 'refused' }, { lowered: true });
+      t.controller.bufferingAnswer('restore');
       await t.metadata();
-      expect(t.sent().slice(1)).toEqual([['quality_change', 300]]);
+      expect(t.engine.seeks).toEqual([300]);
     });
   });
 

@@ -1140,7 +1140,7 @@ describe('a seek during a replan that starts a new load', () => {
     expect(next.seeks).toEqual([]);
   });
 
-  it('does not hand the seek of load 2 to load 3', async () => {
+  it('hands the seek load 2 has not taken to load 3', async () => {
     const { controller, ready } = await playing({
       serve: { start: [playableDecision(playbackPlan({ timeline: timeline() }))] },
     });
@@ -1157,8 +1157,7 @@ describe('a seek during a replan that starts a new load', () => {
     expect(ready().loadId).toBe(3);
     const next = mountNewLoad(controller, 5);
     controller.onLoadedMetadata();
-    // Only the plan's own start seek, not the viewer's 300.
-    expect(next.seeks).toEqual([125]);
+    expect(next.seeks).toEqual([305]);
   });
 });
 

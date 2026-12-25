@@ -706,6 +706,54 @@ describe('a seek asked during a reconnect', () => {
     expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
   });
 
+  describe('is the position the session names meanwhile', () => {
+    const position = (call: unknown[] | undefined) =>
+      (call?.[1] as { body: Json } | undefined)?.body.position;
+    const reported = (t: Awaited<ReturnType<typeof reconnecting>>) =>
+      position(
+        vi
+          .mocked(t.client.POST)
+          .mock.calls.filter((call: unknown[]) => String(call[0]).endsWith('/progress'))
+          .at(-1),
+      );
+
+    it('to the heartbeat, and to the stop when the viewer leaves', async () => {
+      const t = await reconnecting();
+      expect(reported(t)).toBe(77);
+      void t.controller.seekTo(300);
+      await t.wait(10_000);
+      expect(reported(t)).toBe(300);
+      void t.controller.stop();
+      await t.wait(5000);
+      expect(position(vi.mocked(t.client.DELETE).mock.calls[0])).toBe(300);
+    });
+
+    it('to the notice of a paused timeout, where the viewer goes on from', async () => {
+      const t = await reconnecting();
+      void t.controller.seekTo(300);
+      Object.assign(t.report, { status: 410, code: 'playback_session_paused_timeout' });
+      await t.wait(10_000);
+      expect(t.state()).toEqual({ kind: 'pausedTimeout', position: 300 });
+      t.report.status = 200;
+      void t.controller.continueAt(77);
+      await t.wait(0);
+      // The viewer's own start, 7 s back by the resume setting: the seek is not kept for it.
+      expect(t.starts[1]?.body).toMatchObject({ start_position: 70 });
+      await t.starts[1]!.answer(playable('s2'));
+      expect(t.play(0).seeks).toEqual([]);
+    });
+
+    it('also while the failure waits for the answer of a change, but not while the player plays', async () => {
+      const t = await playingAt77();
+      t.engine.autoAdvance = false;
+      void t.controller.trackChange(PICK, 'audio');
+      void t.controller.seekTo(300);
+      expect(t.controller.reading()?.position).toBe(77);
+      void t.controller.onMediaError(NETWORK);
+      expect(t.controller.reading()?.position).toBe(300);
+    });
+  });
+
   describe('and the viewer picks another track between two retries', () => {
     it('is where the load of the pick starts', async () => {
       const t = await reconnecting();
@@ -799,6 +847,54 @@ describe('a seek asked while the session starts anew', () => {
     await t.starts[1]!.answer(playable('s2', 1, extra));
     expect(t.play(0).seeks).toEqual(seeks);
     expect(t.sent().slice(1)).toEqual(sent);
+  });
+});
+
+describe('a seek asked while a change the viewer made is out', () => {
+  async function changing(answer: Answer) {
+    const t = await playingAt77();
+    void t.controller.trackChange(PICK, 'audio');
+    void t.controller.seekTo(300);
+    await t.replans[0]!.answer(answer);
+    return t;
+  }
+
+  it('is where a new session starts when the old one is unknown', async () => {
+    const t = await changing(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
+    await t.starts[1]!.answer(playable('s2'));
+    expect(t.play(0).seeks).toEqual([]);
+  });
+
+  it('also when the server was replaced and the start is sent again', async () => {
+    const t = await playingAt77();
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[0]!.answer(GONE);
+    void t.controller.seekTo(300);
+    await t.starts[1]!.answer({ code: 'installation_changed', status: 409 });
+    expect(t.starts.map((call) => call.body.start_position)).toEqual([0, 77, 300]);
+  });
+
+  it('is dropped by the error screen', async () => {
+    const t = await changing(terminalDecision());
+    expect(t.state()?.kind).toBe('error');
+    t.controller.onLoadedMetadata();
+    await t.wait(5000);
+    expect(t.engine.seeks).toEqual([]);
+    expect(t.replans).toHaveLength(1);
+  });
+
+  it('stays with the new session when the server answers the same seek of the old one late', async () => {
+    const t = await playingAt77(serverSeeks());
+    void t.controller.seekTo(300);
+    Object.assign(t.report, { status: 410, code: 'playback_session_paused_timeout' });
+    await t.wait(10_000);
+    void t.controller.continueAt(77);
+    await t.wait(0);
+    await t.starts[1]!.answer(playable('s2'));
+    void t.controller.seekTo(300);
+    await t.replans[0]!.answer(REFUSED);
+    expect(t.play(0).seeks).toEqual([300]);
   });
 });
 

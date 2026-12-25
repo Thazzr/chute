@@ -234,7 +234,6 @@ export class PlaybackController {
       },
       adopt: (plan, sessionId, options) => this.adopt(plan, sessionId, options),
       engine: () => this.engine,
-      recoveryActive: () => this.recovery.active,
       recoveryOwnsLoad: () => this.recovery.ownsLoad,
       replanEnded: () => this.recovery.replanEnded(),
       fail: (reason, message, code) => this.fail(reason, message, code),
@@ -443,7 +442,7 @@ export class PlaybackController {
         forgetInstallation(this.deps.baseUrl);
         this.server = await loadInstallation(this.deps.client, this.deps.baseUrl);
         if (unwanted()) return;
-        await this.start(position, false);
+        await this.start(this.replanner.seekTarget() ?? position, false);
       } else if (outcome.kind === 'failed') {
         this.fail(outcome.reason);
       } else if (outcome.kind === 'playable') {
@@ -635,8 +634,17 @@ export class PlaybackController {
     engine?.release();
   }
 
-  /** The position on the source's timeline: player time minus the container origin plus the offset. */
+  /** The position on the source's timeline; while nothing plays, a pending seek is the position. */
   reading(): PlayerReading | null {
+    const live = this.playerReading();
+    // A failure held until a replan has its answer: that player is dead, whatever it said last.
+    const plays = this.load.playing && !this.load.heldFailure;
+    const target = plays ? null : this.replanner.seekTarget();
+    return live && target !== null ? { ...live, position: target } : live;
+  }
+
+  /** Player time minus the container origin plus the offset; without a player, the last reading. */
+  private playerReading(): PlayerReading | null {
     const raw = this.read?.() ?? this.readEngine();
     // An implausible time (webOS reports INT64_MAX nanoseconds for "unknown") is no position.
     if (raw && !plausible(raw.position)) {

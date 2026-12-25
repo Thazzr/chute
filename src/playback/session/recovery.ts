@@ -219,7 +219,7 @@ export interface RecoveryDeps {
   reportFailure(failure: MediaFailure): void;
   disarmWatchdog(): void;
   replan(operation: ReplanOperation, options?: ReplanOptions): Promise<ReplanResult>;
-  /** Where the load that replaces a dead player is to start, when a seek says so; else null. */
+  /** The position of the next request when a seek is pending, else null. */
   seekTarget(): number | null;
   /** A paused report is the longest grace the server gives a quiet session (§2.5). */
   sendPausedProgress(): void;
@@ -457,8 +457,8 @@ export class Recovery {
   }
 
   /**
-   * The session is gone on the server: a new attempt at `position`, or at the seek that is the
-   * target of the recovery, with the tracks playing now.
+   * The session is gone on the server: a new attempt at `position`, or at the pending seek, with
+   * the tracks playing now.
    */
   async restartAt(position: number): Promise<void> {
     if (this.deps.isStopped() || this.owner?.kind === 'restarting') return;
