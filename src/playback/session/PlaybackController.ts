@@ -7,7 +7,11 @@
 // plays), ProgressReporter, Replanner, Recovery with the first-frame watchdog, StopSequence.
 import { CLIENT_NAME, type SiloClient } from '../../api/client';
 import type { Session } from '../../api/session';
-import type { ClientCapabilities, PlaybackContext } from '../deviceProfile';
+import {
+  NATIVE_AUDIO_SELECTION,
+  type ClientCapabilities,
+  type PlaybackContext,
+} from '../deviceProfile';
 import { ControlChannel, type ControlSocket } from '../control/ControlChannel';
 import {
   CommandRejected,
@@ -20,6 +24,7 @@ import { controlSocketUrl } from '../control/protocol';
 import { mintTicket } from '../control/ticket';
 import { isHlsStream, type PlayerEngine } from '../engine/PlayerEngine';
 import { mediaUrlWithToken } from '../mediaUrl';
+import { audioIdentity, currentAudioIndex } from '../menus/trackMenus';
 import { rewound, type StartIntent } from '../resume';
 import { getResumeRewind } from '../resumeRewind';
 import {
@@ -138,6 +143,8 @@ export class PlaybackController {
   private origin = 0;
   /** The current load has shown its metadata. */
   private metadataShown = false;
+  /** A mismatch revokes the claim for this attempt. Only the failed load can request recovery. */
+  private audioMismatch: number | 'reported' | null = null;
   private lastReading: PlayerReading | null = null;
   private playing = false;
   private wasPaused = false;
@@ -228,6 +235,7 @@ export class PlaybackController {
         const profile = await readDeviceProfile();
         this.capabilities = profile.capabilities;
         this.context = profile.context;
+        if (this.audioMismatch !== null) this.withdrawAudioClaim();
         return profile;
       },
       setStartPosition: (position) => {
@@ -242,7 +250,11 @@ export class PlaybackController {
       metadataShown: () => this.metadataShown,
       recoveryActive: () => this.recovery.active,
       recoveryOwnsLoad: () => this.recovery.ownsLoad,
-      replanEnded: () => this.recovery.replanEnded(),
+      replanEnded: () => {
+        // The switch can explain a decoder failure held for this same load.
+        this.recoverAudioMismatch();
+        this.recovery.replanEnded();
+      },
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
       restartAt: (position) => this.recovery.restartAt(position),
@@ -422,6 +434,7 @@ export class PlaybackController {
       this.capabilities = profile.capabilities;
       this.context = profile.context;
       this.attemptId = uuidV4();
+      this.audioMismatch = null;
       const answer = await requestStart(this.deps.client, {
         installationId: this.server.id,
         fileId: this.fileId,
@@ -489,6 +502,7 @@ export class PlaybackController {
     const reload =
       !previous ||
       Boolean(options.forceReload) ||
+      this.audioMismatch === this.loadId ||
       sessionId !== this.sessionId ||
       url !== this.mediaUrl ||
       previous.timeline.timeline_offset_seconds !== plan.timeline.timeline_offset_seconds ||
@@ -500,6 +514,7 @@ export class PlaybackController {
     this.mediaUrl = url;
     this.buffering.adopted(reload);
     if (reload) {
+      this.recovery.cancelWait();
       this.loadId += 1;
       this.playing = false;
       this.wasPaused = false;
@@ -509,6 +524,8 @@ export class PlaybackController {
       this.metadataShown = false;
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
+    } else if (this.metadataShown && this.engine && !this.applyAudio(plan, this.engine)) {
+      return;
     }
     // `hold`: the plan is the current one, but the screen waits for the replan that follows.
     if (!options.hold) this.publishReady(plan, options.autoplay);
@@ -668,6 +685,57 @@ export class PlaybackController {
     };
   }
 
+  private withdrawAudioClaim(): void {
+    const direct = this.context!.deliveries.original_http!;
+    direct.validated_claims = direct.validated_claims.filter(
+      (claim) => claim !== NATIVE_AUDIO_SELECTION,
+    );
+  }
+
+  private applyAudio(plan: Plan, engine: PlayerEngine): boolean {
+    const audio = plan.selected_tracks.audio;
+    if (!audio || plan.delivery !== 'original_http' || isHlsStream(plan.stream)) return true;
+    const direct = this.context?.deliveries.original_http;
+    if (this.audioMismatch === null && !direct?.validated_claims.includes(NATIVE_AUDIO_SELECTION))
+      return true;
+
+    const inventory = this.versions.find(
+      (v) => v.fileId === plan.effective_media_file_id,
+    )?.audioTracks;
+    const index = currentAudioIndex(plan);
+    if (
+      index !== undefined &&
+      inventory?.[index] &&
+      audio.id === audioIdentity(plan, index).id &&
+      engine.selectAudioTrack?.(index, inventory)
+    )
+      return true;
+
+    // Capture the position before detaching. Pausing instead would change the viewer's intent.
+    this.reading();
+    this.unload();
+    if (this.audioMismatch === 'reported') {
+      this.fail('failed');
+      return false;
+    }
+    this.withdrawAudioClaim();
+    this.audioMismatch = this.loadId;
+    this.recoverAudioMismatch();
+    return false;
+  }
+
+  private recoverAudioMismatch(): void {
+    // Same-stream adoption runs inside a replan. Its busy guard must clear before recovery.
+    if (this.audioMismatch !== this.loadId || this.replanner.isReplanning || this.stopped) return;
+    this.audioMismatch = 'reported';
+    // The audio route failed, not the viewer's quality pick.
+    this.replanner.takeQualityLoad();
+    void this.onMediaError(
+      { code: 3, message: 'Native audio selection failed' },
+      'audio_track_mismatch',
+    );
+  }
+
   /** The container's first timestamp is the origin; then the player moves to the plan's start. */
   onLoadedMetadata(): void {
     if (this.outdated) return;
@@ -677,6 +745,7 @@ export class PlaybackController {
     if (!engine || !plan) return;
     this.metadataShown = true;
     this.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
+    if (!this.applyAudio(plan, engine)) return;
     // A seek the viewer asked for before this, on this load or during the replan that started it,
     // replaces the plan's start seek: one seek, from the new origin.
     const owed = this.replanner.takeLoadSeek(this.loadId);

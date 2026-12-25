@@ -231,10 +231,10 @@ export interface RecoveryDeps {
 }
 
 export class Recovery {
-  private reconnecting = false;
+  private reconnecting: symbol | null = null;
   private restarting = false;
-  /** An accepted failure is being handled: its replans and what their answers lead to. */
-  private recovering = false;
+  /** A superseded reconnect can still be unwinding when the audio recovery starts. */
+  private recovering = 0;
   private restarts = 0;
   private wake: (() => void) | null = null;
   /** The load whose failure was handled already: one failure is recovered once. */
@@ -252,7 +252,7 @@ export class Recovery {
 
   /** A reconnect or a restart is running. */
   get active(): boolean {
-    return this.reconnecting || this.restarting;
+    return this.reconnecting !== null || this.restarting;
   }
 
   /**
@@ -261,7 +261,7 @@ export class Recovery {
    * that may follow it.
    */
   get ownsLoad(): boolean {
-    return this.recovering || this.active;
+    return this.recovering > 0 || this.active;
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -269,7 +269,8 @@ export class Recovery {
     const deps = this.deps;
     // Whatever the error is, the load has an answer now and the watchdog has nothing to add.
     deps.disarmWatchdog();
-    if (deps.isStopped() || this.reconnecting || this.restarting) return;
+    const mismatch = classification === 'audio_track_mismatch';
+    if (deps.isStopped() || this.restarting || (this.reconnecting && !mismatch)) return;
     if (deps.isReplanning()) {
       // The server switches transports before it answers, so the player being replaced can fail
       // first. Only the answer tells whether this load is still wanted (see `replanEnded`).
@@ -277,14 +278,20 @@ export class Recovery {
       return;
     }
     if (!deps.ready()) return;
-    // A second report of the same load (an error after the watchdog fired) is not a new failure.
-    if (this.failedLoad === deps.loadId()) return;
+    if (mismatch) {
+      // The controller reports a refused switch once, superseding any error on the old tracks.
+      this.heldFailure = null;
+      this.reconnecting = null;
+      this.cancelWait();
+    } else if (this.failedLoad === deps.loadId()) {
+      return;
+    }
     this.failedLoad = deps.loadId();
-    this.recovering = true;
+    this.recovering += 1;
     try {
       await this.recover(failure, classification);
     } finally {
-      this.recovering = false;
+      this.recovering -= 1;
     }
   }
 
@@ -398,9 +405,9 @@ export class Recovery {
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
-    const plan = deps.plan();
-    if (this.reconnecting || !plan) return;
-    this.reconnecting = true;
+    if (this.reconnecting || !deps.plan()) return;
+    const attempt = Symbol();
+    this.reconnecting = attempt;
     const saved = deps.reading()?.position ?? deps.startPosition();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
@@ -412,19 +419,27 @@ export class Recovery {
       for (;;) {
         if (!skipWait) {
           await this.wait(delay);
+          if (this.reconnecting !== attempt) return;
+          this.wake = null;
           waited += delay;
           delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
         }
         skipWait = false;
         if (deps.isStopped()) return;
-        const result = await deps.replan('track_change', {
-          position: saved,
-          tracks: plan.selected_tracks,
-          forceReload: true,
-          autoplay: play,
-          reconnect: true,
-        });
-        if (deps.isStopped()) return;
+        // A same-stream pick during the wait changed the tracks, but the transport is still dead.
+        const plan = deps.plan();
+        if (!plan) return;
+        // A pick still in flight may keep the dead stream. Give it the next backoff interval.
+        const result: ReplanResult = deps.isReplanning()
+          ? { kind: 'transient' }
+          : await deps.replan('track_change', {
+              position: saved,
+              tracks: plan.selected_tracks,
+              forceReload: true,
+              autoplay: play,
+              reconnect: true,
+            });
+        if (deps.isStopped() || this.reconnecting !== attempt) return;
         if (result.kind === 'applied' || result.kind === 'busy') return;
         if (result.kind === 'terminal') {
           deps.fail('terminal', result.message, result.reason);
@@ -445,7 +460,7 @@ export class Recovery {
         }
       }
     } finally {
-      this.reconnecting = false;
+      if (this.reconnecting === attempt) this.reconnecting = null;
       if (restart) await this.restartAt(saved);
     }
   }
@@ -479,9 +494,11 @@ export class Recovery {
     });
   }
 
-  /** Ends a running wait at once (the session is stopping). */
+  /** A reconnect adopting its own load still owns it until the replan settles. */
   cancelWait(): void {
-    this.wake?.();
+    if (!this.wake) return;
+    this.reconnecting = null;
+    this.wake();
     this.wake = null;
   }
 }

@@ -1,5 +1,7 @@
 import Hls from 'hls.js';
+import { canonicalLanguageTag } from '../../i18n/languages';
 import type {
+  AudioInventory,
   EngineError,
   EngineEvent,
   PlayerEngine,
@@ -9,6 +11,22 @@ import type {
 
 /** How often one source may rebuild its MediaSource after a fatal media error. */
 const MAX_MEDIA_RECOVERIES = 2;
+
+type AudioVideo = HTMLVideoElement & {
+  audioTracks?: EventTarget & ArrayLike<{ language: string; enabled: boolean }>;
+};
+
+export function supportsAudioSelection(): boolean {
+  const { AudioTrack } = window as Window & { AudioTrack?: { prototype: object } };
+  if (!AudioTrack?.prototype) return false;
+  // The list is empty before metadata, so probe the setter on the prototype.
+  const list = (document.createElement('video') as AudioVideo).audioTracks;
+  return (
+    list instanceof EventTarget &&
+    Number.isInteger(list.length) &&
+    typeof Object.getOwnPropertyDescriptor(AudioTrack.prototype, 'enabled')?.set === 'function'
+  );
+}
 
 function ranges(list: TimeRanges): TimeRange[] {
   const out: TimeRange[] = [];
@@ -111,6 +129,30 @@ export class HtmlVideoEngine implements PlayerEngine {
     }
     // The element's own player cannot send headers: HLS that falls back to it needs the token URL.
     this.el.src = options.hls && options.nativeUrl ? options.nativeUrl() : url;
+  }
+
+  selectAudioTrack(index: number, inventory: AudioInventory): boolean {
+    try {
+      const list = (this.el as AudioVideo).audioTracks;
+      if (!(list instanceof EventTarget) || list.length !== inventory.length) return false;
+      // Native ids count other streams too. Only use ordinals when the whole list agrees.
+      const tracks = Array.from(list);
+      const target = tracks[index];
+      if (!target) return false;
+      for (const [i, track] of tracks.entries()) {
+        const expected = canonicalLanguageTag(inventory[i]!.language ?? '');
+        if (canonicalLanguageTag(track.language) !== expected) return false;
+      }
+      // Some decoders disable the other tracks themselves when the target is enabled.
+      if (!target.enabled) target.enabled = true;
+      for (const [i, track] of tracks.entries()) {
+        if (i !== index && track.enabled) track.enabled = false;
+      }
+      return tracks.every((track, i) => track.enabled === (i === index));
+    } catch {
+      // A writable prototype does not guarantee this decoder accepts a switch.
+      return false;
+    }
   }
 
   /** Rebuilds the MediaSource; hls.js returns to the position, the rest is kept here. */

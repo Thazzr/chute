@@ -7,6 +7,8 @@ export interface TimeRange {
   end: number;
 }
 
+export type AudioInventory = readonly { language?: string }[];
+
 export interface EngineError {
   /** MediaError codes: 1 aborted, 2 network, 3 decode, 4 source not supported. */
   code: number;
@@ -54,6 +56,8 @@ export function isHlsStream(stream: { protocol: string; mime_type?: string }): b
 export interface PlayerEngine {
   /** Loads another source; playback starts by itself where the host allows autoplay. */
   setSource(url: string, options: SourceOptions): void;
+  /** Selects the file's audio ordinal, returning true only for an exclusive, verified match. */
+  selectAudioTrack?(index: number, inventory: AudioInventory): boolean;
   /** Never rejects: an autoplay refusal is not a failure the caller can act on. */
   play(): Promise<void>;
   pause(): void;
