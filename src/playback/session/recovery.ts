@@ -402,17 +402,18 @@ export class Recovery {
 
   /**
    * The route did not fail, the connection did: retry an unchanged track_change at the saved
-   * position, or at the newest seek asked meanwhile (the replan puts it in its place), 1 s
-   * doubling to 15 s, for about two minutes. A session the server no longer knows starts anew
-   * there. The budget running out is a failure as before. `immediate` skips the first wait (the
-   * failure was not a lost connection). A load that came by another way ends it (see `loadShown`),
-   * and so does a change of the viewer's that ends the session.
+   * position (a pending seek's target, else the player's), or at the newest seek asked meanwhile
+   * (the replan puts it in its place), 1 s doubling to 15 s, for about two minutes. A session the
+   * server no longer knows starts anew there. The budget running out is a failure as before.
+   * `immediate` skips the first wait (the failure was not a lost connection). A load that came by
+   * another way ends it (see `loadShown`), and so does a change of the viewer's that ends the
+   * session.
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
     if (!deps.plan()) return;
     const owner = this.own('reconnecting');
-    const saved = deps.reading()?.position ?? deps.startPosition();
+    const saved = deps.seekTarget() ?? deps.reading()?.position ?? deps.startPosition();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
     try {

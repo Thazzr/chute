@@ -591,6 +591,22 @@ describe('a seek the server was asked for, and that fails', () => {
   );
 });
 
+describe('a seek that waits when the reconnect begins', () => {
+  it('is where its retries go, also after the load of a change took it', async () => {
+    const t = await playingAt77(serverSeeks());
+    void t.controller.seekTo(900);
+    void t.controller.onMediaError(NETWORK);
+    await t.replans[0]!.answer(REFUSED);
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[1]!.answer(playable('s1', 2, serverSeeks(900)));
+    await t.wait(1000);
+    expect(t.sent().slice(1)).toEqual([
+      ['track_change', 900],
+      ['track_change', 900],
+    ]);
+  });
+});
+
 describe('a seek asked during a reconnect', () => {
   /** The connection is lost at 77 s; the first retry is due in 1 s. */
   async function reconnecting(extra: Partial<S['PlaybackPlan']> = {}) {
@@ -706,7 +722,7 @@ describe('a seek asked during a reconnect', () => {
     expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
   });
 
-  describe('is the position the session names meanwhile', () => {
+  describe("is not the position the session names meanwhile: that stays the player's", () => {
     const position = (call: unknown[] | undefined) =>
       (call?.[1] as { body: Json } | undefined)?.body.position;
     const reported = (t: Awaited<ReturnType<typeof reconnecting>>) =>
@@ -721,11 +737,13 @@ describe('a seek asked during a reconnect', () => {
       const t = await reconnecting();
       expect(reported(t)).toBe(77);
       void t.controller.seekTo(300);
+      const reports = t.progress.length;
       await t.wait(10_000);
-      expect(reported(t)).toBe(300);
+      expect(t.progress.length).toBeGreaterThan(reports);
+      expect(reported(t)).toBe(77);
       void t.controller.stop();
       await t.wait(5000);
-      expect(position(vi.mocked(t.client.DELETE).mock.calls[0])).toBe(300);
+      expect(position(vi.mocked(t.client.DELETE).mock.calls[0])).toBe(77);
     });
 
     it('to the notice of a paused timeout, where the viewer goes on from', async () => {
@@ -733,7 +751,7 @@ describe('a seek asked during a reconnect', () => {
       void t.controller.seekTo(300);
       Object.assign(t.report, { status: 410, code: 'playback_session_paused_timeout' });
       await t.wait(10_000);
-      expect(t.state()).toEqual({ kind: 'pausedTimeout', position: 300 });
+      expect(t.state()).toEqual({ kind: 'pausedTimeout', position: 77 });
       t.report.status = 200;
       void t.controller.continueAt(77);
       await t.wait(0);
@@ -743,14 +761,20 @@ describe('a seek asked during a reconnect', () => {
       expect(t.play(0).seeks).toEqual([]);
     });
 
-    it('also while the failure waits for the answer of a change, but not while the player plays', async () => {
-      const t = await playingAt77();
+    it.each([
+      ['a change', {}],
+      ['the seek itself', serverSeeks()],
+    ])('to the stop while %s is out, also with a failure held', async (_name, extra) => {
+      const t = await playingAt77(extra);
       t.engine.autoAdvance = false;
-      void t.controller.trackChange(PICK, 'audio');
+      if (!('timeline' in extra)) void t.controller.trackChange(PICK, 'audio');
       void t.controller.seekTo(300);
       expect(t.controller.reading()?.position).toBe(77);
       void t.controller.onMediaError(NETWORK);
-      expect(t.controller.reading()?.position).toBe(300);
+      expect(t.controller.reading()?.position).toBe(77);
+      void t.controller.stop();
+      await t.wait(5000);
+      expect(position(vi.mocked(t.client.DELETE).mock.calls[0])).toBe(77);
     });
   });
 

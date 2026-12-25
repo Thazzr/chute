@@ -1993,10 +1993,10 @@ describe('a seek that waits for the metadata of a load', () => {
         return { ...t, release };
       }
 
-      it('for a progress report while the server is asked', async () => {
+      it('but not for a progress report while the server is asked', async () => {
         const t = await reanchoring();
         t.controller.onPause();
-        expect(t.log.progress.at(-1)).toMatchObject({ position: 300 });
+        expect(t.log.progress.at(-1)).toMatchObject({ position: 77 });
       });
 
       it('for the recovery of a load that failed while the server was asked', async () => {
