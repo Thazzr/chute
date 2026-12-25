@@ -97,6 +97,13 @@ describe('HtmlVideoEngine source path', () => {
     );
   });
 
+  it('hands hls.js the query byte for byte, the transport marker included', () => {
+    const { engine } = setup();
+    const marked = `${URL}&silo_transport=v1.a%2Fb%2fc+d=e~f%7Eg%20h`;
+    engine.setSource(marked, { hls: true, headers: () => ({}) });
+    expect(FakeHls.instances[0]!.loadSource.mock.calls).toEqual([[marked]]);
+  });
+
   it('uses the native source for HLS when hls.js is not supported', () => {
     FakeHls.supported = false;
     const { el, engine } = setup();

@@ -69,6 +69,7 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     } as ReplanState,
   };
   const calls = {
+    replanEnded: vi.fn(),
     fail: vi.fn(),
     sessionGone: vi.fn(),
     restartAt: vi.fn<(position: number) => Promise<void>>(async () => undefined),
@@ -101,6 +102,8 @@ function setup(answers: Answer[] = [], overrides: { engine?: PlayerEngine | null
     origin: () => world.origin,
     metadataShown: () => world.metadataShown,
     recoveryActive: () => world.recoveryActive,
+    recoveryOwnsLoad: () => world.recoveryActive,
+    replanEnded: calls.replanEnded,
     fail: calls.fail,
     sessionGone: calls.sessionGone,
     restartAt: calls.restartAt,
@@ -379,6 +382,24 @@ describe('Replanner.replan', () => {
     ok.world.stopped = true;
     expect(await done).toEqual({ kind: 'busy' });
     expect(ok.adopt).not.toHaveBeenCalled();
+  });
+});
+
+describe('Replanner and the failure that waits for a replan', () => {
+  const answers: [string, Answer, number][] = [
+    ['applied', playableDecision(planN(2)), 1],
+    ['refused', { status: 400 }, 1],
+    ['transient', { status: 503 }, 1],
+    ['terminal', terminalDecision('Nothing fits.'), 0],
+    ['ended', { status: 410 }, 0],
+    ['gone', { status: 404, code: 'session_not_found' }, 0],
+  ];
+  it.each(answers)('after a replan that ended %s', async (kind, answer, told) => {
+    const t = setup([answer]);
+    t.replanEnded.mockImplementation(() => expect(t.replanner.isReplanning).toBe(false));
+    expect((await t.replanner.replan('quality_change', { quality: '720p' })).kind).toBe(kind);
+    // An answer that ends the session is settled by the caller: there is no player to recover.
+    expect(t.replanEnded).toHaveBeenCalledTimes(told);
   });
 });
 

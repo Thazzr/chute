@@ -49,6 +49,37 @@ describe('mediaUrlWithToken', () => {
       `${SERVER}/api/v2/stream/s1?st=x`,
     );
   });
+
+  describe('the transport marker of an HLS URL', () => {
+    // Escapes in both cases and bare characters: decoding or re-encoding would change the value.
+    const MARKER = 'silo_transport=v1.a%2Fb%2fc+d=e~f%7Eg%20h';
+    const PATH = `${SERVER}/api/v2/playback/transcode/s1/master.m3u8`;
+
+    it.each([
+      ['alone', `${PATH}?${MARKER}`],
+      ['between other parameters', `${PATH}?st=x&${MARKER}&seek=12`],
+      ['before a fragment', `${PATH}?${MARKER}#t=5`],
+    ])('stays byte for byte without a token (%s)', (_name, url) => {
+      expect(mediaUrlWithToken(url, SERVER, undefined)).toBe(url);
+    });
+
+    it.each([
+      ['alone', `${PATH}?${MARKER}`, `${PATH}?${MARKER}&token=abc`],
+      [
+        'between other parameters',
+        `${PATH}?st=x&${MARKER}&seek=12`,
+        `${PATH}?st=x&${MARKER}&seek=12&token=abc`,
+      ],
+      ['before a fragment', `${PATH}?${MARKER}#t=5`, `${PATH}?${MARKER}&token=abc#t=5`],
+    ])('stays byte for byte with the token behind it (%s)', (_name, url, expected) => {
+      expect(mediaUrlWithToken(url, SERVER, 'abc')).toBe(expected);
+    });
+
+    it('stays as sent on another origin', () => {
+      const url = `https://proxy.example.test/stream/v3/s1/master.m3u8?${MARKER}#t=5`;
+      expect(mediaUrlWithToken(url, SERVER, 'abc')).toBe(url);
+    });
+  });
 });
 
 describe('authHeadersFor', () => {

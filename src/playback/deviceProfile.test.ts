@@ -11,6 +11,7 @@ import {
 } from '../test/profileFixtures';
 import {
   CLIENT_FEATURES,
+  HLS_TRANSPORT_MARKER,
   HLS_VARIABLE_SUBSTITUTION,
   buildClientCapabilities,
   buildPlaybackContext,
@@ -154,15 +155,23 @@ describe('buildPlaybackContext', () => {
     expect(progressive?.failure_reason).toBeTruthy();
   });
 
-  it('lists hls_variable_substitution_v1 only when hls.js plays the HLS', () => {
+  it('lists the transport marker for any HLS player, variable substitution only for hls.js', () => {
     const context = contextOf();
-    expect(context.deliveries.hls?.features).toEqual([]);
+    expect(context.deliveries.hls).toMatchObject({
+      enabled: true,
+      features: ['hls_transport_marker_v1'],
+    });
     const viaHlsJs = buildPlaybackContext(tvProbe({ hlsJs: true }));
     expect(viaHlsJs.deliveries.hls).toMatchObject({
       enabled: true,
-      features: ['hls_variable_substitution_v1'],
+      features: ['hls_variable_substitution_v1', 'hls_transport_marker_v1'],
     });
     expect(viaHlsJs.deliveries.original_http?.features).toEqual([]);
+  });
+
+  it('lists no feature for a disabled HLS delivery', () => {
+    const hls = buildPlaybackContext(browserProbe()).deliveries.hls;
+    expect(hls).toMatchObject({ enabled: false, features: [] });
   });
 
   it('claims HLS codecs through hls.js only when MSE accepts them', () => {
@@ -241,7 +250,10 @@ describe('buildPlaybackContext', () => {
 
   it('enables hls on a browser without native HLS when hls.js works', () => {
     const hls = buildPlaybackContext(browserProbe({ hlsJs: true })).deliveries.hls;
-    expect(hls).toMatchObject({ enabled: true, features: ['hls_variable_substitution_v1'] });
+    expect(hls).toMatchObject({
+      enabled: true,
+      features: ['hls_variable_substitution_v1', 'hls_transport_marker_v1'],
+    });
   });
 
   it('claims WebVTT sidecar text only, nothing else for subtitles', () => {
@@ -708,9 +720,10 @@ describe('the playback context, exact', () => {
   };
   const ALL_HDR = { hdr10: true, hdr10_plus: false, hlg: true, dolby_vision_profiles: [5, 8] };
 
-  it('exports the client features and the hls.js feature id', () => {
+  it('exports the client features and the HLS feature ids', () => {
     expect(CLIENT_FEATURES).toEqual(['playback_plan_v3', 'paused_timeout_v1']);
     expect(HLS_VARIABLE_SUBSTITUTION).toBe('hls_variable_substitution_v1');
+    expect(HLS_TRANSPORT_MARKER).toBe('hls_transport_marker_v1');
   });
 
   it('builds the full TV context with every default of a delivery', () => {
@@ -745,6 +758,7 @@ describe('the playback context, exact', () => {
           containers: ['hls'],
           video_codecs: ['h264', 'hevc'],
           audio_decode_codecs: ['aac', 'mp3', 'ac3', 'eac3'],
+          features: ['hls_transport_marker_v1'],
         },
         progressive: {
           ...DEFAULTS,
@@ -787,7 +801,7 @@ describe('the playback context, exact', () => {
       containers: ['hls'],
       video_codecs: ['h264'],
       audio_decode_codecs: ['aac'],
-      features: ['hls_variable_substitution_v1'],
+      features: ['hls_variable_substitution_v1', 'hls_transport_marker_v1'],
     });
     for (const hlsJs of [false, undefined]) {
       const off = buildPlaybackContext(browserProbe({ media: rows, hlsJs })).deliveries.hls;

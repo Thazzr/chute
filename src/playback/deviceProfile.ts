@@ -225,6 +225,12 @@ function delivery(init: Partial<Delivery> & Pick<Delivery, 'enabled'>): Delivery
 
 /** The HLS client feature hls.js covers: playlists with EXT-X-DEFINE variables (HLS version 8). */
 export const HLS_VARIABLE_SUBSTITUTION = 'hls_variable_substitution_v1';
+/**
+ * The HLS URLs may carry `silo_transport`, which names the transport they belong to: a player that a
+ * replan has replaced is then refused instead of restarting the new transcode. Any HLS player
+ * qualifies, because the app passes the URL on as sent and the playlist repeats the marker.
+ */
+export const HLS_TRANSPORT_MARKER = 'hls_transport_marker_v1';
 
 /** True when MSE accepted any of these probe rows: hls.js feeds the decoder through MSE only. */
 function mseOk(probe: ProfileProbe, ...ids: string[]): boolean {
@@ -294,7 +300,9 @@ export function buildPlaybackContext(probe: ProfileProbe): PlaybackContext {
             containers: ['hls'],
             video_codecs: hlsVideo,
             audio_decode_codecs: hlsAudio,
-            features: viaHlsJs ? [HLS_VARIABLE_SUBSTITUTION] : [],
+            features: viaHlsJs
+              ? [HLS_VARIABLE_SUBSTITUTION, HLS_TRANSPORT_MARKER]
+              : [HLS_TRANSPORT_MARKER],
           })
         : delivery({
             enabled: false,
