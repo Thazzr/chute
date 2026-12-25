@@ -13,14 +13,14 @@ import {
   type RecoveryDeps,
   type WatchdogDeps,
 } from './recovery';
-import type { QualityLoad } from './replan';
-import type {
-  MediaFailure,
-  Plan,
-  PlayerReading,
-  ReplanOperation,
-  ReplanOptions,
-  ReplanResult,
+import {
+  Load,
+  type MediaFailure,
+  type Plan,
+  type PlayerReading,
+  type ReplanOperation,
+  type ReplanOptions,
+  type ReplanResult,
 } from './types';
 
 beforeEach(() => {
@@ -205,18 +205,19 @@ function makeFreeze(over: Partial<Record<keyof FreezeDeps, unknown>> = {}) {
     ended: false,
     waiting: false,
   };
+  /** The current load; a test puts another record here for the next one. */
+  const world = { load: Object.assign(new Load(1), { hasPlayed: true }) };
   const deps = {
     isReplanning: vi.fn(() => false),
-    loadId: vi.fn(() => 1),
-    hasPlayed: vi.fn(() => true),
+    load: () => world.load,
     engine: vi.fn((): FakeFreezeEngine | null => engine),
     onFreeze: vi.fn(),
     ...over,
   } as unknown as FreezeDeps & { onFreeze: ReturnType<typeof vi.fn> } & Record<
-      'isReplanning' | 'loadId' | 'hasPlayed' | 'engine',
+      'isReplanning' | 'engine',
       ReturnType<typeof vi.fn>
     >;
-  return { engine, deps, dog: new FreezeWatchdog(deps) };
+  return { engine, world, deps, dog: new FreezeWatchdog(deps) };
 }
 
 const sec = (n: number) => vi.advanceTimersByTime(n * 1_000);
@@ -273,7 +274,7 @@ describe('FreezeWatchdog', () => {
     ['waiting', (h, on) => (h.engine.waiting = on)],
     ['hidden', (_h, on) => setVisibility(on ? 'hidden' : 'visible')],
     ['replanning', (h, on) => h.deps.isReplanning.mockReturnValue(on)],
-    ['before the load played', (h, on) => h.deps.hasPlayed.mockReturnValue(!on)],
+    ['before the load played', (h, on) => (h.world.load.hasPlayed = !on)],
     ['at an implausible time', (h, on) => (h.engine.currentTime = on ? 9.2e18 : 100)],
     ['without an engine', (h, on) => h.deps.engine.mockReturnValue(on ? null : h.engine)],
   ];
@@ -314,10 +315,13 @@ describe('FreezeWatchdog', () => {
   });
 
   it('counts from 0 when the load changes while the position stands', () => {
-    const { deps, dog } = makeFreeze();
+    const { world, deps, dog } = makeFreeze();
     dog.start();
     sec(3);
-    deps.loadId.mockReturnValue(2);
+    // A new load has shown no frame yet; its first one comes a second later.
+    world.load = new Load(2);
+    sec(1);
+    world.load.hasPlayed = true;
     sec(5);
     expect(deps.onFreeze).not.toHaveBeenCalled();
     sec(1);
@@ -325,15 +329,15 @@ describe('FreezeWatchdog', () => {
   });
 
   it('counts a step of exactly 2 s as play and a larger one as a seek', () => {
-    const { engine, dog } = makeFreeze();
+    const { engine, world, dog } = makeFreeze();
     dog.start();
     sec(1);
     engine.currentTime += 2;
     sec(1);
-    expect(dog.playedSeconds).toBe(2);
+    expect(world.load.playedSeconds).toBe(2);
     engine.currentTime += 2.5;
     sec(1);
-    expect(dog.playedSeconds).toBe(2);
+    expect(world.load.playedSeconds).toBe(2);
   });
 
   it('starts over after reset (a seek)', () => {
@@ -348,45 +352,45 @@ describe('FreezeWatchdog', () => {
   });
 
   it('watches a new load again after the old one fired', () => {
-    const { deps, dog } = makeFreeze();
+    const { world, deps, dog } = makeFreeze();
     dog.start();
     sec(10);
     expect(deps.onFreeze).toHaveBeenCalledTimes(1);
-    deps.loadId.mockReturnValue(2);
+    world.load = Object.assign(new Load(2), { hasPlayed: true });
     sec(10);
     expect(deps.onFreeze).toHaveBeenCalledTimes(2);
   });
 
   it('counts the seconds the position advanced by itself, and not a seek jump', () => {
-    const { engine, dog } = makeFreeze();
+    const { engine, world, dog } = makeFreeze();
     dog.start();
     for (let i = 0; i < 4; i++) {
       engine.currentTime += 1;
       sec(1);
     }
     // The first check only takes the position, so three steps are counted.
-    expect(dog.playedSeconds).toBe(3);
+    expect(world.load.playedSeconds).toBe(3);
     engine.currentTime += 60;
     sec(1);
-    expect(dog.playedSeconds).toBe(3);
+    expect(world.load.playedSeconds).toBe(3);
     engine.currentTime -= 30;
     sec(1);
-    expect(dog.playedSeconds).toBe(3);
+    expect(world.load.playedSeconds).toBe(3);
     engine.currentTime += 1;
     sec(1);
-    expect(dog.playedSeconds).toBe(4);
+    expect(world.load.playedSeconds).toBe(4);
   });
 
   it('counts the played seconds anew for a new load', () => {
-    const { engine, deps, dog } = makeFreeze();
+    const { engine, world, dog } = makeFreeze();
     dog.start();
     for (let i = 0; i < 4; i++) {
       engine.currentTime += 1;
       sec(1);
     }
-    deps.loadId.mockReturnValue(2);
+    world.load = new Load(2);
     sec(1);
-    expect(dog.playedSeconds).toBe(0);
+    expect(world.load.playedSeconds).toBe(0);
   });
 
   it('clear stops the timer', () => {
@@ -417,18 +421,13 @@ interface Harness {
     isStopped: ReturnType<typeof vi.fn>;
     isReplanning: ReturnType<typeof vi.fn>;
     ready: ReturnType<typeof vi.fn>;
-    loadId: ReturnType<typeof vi.fn>;
-    hasPlayed: ReturnType<typeof vi.fn>;
-    playedSeconds: ReturnType<typeof vi.fn>;
     viewerPaused: ReturnType<typeof vi.fn>;
     shownAt: ReturnType<typeof vi.fn>;
     startPosition: ReturnType<typeof vi.fn>;
     reading: ReturnType<typeof vi.fn>;
     plan: ReturnType<typeof vi.fn>;
     reportFailure: ReturnType<typeof vi.fn>;
-    markNotPlaying: ReturnType<typeof vi.fn>;
     disarmWatchdog: ReturnType<typeof vi.fn>;
-    takeQualityLoad: ReturnType<typeof vi.fn>;
     replan: ReturnType<typeof vi.fn>;
     sendPausedProgress: ReturnType<typeof vi.fn>;
     fail: ReturnType<typeof vi.fn>;
@@ -437,29 +436,34 @@ interface Harness {
     start: ReturnType<typeof vi.fn>;
   };
   rec: Recovery;
+  /** Another load takes the current one's place. */
+  newLoad(facts?: Partial<Load>): void;
 }
 
-function make(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}): Harness {
+/** What a test changes: single deps, and facts of the load that plays when it begins. */
+type Over = Partial<Record<Exclude<keyof RecoveryDeps, 'load'>, unknown>> & {
+  load?: Partial<Load>;
+};
+
+function make({ load: facts, ...over }: Over = {}): Harness {
+  let load = Object.assign(new Load(1), { playing: true }, facts);
   const deps = {
     isStopped: vi.fn(() => false),
     isReplanning: vi.fn(() => false),
     ready: vi.fn(() => true),
-    loadId: vi.fn(() => 1),
-    hasPlayed: vi.fn(() => false),
-    playedSeconds: vi.fn(() => 0),
+    load: () => load,
     viewerPaused: vi.fn(() => false),
     shownAt: vi.fn((): number | null => null),
     startPosition: vi.fn(() => 11),
     reading: vi.fn((): PlayerReading | null => ({ position: 42, paused: false })),
     plan: vi.fn((): Plan | null => PLAN),
     reportFailure: vi.fn(),
-    markNotPlaying: vi.fn(),
     disarmWatchdog: vi.fn(),
-    takeQualityLoad: vi.fn((): QualityLoad | null => null),
     replan: vi.fn(async (...args: [ReplanOperation, ReplanOptions?]): Promise<ReplanResult> => {
       void args;
       return { kind: 'applied' };
     }),
+    seekTarget: vi.fn((): number | null => null),
     sendPausedProgress: vi.fn(),
     fail: vi.fn(),
     sessionGone: vi.fn(),
@@ -467,7 +471,10 @@ function make(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}): Harness 
     start: vi.fn(async (...args: [number]) => void args),
     ...over,
   } as unknown as Harness['deps'];
-  return { deps, rec: new Recovery(deps) };
+  const newLoad = (next?: Partial<Load>) => {
+    load = Object.assign(new Load(load.id + 1), next);
+  };
+  return { deps, rec: new Recovery(deps), newLoad };
 }
 
 const replanCalls = (h: Harness) => h.deps.replan.mock.calls as [ReplanOperation, ReplanOptions][];
@@ -490,7 +497,7 @@ describe('Recovery guards', () => {
     const h = make(over);
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
-    expect(h.deps.markNotPlaying).not.toHaveBeenCalled();
+    expect(h.deps.load().playing).toBe(true);
     expect(h.deps.replan).not.toHaveBeenCalled();
   });
 
@@ -500,7 +507,7 @@ describe('Recovery guards', () => {
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).toHaveBeenCalledTimes(1);
     expect(h.deps.replan).toHaveBeenCalledTimes(1);
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad();
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).toHaveBeenCalledTimes(2);
     expect(h.deps.replan).toHaveBeenCalledTimes(2);
@@ -510,18 +517,18 @@ describe('Recovery guards', () => {
     const h = make();
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).toHaveBeenCalledWith(FAIL);
-    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.load().playing).toBe(false);
     expect(h.deps.reportFailure.mock.invocationCallOrder[0]).toBeLessThan(
       h.deps.replan.mock.invocationCallOrder[0]!,
     );
   });
 
   it('ignores a second error while a reconnect runs, and is active meanwhile', async () => {
-    const h = make({ hasPlayed: vi.fn(() => true), replan: result('transient') });
+    const h = make({ load: { hasPlayed: true }, replan: result('transient') });
     expect(h.rec.active).toBe(false);
     const first = h.rec.onMediaError({ code: 2, message: 'net' });
     expect(h.rec.active).toBe(true);
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad();
     await h.rec.onMediaError({ code: 2, message: 'net' });
     expect(h.deps.reportFailure).toHaveBeenCalledTimes(1);
     h.rec.cancelWait();
@@ -535,7 +542,7 @@ describe('Recovery guards', () => {
       start: vi.fn(() => new Promise<void>((r) => (release = r))),
     });
     expect(h.rec.active).toBe(false);
-    const restart = h.rec.restartAt(5);
+    const restart = h.rec.restart();
     expect(h.rec.active).toBe(true);
     await h.rec.onMediaError(FAIL);
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
@@ -555,7 +562,7 @@ describe('Recovery.ownsLoad', () => {
     expect(h.rec.ownsLoad).toBe(false);
     const running = h.rec.onMediaError(FAIL);
     expect(h.rec.ownsLoad).toBe(true);
-    // A seek is queued now; only a reconnect or a restart ignores it.
+    // A new failure is still looked at now; only a reconnect or a restart ignores it.
     expect(h.rec.active).toBe(false);
     answer({ kind: 'applied' });
     await running;
@@ -565,7 +572,7 @@ describe('Recovery.ownsLoad', () => {
   it('holds while the reload after a freeze runs, which no media error started', async () => {
     let answer: (result: ReplanResult) => void = () => {};
     const h = make({
-      playedSeconds: vi.fn(() => FREEZE_PLAYED_S),
+      load: { playedSeconds: FREEZE_PLAYED_S },
       replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
     });
     const running = h.rec.onFreeze();
@@ -607,7 +614,7 @@ describe('Recovery.ownsLoad', () => {
 
 describe('Recovery of a failure that arrived during a replan', () => {
   /** A replan runs when the failure arrives; `end` ends it, on this load unless told otherwise. */
-  async function held(over: Parameters<typeof make>[0] = {}, classification?: string) {
+  async function held(over: Over = {}, classification?: string) {
     const h = make({ isReplanning: vi.fn(() => true), ...over });
     await h.rec.onMediaError(FAIL, classification);
     const end = () => {
@@ -649,7 +656,7 @@ describe('Recovery of a failure that arrived during a replan', () => {
   it('forgets it when the replan started a new load, whose watchdog goes on', async () => {
     const { h, end } = await held();
     h.deps.disarmWatchdog.mockClear();
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad();
     end();
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
     expect(h.deps.disarmWatchdog).not.toHaveBeenCalled();
@@ -666,7 +673,7 @@ describe('Recovery of a failure that arrived during a replan', () => {
   it("remembers nothing during a reconnect's own replan", async () => {
     let answer: (result: ReplanResult) => void = () => {};
     const h = make({
-      hasPlayed: vi.fn(() => true),
+      load: { hasPlayed: true },
       shownAt: vi.fn(() => Date.now()),
       replan: vi.fn(() => new Promise<ReplanResult>((resolve) => (answer = resolve))),
     });
@@ -674,7 +681,7 @@ describe('Recovery of a failure that arrived during a replan', () => {
     const running = h.rec.onMediaError(FAIL);
     h.deps.isReplanning.mockReturnValue(true);
     // A load the reconnect did not start: only what is remembered could bring it back.
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad();
     await h.rec.onMediaError(FAIL);
     h.deps.isReplanning.mockReturnValue(false);
     answer({ kind: 'busy' });
@@ -713,63 +720,51 @@ describe('Recovery failure classification', () => {
 });
 
 describe('Recovery quality fallback', () => {
-  const pick = (loadId: number): QualityLoad => ({ loadId, previous: '720p' }) as QualityLoad;
+  const load = { qualityBefore: '720p' };
 
-  it('goes back to the quality before, at the position, with a forced reload', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)) });
+  it('goes back to the quality before with a forced reload, and leaves the position to the replan', async () => {
+    const h = make({ load });
     await h.rec.onMediaError(FAIL);
-    expect(replanCalls(h)).toEqual([
-      ['quality_change', { quality: '720p', position: 42, forceReload: true, fallback: true }],
+    expect(replanCalls(h)).toStrictEqual([
+      ['quality_change', { quality: '720p', forceReload: true, fallback: true }],
     ]);
   });
 
-  it('takes the start position when the player has not reported one', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)), reading: vi.fn(() => null) });
-    await h.rec.onMediaError(FAIL);
-    expect(replanCalls(h)[0]![1].position).toBe(11);
-  });
-
-  it('keeps a reported position of zero', async () => {
-    const h = make({
-      takeQualityLoad: vi.fn(() => pick(1)),
-      reading: vi.fn(() => ({ position: 0, paused: false })),
-    });
-    await h.rec.onMediaError(FAIL);
-    expect(replanCalls(h)[0]![1].position).toBe(0);
-  });
-
   it('stops there when the fallback applied', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)) });
+    const h = make({ load });
     await h.rec.onMediaError(FAIL);
     expect(h.deps.replan).toHaveBeenCalledTimes(1);
     expect(h.deps.fail).not.toHaveBeenCalled();
   });
 
   it('runs the failure path when the fallback was not possible', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)) });
+    const h = make({ load });
     h.deps.replan.mockResolvedValueOnce({ kind: 'refused' });
+    await h.rec.onMediaError(FAIL);
+    // Once: another report of the same load does not try the way back again.
     await h.rec.onMediaError(FAIL);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['quality_change', 'failure_recovery']);
   });
 
   it('does not continue when the session stopped during the fallback', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)) });
+    const h = make({ load });
     h.deps.replan.mockImplementationOnce(async () => {
       h.deps.isStopped.mockReturnValue(true);
-      return { kind: 'refused' };
+      return { kind: 'busy' };
     });
     await h.rec.onMediaError(FAIL);
     expect(h.deps.replan).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores a quality pick of another load', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(9)) });
+  it('ignores the quality pick of the load before', async () => {
+    const h = make({ load });
+    h.newLoad();
     await h.rec.onMediaError(FAIL);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
   });
 
   it('ignores the quality pick once the video has played', async () => {
-    const h = make({ takeQualityLoad: vi.fn(() => pick(1)), hasPlayed: vi.fn(() => true) });
+    const h = make({ load: { ...load, hasPlayed: true } });
     await h.rec.onMediaError(FAIL);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
   });
@@ -847,8 +842,8 @@ describe('Recovery reconnect', () => {
   const lost: MediaFailure = { code: 2, message: 'net' };
 
   /** A lost connection: a network error after the first frame. */
-  function lostConnection(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}) {
-    return make({ hasPlayed: vi.fn(() => true), replan: result('transient'), ...over });
+  function lostConnection(over: Over = {}) {
+    return make({ load: { hasPlayed: true }, replan: result('transient'), ...over });
   }
 
   it('does not use the reconnect for a network error before the first frame', async () => {
@@ -859,13 +854,13 @@ describe('Recovery reconnect', () => {
   });
 
   it('does not use the reconnect when the watchdog named the classification', async () => {
-    const h = make({ hasPlayed: vi.fn(() => true) });
+    const h = make({ load: { hasPlayed: true } });
     await h.rec.onMediaError(lost, 'transport_stall');
     expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
   });
 
   it('does not use the reconnect for another error after the first frame', async () => {
-    const h = make({ hasPlayed: vi.fn(() => true) });
+    const h = make({ load: { hasPlayed: true } });
     await h.rec.onMediaError(FAIL);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
   });
@@ -1016,7 +1011,7 @@ describe('Recovery reconnect', () => {
   });
 
   it.each([['gone'], ['refused'], ['loop']] as const)(
-    'restarts at the saved position when the answer is %s',
+    'restarts where the player is when the answer is %s',
     async (kind) => {
       const h = lostConnection({ replan: result(kind) });
       const run = h.rec.onMediaError(lost);
@@ -1032,7 +1027,7 @@ describe('Recovery reconnect', () => {
   it('a restart after a reconnect is a restart like any other and counts against the limit', async () => {
     const h = lostConnection({ replan: result('gone') });
     for (let load = 1; load <= 4; load++) {
-      h.deps.loadId.mockReturnValue(load);
+      h.newLoad({ hasPlayed: true });
       const run = h.rec.onMediaError(lost);
       await vi.advanceTimersByTimeAsync(1_000);
       await run;
@@ -1065,9 +1060,9 @@ describe('Recovery return from the background', () => {
   const restoreFailed: MediaFailure = { code: 4, message: 'MEDIA_ELEMENT_ERROR: Format error' };
 
   /** A load that played, the page shown `ago` ms before the error. */
-  function returned(ago: number | null, over: Partial<Record<keyof RecoveryDeps, unknown>> = {}) {
+  function returned(ago: number | null, over: Over = {}) {
     return make({
-      hasPlayed: vi.fn(() => true),
+      load: { hasPlayed: true },
       shownAt: vi.fn(() => (ago === null ? null : Date.now() - ago)),
       replan: result('applied'),
       ...over,
@@ -1119,7 +1114,7 @@ describe('Recovery return from the background', () => {
   });
 
   it('takes the normal path for a load that never played', async () => {
-    const h = returned(250, { hasPlayed: vi.fn(() => false) });
+    const h = returned(250, { load: {} });
     await h.rec.onMediaError(restoreFailed);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['failure_recovery']);
   });
@@ -1131,10 +1126,8 @@ describe('Recovery return from the background', () => {
   });
 
   it('does not reload a picked quality that has not played, but falls back first', async () => {
-    const pick: QualityLoad = { loadId: 1, previous: 'orig' } as unknown as QualityLoad;
     const h = returned(250, {
-      hasPlayed: vi.fn(() => false),
-      takeQualityLoad: vi.fn(() => pick),
+      load: { qualityBefore: 'orig' },
       replan: result('applied'),
     });
     await h.rec.onMediaError(restoreFailed);
@@ -1143,28 +1136,28 @@ describe('Recovery return from the background', () => {
 
   it('reloads once per return: a failure of the reloaded stream replans for another route', async () => {
     const shown = Date.now() - 250;
-    const h = returned(null, { shownAt: vi.fn(() => shown), loadId: vi.fn(() => 1) });
+    const h = returned(null, { shownAt: vi.fn(() => shown) });
     await h.rec.onMediaError(restoreFailed);
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad({ hasPlayed: true });
     await h.rec.onMediaError(restoreFailed);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'failure_recovery']);
   });
 
   it('has no window once the page is hidden again, even after a reloaded return', async () => {
-    const h = returned(250, { loadId: vi.fn(() => 1) });
+    const h = returned(250);
     await h.rec.onMediaError(restoreFailed);
     h.deps.shownAt.mockReturnValue(null);
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad({ hasPlayed: true });
     await h.rec.onMediaError(restoreFailed);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'failure_recovery']);
   });
 
   it('reloads again after the next return', async () => {
-    const h = returned(250, { loadId: vi.fn(() => 1) });
+    const h = returned(250);
     await h.rec.onMediaError(restoreFailed);
     vi.advanceTimersByTime(60_000);
     h.deps.shownAt.mockReturnValue(Date.now() - 250);
-    h.deps.loadId.mockReturnValue(2);
+    h.newLoad({ hasPlayed: true });
     await h.rec.onMediaError(restoreFailed);
     expect(replanCalls(h).map(([op]) => op)).toEqual(['track_change', 'track_change']);
   });
@@ -1229,7 +1222,7 @@ describe('Recovery return from the background', () => {
       };
     };
     const immediate = returned(250, counted());
-    const normal = make({ hasPlayed: vi.fn(() => true), ...counted() });
+    const normal = make({ load: { hasPlayed: true }, ...counted() });
     const a = await waits(immediate, immediate.rec.onMediaError(restoreFailed));
     const b = await waits(normal, normal.rec.onMediaError({ code: 2, message: 'net' }));
     // One replan more: the immediate one has no wait before it.
@@ -1251,12 +1244,13 @@ describe('Recovery return from the background', () => {
   });
 });
 
-describe('Recovery restartAt', () => {
-  it('prepares, then starts at the position', async () => {
+describe('Recovery restart', () => {
+  it('prepares, then starts at the position from before', async () => {
     const h = make();
-    await h.rec.restartAt(7);
+    h.deps.prepareRestart.mockImplementation(() => h.deps.reading.mockReturnValue(null));
+    await h.rec.restart();
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(1);
-    expect(h.deps.start).toHaveBeenCalledWith(7);
+    expect(h.deps.start).toHaveBeenCalledWith(42);
     expect(h.deps.prepareRestart.mock.invocationCallOrder[0]).toBeLessThan(
       h.deps.start.mock.invocationCallOrder[0]!,
     );
@@ -1265,7 +1259,7 @@ describe('Recovery restartAt', () => {
 
   it('does nothing once the session is stopped', async () => {
     const h = make({ isStopped: vi.fn(() => true) });
-    await h.rec.restartAt(7);
+    await h.rec.restart();
     expect(h.deps.prepareRestart).not.toHaveBeenCalled();
     expect(h.deps.start).not.toHaveBeenCalled();
     expect(h.deps.sessionGone).not.toHaveBeenCalled();
@@ -1273,12 +1267,12 @@ describe('Recovery restartAt', () => {
 
   it('allows three restarts, then calls the session gone', async () => {
     const h = make();
-    await h.rec.restartAt(1);
-    await h.rec.restartAt(2);
-    await h.rec.restartAt(3);
+    await h.rec.restart();
+    await h.rec.restart();
+    await h.rec.restart();
     expect(h.deps.start).toHaveBeenCalledTimes(3);
     expect(h.deps.sessionGone).not.toHaveBeenCalled();
-    await h.rec.restartAt(4);
+    await h.rec.restart();
     expect(h.deps.start).toHaveBeenCalledTimes(3);
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(3);
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
@@ -1288,8 +1282,8 @@ describe('Recovery restartAt', () => {
   it('ignores a second restart while one runs', async () => {
     let release = () => {};
     const h = make({ start: vi.fn(() => new Promise<void>((r) => (release = r))) });
-    const first = h.rec.restartAt(1);
-    await h.rec.restartAt(2);
+    const first = h.rec.restart();
+    await h.rec.restart();
     expect(h.deps.prepareRestart).toHaveBeenCalledTimes(1);
     expect(h.deps.start).toHaveBeenCalledTimes(1);
     release();
@@ -1299,16 +1293,16 @@ describe('Recovery restartAt', () => {
   it('is not stuck after a start that threw', async () => {
     const h = make();
     h.deps.start.mockRejectedValueOnce(new Error('boom'));
-    await expect(h.rec.restartAt(1)).rejects.toThrow('boom');
+    await expect(h.rec.restart()).rejects.toThrow('boom');
     expect(h.rec.active).toBe(false);
-    await h.rec.restartAt(2);
-    expect(h.deps.start).toHaveBeenLastCalledWith(2);
+    await h.rec.restart();
+    expect(h.deps.start).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('Recovery onFreeze', () => {
   it('reloads a load that played for a while, at the frozen position and at once', async () => {
-    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S) });
+    const h = make({ load: { playedSeconds: FREEZE_PLAYED_S } });
     await h.rec.onFreeze();
     expect(replanCalls(h)).toEqual([
       [
@@ -1322,13 +1316,13 @@ describe('Recovery onFreeze', () => {
         },
       ],
     ]);
-    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.load().playing).toBe(false);
     expect(h.deps.sendPausedProgress).toHaveBeenCalledTimes(1);
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
   });
 
   it('does not wait before the reload', async () => {
-    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S) });
+    const h = make({ load: { playedSeconds: FREEZE_PLAYED_S } });
     const done = h.rec.onFreeze();
     await Promise.resolve();
     await Promise.resolve();
@@ -1337,16 +1331,16 @@ describe('Recovery onFreeze', () => {
   });
 
   it('reloads at 10 s of play and takes the failure path at 9 s', async () => {
-    const ten = make({ playedSeconds: vi.fn(() => 10) });
+    const ten = make({ load: { playedSeconds: 10 } });
     await ten.rec.onFreeze();
     expect(replanCalls(ten).map((c) => c[0])).toEqual(['track_change']);
-    const nine = make({ playedSeconds: vi.fn(() => 9) });
+    const nine = make({ load: { playedSeconds: 9 } });
     await nine.rec.onFreeze();
     expect(replanCalls(nine).map((c) => c[0])).toEqual(['failure_recovery']);
   });
 
   it('sends the failure path for a load that froze before it played enough', async () => {
-    const h = make({ playedSeconds: vi.fn(() => FREEZE_PLAYED_S - 0.5) });
+    const h = make({ load: { playedSeconds: FREEZE_PLAYED_S - 0.5 } });
     await h.rec.onFreeze();
     expect(h.deps.reportFailure).toHaveBeenCalledWith({
       code: 0,
@@ -1363,12 +1357,12 @@ describe('Recovery onFreeze', () => {
         },
       ],
     ]);
-    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.load().playing).toBe(false);
   });
 
   it('takes the failure path for a load that was seeked far ahead and froze', async () => {
     // The watchdog does not count a jump, so only the few seconds played after it are reported.
-    const h = make({ playedSeconds: vi.fn(() => 3), hasPlayed: vi.fn(() => true) });
+    const h = make({ load: { hasPlayed: true, playedSeconds: 3 } });
     await h.rec.onFreeze();
     expect(replanCalls(h).map((c) => c[0])).toEqual(['failure_recovery']);
   });
@@ -1376,15 +1370,14 @@ describe('Recovery onFreeze', () => {
   it('does not take the return-window reconnect for a freeze', async () => {
     const h = make({
       shownAt: vi.fn(() => Date.now()),
-      hasPlayed: vi.fn(() => true),
-      playedSeconds: vi.fn(() => 1),
+      load: { hasPlayed: true, playedSeconds: 1 },
     });
     await h.rec.onFreeze();
     expect(replanCalls(h).map((c) => c[0])).toEqual(['failure_recovery']);
   });
 
   it('recovers one frozen load once', async () => {
-    const h = make({ playedSeconds: vi.fn(() => 1) });
+    const h = make({ load: { playedSeconds: 1 } });
     await h.rec.onFreeze();
     await h.rec.onFreeze();
     expect(h.deps.replan).toHaveBeenCalledTimes(1);
@@ -1395,20 +1388,20 @@ describe('Recovery onFreeze', () => {
     ['replanning', { isReplanning: vi.fn(() => true) }],
     ['not ready', { ready: vi.fn(() => false) }],
   ])('does nothing when the session is %s', async (_name, over) => {
-    const h = make({ playedSeconds: vi.fn(() => 60), ...over });
+    const h = make({ load: { playedSeconds: 60 }, ...over });
     await h.rec.onFreeze();
-    expect(h.deps.markNotPlaying).not.toHaveBeenCalled();
+    expect(h.deps.load().playing).toBe(true);
     expect(h.deps.replan).not.toHaveBeenCalled();
     expect(h.deps.reportFailure).not.toHaveBeenCalled();
   });
 
   it('does nothing while a reconnect runs', async () => {
-    const h = make({ hasPlayed: vi.fn(() => true), replan: result('transient') });
+    const h = make({ load: { hasPlayed: true }, replan: result('transient') });
     const running = h.rec.onMediaError({ code: 2, message: 'net' });
     h.deps.replan.mockClear();
-    h.deps.playedSeconds.mockReturnValue(60);
+    h.deps.load().playedSeconds = 60;
     await h.rec.onFreeze();
-    expect(h.deps.markNotPlaying).toHaveBeenCalledTimes(1);
+    expect(h.deps.load().playing).toBe(false);
     expect(h.deps.replan).not.toHaveBeenCalled();
     h.rec.cancelWait();
     h.deps.isStopped.mockReturnValue(true);
@@ -1418,10 +1411,10 @@ describe('Recovery onFreeze', () => {
   it('does nothing while a restart runs', async () => {
     let release = () => {};
     const h = make({
-      playedSeconds: vi.fn(() => 60),
+      load: { playedSeconds: 60 },
       start: vi.fn(() => new Promise<void>((r) => (release = r))),
     });
-    const restart = h.rec.restartAt(5);
+    const restart = h.rec.restart();
     await h.rec.onFreeze();
     expect(h.deps.replan).not.toHaveBeenCalled();
     release();
