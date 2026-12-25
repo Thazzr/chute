@@ -192,10 +192,14 @@ export type StartOutcome =
   | { kind: 'installationChanged' }
   | { kind: 'failed'; reason: 'unsupported' | 'failed' };
 
-export function interpretStart(
-  answer: Awaited<ReturnType<typeof requestStart>>,
-  retryInstallation: boolean,
-): StartOutcome {
+type StartAnswer = Awaited<ReturnType<typeof requestStart>>;
+
+/** The session the server made for a start; none when it refused or found no route. */
+export function startedSession({ data }: StartAnswer): string | undefined {
+  return data?.session_id ?? data?.playback_plan?.session_id;
+}
+
+export function interpretStart(answer: StartAnswer, retryInstallation: boolean): StartOutcome {
   const { data, error, response } = answer;
   if (!data) {
     const problem = toApiError(error, response);
@@ -204,7 +208,7 @@ export function interpretStart(
     }
     return { kind: 'failed', reason: response.status === 426 ? 'unsupported' : 'failed' };
   }
-  const sessionId = data.session_id ?? data.playback_plan?.session_id;
+  const sessionId = startedSession(answer);
   if (data.outcome === 'playable' && data.playback_plan && sessionId) {
     return { kind: 'playable', plan: data.playback_plan, sessionId };
   }

@@ -154,7 +154,10 @@ export type ReplanResult =
   | { kind: 'refused' }
   /** Failure recovery ran out of attempts, or the server handed back a plan already tried. */
   | { kind: 'loop' }
-  /** Nothing was sent: no plan yet, another replan is running, or the session is stopped. */
+  /**
+   * Nothing was sent (no plan yet, another replan is running, or the session is stopped), or the
+   * session was stopped or replaced before the answer, which then changes nothing.
+   */
   | { kind: 'busy' };
 
 /** Thrown inside a start's preparation; the controller turns it into the failure it names. */

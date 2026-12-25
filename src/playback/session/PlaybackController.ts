@@ -46,6 +46,7 @@ import {
   loadWatch,
   readDeviceProfile,
   requestStart,
+  startedSession,
   type Installation,
 } from './startSession';
 import {
@@ -101,6 +102,8 @@ export interface ControllerDeps {
 export class PlaybackController {
   private disposed = false;
   private stopped = false;
+  /** The newest start: the answer of an older one is not wanted any more. */
+  private newestStart: object | null = null;
   private profileId = '';
   /** What the server's capabilities say; empty until the first begin. */
   private server: Installation = {
@@ -302,6 +305,7 @@ export class PlaybackController {
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
+    this.recovery.endReconnect();
     // What waited for the load of a recovery that failed must not bring the playback back.
     this.replanner.dropQueuedSeek();
     this.set({
@@ -369,7 +373,7 @@ export class PlaybackController {
         loadInstallation(this.deps.client, this.deps.baseUrl),
         loadWatch(this.deps.client, this.deps.contentId, this.deps.intent?.fileId),
       ]);
-      if (this.disposed) return;
+      if (this.stopped) return;
       this.server = server;
       this.versions = watch.versions;
       this.item = watch.item;
@@ -388,6 +392,7 @@ export class PlaybackController {
         await this.start(0);
       }
     } catch (error) {
+      if (this.stopped) return;
       this.fail(error instanceof SessionError ? error.reason : 'failed');
     }
   }
@@ -404,6 +409,10 @@ export class PlaybackController {
 
   /** Starts the playback at `position` seconds (0 means from the beginning). */
   async start(position: number, retryInstallation = true): Promise<void> {
+    const start = {};
+    this.newestStart = start;
+    /** The session was stopped, or started again, while this start waited. */
+    const unwanted = () => this.stopped || this.newestStart !== start;
     this.set({ kind: 'starting' });
     this.replanner.dropQueuedSeek();
     this.buffering.started();
@@ -412,13 +421,12 @@ export class PlaybackController {
       // The first start decides the quality: the intent's, else what the profile prefers (the
       // server does not apply that setting itself). Later starts keep what the viewer picked.
       this.quality ??= (await this.deps.profileQuality?.()) ?? 'auto';
-      if (this.disposed) return;
       // Read before the start, not after it: a start that is left in flight must not wait on this.
       if (this.subtitleAuto === 'pending') {
         this.subtitle = subtitleSettings(this.subtitleWatch, await this.deps.subtitleDefaults?.());
-        if (this.disposed) return;
       }
       const profile = await readDeviceProfile();
+      if (unwanted()) return;
       this.capabilities = profile.capabilities;
       this.context = profile.context;
       this.attemptId = uuidV4();
@@ -436,10 +444,10 @@ export class PlaybackController {
         capabilities: this.capabilities,
         context: this.context,
       });
-      if (this.disposed) {
-        // Left while the start was in flight: end the session the server just created.
-        this.unload();
-        if (answer.data?.session_id) await this.stopSequence.send(answer.data.session_id);
+      if (unwanted()) {
+        // End the session the server just created.
+        const sessionId = startedSession(answer);
+        if (sessionId) await this.stopSequence.send(sessionId);
         return;
       }
       const outcome = interpretStart(answer, retryInstallation);
@@ -447,6 +455,7 @@ export class PlaybackController {
         // The server was replaced or restored: read its capabilities again, new attempt.
         forgetInstallation(this.deps.baseUrl);
         this.server = await loadInstallation(this.deps.client, this.deps.baseUrl);
+        if (unwanted()) return;
         await this.start(position, false);
       } else if (outcome.kind === 'failed') {
         this.fail(outcome.reason);
@@ -456,6 +465,7 @@ export class PlaybackController {
         this.fail('terminal', outcome.message, outcome.reason);
       }
     } catch (error) {
+      if (unwanted()) return;
       this.fail(error instanceof SessionError ? error.reason : 'failed');
     }
   }
@@ -606,7 +616,7 @@ export class PlaybackController {
     this.closeControl();
     this.sessionId = '';
     this.progress.reset();
-    this.replanner.resetFailures();
+    this.replanner.sessionReplaced();
     this.plan = null;
     this.hasPlayed = false;
   }

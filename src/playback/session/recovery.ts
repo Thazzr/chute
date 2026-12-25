@@ -272,6 +272,11 @@ export class Recovery {
    */
   loadShown(): void {
     if (!this.reconnection || this.reconnection.lostLoad === this.deps.loadId()) return;
+    this.endReconnect();
+  }
+
+  /** The playback failed for good, goes on with another load or starts anew: no retry is wanted. */
+  endReconnect(): void {
     this.reconnection = null;
     this.recovering = null;
   }
@@ -409,7 +414,7 @@ export class Recovery {
    * position, 1 s doubling to 15 s, for about two minutes. A session the server no longer knows
    * starts anew at that position. The budget running out is a failure as before. `immediate`
    * skips the first wait (the failure was not a lost connection). A load that came by another way
-   * ends it (see `loadShown`).
+   * ends it (see `loadShown`), and so does a change of the viewer's that ends the session.
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
@@ -432,6 +437,9 @@ export class Recovery {
         }
         skipWait = false;
         if (deps.isStopped() || this.reconnection !== run) return;
+        // A change the viewer asked for is still out, and its answer decides what is to be loaded:
+        // this retry is left out. Whatever the answer leaves dead is the next one's.
+        if (deps.isReplanning()) continue;
         const result = await deps.replan('track_change', {
           position: saved,
           // Read anew: the viewer may have changed the tracks since the last retry.
@@ -477,6 +485,7 @@ export class Recovery {
     }
     this.restarts += 1;
     this.restarting = true;
+    this.endReconnect();
     try {
       this.deps.prepareRestart();
       await this.deps.start(position);

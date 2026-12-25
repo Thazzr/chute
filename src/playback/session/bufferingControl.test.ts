@@ -2042,13 +2042,15 @@ describe('a track the viewer picks between two retries of a reconnect', () => {
 
   /**
    * Playing at 77 s, the stream is lost; the first retry fails and the viewer picks another audio
-   * track, which is applied: load `picked`. The next retry is due in 2 s. With `asked`, the failure
+   * track, which is applied: load `picked`. The next retry is due in 2 s. The dead player may have
+   * played on from its buffer until then, to `pickedAt`. With `asked`, the failure
    * was a decoder's, and the viewer asked for that while its recovery (one replan more) was out;
    * the reconnect that follows has not sent a retry yet.
    */
   async function picking(
     later: Options['replanKinds'] = {},
     asked?: { seek?: number; restore?: boolean },
+    pickedAt = 77,
   ) {
     const first = asked?.restore ? 1 : 0;
     const ctx = await setup({
@@ -2082,6 +2084,7 @@ describe('a track the viewer picks between two retries of a reconnect', () => {
       void ctx.controller.onMediaError(NETWORK);
       await ctx.wait(1000);
     }
+    ctx.engine.currentTime = pickedAt;
     expect(await ctx.controller.trackChange(PICK, 'audio')).toEqual({ kind: 'applied' });
     return {
       ...ctx,
@@ -2111,6 +2114,19 @@ describe('a track the viewer picks between two retries of a reconnect', () => {
     const t = await picking();
     await t.wait(2000);
     expect(t.sent()).toMatchObject([{ operation: 'track_change', selected_tracks: PICK }]);
+  });
+
+  it('keeps the position its load starts at when a retry does not get through', async () => {
+    const t = await picking({ 3: 'transient' }, undefined, 80);
+    let release = () => {};
+    t.hold.next = new Promise<void>((resolve) => (release = resolve));
+    await t.wait(2000);
+    // The retry asks for where the stream was lost; the load that is there starts at the pick.
+    expect(t.sent()).toMatchObject([{ position_seconds: 77 }]);
+    expect(t.controller.reading()?.position).toBe(80);
+    release();
+    await t.wait(0);
+    expect(t.controller.reading()?.position).toBe(80);
   });
 
   it('gives its load a recovery of its own when it fails after its metadata', async () => {
@@ -2202,5 +2218,152 @@ describe('a track the viewer picks between two retries of a reconnect', () => {
       await t.metadata();
       expect(t.engine.seeks).toEqual([500]);
     });
+  });
+});
+
+describe('a retry of a reconnect that comes due while a change the viewer asked for is in flight', () => {
+  const audio = (index: number) => ({ audio: { id: `file:1:audio:${index}`, index } });
+  const OLD = audio(0);
+  const PICK = audio(1);
+
+  /**
+   * Playing at 77 s, the stream is lost; the retry after 1 s fails. The viewer picks another audio
+   * track, and the next retry comes due 2 s later, while the server still thinks about the pick.
+   * `answer` lets it answer with `kind`; every later replan brings a load of its own, or is
+   * transient too with `down`.
+   */
+  async function meeting(
+    kind?: NonNullable<Options['replanKinds']>[number],
+    { sameStream = false, down = false } = {},
+  ) {
+    const lost = plan(1, 10_000, { selected_tracks: OLD });
+    const numbers = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    const ctx = await setup({
+      start: lost,
+      replans: [
+        lost,
+        plan(2, 6000, { selected_tracks: PICK, ...(sameStream ? { stream: lost.stream } : {}) }),
+        plan(3, 6000, { selected_tracks: kind || !sameStream ? OLD : PICK }),
+      ],
+      replanKinds: {
+        1: 'transient',
+        ...Object.fromEntries(kind ? [[2, kind]] : []),
+        ...Object.fromEntries(down ? numbers.map((n) => [n, 'transient']) : []),
+      },
+    });
+    ctx.engine.autoAdvance = false;
+    ctx.engine.currentTime = 77;
+    void ctx.controller.onMediaError({ code: 2, message: 'net' });
+    await ctx.wait(1000);
+    let release = () => {};
+    ctx.hold.next = new Promise<void>((resolve) => (release = resolve));
+    const change = ctx.controller.trackChange(PICK, 'audio');
+    await ctx.wait(2500);
+    expect(ctx.log.replan).toHaveLength(2);
+    return {
+      ...ctx,
+      answer: async () => {
+        release();
+        const result = await change;
+        await ctx.wait(0);
+        return result;
+      },
+      /** What was sent after the pick. */
+      sent: () => ctx.log.replan.slice(2),
+    };
+  }
+
+  it.each(['refused', 'transient'] as const)(
+    '%s: the retries go on with the tracks that played',
+    async (kind) => {
+      const t = await meeting(kind);
+      expect(await t.answer()).toEqual({ kind });
+      await t.wait(4000);
+      expect(t.sent()).toMatchObject([
+        { operation: 'track_change', position_seconds: 77, selected_tracks: OLD },
+      ]);
+      expect(t.states.at(-1)).toMatchObject({ kind: 'ready', loadId: 2 });
+    },
+  );
+
+  it('applied on the lost stream: the retries go on with the picked track', async () => {
+    const t = await meeting(undefined, { sameStream: true });
+    expect(await t.answer()).toEqual({ kind: 'applied' });
+    expect(t.states.at(-1)).toMatchObject({ kind: 'ready', loadId: 1 });
+    await t.wait(4000);
+    expect(t.sent()).toMatchObject([{ operation: 'track_change', selected_tracks: PICK }]);
+    expect(t.states.at(-1)).toMatchObject({ kind: 'ready', loadId: 2 });
+  });
+
+  it('applied with a load that shows its metadata: the reconnect is over', async () => {
+    const t = await meeting();
+    expect(await t.answer()).toEqual({ kind: 'applied' });
+    t.controller.onLoadedMetadata();
+    await t.wait(150_000);
+    expect(t.sent()).toEqual([]);
+    expect(t.states.at(-1)).toMatchObject({ kind: 'ready', loadId: 2 });
+  });
+
+  it('applied with a load that shows nothing: the retries go on with the picked track', async () => {
+    const t = await meeting();
+    await t.answer();
+    await t.wait(4000);
+    expect(t.sent()).toMatchObject([{ operation: 'track_change', selected_tracks: PICK }]);
+  });
+
+  it('gives up after the same two minutes when no retry gets through either', async () => {
+    const t = await meeting('transient', { down: true });
+    await t.answer();
+    await t.wait(116_000);
+    expect(t.states.at(-1)?.kind).toBe('ready');
+    await t.wait(1000);
+    // 1 s and the pick's 3 s have passed; the retries were due at 7, 15, 30, ... and 120 s.
+    expect(t.sent()).toHaveLength(9);
+    expect(t.states.at(-1)).toMatchObject({ kind: 'error', reason: 'failed' });
+    await t.wait(60_000);
+    expect(t.sent()).toHaveLength(9);
+  });
+
+  it.each([
+    ['terminal', { kind: 'error', reason: 'terminal' }],
+    ['ended', { kind: 'error', reason: 'sessionEnded' }],
+    ['pausedTimeout', { kind: 'pausedTimeout', position: 77 }],
+  ] as const)('%s: that is the end, and no retry brings the playback back', async (kind, end) => {
+    const t = await meeting(kind);
+    await t.answer();
+    expect(t.states.at(-1)).toMatchObject(end);
+    await t.wait(150_000);
+    expect(t.sent()).toEqual([]);
+    expect(t.states.at(-1)).toMatchObject(end);
+  });
+
+  it('gone: the session starts anew once, and no retry goes to it', async () => {
+    const t = await meeting('gone');
+    await t.answer();
+    expect(t.log.start).toHaveLength(2);
+    expect(t.log.start[1]).toMatchObject({ start_position: 77 });
+    await t.wait(18_000);
+    expect(t.log.start).toHaveLength(2);
+    expect(t.sent()).toEqual([]);
+    expect(t.states.at(-1)).toMatchObject({ kind: 'ready', loadId: 2 });
+  });
+
+  it('gone: the new session has a recovery of its own when it fails', async () => {
+    const t = await meeting('gone');
+    await t.answer();
+    t.controller.onLoadedMetadata();
+    void t.controller.onMediaError({ code: 3, message: 'decode' });
+    await t.wait(0);
+    expect(t.sent()).toMatchObject([{ operation: 'failure_recovery' }]);
+  });
+
+  it('stopped: nothing more is sent, and no timer is left', async () => {
+    const t = await meeting('refused');
+    t.stopData();
+    void t.controller.stop();
+    await t.answer();
+    await t.wait(10_000);
+    expect(t.sent()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
