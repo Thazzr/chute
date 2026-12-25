@@ -1,6 +1,7 @@
 // Answers that arrive for something no longer wanted: a start after the session was stopped or
-// started again, a replan after the session it was for was replaced. The controller on a stub
-// client whose starts and replans answer when the test says so, on fake timers.
+// started again, a replan after the session it was for was replaced. And seeks that have to wait
+// for an answer: one the server fails, one asked during a reconnect or a restart. The controller on
+// a stub client whose starts and replans answer when the test says so, on fake timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SiloClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
@@ -436,4 +437,291 @@ describe('a change that ends the session while a reconnect waits for its next re
     void t.controller.seekTo(300);
     expect(t.play(0).seeks).toEqual([300]);
   });
+});
+
+const NETWORK = { code: 2, message: 'net' };
+const DECODE = { code: 3, message: 'decode' };
+const TRANSIENT: Answer = { code: 'unavailable', status: 503 };
+const REFUSED: Answer = { code: 'bad_request', status: 400 };
+const GONE: Answer = { code: 'playback_session_not_found', status: 404 };
+const PICK = { audio: { id: 'file:1:audio:1', index: 1 } };
+
+/** A stream only the server can seek, whose own zero is `offset` of the source. */
+const serverSeeks = (offset = 0): Partial<S['PlaybackPlan']> => ({
+  timeline: {
+    ...planOf('s1').timeline,
+    can_seek_anywhere: false,
+    timeline_offset_seconds: offset,
+  },
+});
+
+/** Session s1 plays at 77 s; `sent` lists the replans with the position they name. */
+async function playingAt77(extra: Partial<S['PlaybackPlan']> = {}) {
+  const t = setup();
+  void t.controller.begin();
+  await t.wait(0);
+  await t.starts[0]!.answer(playable('s1', 1, extra));
+  return {
+    ...t,
+    engine: t.play(77),
+    sent: () => t.replans.map((call) => [call.body.operation, call.body.position_seconds]),
+  };
+}
+
+describe('a seek the server was asked for, and that fails', () => {
+  /** The seek to 900 s is out, on a stream only the server can seek. */
+  async function seeking() {
+    const t = await playingAt77(serverSeeks());
+    void t.controller.seekTo(900);
+    expect(t.sent()).toEqual([['seek_reanchor', 900]]);
+    return t;
+  }
+
+  it.each([
+    ['refused', REFUSED],
+    ['transient', TRANSIENT],
+    ['not answered', 'offline'],
+  ] as [string, Answer][])(
+    'the player lost its connection meanwhile, %s: the reconnect goes to the target',
+    async (_name, answer) => {
+      const t = await seeking();
+      void t.controller.onMediaError(NETWORK);
+      await t.replans[0]!.answer(answer);
+      await t.wait(1000);
+      await t.replans[1]!.answer(TRANSIENT);
+      await t.wait(2000);
+      await t.replans[2]!.answer(playable('s1', 2, serverSeeks(900)));
+      // The new stream starts there: the server is not asked for the same seek again.
+      expect(t.play(0).seeks).toEqual([]);
+      await t.wait(5000);
+      expect(t.sent().slice(1)).toEqual([
+        ['track_change', 900],
+        ['track_change', 900],
+      ]);
+      expect(t.engine.seeks).toEqual([]);
+    },
+  );
+
+  it('the decoder failed meanwhile: its recovery goes to the target, and so does a new session', async () => {
+    const t = await seeking();
+    void t.controller.onMediaError(DECODE);
+    await t.replans[0]!.answer(REFUSED);
+    expect(t.sent().slice(1)).toEqual([['failure_recovery', 900]]);
+    await t.replans[1]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 900 });
+  });
+
+  it('a later seek replaced it: the reconnect goes to that one', async () => {
+    const t = await seeking();
+    void t.controller.onMediaError(NETWORK);
+    void t.controller.seekTo(1200);
+    await t.replans[0]!.answer(REFUSED);
+    await t.wait(1000);
+    expect(t.sent().slice(1)).toEqual([['track_change', 1200]]);
+  });
+
+  it.each([
+    ['at once', 0],
+    ['after it played on', 3],
+  ])(
+    'the player lives and loses its connection %s: the reconnect goes to where it was',
+    async (_name, seconds) => {
+      const t = await seeking();
+      const shown = t.states.length;
+      await t.replans[0]!.answer(REFUSED);
+      await t.wait(seconds * 1000);
+      expect(t.states).toHaveLength(shown);
+      expect(t.engine.seeks).toEqual([]);
+      t.engine.autoAdvance = false;
+      void t.controller.onMediaError(NETWORK);
+      await t.wait(1000);
+      expect(t.sent().slice(1)).toEqual([['track_change', 77 + seconds]]);
+    },
+  );
+});
+
+describe('a seek asked during a reconnect', () => {
+  /** The connection is lost at 77 s; the first retry is due in 1 s. */
+  async function reconnecting(extra: Partial<S['PlaybackPlan']> = {}) {
+    const t = await playingAt77(extra);
+    t.engine.autoAdvance = false;
+    void t.controller.onMediaError(NETWORK);
+    return t;
+  }
+
+  it('is what the next retry asks for, and is taken at the metadata of its load', async () => {
+    const t = await reconnecting();
+    void t.controller.seekTo(300);
+    expect(t.sent()).toEqual([]);
+    await t.wait(1000);
+    expect(t.sent()).toEqual([['track_change', 300]]);
+    await t.replans[0]!.answer(playable('s1', 2));
+    expect(t.play(300).seeks).toEqual([300]);
+    expect(t.engine.seeks).toEqual([]);
+    // Once: the load after that starts where its plan says.
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[1]!.answer(playable('s1', 3));
+    expect(t.play(300).seeks).toEqual([]);
+  });
+
+  it.each([
+    [300, 300],
+    [99_999, 5400],
+  ])(
+    'to %i is not asked for twice on a stream only the server can seek',
+    async (seconds, position) => {
+      const t = await reconnecting(serverSeeks());
+      void t.controller.seekTo(seconds);
+      await t.wait(1000);
+      await t.replans[0]!.answer(playable('s1', 2, serverSeeks(position)));
+      t.play(0);
+      await t.wait(5000);
+      expect(t.sent()).toEqual([['track_change', position]]);
+    },
+  );
+
+  it('gives way to a later one, and never leaves the source', async () => {
+    const t = await reconnecting();
+    void t.controller.seekTo(300);
+    void t.controller.seekTo(99_999);
+    await t.wait(1000);
+    expect(t.sent()).toEqual([['track_change', 5400]]);
+  });
+
+  it('while a retry is out, is what the next one asks for', async () => {
+    const t = await reconnecting();
+    await t.wait(1000);
+    void t.controller.seekTo(300);
+    await t.replans[0]!.answer(TRANSIENT);
+    await t.wait(2000);
+    expect(t.sent()).toEqual([
+      ['track_change', 77],
+      ['track_change', 300],
+    ]);
+  });
+
+  it.each([
+    ['by the player', {}, [300], []],
+    ['by the server', serverSeeks(), [], [['seek_reanchor', 300]]],
+  ] as const)(
+    'while a retry is out that gets through, is taken on its load %s',
+    async (_name, extra, seeks, sent) => {
+      const t = await reconnecting(extra);
+      await t.wait(1000);
+      void t.controller.seekTo(300);
+      await t.replans[0]!.answer(playable('s1', 2, extra));
+      expect(t.play(0).seeks).toEqual(seeks);
+      expect(t.sent().slice(1)).toEqual(sent);
+    },
+  );
+
+  it('replaces the seek the lost load still owed', async () => {
+    const t = await playingAt77(serverSeeks());
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[0]!.answer(playable('s1', 2, serverSeeks()));
+    void t.controller.seekTo(200);
+    t.controller.attachEngine(null);
+    t.controller.attachEngine(new FakeEngine());
+    void t.controller.onMediaError(DECODE);
+    await t.replans[1]!.answer(TRANSIENT);
+    void t.controller.seekTo(300);
+    await t.wait(1000);
+    await t.replans[2]!.answer(playable('s1', 3, serverSeeks(300)));
+    t.play(0);
+    expect(t.sent().at(-1)).toEqual(['track_change', 300]);
+  });
+
+  it('is where a new session starts when a retry finds the old one unknown', async () => {
+    const t = await reconnecting();
+    void t.controller.seekTo(300);
+    await t.wait(1000);
+    await t.replans[0]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
+    await t.starts[1]!.answer(playable('s2'));
+    expect(t.play(0).seeks).toEqual([]);
+  });
+
+  it('is where a new session starts when a progress report finds the old one unknown', async () => {
+    const t = await reconnecting();
+    void t.controller.seekTo(300);
+    Object.assign(t.report, { status: 404, code: 'playback_session_not_found' });
+    await t.wait(10_000);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 300 });
+  });
+
+  describe('and the viewer picks another track between two retries', () => {
+    it('is where the load of the pick starts', async () => {
+      const t = await reconnecting();
+      void t.controller.seekTo(300);
+      void t.controller.trackChange(PICK, 'audio');
+      expect(t.sent()).toEqual([['track_change', 300]]);
+      await t.replans[0]!.answer(playable('s1', 2));
+      expect(t.play(300).seeks).toEqual([300]);
+    });
+
+    /** The pick's load is there and has shown nothing yet; it starts at 77 s. */
+    async function picked() {
+      const t = await reconnecting();
+      void t.controller.trackChange(PICK, 'audio');
+      const timeline = { ...planOf('s1').timeline, player_start_seconds: 77 };
+      await t.replans[0]!.answer(playable('s1', 2, { timeline }));
+      return t;
+    }
+
+    it('is taken by that load when it was asked after the answer', async () => {
+      const t = await picked();
+      void t.controller.seekTo(300);
+      const engine = t.play(300);
+      expect(engine.seeks).toEqual([300]);
+      await t.wait(5000);
+      expect(t.sent()).toHaveLength(1);
+      // Once: the next change starts where the player is by then.
+      void t.controller.trackChange(PICK, 'audio');
+      expect(t.sent().at(-1)).toEqual(['track_change', 305]);
+    });
+
+    it('waits for a retry that is still out when that load shows its metadata', async () => {
+      const t = await picked();
+      await t.wait(1000);
+      void t.controller.seekTo(300);
+      const engine = t.play(77);
+      expect(engine.seeks).toEqual([77]);
+      await t.replans[1]!.answer(TRANSIENT);
+      expect(engine.seeks).toEqual([77, 300]);
+    });
+  });
+});
+
+describe('a seek asked while the session starts anew', () => {
+  it.each([
+    ['the player', {}, [300], []],
+    ['the server', serverSeeks(), [], [['seek_reanchor', 300]]],
+  ] as const)('is taken by %s on the new session', async (_name, extra, seeks, sent) => {
+    const t = await playingAt77();
+    void t.controller.trackChange(PICK, 'audio');
+    await t.replans[0]!.answer(GONE);
+    expect(t.starts[1]?.body).toMatchObject({ start_position: 77 });
+    void t.controller.seekTo(300);
+    await t.starts[1]!.answer(playable('s2', 1, extra));
+    expect(t.play(0).seeks).toEqual(seeks);
+    expect(t.sent().slice(1)).toEqual(sent);
+  });
+});
+
+describe('a disposal while an answer is being handled', () => {
+  // The answer passes through several promises before it reaches the screen's state: whichever of
+  // them the disposal comes after, the screen that is gone hears nothing.
+  it.each(Array.from({ length: 12 }, (_, steps) => steps))(
+    'tells the screen nothing, %i steps after a terminal answer',
+    async (steps) => {
+      const t = await playingAt77();
+      void t.controller.trackChange(PICK, 'audio');
+      const handled = t.replans[0]!.answer(terminalDecision());
+      for (let step = 0; step < steps; step += 1) await Promise.resolve();
+      t.controller.dispose();
+      const shown = t.states.length;
+      await handled;
+      expect(t.states).toHaveLength(shown);
+    },
+  );
 });

@@ -460,6 +460,7 @@ function make(over: Partial<Record<keyof RecoveryDeps, unknown>> = {}): Harness 
       void args;
       return { kind: 'applied' };
     }),
+    seekTarget: vi.fn((): number | null => null),
     sendPausedProgress: vi.fn(),
     fail: vi.fn(),
     sessionGone: vi.fn(),

@@ -430,12 +430,12 @@ describe('Replanner recovery budget', () => {
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
   });
 
-  it('starts over after resetFailures', async () => {
+  it('starts over once another session has taken the place of this one', async () => {
     const t = setup();
     for (let i = 0; i < MAX_RECOVERIES; i += 1) {
       await t.replanner.replan('failure_recovery');
     }
-    t.replanner.resetFailures();
+    t.replanner.sessionReplaced();
     t.world.plan = planN(50);
     expect(await t.replanner.replan('failure_recovery')).toEqual({ kind: 'applied' });
     expect(t.bodies.at(-1)).toMatchObject({ attempt_count: 1, attempted_plan_keys: ['k50'] });
@@ -707,13 +707,22 @@ describe('Replanner.seekTo', () => {
     expect(t.restartAt).toHaveBeenCalledWith(5400);
   });
 
-  it('drops the seek while a reconnect runs, while stopped, and without a plan or engine', async () => {
+  it('keeps the seek for the load a reconnect brings, and never sends it to the dead player', async () => {
     const e = engine([]);
-    const active = setup([], { engine: e });
-    active.world.plan = plan(true);
-    active.world.recoveryActive = true;
-    await active.replanner.seekTo(10);
+    const t = setup([], { engine: e });
+    t.world.plan = plan(true);
+    t.world.recoveryActive = true;
+    await t.replanner.seekTo(10);
+    expect(e.seek).not.toHaveBeenCalled();
+    expect(t.post).not.toHaveBeenCalled();
+    expect(t.replanner.seekTarget()).toBe(10);
+    expect(t.replanner.takeLoadSeek()).toBeNull();
+    t.world.recoveryActive = false;
+    expect(t.replanner.takeLoadSeek()).toBe(10);
+  });
 
+  it('drops the seek while stopped, and without a plan or engine', async () => {
+    const e = engine([]);
     const stopped = setup([], { engine: e });
     stopped.world.plan = plan(true);
     stopped.world.stopped = true;
@@ -728,7 +737,11 @@ describe('Replanner.seekTo', () => {
     await noPlan.replanner.seekTo(10);
 
     expect(e.seek).not.toHaveBeenCalled();
-    expect(active.post).not.toHaveBeenCalled();
+    for (const t of [stopped, noEngine, noPlan]) {
+      expect(t.post).not.toHaveBeenCalled();
+      expect(t.replanner.seekTarget()).toBeNull();
+      expect(t.replanner.takeLoadSeek()).toBeNull();
+    }
   });
 });
 

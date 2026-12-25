@@ -269,6 +269,7 @@ export class PlaybackController {
       disarmWatchdog: () => this.watchdog.disarm(),
       takeQualityLoad: () => this.replanner.takeQualityLoad(),
       replan: (operation, options) => this.replanner.replan(operation, options),
+      seekTarget: () => this.replanner.seekTarget(),
       sendPausedProgress: () => this.progress.send(true),
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
@@ -741,7 +742,7 @@ export class PlaybackController {
     if (this.stopped || this.outdated) return;
     this.buffering.interrupted();
     void this.stop();
-    if (!this.disposed) this.deps.onEnded();
+    this.deps.onEnded();
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */

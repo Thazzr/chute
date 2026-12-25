@@ -221,6 +221,8 @@ export interface RecoveryDeps {
   disarmWatchdog(): void;
   takeQualityLoad(): QualityLoad | null;
   replan(operation: ReplanOperation, options?: ReplanOptions): Promise<ReplanResult>;
+  /** Where the load that replaces a dead player is to start, when a seek says so; else null. */
+  seekTarget(): number | null;
   /** A paused report is the longest grace the server gives a quiet session (§2.5). */
   sendPausedProgress(): void;
   fail(reason: 'terminal' | 'failed', message?: string, code?: string): void;
@@ -411,10 +413,11 @@ export class Recovery {
 
   /**
    * The route did not fail, the connection did: retry an unchanged track_change at the saved
-   * position, 1 s doubling to 15 s, for about two minutes. A session the server no longer knows
-   * starts anew at that position. The budget running out is a failure as before. `immediate`
-   * skips the first wait (the failure was not a lost connection). A load that came by another way
-   * ends it (see `loadShown`), and so does a change of the viewer's that ends the session.
+   * position, or at the newest seek asked meanwhile (the replan puts it in its place), 1 s
+   * doubling to 15 s, for about two minutes. A session the server no longer knows starts anew
+   * there. The budget running out is a failure as before. `immediate` skips the first wait (the
+   * failure was not a lost connection). A load that came by another way ends it (see `loadShown`),
+   * and so does a change of the viewer's that ends the session.
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
@@ -476,19 +479,23 @@ export class Recovery {
     }
   }
 
-  /** The session is gone on the server: a new attempt at `position`, with the tracks playing now. */
+  /**
+   * The session is gone on the server: a new attempt at `position`, or at the seek that is the
+   * target of the recovery, with the tracks playing now.
+   */
   async restartAt(position: number): Promise<void> {
     if (this.deps.isStopped() || this.restarting) return;
     if (this.restarts >= MAX_RESTARTS) {
       this.deps.sessionGone(false);
       return;
     }
+    const target = this.deps.seekTarget() ?? position;
     this.restarts += 1;
     this.restarting = true;
     this.endReconnect();
     try {
       this.deps.prepareRestart();
-      await this.deps.start(position);
+      await this.deps.start(target);
     } finally {
       this.restarting = false;
     }
