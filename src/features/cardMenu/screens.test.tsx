@@ -77,9 +77,7 @@ const search = (on: Handlers) => {
 };
 const grid = (on: Handlers, of?: { id: string }) => (
   <SectionGridScreen
-    sectionId="row"
-    title="Row"
-    library={of}
+    target={{ id: 'row', title: 'Row', library: of }}
     memory={new FocusIndexMemory()}
     {...on}
   />

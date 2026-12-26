@@ -173,15 +173,16 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
   );
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Für dich', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('coming-soon')).toHaveText(/Kommt bald/);
   // Down reaches the placeholder in the content, Up returns to the tab.
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Zur Startseite' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('button', { name: 'Für dich', exact: true })).toBeFocused();
-  // Calendar, Your Stuff, the magnifier, then the avatar; OK opens its menu, Back closes it.
-  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
+  // Your Stuff, the magnifier, then the avatar; OK opens its menu, Back closes it.
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -199,6 +200,58 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
   await expect(page.getByTestId('tab-home')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveText(/App beenden?/);
+});
+
+test('For You: into the second row, its full list and back to that card, and a title and back to its card', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  for (const name of ['Filme', 'Serien', 'Für dich']) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Für dich' })).toBeVisible();
+  await expect(page.getByTestId('taste-card')).toContainText('Krimi, Drama');
+  await expect(page.getByTestId('row-title')).toHaveText([
+    'Weil du Krimi magst',
+    'Beliebt auf diesem Server',
+    'Picked by hand',
+  ]);
+
+  // The first row leaves the heading and the bar where they are; the second one takes their place.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(':focus')).toContainText('First Title');
+  await expect(page.getByTestId('topbar')).toHaveAttribute('data-hidden', 'false');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(':focus')).toContainText('Second Title');
+  await expect(page.getByTestId('topbar')).toHaveAttribute('data-hidden', 'true');
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const explore = page.getByRole('button', { name: 'Alle entdecken: Beliebt auf diesem Server' });
+  await expect(explore).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('section-grid-title')).toHaveText('Beliebt auf diesem Server');
+  await expect(page.locator(':focus')).toContainText('Pick 1');
+  await page.keyboard.press('Escape');
+  await expect(explore).toBeFocused();
+
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-hero')).toContainText('Second Title');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('row-popular:popular:').locator(':focus')).toContainText(
+    'Second Title',
+  );
 });
 
 test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewatch resumes 15 s before its saved position without asking', async ({

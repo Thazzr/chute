@@ -4,10 +4,18 @@ import { notLosingTitles } from '../lists/removals';
 /**
  * The first part of the keys of every read that holds cards or a title's state: Home's rows and
  * their full lists, a library's rows, Browse list and collections, the detail page with its rows
- * (the end screen's cards are read as items too), a box set, a person's titles, the search results
- * and the list of what is in progress.
+ * (the end screen's cards are read as items too), a box set, a person's titles, the search results,
+ * the list of what is in progress and the For You page with its rows' full lists.
  */
-const CARD_READS = ['home', 'library', 'boxset', 'person', 'search', 'progress'] as const;
+const CARD_READS = [
+  'home',
+  'library',
+  'boxset',
+  'person',
+  'search',
+  'progress',
+  'recommendations',
+] as const;
 
 /**
  * After a change to a title: everything that shows cards is read again, what is on screen now and

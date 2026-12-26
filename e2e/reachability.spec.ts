@@ -431,8 +431,18 @@ screenTest(
   '[data-testid="history-remove"]',
 );
 
-screenTest('placeholder tab', RICH, async (page) => {
+screenTest('for you', RICH, async (page) => {
   await activate(page, tab(page, 'Für dich'));
+  await expect(page.getByTestId('taste-card')).toBeVisible();
+  await expect(page.getByTestId('row-popular:popular:')).toBeVisible();
+});
+screenTest('for you, explore all', RICH, async (page) => {
+  await activate(page, tab(page, 'Für dich'));
+  await activate(page, page.getByRole('button', { name: /Alle entdecken/ }).first());
+  await expect(page.getByTestId('section-grid')).toBeVisible();
+});
+screenTest('placeholder tab', RICH, async (page) => {
+  await activate(page, tab(page, 'Kalender'));
   await expect(page.getByTestId('coming-soon')).toBeVisible();
 });
 screenTest(

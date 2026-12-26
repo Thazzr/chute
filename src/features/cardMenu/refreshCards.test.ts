@@ -6,7 +6,16 @@ import { refreshCards } from './refreshCards';
 describe('refreshCards', () => {
   it('has every read that holds cards read again, and leaves the others alone', () => {
     const client = new QueryClient();
-    const reads = ['home', 'library', 'detail', 'boxset', 'person', 'search', 'progress'];
+    const reads = [
+      'home',
+      'library',
+      'detail',
+      'boxset',
+      'person',
+      'search',
+      'progress',
+      'recommendations',
+    ];
     const others = ['settings', 'libraries', 'profiles', 'branding'];
     for (const key of [...reads, ...others]) client.setQueryData([key, 'some', 'server'], []);
     void refreshCards(client);

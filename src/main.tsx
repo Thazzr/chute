@@ -17,6 +17,7 @@ import './styles/library.css';
 import './styles/person.css';
 import './styles/boxset.css';
 import './styles/search.css';
+import './styles/for-you.css';
 import './styles/player-menus.css';
 import './styles/subtitle-dialog.css';
 

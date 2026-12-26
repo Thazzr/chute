@@ -31,6 +31,7 @@ import {
   serveDetail,
   serveUserActions,
 } from '../test/detailFixtures';
+import { serveForYou } from '../test/forYouFixtures';
 import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
 import { listed, serveLists } from '../test/listsFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
@@ -1156,6 +1157,34 @@ describe('FlowApp', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
     expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
     expect(homeQueries()).toHaveLength(0);
+  });
+
+  it('drops the For You reads of the old profile when the profile is switched', async () => {
+    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+    serveForYou(server);
+    signedIn(BASE_URL, 'p1');
+    // Default cache times: inactive queries would otherwise be dropped by the test client itself.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider lang="en">
+          <FlowApp
+            launch={{ probe: false, transport: null, server: '' }}
+            registry={registry}
+            device={testDevice}
+            storage={storage}
+          />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('button', { name: /Title of/ });
+    // The shell reads the rows without the tab being opened.
+    const reads = () => queryClient.getQueriesData({ queryKey: ['recommendations'] });
+    await waitFor(() => expect(reads()[0]?.[1]).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
+    expect(reads()).toEqual([]);
   });
 
   it('drops the Movies and Series library queries of the old profile when the profile is switched', async () => {

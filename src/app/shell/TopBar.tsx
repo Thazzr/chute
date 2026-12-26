@@ -4,6 +4,7 @@ import { useT } from '../../i18n';
 import { ServerMark } from '../../features/branding/components';
 import { initialOf } from '../../features/branding/branding';
 import { useBranding } from '../../features/branding/queries';
+import { useForYouOffered } from '../../features/forYou/queries';
 import { getPlatform } from '../../platform';
 import { FocusGroup, Focusable, useKeyFocusWithin } from '../nav';
 import { BarClock } from './BarClock';
@@ -66,6 +67,7 @@ export function TopBar({
 }) {
   const t = useT();
   const branding = useBranding();
+  const forYouOffered = useForYouOffered();
   const [keyFocused, setKeyFocused] = useState(false);
   const focusWithin = useKeyFocusWithin(setKeyFocused);
   const away = useContentAway();
@@ -115,7 +117,7 @@ export function TopBar({
           </span>
         </div>
         <nav className="tabs" aria-label={t('shell.tabs')}>
-          {TAB_IDS.map((tab) => (
+          {TAB_IDS.filter((tab) => tab !== 'forYou' || forYouOffered).map((tab) => (
             <Focusable key={tab} className="tab" {...opens(tab)}>
               {t(TAB_LABELS[tab])}
             </Focusable>

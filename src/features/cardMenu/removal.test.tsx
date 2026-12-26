@@ -253,8 +253,7 @@ describe('removing a card', () => {
     const release = gated(home);
     renderWithSilo(
       <SectionGridScreen
-        sectionId="row"
-        title="Row"
+        target={{ id: 'row', title: 'Row' }}
         memory={new FocusIndexMemory()}
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}
@@ -279,8 +278,7 @@ describe('removing a card', () => {
     );
     renderWithSilo(
       <SectionGridScreen
-        sectionId="row"
-        title="Row"
+        target={{ id: 'row', title: 'Row' }}
         memory={new FocusIndexMemory()}
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}

@@ -26,7 +26,7 @@ import { ServerScreen } from '../features/server/ServerScreen';
 import { ServerListScreen } from '../features/servers/ServerListScreen';
 import { SectionGridScreen } from '../features/home/SectionGridScreen';
 import { CollectionScreen } from '../features/library/CollectionScreen';
-import type { CollectionTarget } from '../features/library/targets';
+import type { CollectionTarget, ExploreTarget } from '../features/library/targets';
 import { PlayerScreen } from '../playback/PlayerScreen';
 import type { StartIntent } from '../playback/resume';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
@@ -49,13 +49,8 @@ type FlowScreen =
   /** `autoSelect` is off after "Switch profile", so a single profile is still shown. */
   | { name: 'profiles'; autoSelect: boolean; resumeId?: string }
   | { name: 'shell' }
-  /** The full list of a Home row, or of a row of a library's Recommended view ("Explore all"). */
-  | {
-      name: 'sectionGrid';
-      sectionId: string;
-      title: string;
-      library?: { id: string; type?: string };
-    }
+  /** The full list of a row of Home, of a library's Recommended view or of For You ("Explore all"). */
+  | ({ name: 'sectionGrid' } & ExploreTarget)
   /** One collection of a library, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -143,6 +138,7 @@ function leaveProfile(queryClient: QueryClient, show: () => void): void {
     'person',
     'boxset',
     'search',
+    'recommendations',
     'settings',
   ]) {
     queryClient.removeQueries({ queryKey: [key] });
@@ -409,14 +405,7 @@ export function FlowApp({
               nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
             }
             onOpenDetail={openDetail}
-            onExploreSection={(section) =>
-              nav.push({
-                name: 'sectionGrid',
-                sectionId: section.id,
-                title: section.title,
-                library: section.library,
-              })
-            }
+            onExploreSection={(target) => nav.push({ name: 'sectionGrid', ...target })}
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
@@ -435,9 +424,7 @@ export function FlowApp({
       case 'sectionGrid':
         return provideCards(
           <SectionGridScreen
-            sectionId={screen.sectionId}
-            title={screen.title}
-            library={screen.library}
+            target={screen}
             memory={gridMemory}
             onPlay={(item, intent) =>
               nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })

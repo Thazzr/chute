@@ -6,11 +6,13 @@ import { Session } from '../../api/session';
 import { account, problem } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
 import { serveHome } from '../../test/homeFixtures';
+import { recommendationRow, serveForYou } from '../../test/forYouFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { FocusIndexMemory, gridCardKey, type CatalogItem } from '../../ui/media';
 import { getCurrentFocusKey } from '../../app/nav';
+import type { ExploreTarget } from '../library/targets';
 import { SectionGridScreen } from './SectionGridScreen';
 
 const server = setupServer();
@@ -18,7 +20,10 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-function setup(memory = new FocusIndexMemory()) {
+function setup(
+  memory = new FocusIndexMemory(),
+  target: ExploreTarget = { id: 'trending', title: 'Trending now' },
+) {
   const session = new Session(memoryStorage());
   session.set({
     accessToken: 'a',
@@ -32,8 +37,7 @@ function setup(memory = new FocusIndexMemory()) {
   const onBack = vi.fn();
   const view = renderWithSilo(
     <SectionGridScreen
-      sectionId="trending"
-      title="Trending now"
+      target={target}
       memory={memory}
       onPlay={onPlay}
       onOpenDetail={onOpenDetail}
@@ -196,9 +200,11 @@ describe('SectionGridScreen', () => {
     });
     renderWithSilo(
       <SectionGridScreen
-        sectionId="recent"
-        title="Recently added"
-        library={{ id: 'lib-9', type: 'series' }}
+        target={{
+          id: 'recent',
+          title: 'Recently added',
+          library: { id: 'lib-9', type: 'series' },
+        }}
         memory={new FocusIndexMemory()}
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}
@@ -213,5 +219,29 @@ describe('SectionGridScreen', () => {
     expect(query.get('library_id')).toBe('lib-9');
     expect(query.get('type')).toBe('series');
     expect(query.get('section_id')).toBe('recent');
+  });
+});
+
+describe('SectionGridScreen: a row of For You', () => {
+  const crime = { kind: 'genre', key: 'Crime', title: 'Top Crime' } as const;
+
+  it('reads the whole row once by its kind and key, and asks for nothing more at its end', async () => {
+    const calls = serveForYou(server, { section: recommendationRow('genre_sampler', 12) });
+    setup(undefined, crime);
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('genre_sampler 1'));
+    await down(1);
+    expect(document.activeElement).toHaveTextContent('genre_sampler 7');
+    expect(calls.map(({ path, query }) => [path, query])).toEqual([
+      ['/api/v2/recommendations/section/genre', { key: 'Crime', poster_width: '273' }],
+    ]);
+  });
+
+  it('offers to try again after a refusal, and says when there is nothing yet', async () => {
+    serveForYou(server, { section: 404 });
+    setup(undefined, crime);
+    expect(await screen.findByText('Failed to load this section.')).toBeInTheDocument();
+    serveForYou(server);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
   });
 });

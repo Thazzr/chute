@@ -12,6 +12,7 @@ import { Session } from '../../api/session';
 import { NoticeProvider } from '../../app/notice';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider } from '../../i18n';
+import { recommendationRow } from '../../test/forYouFixtures';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
 import { homeCapabilities, homeSection } from '../../test/homeFixtures';
@@ -23,11 +24,11 @@ import {
   itemLimitFor,
   dismissSurface,
   useDismissItem,
+  useExplorePages,
   useFeaturedSection,
   useHomeCapabilities,
   useHomeSections,
   useSectionLimit,
-  useSectionPages,
   useUndoDismissal,
 } from './queries';
 
@@ -374,7 +375,7 @@ describe('useDismissItem', () => {
       '/api/v2/catalog',
       () => catalogPage([resumed, other]),
       () => {
-        const query = useSectionPages('cw');
+        const query = useExplorePages({ id: 'cw', title: '' });
         return { ...query, items: query.data?.pages[0]?.items };
       },
     ],
@@ -519,7 +520,7 @@ describe('useUndoDismissal', () => {
   });
 });
 
-describe('useSectionPages', () => {
+describe('useExplorePages', () => {
   const page = (items: S['CatalogItem'][], next?: string): S['CatalogBrowseCollection'] => ({
     ...catalogPage(items),
     ...(next ? { page: { has_more: true, next_cursor: next } } : { page: { has_more: false } }),
@@ -532,7 +533,7 @@ describe('useSectionPages', () => {
         : page([catalogItem({ content_id: 'b' })]),
     );
     const { wrapper, client } = harness('p1');
-    const { result } = renderHook(() => useSectionPages('s1'), { wrapper });
+    const { result } = renderHook(() => useExplorePages({ id: 's1', title: '' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(paramsOf(seen[0]!.url)).toEqual({
       source: 'section',
@@ -561,9 +562,12 @@ describe('useSectionPages', () => {
   it('reads a library row in the library scope, with its kind for a mixed library', async () => {
     const seen = serve('get', '/api/v2/catalog', page([]));
     const { wrapper, client } = harness('p1');
-    const { result } = renderHook(() => useSectionPages('s1', { id: 'lib-1', type: 'movie' }), {
-      wrapper,
-    });
+    const { result } = renderHook(
+      () => useExplorePages({ id: 's1', title: '', library: { id: 'lib-1', type: 'movie' } }),
+      {
+        wrapper,
+      },
+    );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(paramsOf(seen[0]!.url)).toEqual({
       source: 'section',
@@ -582,7 +586,10 @@ describe('useSectionPages', () => {
   it('sends no type for a library without one', async () => {
     const seen = serve('get', '/api/v2/catalog', page([]));
     const { wrapper, client } = harness('p1');
-    const { result } = renderHook(() => useSectionPages('s1', { id: 'lib-1' }), { wrapper });
+    const { result } = renderHook(
+      () => useExplorePages({ id: 's1', title: '', library: { id: 'lib-1' } }),
+      { wrapper },
+    );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(seen[0]!.url.searchParams.has('type')).toBe(false);
     expect(seen[0]!.url.searchParams.get('library_id')).toBe('lib-1');
@@ -594,7 +601,7 @@ describe('useSectionPages', () => {
   it('has no next page without paging info, and keys a signed-out read with an empty profile', async () => {
     serve('get', '/api/v2/catalog', catalogPage([]));
     const { wrapper, client } = harness(null);
-    const { result } = renderHook(() => useSectionPages('s1'), { wrapper });
+    const { result } = renderHook(() => useExplorePages({ id: 's1', title: '' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.hasNextPage).toBe(false);
     expect(
@@ -602,10 +609,24 @@ describe('useSectionPages', () => {
     ).toBeDefined();
   });
 
+  it('keeps the full lists of two genres apart', async () => {
+    const seen = serve('get', '/api/v2/recommendations/section/genre', recommendationRow('genre'));
+    const { wrapper } = harness('p1');
+    const { result, rerender } = renderHook(
+      ({ key }) => useExplorePages({ kind: 'genre', key, title: '' }),
+      { wrapper, initialProps: { key: 'Crime' } },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    rerender({ key: 'Drama' });
+    await waitFor(() =>
+      expect(seen.map(({ url }) => url.searchParams.get('key'))).toEqual(['Crime', 'Drama']),
+    );
+  });
+
   it('throws a SiloApiError on a failed read', async () => {
     serve('get', '/api/v2/catalog', null, { fail: true });
     const { wrapper } = harness();
-    const { result } = renderHook(() => useSectionPages('s1'), { wrapper });
+    const { result } = renderHook(() => useExplorePages({ id: 's1', title: '' }), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(SiloApiError);
   });

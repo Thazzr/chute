@@ -36,7 +36,7 @@ import type { DetailTarget } from '../detail/detailMemory';
 import { SectionGridScreen } from '../home/SectionGridScreen';
 import { CollectionScreen } from './CollectionScreen';
 import type { LibraryView } from './libraryMemory';
-import type { CollectionTarget } from './targets';
+import type { CollectionTarget, ExploreTarget } from './targets';
 import { CardPrefsProvider } from '../../ui/media';
 
 const server = setupServer();
@@ -46,7 +46,7 @@ afterAll(() => server.close());
 
 type Screen =
   | { name: 'shell' }
-  | { name: 'grid'; sectionId: string; title: string; library?: { id: string; type?: string } }
+  | { name: 'grid'; target: ExploreTarget }
   | ({ name: 'collection' } & CollectionTarget)
   | ({ name: 'detail' } & DetailTarget);
 
@@ -84,9 +84,7 @@ function renderMovies(
             onExploreSection={(section) =>
               nav.push({
                 name: 'grid',
-                sectionId: section.id,
-                title: section.title,
-                library: section.library,
+                target: section,
               })
             }
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
@@ -102,9 +100,7 @@ function renderMovies(
       case 'grid':
         return (
           <SectionGridScreen
-            sectionId={screenState.sectionId}
-            title={screenState.title}
-            library={screenState.library}
+            target={screenState.target}
             memory={gridMemory}
             onPlay={onPlay}
             onOpenDetail={(target) => nav.push({ name: 'detail', ...target })}

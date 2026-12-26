@@ -1,0 +1,109 @@
+/* ---- For You: the heading and the taste card over rows of posters ---- */
+/* The shell's content box clips the rows, so those that have moved up show to the window's edge. */
+.for-you {
+  /* A fixed height: the rows move past it by this much from the second one on. */
+  --for-you-head: 172px;
+}
+
+/* Above the top bar (z-index 5), whose fade would dim it, and gone with the bar the same way, like
+   the library's header. No ancestor forms a stacking context, so this level counts at the root. */
+.for-you-head {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--for-you-head);
+  padding: 0 80px;
+  transition:
+    transform var(--transition),
+    opacity var(--transition);
+  will-change: transform, opacity;
+}
+
+/* It lies over the place of the bar then, and must not keep the pointer from it. */
+.for-you-head[data-away='true'] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-100%);
+}
+
+.for-you-rows {
+  transition: transform var(--transition);
+}
+
+.for-you-head h1 {
+  margin: 0 0 8px;
+  font-size: var(--fs-profile-title);
+  font-weight: 700;
+  line-height: 72px;
+}
+
+.for-you-head p {
+  max-width: 1000px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-card-title);
+  line-height: 32px;
+}
+
+.taste-card {
+  flex: none;
+  box-sizing: border-box;
+  width: 680px;
+  margin-left: 40px;
+  padding: 14px 24px;
+  background: var(--surface-raised);
+  border-radius: var(--radius-card);
+}
+
+.taste-card h2 {
+  margin: 0 0 8px;
+  font-size: var(--fs-card-title);
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.taste-card dl {
+  display: flex;
+  margin: 0;
+}
+
+.taste-card dl > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.taste-card dl > div + div {
+  margin-left: 32px;
+}
+
+.taste-card dt {
+  color: var(--text-secondary);
+  font-size: var(--fs-small);
+  line-height: 26px;
+}
+
+/* Two lines at most, so that the card never outgrows the heading. */
+.taste-card dd {
+  display: -webkit-box;
+  max-height: 52px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-small);
+  line-height: 26px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* In a 1280 px window the longest line under the heading takes three rows beside the card. */
+@media (max-width: 1600px) {
+  .for-you {
+    --for-you-head: 200px;
+  }
+
+  .taste-card {
+    width: 480px;
+  }
+}

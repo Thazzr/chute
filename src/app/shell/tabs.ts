@@ -46,6 +46,8 @@ export class ShellMemory {
   private focus: Partial<Record<TabId, string>> = {};
   /** The focused card of every Home row; the rows read it when they are shown again. */
   readonly rows = new FocusIndexMemory();
+  /** The same for the rows of For You. */
+  readonly forYou = new FocusIndexMemory();
   /** The library, sub-view, Browse choices and focus of the Movies and Series tabs. */
   readonly library = new LibraryMemory();
   /** The view, sorts, types and focused cards of the viewer's own lists. */
@@ -82,6 +84,7 @@ export class ShellMemory {
     this.avatarReturn = false;
     this.focus = {};
     this.rows.clear();
+    this.forYou.clear();
     this.library.reset();
     this.lists.reset();
     this.search.reset();

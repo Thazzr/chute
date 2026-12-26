@@ -2,7 +2,7 @@ import { useT } from '../../i18n';
 import { Button } from '../ui';
 
 /**
- * The calm placeholder of the tabs that Phase 2 fills. The button is a real shortcut to Home and
+ * The calm placeholder of a tab that is not built yet (Calendar). The button is a real shortcut to Home and
  * keeps the content focusable, so Up and Down behave like on every other tab.
  */
 export function ComingSoon({ onHome }: { onHome: () => void }) {

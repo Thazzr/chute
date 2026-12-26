@@ -6,6 +6,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { SectionGridScreen } from '../../features/home/SectionGridScreen';
+import type { ExploreTarget } from '../../features/library/targets';
 import { SettingsScreen } from '../../features/settings/SettingsScreen';
 import { I18nProvider } from '../../i18n';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -30,8 +31,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-type Screen =
-  { name: 'shell' } | { name: 'settings' } | { name: 'grid'; sectionId: string; title: string };
+type Screen = { name: 'shell' } | { name: 'settings' } | { name: 'grid'; target: ExploreTarget };
 
 /** The shell with Home and the row grid on a screen stack, like the app flow has them. */
 function renderHome({ strict = false }: { strict?: boolean } = {}) {
@@ -53,9 +53,7 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
         memory={memory}
         onPlay={onPlay}
         onOpenDetail={onOpenDetail}
-        onExploreSection={(section) =>
-          nav.push({ name: 'grid', sectionId: section.id, title: section.title })
-        }
+        onExploreSection={(target) => nav.push({ name: 'grid', target })}
         onOpenCollection={() => undefined}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
@@ -69,8 +67,7 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
       <SettingsScreen onBack={nav.pop} {...launchProps()} />
     ) : (
       <SectionGridScreen
-        sectionId={screen.sectionId}
-        title={screen.title}
+        target={screen.target}
         memory={gridMemory}
         onPlay={onPlay}
         onOpenDetail={onOpenDetail}

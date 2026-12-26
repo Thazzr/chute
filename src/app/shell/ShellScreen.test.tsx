@@ -11,6 +11,7 @@ import {
   profile,
   profileCollection,
 } from '../../test/flowFixtures';
+import { serveForYou } from '../../test/forYouFixtures';
 import { homeSection, serveHome } from '../../test/homeFixtures';
 import { serveLibrary, type LibraryCalls } from '../../test/libraryFixtures';
 import { cardFocusKey } from '../../ui/media';
@@ -465,26 +466,23 @@ describe('ShellScreen tab content', () => {
     expect(onOpenDetail).toHaveBeenCalledWith({ itemId: 'h2' });
   });
 
-  it.each([
-    ['For You', 3],
-    ['Calendar', 4],
-  ])('%s shows a calm placeholder that keeps Up and Down working', async (name, steps) => {
+  it('Calendar shows a calm placeholder that keeps Up and Down working', async () => {
     serve();
     setup();
     await ready();
-    await goToTab(KEY.right, steps, name === 'For You' ? 'forYou' : (name.toLowerCase() as TabId));
+    await goToTab(KEY.right, 4, 'calendar');
     expect(screen.getByTestId('coming-soon')).toHaveTextContent('Coming soon');
     await pressKey(KEY.down);
     expect(screen.getByRole('button', { name: 'Go to Home' })).toHaveFocus();
     await pressKey(KEY.up);
-    expect(tab(name)).toHaveFocus();
+    expect(tab('Calendar')).toHaveFocus();
   });
 
   it('the placeholder button leads to Home', async () => {
     serve();
     setup();
     await ready();
-    await goToTab(KEY.right, 3, 'forYou');
+    await goToTab(KEY.right, 4, 'calendar');
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
     await waitFor(() => expect(shown()).toBe('home'));
@@ -1128,7 +1126,7 @@ describe('ShellScreen floating top bar', () => {
     serve();
     setup();
     await ready();
-    await goToTab(KEY.right, 3, 'forYou');
+    await goToTab(KEY.right, 4, 'calendar');
     await move(KEY.down);
     expect(getCurrentFocusKey()).toBe('shell-placeholder');
     const scrollTo = (y: number) => {
@@ -1151,7 +1149,7 @@ describe('ShellScreen floating top bar', () => {
     serve();
     setup();
     await ready();
-    await goToTab(KEY.right, 3, 'forYou');
+    await goToTab(KEY.right, 4, 'calendar');
     await move(KEY.down);
     expect(getCurrentFocusKey()).toBe('shell-placeholder');
     try {
@@ -1161,7 +1159,7 @@ describe('ShellScreen floating top bar', () => {
       });
       expect(bar()).toHaveAttribute('data-hidden', 'true');
       await move(KEY.up);
-      expect(tab('For You')).toHaveFocus();
+      expect(tab('Calendar')).toHaveFocus();
       expect(bar()).toHaveAttribute('data-hidden', 'false');
       await move(KEY.down);
       expect(getCurrentFocusKey()).toBe('shell-placeholder');
@@ -1229,5 +1227,34 @@ describe('ShellScreen floating top bar', () => {
     expect(bar()).toHaveAttribute('data-hidden', 'false');
     await move(KEY.down);
     expect(bar()).toHaveAttribute('data-hidden', 'true');
+  });
+});
+
+describe('ShellScreen without a For You page on the server', () => {
+  it('drops the tab on a 404, moves a viewer who stands on it to Home, and does not ask again', async () => {
+    serve();
+    const reads = serveForYou(server, { rows: 404 });
+    const memory = new ShellMemory();
+    memory.selectTab('forYou');
+    const { queryClient } = setup({ memory });
+    await waitFor(() => expect(tab('Home')).toHaveFocus());
+    expect(shown()).toBe('home');
+    expect(screen.queryByRole('button', { name: 'For You' })).toBeNull();
+    await act(() => queryClient.invalidateQueries({ queryKey: ['recommendations'] }));
+    expect(screen.queryByRole('button', { name: 'For You' })).toBeNull();
+    expect(reads).toHaveLength(1);
+  });
+
+  it('keeps the tab on any other error and hands its focus to Retry, which goes to Home when it finds no page', async () => {
+    serve();
+    serveForYou(server, { rows: 500 });
+    const memory = new ShellMemory();
+    memory.selectTab('forYou');
+    setup({ memory });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus());
+    expect(tab('For You')).toBeInTheDocument();
+    serveForYou(server, { rows: 404 });
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(tab('Home')).toHaveFocus());
   });
 });

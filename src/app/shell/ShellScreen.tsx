@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
 import { useBranding } from '../../features/branding/queries';
 import type { DetailTarget } from '../../features/detail/detailMemory';
+import { ForYouScreen } from '../../features/forYou/ForYouScreen';
+import { useForYouOffered } from '../../features/forYou/queries';
 import { HomeScreen } from '../../features/home/HomeScreen';
 import { keepAtOrigin } from '../../ui/media';
 import { LibraryScreen } from '../../features/library/LibraryScreen';
@@ -16,7 +18,9 @@ import { useProfiles } from '../../features/profiles/queries';
 import {
   FocusGroup,
   FocusTrackerContext,
+  doesFocusableExist,
   getCurrentFocusKey,
+  isInside,
   setFocus,
   useBackHandler,
   useNavigator,
@@ -65,14 +69,17 @@ export interface ShellScreenProps {
   offer?: { name: string; onAnswer: (automatic: boolean) => void } | null;
 }
 
-/** Home, the library tabs, the viewer's lists and Search clip and scroll their own content; the others flow with the page. */
+/** Home, the library tabs, For You, the viewer's lists and Search clip and scroll their own content; the others flow with the page. */
 const CONTENT_CLASS: Partial<Record<TabId, string>> = {
   home: 'shell-content shell-content-home',
   movies: 'shell-content shell-content-library',
   series: 'shell-content shell-content-library',
+  forYou: 'shell-content shell-content-library',
   yourStuff: 'shell-content shell-content-library',
   search: 'shell-content shell-content-library',
 };
+
+const contentKey = (tab: TabId) => `shell-content-${tab}`;
 
 function TabContent({
   tab,
@@ -117,6 +124,15 @@ function TabContent({
           onOpenCollection={onOpenCollection}
         />
       );
+    case 'forYou':
+      return (
+        <ForYouScreen
+          memory={memory.forYou}
+          onPlay={onPlay}
+          onOpenDetail={onOpenDetail}
+          onExploreSection={onExploreSection}
+        />
+      );
     case 'yourStuff':
       return <ListsScreen memory={memory.lists} onPlay={onPlay} onOpenDetail={onOpenDetail} />;
     case 'search':
@@ -129,8 +145,7 @@ function TabContent({
           onOpenBoxSet={onOpenBoxSet}
         />
       );
-    default:
-      // For You and Calendar come with Phase 2.
+    case 'calendar':
       return <ComingSoon onHome={onHome} />;
   }
 }
@@ -195,7 +210,7 @@ export function ShellScreen({
 
   // The floating top bar leaves while any part of the content reports that it is away from its top.
   const [barStore] = useState(() => new BarAwayStore());
-  // A page that scrolls natively (the placeholder tabs) is away from its top once it has scrolled.
+  // A page that scrolls natively (the placeholder tab) is away from its top once it has scrolled.
   useEffect(() => {
     const page = {};
     const onScroll = () => barStore.report(page, window.scrollY > 0);
@@ -229,6 +244,18 @@ export function ShellScreen({
     select('home');
     void setFocus(tabKey('home'));
   }, [select]);
+
+  // The server turned out to have no For You page: its tab goes, and what stood on it moves on. A
+  // shell that opens without the tab leaves the focus to the screen, which has yet to place it.
+  const forYouOffered = useForYouOffered();
+  const [forYouAtFirst] = useState(forYouOffered);
+  useEffect(() => {
+    if (forYouOffered) return;
+    const focused = getCurrentFocusKey();
+    const lost = !doesFocusableExist(focused) || isInside(focused, contentKey('forYou'));
+    if (selectedRef.current === 'forYou') select('home');
+    if (forYouAtFirst && lost) void setFocus(tabKey(selectedRef.current));
+  }, [forYouOffered, forYouAtFirst, select]);
 
   useBackHandler(() => {
     if (offer) {
@@ -277,7 +304,7 @@ export function ShellScreen({
             {/* Keyed by tab: the content of another tab is a new group that starts at its memory. */}
             <FocusGroup
               key={selected}
-              focusKey={`shell-content-${selected}`}
+              focusKey={contentKey(selected)}
               enterable
               className={CONTENT_CLASS[selected] ?? 'shell-content'}
               // A group with nothing focusable in it (still loading) takes no focus: the bar keeps it.
