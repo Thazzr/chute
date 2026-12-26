@@ -45,6 +45,12 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - `CHANGELOG.md` is **generated** by [git-cliff](https://git-cliff.org) from the commit messages: config `cliff.toml`, helper `tools/update-changelog.ps1`. **Never edit it by hand.**
   - The commit *subject* becomes the changelog line.
   - Root cause, fix and verification go into the commit *body*.
+- **A fault has an issue before it is fixed** (user decision 2026-12-26: a fault found in the server's log during a TV test was fixed under another fault's issue, and its story lay spread over a commit, a pull request and the roadmap).
+  - The issue names what was observed, the evidence (a log line, a measurement, the test that shows it), the app version and the device, in English and without server addresses, account names, session ids or tokens.
+  - A pull request fixes one issue and names it: `Fixes #n` when its checks prove the fix, which closes the issue at the merge; `Refs #n` when the proof is owed on a TV. Such an issue is closed after the device test, with the result as a comment.
+  - A finding beside the package (from a review, a counter-test, a subagent's report) becomes an issue of its own instead of a line in a report or in the roadmap.
+  - **One pull request, one topic.** A new topic is a new pull request, not one more commit on an open one, and a pull request's title and text are changed only together with the commits they describe.
+  - No issue for work inside a running package (a test the counter-test asks for, a review fix), nor for features and docs: `docs/roadmap.md` holds the state of the features and where the TV differs from the web app, the issues hold the faults.
 - After each completed task, suggest the next sensible steps.
 - Do not start a dev server or launch the app on the TV unless the task needs it.
 
