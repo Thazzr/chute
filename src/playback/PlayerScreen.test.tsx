@@ -1,7 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSiloClient } from '../api/client';
 import { Session } from '../api/session';
+import { currentTransport } from '../api/transport';
+import { getPlatform, setPlatformForTests } from '../platform';
 import { BASE_URL, account } from '../test/apiFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
@@ -16,14 +20,18 @@ import {
   until,
   watchDetail,
   watchUserData,
+  watchVersion,
   type PlaybackServerOptions,
 } from '../test/playbackFixtures';
 import { KEY, pressKey } from '../test/keys';
-import { memoryStorage, renderWithSilo } from '../test/renderFlow';
+import { tvRows } from '../test/profileFixtures';
+import { memoryStorage, renderWithSilo, testDevice } from '../test/renderFlow';
 import { serveSettings, type SettingsServe } from '../test/settingsFixtures';
+import { HtmlVideoEngine } from './engine/HtmlVideoEngine';
 import { PlayerScreen } from './PlayerScreen';
 import { setResumeRewind } from './resumeRewind';
 import type { StartIntent } from './resume';
+import { PlaybackController } from './session/PlaybackController';
 import { clearInstallationCache } from './session/startSession';
 
 const server = setupServer();
@@ -147,6 +155,538 @@ describe('PlayerScreen loading view', () => {
     screen.getByTestId('player-loading');
     key(BACK);
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('native audio selection on webOS', () => {
+  const claim = 'client_selected_audio_track_v1';
+  const claimsPath = 'client_playback_context.deliveries.original_http.validated_claims';
+  const full = ['eng', 'eng', 'de', 'fr'];
+  const audio = (index: number) => ({ id: `file:file-2:audio:${index}`, index });
+
+  function watch() {
+    return watchDetail({
+      versions: [
+        watchVersion({ audio_tracks: [{ default: true }] }),
+        watchVersion({
+          file_id: 'file-2',
+          container: 'mkv',
+          codec_audio: 'truehd',
+          audio_tracks: [
+            { default: true, language: 'en', codec: 'truehd' },
+            { default: false, language: 'en', codec: 'ac3' },
+            { default: false, language: 'de', codec: 'ac3' },
+            { default: false, language: 'fr', codec: 'ac3' },
+          ],
+        }),
+      ],
+    });
+  }
+
+  function direct(track: { id: string; index?: number } = audio(2)) {
+    const base = playbackPlan();
+    return playbackPlan({
+      effective_media_file_id: 'file-2',
+      source: { ...base.source, media_file_id: 'file-2', container: 'mkv', audio_codec: 'ac3' },
+      effective_recipe: { ...base.effective_recipe, audio_codec: 'ac3' },
+      stream: { ...base.stream, container: 'mkv' },
+      selected_tracks: { audio: track },
+    });
+  }
+
+  function remux(position = 0) {
+    const plan = direct();
+    return playableDecision({
+      ...plan,
+      plan_id: 'plan:remux',
+      plan_attempt_key: 'v3:remux',
+      delivery: 'server_remux_hls',
+      stream: { ...plan.stream, container: 'hls', protocol: 'hls', url: '/remux/index.m3u8' },
+      timeline: {
+        ...plan.timeline,
+        player_start_seconds: position,
+        source_start_seconds: position,
+      },
+    });
+  }
+
+  function native(mode = 'writable') {
+    const tv = mode !== 'browser';
+    setPlatformForTests({
+      ...getPlatform(),
+      id: tv ? 'webos' : 'browser',
+      siloPlatformId: tv ? 'webos' : 'web',
+      isTv: tv,
+      probeMedia: () => tvRows,
+    });
+    const write = vi.fn();
+    class Track {
+      constructor(
+        readonly id: string,
+        readonly language: string,
+        private active: boolean,
+      ) {}
+      get enabled() {
+        return this.active;
+      }
+      set enabled(value: boolean) {
+        write();
+        if (mode === 'throws') throw new Error('Decoder refused the switch');
+        if (mode === 'ignores disable' && !value) return;
+        if (mode === 'ignores enable' && value) return;
+        this.active = value;
+      }
+    }
+    vi.stubGlobal('AudioTrack', mode === 'no setter' ? class {} : Track);
+    const media = HTMLMediaElement.prototype as HTMLMediaElement & { audioTracks: EventTarget };
+    if (mode !== 'plain array') {
+      vi.spyOn(media, 'audioTracks', 'get').mockReturnValue(
+        Object.assign(new EventTarget(), { length: 0 }),
+      );
+    }
+    // The list is empty until metadata. Native ids count the video stream too.
+    function metadata(video: HTMLVideoElement, languages = full, active = [0]) {
+      const tracks = languages.map((lang, i) => new Track(String(i + 1), lang, active.includes(i)));
+      const list = Object.assign(new EventTarget(), tracks, { length: tracks.length });
+      Object.defineProperty(video, 'audioTracks', { value: list });
+      fakeVideo(video).readyState = 1;
+      fireEvent.loadedMetadata(video);
+      return () => tracks.map((track) => track.enabled);
+    }
+    return { metadata, write };
+  }
+
+  // A response can unmount the old video and clear its source even if recovery started too soon.
+  let stopObserving: (() => void) | undefined;
+  function sourceAtReplan(video: HTMLVideoElement) {
+    expect(video).toHaveAttribute('src');
+    const attached: boolean[] = [];
+    const capture = ({ request }: { request: Request }) => {
+      if (request.url.endsWith('/replan')) attached.push(video.hasAttribute('src'));
+    };
+    server.events.on('request:start', capture);
+    stopObserving = () => server.events.removeListener('request:start', capture);
+    return attached;
+  }
+
+  afterEach(() => {
+    stopObserving?.();
+    stopObserving = undefined;
+    setPlatformForTests(null);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['browser', 'plain array', 'no setter'])(
+    'neither advertises nor attempts native audio selection with %s',
+    async (mode) => {
+      const { metadata, write } = native(mode);
+      const { calls, video } = await playing(
+        { watch: watch(), start: [playableDecision(direct())] },
+        false,
+      );
+      expect(JSON.stringify(calls.start[0]!.body)).not.toContain(claim);
+      metadata(video);
+      fireEvent.playing(video);
+      await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
+      expect(write).not.toHaveBeenCalled();
+      expect(calls.replan).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    { delivery: 'server_remux_hls', hls: true },
+    { delivery: 'original_http', hls: true },
+    { delivery: 'server_remux_progressive', hls: false },
+  ])('leaves $delivery audio alone with native HLS=$hls', async ({ delivery, hls }) => {
+    const { metadata, write } = native();
+    const plan = hls ? remux().playback_plan! : direct();
+    const start = [playableDecision({ ...plan, delivery })];
+    const { calls, video } = await playing({ watch: watch(), start }, false);
+    expect(video.src).toContain(plan.stream.url);
+    metadata(video);
+    fireEvent.playing(video);
+    await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
+    expect(write).not.toHaveBeenCalled();
+    expect(calls.replan).toHaveLength(0);
+  });
+
+  it.each([{ active: [0] }, { active: [0, 1] }])(
+    'plays only the second English track on the effective file with $active initially enabled',
+    async ({ active }) => {
+      const { metadata } = native();
+      const { currentVideo, calls } = render(
+        { watch: watch(), start: [playableDecision(direct(audio(1)))] },
+        ACCESS_TOKEN,
+        { kind: 'beginning', audio: { index: 0 } },
+      );
+      await screen.findByTestId('player');
+      expect(calls.start[0]!.body).toMatchObject({ file_id: 'file-1', audio_track_index: 0 });
+      const enabled = metadata(currentVideo()!, full, active);
+      expect(enabled()).toEqual([false, true, false, false]);
+      expect(currentVideo()!.muted).toBe(false);
+      expect(calls.replan).toHaveLength(0);
+    },
+  );
+
+  it('enables the only track when the decoder starts with none active', async () => {
+    const { metadata } = native();
+    const version = watchVersion({
+      file_id: 'file-2',
+      audio_tracks: [{ default: true, language: 'en', codec: 'ac3' }],
+    });
+    const { video } = await playing(
+      { watch: watchDetail({ versions: [version] }), start: [playableDecision(direct(audio(0)))] },
+      false,
+    );
+    const enabled = metadata(video, ['eng'], []);
+    expect(enabled()).toEqual([true]);
+  });
+
+  async function pausedSwitch(mode: string) {
+    const { metadata, write } = native(mode);
+    server.use(
+      http.put(`${BASE_URL}/api/v2/audio-prefs/:id`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { calls, currentVideo, video, state } = await playing(
+      {
+        watch: watch(),
+        start: [playableDecision(direct(audio(1)))],
+        replan: [
+          playableDecision({
+            ...direct({ id: audio(2).id }),
+            plan_id: 'plan:2',
+            plan_attempt_key: 'v3:key-2',
+          }),
+          remux(73),
+        ],
+      },
+      false,
+    );
+    const enabled = metadata(video, full, [1]);
+    expect(write).not.toHaveBeenCalled();
+    state.paused = false;
+    state.readyState = 4;
+    fireEvent.playing(video);
+    state.currentTime = 73;
+    key(PAUSE);
+    const attached = sourceAtReplan(video);
+    // Even assigning the same URL again resets the decoder on TV.
+    const setSource = vi.spyOn(video, 'src', 'set');
+    const button = await screen.findByRole('button', { name: 'Audio', expanded: false });
+    fireEvent.mouseMove(button);
+    await waitFor(() => expect(button).toHaveFocus());
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { checked: true })).toHaveFocus());
+    fireEvent.click(screen.getAllByRole('menuitemradio')[2]!);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    return { calls, currentVideo, video, enabled, metadata, setSource, attached };
+  }
+
+  it('claims only original HTTP and applies an id-only plan on the same paused stream', async () => {
+    const { calls, currentVideo, video, enabled, setSource, attached } =
+      await pausedSwitch('writable');
+    expect(calls.replan).toHaveLength(1);
+    expect(attached).toEqual([true]);
+    expect(calls.replan[0]!.body).toMatchObject({
+      operation: 'track_change',
+      selected_tracks: { audio: audio(2) },
+    });
+    for (const { body } of [calls.start[0]!, calls.replan[0]!]) {
+      expect.soft(body).toHaveProperty(claimsPath, expect.arrayContaining([claim]));
+      expect.soft(JSON.stringify(body).match(new RegExp(claim, 'g'))).toEqual([claim]);
+    }
+    expect(currentVideo()).toBe(video);
+    expect(setSource).not.toHaveBeenCalled();
+    expect(video.paused).toBe(true);
+    expect(video.currentTime).toBe(73);
+    expect(enabled()).toEqual([false, false, true, false]);
+  });
+
+  it('recovers a refused same-stream switch with the new selection and paused position', async () => {
+    const { calls, currentVideo, video, metadata, attached } = await pausedSwitch('ignores enable');
+    await vi.waitFor(() => expect(calls.replan).toHaveLength(2), { timeout: 3000 });
+    expect(attached).toEqual([true, false]);
+    const { body } = calls.replan[1]!;
+    expect(body).toMatchObject({
+      operation: 'failure_recovery',
+      failure: { classification: 'audio_track_mismatch' },
+      selected_tracks: { audio: { id: audio(2).id } },
+      position_seconds: 73,
+    });
+    expect(JSON.stringify(body)).not.toContain(claim);
+    await waitFor(() => expect(currentVideo()?.src).toContain('/remux/index.m3u8'));
+    const fallback = currentVideo()!;
+    fireEvent.loadedMetadata(video);
+    fireEvent.playing(video);
+    fireEvent.error(video);
+    metadata(fallback, ['de']);
+    fireEvent.loadedData(fallback);
+    await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
+    expect(fallback.autoplay).toBe(false);
+    expect(fallback.paused).toBe(true);
+    expect(fallback.currentTime).toBe(73);
+    expect(calls.replan).toHaveLength(2);
+  });
+
+  async function playingSwitch(
+    route: 'refused' | 'same' | 'slow' | 'replacement',
+    failure: 'network' | 'network with seek' | 'held' | null = 'network',
+  ) {
+    const { metadata } = native(route === 'refused' ? 'ignores enable' : 'writable');
+    server.use(
+      http.put(`${BASE_URL}/api/v2/audio-prefs/:id`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const switched = playableDecision({
+      ...direct(),
+      plan_id: 'plan:2',
+      plan_attempt_key: 'v3:key-2',
+    });
+    const { calls, currentVideo, video, state } = await playing(
+      {
+        watch: watch(),
+        start: [playableDecision(direct(audio(1)))],
+        replan: [
+          route === 'replacement' ? remux(73) : switched,
+          route === 'refused' ? remux(failure ? 73 : 81) : switched,
+        ],
+      },
+      false,
+    );
+    const enabled = metadata(video, full, [1]);
+    const originalUrl = video.src;
+    state.paused = false;
+    fireEvent.playing(video);
+    state.currentTime = 73;
+    key(UP);
+    const audioButton = await screen.findByRole('button', { name: 'Audio' });
+    const attached = sourceAtReplan(video);
+    if (route === 'slow') {
+      // Hold only the first request before the normal fixture answers it.
+      server.use(
+        http.post(
+          `${BASE_URL}/api/v2/playback/:sessionId/replan`,
+          async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+          },
+          { once: true },
+        ),
+      );
+    }
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      if (failure === 'network' || failure === 'network with seek') {
+        state.error = { code: 2, message: 'network' };
+        fireEvent.error(video);
+      }
+      if (failure === 'network with seek') {
+        tap(RIGHT);
+        await act(async () => vi.advanceTimersByTimeAsync(260));
+        expect(state.seeks).toEqual([]);
+      }
+      fireEvent.click(audioButton);
+      // The menu accepts a pick on the next task, after it takes focus.
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      fireEvent.click(screen.getAllByRole('menuitemradio')[2]!);
+      if (failure === 'held') {
+        // The old decoder fails while the pick is in flight, before the switch itself fails.
+        state.error = { code: 3, message: 'decode' };
+        fireEvent.error(video);
+      }
+      // Playback advances while Silo decides, without a timeupdate to refresh the last reading.
+      if (!failure) state.currentTime = 81;
+      // The slow pick is still pending when the first retry comes due at one second.
+      await act(async () => vi.advanceTimersByTimeAsync(route === 'slow' ? 1100 : 100));
+      const afterPick = currentVideo()!;
+      if (route === 'slow') {
+        expect(attached).toEqual([true]);
+        expect(enabled()).toEqual([false, true, false, false]);
+        await act(async () => vi.advanceTimersByTimeAsync(3000));
+      }
+      expect(calls.replan[0]?.body).toMatchObject({
+        operation: 'track_change',
+        selected_tracks: { audio: audio(2) },
+        position_seconds: failure === 'network with seek' ? 103 : 73,
+      });
+      if (route === 'same' || route === 'slow') {
+        expect(afterPick).toBe(video);
+        expect(enabled()).toEqual([false, false, true, false]);
+      } else {
+        expect.soft(video.hasAttribute('src')).toBe(false);
+      }
+      if (route === 'replacement') {
+        expect(afterPick.src).toContain('/remux/index.m3u8');
+        metadata(afterPick, ['de']);
+        fireEvent.playing(afterPick);
+      }
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      return { calls, currentVideo, metadata, attached, afterPick, originalUrl };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each(['same', 'slow'] as const)(
+    'reconnects the same URL with the newly selected audio and reloads the dead stream: %s',
+    async (route) => {
+      const { calls, currentVideo, afterPick, originalUrl } = await playingSwitch(route);
+      expect(calls.replan).toHaveLength(2);
+      expect(calls.replan[1]!.body).toMatchObject({
+        operation: 'track_change',
+        selected_tracks: { audio: audio(2) },
+        position_seconds: 73,
+      });
+      expect(currentVideo()).not.toBe(afterPick);
+      expect(currentVideo()?.src).toBe(originalUrl);
+    },
+  );
+
+  it('drops the pending reconnect when an audio pick replaces the stream', async () => {
+    const { calls, currentVideo, afterPick } = await playingSwitch('replacement');
+    expect(calls.replan).toHaveLength(1);
+    expect(currentVideo()).toBe(afterPick);
+  });
+
+  it.each([
+    {
+      scenario: 'during reconnect without retrying the old track',
+      failure: 'network',
+      position: 73,
+    },
+    { scenario: 'at a seek queued during reconnect', failure: 'network with seek', position: 103 },
+    { scenario: 'once instead of a held decoder failure', failure: 'held', position: 73 },
+    { scenario: 'at the latest playing position', failure: null, position: 81 },
+  ] as const)('recovers a refused audio switch $scenario', async ({ failure, position }) => {
+    const { calls, currentVideo, metadata, attached } = await playingSwitch('refused', failure);
+    expect(calls.replan[1]?.body).toMatchObject({
+      operation: 'failure_recovery',
+      failure: { classification: 'audio_track_mismatch' },
+      selected_tracks: { audio: audio(2) },
+      position_seconds: position,
+    });
+    expect(attached).toEqual([true, false]);
+    expect(JSON.stringify(calls.replan[1]!.body)).not.toContain(claim);
+    await waitFor(() => expect(currentVideo()?.src).toContain('/remux/index.m3u8'));
+    const fallback = currentVideo()!;
+    metadata(fallback, ['de']);
+    expect(fallback.currentTime).toBe(position);
+    expect(fallback.autoplay).toBe(true);
+  });
+
+  it.each([
+    { mode: 'omitted TrueHD', languages: ['eng', 'de', 'fr'] },
+    { mode: 'matching prefix only', languages: ['eng', 'eng', 'de'] },
+    { mode: 'extra native track', languages: [...full, 'it'] },
+    { mode: 'reordered languages', languages: ['eng', 'eng', 'fr', 'de'] },
+    { mode: 'reordered neighbors', languages: ['fr', 'eng', 'de', 'eng'] },
+    { mode: 'missing known language', languages: ['eng', 'eng', '', 'fr'] },
+    { mode: 'foreign file', track: { id: 'file:file-1:audio:2', index: 2 } },
+    { mode: 'conflicting id and index', track: { id: audio(1).id, index: 2 } },
+    { mode: 'bad ordinal', track: audio(4) },
+    { mode: 'ignores disable' },
+  ])(
+    'stops wrong audio and withdraws the claim: $mode',
+    async ({ mode, languages, track = audio(2) }) => {
+      const { metadata, write } = native(mode);
+      const { calls, video, state } = await playing(
+        { watch: watch(), start: [playableDecision(direct(track))], replan: [terminalDecision()] },
+        false,
+      );
+      const attached = sourceAtReplan(video);
+      state.paused = false;
+      metadata(video, languages);
+      expect(video.paused || video.muted || !video.hasAttribute('src')).toBe(true);
+      if (mode !== 'ignores disable') expect(write).not.toHaveBeenCalled();
+      await screen.findByTestId('player-error');
+      expect(calls.replan).toHaveLength(1);
+      expect(attached).toEqual([false]);
+      const { body } = calls.replan[0]!;
+      expect(body).toMatchObject({
+        operation: 'failure_recovery',
+        failure: { classification: 'audio_track_mismatch' },
+        selected_tracks: { audio: track },
+      });
+      expect(JSON.stringify(body)).not.toContain(claim);
+    },
+  );
+
+  it('ends after one mismatch recovery even if Silo returns a fresh direct plan key', async () => {
+    const { metadata } = native();
+    const { calls, video, currentVideo } = await playing(
+      {
+        watch: watch(),
+        start: [playableDecision(direct())],
+        replan: [
+          playableDecision({ ...direct(), plan_id: 'plan:2', plan_attempt_key: 'v3:key-2' }),
+        ],
+      },
+      false,
+    );
+    const attached = sourceAtReplan(video);
+    metadata(video, ['eng', 'de', 'fr']);
+    await vi.waitFor(() => expect(calls.replan).toHaveLength(1), { timeout: 3000 });
+    expect(attached).toEqual([false]);
+    await until(() => currentVideo() !== video);
+    const retry = currentVideo();
+    if (retry) metadata(retry, ['eng', 'de', 'fr']);
+    await screen.findByTestId('player-error');
+    expect(currentVideo()).toBeNull();
+    expect(calls.replan).toHaveLength(1);
+  });
+
+  it('keeps the chosen quality and the claim withdrawn across an output change', async () => {
+    const { metadata } = native('throws');
+    const initial = playbackPlan({
+      plan_id: 'plan:first',
+      plan_attempt_key: 'v3:first',
+      available_qualities: [{ label: '1080p', preserves_source: true }],
+      stream: { ...playbackPlan().stream, url: '/first.mp4' },
+    });
+    const calls = servePlayback(server, {
+      watch: watch(),
+      start: [playableDecision(initial)],
+      replan: [playableDecision(direct()), remux()],
+    });
+    // Output changes are a controller operation with no menu button.
+    const session = signedIn();
+    const client = createSiloClient({
+      baseUrl: BASE_URL,
+      transport: currentTransport,
+      session,
+      device: testDevice,
+    });
+    let recovered = false;
+    const controller = new PlaybackController({
+      client,
+      baseUrl: BASE_URL,
+      session,
+      contentId: 'm1',
+      onEnded: vi.fn(),
+      onMediaError: vi.fn(),
+      onState: (state) => {
+        recovered = state.kind === 'ready' && state.plan.delivery === 'server_remux_hls';
+      },
+    });
+    try {
+      await controller.begin();
+      await controller.qualityChange('1080p');
+      const video = document.createElement('video');
+      controller.attachEngine(new HtmlVideoEngine(video));
+      metadata(video);
+      controller.onLoadedMetadata();
+      await vi.waitFor(() => expect(recovered).toBe(true), { timeout: 3000 });
+      expect(calls.replan[1]!.body).toMatchObject({
+        operation: 'failure_recovery',
+        failure: { classification: 'audio_track_mismatch' },
+        quality_preference: '1080p',
+      });
+      await controller.replan('output_change');
+      expect(calls.replan[2]!.body.operation).toBe('output_change');
+      expect(JSON.stringify(calls.replan[2]!.body)).not.toContain(claim);
+    } finally {
+      controller.dispose();
+    }
   });
 });
 

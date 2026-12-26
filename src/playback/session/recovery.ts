@@ -25,6 +25,7 @@ const MAX_RESTARTS = 3;
 export const METADATA_TIMEOUT_MS = 20_000;
 /** A MediaError code: the media element could not reach its source. */
 const MEDIA_ERR_NETWORK = 2;
+export const AUDIO_TRACK_MISMATCH = 'audio_track_mismatch';
 /**
  * After the viewer left the app and came back, webOS restores the media pipeline of a direct
  * play by itself and that restore fails: the element errors (code 4, "Format error") 250 ms after
@@ -284,17 +285,27 @@ export class Recovery {
     const deps = this.deps;
     // Whatever the error is, the load has an answer now and the watchdog has nothing to add.
     deps.disarmWatchdog();
-    if (deps.isStopped() || this.active) return;
+    if (deps.isStopped() || this.owner?.kind === 'restarting') return;
+    const mismatch = classification === AUDIO_TRACK_MISMATCH;
+    if (this.owner?.kind === 'reconnecting' && !mismatch) return;
     const load = deps.load();
     if (deps.isReplanning()) {
       // The server switches transports before it answers, so the player being replaced can fail
       // first. Only the answer tells whether this load is still wanted (see `replanEnded`).
-      load.heldFailure = { failure, classification };
+      // A refused switch explains the failure even if a generic decoder error follows it.
+      if (load.heldFailure?.classification !== AUDIO_TRACK_MISMATCH) {
+        load.heldFailure = { failure, classification };
+      }
       return;
     }
     if (!deps.ready()) return;
-    // A second report of the same load (an error after the watchdog fired) is not a new failure.
-    if (load.failureHandled) return;
+    if (mismatch) {
+      // A new pick can fail on a load already reconnecting. Its audio route failed, not its quality.
+      this.cancelWait();
+      load.qualityBefore = null;
+    } else if (load.failureHandled) {
+      return;
+    }
     load.failureHandled = true;
     const owner = this.own('recovering');
     try {
@@ -369,13 +380,15 @@ export class Recovery {
 
   /**
    * A replan ended and the session goes on: a failure that arrived meanwhile is handled now, as if
-   * it had just happened, unless the replan started a new load. `onMediaError` recovers a load only
-   * once, so a later replan's end changes nothing, and it holds the failure on while another
-   * replan runs.
+   * it had just happened, unless the replan started a new load. Consume it before its own recovery
+   * can end another replan.
    */
   replanEnded(): void {
-    const held = this.deps.load().heldFailure;
-    if (held) void this.onMediaError(held.failure, held.classification);
+    const load = this.deps.load();
+    const held = load.heldFailure;
+    if (!held) return;
+    load.heldFailure = null;
+    void this.onMediaError(held.failure, held.classification);
   }
 
   /**
@@ -488,7 +501,7 @@ export class Recovery {
     });
   }
 
-  /** Ends a running wait at once (the session is stopping). */
+  /** Ends the wait when the session stops or another recovery takes over. */
   cancelWait(): void {
     this.wake?.();
     this.wake = null;

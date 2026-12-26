@@ -634,6 +634,18 @@ describe('Recovery of a failure that arrived during a replan', () => {
     ]);
   });
 
+  it('recovers a held audio mismatch only once when another replan ends on the same load', async () => {
+    const { h, end } = await held({}, 'audio_track_mismatch');
+    end();
+    end();
+    expect(replanCalls(h)).toEqual([
+      [
+        'failure_recovery',
+        { failure: { classification: 'audio_track_mismatch', message: 'decode' } },
+      ],
+    ]);
+  });
+
   it('handles the latest of two, once', async () => {
     const { h, end } = await held();
     const later = { code: 4, message: 'later' };

@@ -7,7 +7,11 @@
 // plays), ProgressReporter, Replanner, Recovery with the first-frame watchdog, StopSequence.
 import { CLIENT_NAME, type SiloClient } from '../../api/client';
 import type { Session } from '../../api/session';
-import type { ClientCapabilities, PlaybackContext } from '../deviceProfile';
+import {
+  NATIVE_AUDIO_SELECTION,
+  type ClientCapabilities,
+  type PlaybackContext,
+} from '../deviceProfile';
 import { ControlChannel, type ControlSocket } from '../control/ControlChannel';
 import {
   CommandRejected,
@@ -20,6 +24,7 @@ import { controlSocketUrl } from '../control/protocol';
 import { mintTicket } from '../control/ticket';
 import { isHlsStream, type PlayerEngine } from '../engine/PlayerEngine';
 import { mediaUrlWithToken } from '../mediaUrl';
+import { audioIdentity, currentAudioIndex } from '../menus/trackMenus';
 import { rewound, type StartIntent } from '../resume';
 import { getResumeRewind } from '../resumeRewind';
 import {
@@ -36,7 +41,7 @@ import type { BufferingMode } from './bufferingQuality';
 import { BufferingManager, type BufferingAnswer, type BufferingView } from './BufferingManager';
 import { mediaFacts, plausible, previewFacts, type Item, type Tracks, type Version } from './facts';
 import { ProgressReporter } from './ProgressReporter';
-import { FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
+import { AUDIO_TRACK_MISMATCH, FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
 import { Replanner } from './replan';
 import { StopSequence } from './StopSequence';
 import {
@@ -138,6 +143,8 @@ export class PlaybackController {
    * replaced the element, and until then the old one still reports.
    */
   private engineLoad = this.load;
+  /** A mismatch revokes the claim for the rest of this playback attempt. */
+  private audioMismatch = false;
   private lastReading: PlayerReading | null = null;
   /** What the viewer wants: a reload after a lost connection or session follows it. */
   private viewerPaused = false;
@@ -224,6 +231,7 @@ export class PlaybackController {
         const profile = await readDeviceProfile();
         this.capabilities = profile.capabilities;
         this.context = profile.context;
+        if (this.audioMismatch) this.withdrawAudioClaim();
         return profile;
       },
       setStartPosition: (position) => {
@@ -412,6 +420,7 @@ export class PlaybackController {
       this.capabilities = profile.capabilities;
       this.context = profile.context;
       this.attemptId = uuidV4();
+      this.audioMismatch = false;
       const answer = await requestStart(this.deps.client, {
         installationId: this.server.id,
         fileId: this.fileId,
@@ -496,6 +505,8 @@ export class PlaybackController {
       this.load = new Load(this.load.id + 1);
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
+    } else if (this.load.metadataShown && this.engine && !this.applyAudio(plan, this.engine)) {
+      return false;
     }
     // `hold`: the plan is the current one, but the screen waits for the replan that follows.
     if (!options.hold) this.publishReady(plan, options.autoplay);
@@ -656,6 +667,48 @@ export class PlaybackController {
     };
   }
 
+  private withdrawAudioClaim(): void {
+    const direct = this.context!.deliveries.original_http!;
+    direct.validated_claims = direct.validated_claims.filter(
+      (claim) => claim !== NATIVE_AUDIO_SELECTION,
+    );
+  }
+
+  private applyAudio(plan: Plan, engine: PlayerEngine): boolean {
+    const audio = plan.selected_tracks.audio;
+    if (!audio || plan.delivery !== 'original_http' || isHlsStream(plan.stream)) return true;
+    const direct = this.context?.deliveries.original_http;
+    if (!this.audioMismatch && !direct?.validated_claims.includes(NATIVE_AUDIO_SELECTION))
+      return true;
+
+    const inventory = this.versions.find(
+      (v) => v.fileId === plan.effective_media_file_id,
+    )?.audioTracks;
+    const index = currentAudioIndex(plan);
+    if (
+      index !== undefined &&
+      inventory?.[index] &&
+      audio.id === audioIdentity(plan, index).id &&
+      engine.selectAudioTrack?.(index, inventory)
+    )
+      return true;
+
+    // Capture the position before detaching. Pausing instead would change the viewer's intent.
+    this.reading();
+    this.unload();
+    if (this.audioMismatch) {
+      this.fail('failed');
+      return false;
+    }
+    this.audioMismatch = true;
+    this.withdrawAudioClaim();
+    void this.onMediaError(
+      { code: 3, message: 'Native audio selection failed' },
+      AUDIO_TRACK_MISMATCH,
+    );
+    return false;
+  }
+
   /** The container's first timestamp is the origin; then the player moves to the plan's start. */
   onLoadedMetadata(): void {
     if (this.outdated) return;
@@ -667,6 +720,7 @@ export class PlaybackController {
     this.load.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
     // First: what still runs for the load before would keep the seek and the Restore from it.
     this.recovery.loadShown();
+    if (!this.applyAudio(plan, engine)) return;
     // A seek the viewer asked for before this, on this load or during the replan that started it,
     // replaces the plan's start seek: one seek, from the new origin. One that only the server can
     // do leaves the player at the plan's start until the server has answered.
