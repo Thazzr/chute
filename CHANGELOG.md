@@ -7,7 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
-## [0.9.2] - 2026-12-25
+## [0.9.3] - 2026-12-26
+
+### Changed
+
+- **roadmap**: V0.9.2 is released and the user reports it working on the test TV (#20)
+- **roadmap**: The HLS start position, and what the server's log said about the marker
+- **claude**: A fault has an issue before it is fixed, and a pull request has one topic
+- **claude**: No link to a Claude session in commits, pull requests and issues
+- **roadmap**: The HLS start position is confirmed on the TV
+
+### Fixed
+
+- **search**: Keep results visible below the top bar on webOS 6 (#18)
+- **player**: An HLS stream starts loading where it is to play, not at the beginning of its playlist
+
+## [0.9.2] - 2026-12-26
 
 ### Changed
 
