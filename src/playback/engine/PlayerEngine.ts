@@ -42,6 +42,12 @@ export interface SourceOptions {
    * enters a URL hls.js uses. Without it the plain URL is used.
    */
   nativeUrl?: () => string;
+  /**
+   * Where playback begins, in seconds on a timeline from 0. Asked only by an engine that starts
+   * there by itself, and once per source: for whoever answers, it means that the source needs no
+   * seek at its metadata. Any other engine begins at the container's first timestamp.
+   */
+  startAt?: () => number;
 }
 
 /** Whether the plan's stream is HLS; from the plan's own facts, never from the URL. */

@@ -458,6 +458,7 @@ function PlayingView({
   const {
     attachEngine,
     reading,
+    takeStart,
     onLoadedMetadata,
     onPlaying,
     onPause,
@@ -737,6 +738,7 @@ function PlayingView({
             hls,
             headers: (url) => authHeadersFor(url, baseUrl, session.get()),
             nativeUrl: () => mediaUrlWithToken(mediaUrl, baseUrl, session.get()?.accessToken),
+            startAt: takeStart,
           }
         : { hls },
     );
@@ -748,6 +750,7 @@ function PlayingView({
     baseUrl,
     session,
     reading,
+    takeStart,
     onStarted,
     onLoadedMetadata,
     onPlaying,

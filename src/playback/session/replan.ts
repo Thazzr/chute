@@ -176,6 +176,28 @@ export class Replanner {
     return this.seek === null ? null : this.withinSource(this.seek);
   }
 
+  /**
+   * Where a new load begins, on the player's timeline from 0: at the pending seek, which the load
+   * takes with it, when no replan is out that carries it and the player can go there; else at the
+   * plan's start. A recovery that still owns the load before has no say: this load ends it at its
+   * metadata, and a retry until then asks for the same position.
+   */
+  takeStart(plan: Plan, engine: PlayerEngine): number {
+    const target =
+      this.seek === null || this.isReplanning ? null : this.playerTarget(plan, engine, this.seek);
+    if (target === null) return plan.timeline.player_start_seconds;
+    this.seek = null;
+    this.startsFrom(plan, target);
+    return target;
+  }
+
+  /** The player goes to `target`: the start position from then on. */
+  private startsFrom(plan: Plan, target: number): void {
+    this.deps.setStartPosition(
+      this.withinSource(target - this.deps.load().origin + plan.timeline.timeline_offset_seconds),
+    );
+  }
+
   // --- Seeking --------------------------------------------------------------------------------
 
   /**
@@ -200,9 +222,7 @@ export class Replanner {
     const target = this.playerTarget(plan, engine, sourceSeconds);
     if (target !== null) {
       engine.seek(target);
-      this.deps.setStartPosition(
-        this.withinSource(target - this.deps.load().origin + plan.timeline.timeline_offset_seconds),
-      );
+      this.startsFrom(plan, target);
       return;
     }
     this.seek = sourceSeconds;

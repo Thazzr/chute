@@ -129,6 +129,8 @@ export class Load {
   metadataShown = false;
   /** The container's own first timestamp: Chromium keeps it for Matroska. */
   origin = 0;
+  /** Its engine starts at the position by itself (`takeStart`), on a timeline from 0. */
+  startsItself = false;
   /** Its failure was accepted by the recovery already: one failure is recovered once. */
   failureHandled = false;
   /** The latest failure that arrived while a replan ran. */

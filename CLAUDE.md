@@ -9,6 +9,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - Such details live in the git-ignored `CLAUDE.local.md`.
   - **Pictures of the running app in the repository come from Silo's public demo server** (`demo.siloserver.org`), never from a private server (user decision 2026-12-20; the first screenshots showed a private library and were removed from the whole history). The demo signs a visitor in without a credential (`POST /api/v2/auth/demo`), and the app is signed in there through its own device code. The start screen is the one picture taken without the demo: it shows before any server is contacted and holds only the app's own artwork (user decision 2026-12-21).
   - Commits use the name `Thazzr` and the GitHub noreply address, both set in this repository's local git config (user decision 2026-11-09; the history was rewritten to that name before it spread).
+  - **No link to a Claude session** in a commit, a pull request or an issue (user decision 2026-12-26): only the user can open it, so it is a dead link for every reader of a public repository, and the reasons belong in the commit body and the issue. `Co-Authored-By` and the "Generated with Claude Code" line stay.
 - **Final goal: publication in the LG Content Store** (user decision 2026-11-08). Every decision is measured against LG's app QA (see *LG Content Store rules*), not just against Developer Mode.
 - **Next platform: Samsung Tizen** (user decision 2026-11-08, Phase 6, after the LG release). From Phase 1 on, platform-specific code lives only behind the `Platform` adapter in `src/platform/` (webOS and browser implementations now, Tizen later). Screens, features, the API layer and the playback protocol logic never call webOS globals, Luna or `ares` specifics directly.
 - **License:** MPL-2.0 (user decision 2026-11-09, before anything was published; it was AGPL-3.0-or-later until then). File-level copyleft: changed files stay open, and it works in app stores without a contributor licence agreement. The Exhibit A notice stands once in `README.md` next to `LICENSE`, not in every file. New dependencies must be compatible with MPL-2.0 (permissive licences and MPL are; GPL-only code is not).
@@ -45,6 +46,12 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
 - `CHANGELOG.md` is **generated** by [git-cliff](https://git-cliff.org) from the commit messages: config `cliff.toml`, helper `tools/update-changelog.ps1`. **Never edit it by hand.**
   - The commit *subject* becomes the changelog line.
   - Root cause, fix and verification go into the commit *body*.
+- **A fault has an issue before it is fixed** (user decision 2026-12-26: a fault found in the server's log during a TV test was fixed under another fault's issue, and its story lay spread over a commit, a pull request and the roadmap).
+  - The issue names what was observed, the evidence (a log line, a measurement, the test that shows it), the app version and the device, in English and without server addresses, account names, session ids or tokens.
+  - A pull request fixes one issue and names it: `Fixes #n` when its checks prove the fix, which closes the issue at the merge; `Refs #n` when the proof is owed on a TV. Such an issue is closed after the device test, with the result as a comment.
+  - A finding beside the package (from a review, a counter-test, a subagent's report) becomes an issue of its own instead of a line in a report or in the roadmap.
+  - **One pull request, one topic.** A new topic is a new pull request, not one more commit on an open one, and a pull request's title and text are changed only together with the commits they describe.
+  - No issue for work inside a running package (a test the counter-test asks for, a review fix), nor for features and docs: `docs/roadmap.md` holds the state of the features and where the TV differs from the web app, the issues hold the faults.
 - After each completed task, suggest the next sensible steps.
 - Do not start a dev server or launch the app on the TV unless the task needs it.
 
