@@ -122,27 +122,23 @@ function startScreen(
 }
 
 /**
+ * The query roots that outlive a profile: what the profile picker already shows while the rest is
+ * dropped. Their keys carry no profile, and the answer is the same whichever profile asks.
+ */
+const KEPT_ROOTS: readonly unknown[] = [
+  'branding', // The server's own face: its name, pictures and accent.
+  'profiles', // The account's profile list.
+];
+
+/**
  * Leaves the open profile: `show` puts another screen in the place of its screens, and everything
- * fetched for it is dropped; the next one starts clean. The screens go first: an element that has
+ * but `KEPT_ROOTS` is dropped; the next one starts clean. The screens go first: an element that has
  * just drawn hands its query to React Query again in an effect a moment later, which would bring a
  * query of the old profile back after it was dropped.
  */
 function leaveProfile(queryClient: QueryClient, show: () => void): void {
   flushSync(show);
-  for (const key of [
-    'libraries',
-    'catalog',
-    'home',
-    'library',
-    'detail',
-    'person',
-    'boxset',
-    'search',
-    'recommendations',
-    'settings',
-  ]) {
-    queryClient.removeQueries({ queryKey: [key] });
-  }
+  queryClient.removeQueries({ predicate: ({ queryKey }) => !KEPT_ROOTS.includes(queryKey[0]) });
 }
 
 /** The server no longer accepts the open profile's PIN proof: back to the picker, as on the web. */

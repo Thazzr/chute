@@ -31,7 +31,6 @@ import {
   serveDetail,
   serveUserActions,
 } from '../test/detailFixtures';
-import { serveForYou } from '../test/forYouFixtures';
 import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
 import { listed, serveLists } from '../test/listsFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
@@ -1096,40 +1095,7 @@ describe('FlowApp', () => {
     }
   }, 30_000);
 
-  it('drops the detail queries of the old profile when the profile is switched', async () => {
-    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
-    serveDetail(server, { item: (id) => itemDetail({ content_id: id, versions: [] }) });
-    signedIn(BASE_URL, 'p1');
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <I18nProvider lang="en">
-          <FlowApp
-            launch={{ probe: false, transport: null, server: '' }}
-            registry={registry}
-            device={testDevice}
-            storage={storage}
-          />
-        </I18nProvider>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: /Title of/ }));
-    await screen.findByTestId('detail-hero');
-    fireEvent.keyDown(window, { keyCode: 461 });
-    await screen.findByTestId('home');
-    const detailQueries = () =>
-      queryClient
-        .getQueryCache()
-        .getAll()
-        .filter((q) => q.queryKey[0] === 'detail');
-    expect(detailQueries().length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
-    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
-    expect(detailQueries()).toHaveLength(0);
-  });
-
-  it('drops the Home queries of the old profile when the profile is switched', async () => {
+  it('drops every read of the old profile when the profile is switched, and keeps those of the server', async () => {
     serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
     signedIn(BASE_URL, 'p1');
     // Default cache times: inactive queries would otherwise be dropped by the test client itself.
@@ -1147,77 +1113,22 @@ describe('FlowApp', () => {
       </QueryClientProvider>,
     );
     await screen.findByRole('button', { name: /Title of/ });
-    const homeQueries = () =>
+    // A feature nobody told the flow about, whose key does not even name the profile.
+    queryClient.setQueryData(['some-new-feature', BASE_URL], 'of p1');
+    // Another server's, so that nothing on screen reads it again.
+    queryClient.setQueryData(['branding', OTHER], branding());
+    const ofProfile = () =>
       queryClient
         .getQueryCache()
         .getAll()
-        .filter((q) => q.queryKey[0] === 'home');
-    expect(homeQueries().length).toBeGreaterThan(0);
+        .filter((q) => q.queryKey.includes('p1'));
+    expect(ofProfile().length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
     expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
-    expect(homeQueries()).toHaveLength(0);
-  });
-
-  it('drops the For You reads of the old profile when the profile is switched', async () => {
-    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
-    serveForYou(server);
-    signedIn(BASE_URL, 'p1');
-    // Default cache times: inactive queries would otherwise be dropped by the test client itself.
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <I18nProvider lang="en">
-          <FlowApp
-            launch={{ probe: false, transport: null, server: '' }}
-            registry={registry}
-            device={testDevice}
-            storage={storage}
-          />
-        </I18nProvider>
-      </QueryClientProvider>,
-    );
-    await screen.findByRole('button', { name: /Title of/ });
-    // The shell reads the rows without the tab being opened.
-    const reads = () => queryClient.getQueriesData({ queryKey: ['recommendations'] });
-    await waitFor(() => expect(reads()[0]?.[1]).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
-    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
-    expect(reads()).toEqual([]);
-  });
-
-  it('drops the Movies and Series library queries of the old profile when the profile is switched', async () => {
-    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
-    signedIn(BASE_URL, 'p1');
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <I18nProvider lang="en">
-          <FlowApp
-            launch={{ probe: false, transport: null, server: '' }}
-            registry={registry}
-            device={testDevice}
-            storage={storage}
-          />
-        </I18nProvider>
-      </QueryClientProvider>,
-    );
-    await screen.findByRole('button', { name: /Title of/ });
-    // What the library tabs have read for this profile (sections, Browse pages, collections, ...)
-    // is held under the 'library' key; the cache keeps it after the tab is left.
-    queryClient.setQueryData(['library', 'sections', 'base', 'p1', 'lib-1', 20], []);
-    queryClient.setQueryData(['library', 'collections', 'base', 'p1', 'lib-1'], {});
-    const libraryQueries = () =>
-      queryClient
-        .getQueryCache()
-        .getAll()
-        .filter((q) => q.queryKey[0] === 'library');
-    expect(libraryQueries()).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
-    expect(await screen.findByTestId('profile-list')).toBeInTheDocument();
-    expect(libraryQueries()).toHaveLength(0);
+    expect(queryClient.getQueryData(['some-new-feature', BASE_URL])).toBeUndefined();
+    expect(ofProfile()).toEqual([]);
+    expect(queryClient.getQueryData(['branding', OTHER])).toEqual(branding());
   });
 
   it('opens the subtitle appearance dialog from Settings and Back returns to Settings', async () => {
@@ -1394,7 +1305,7 @@ describe('FlowApp', () => {
     expect(screen.getByRole('button', { name: 'Sort · Runtime' })).toBeInTheDocument();
   });
 
-  it('empties the profile, library and catalog caches when the session ends', async () => {
+  it('leaves no query of the session when it ends: only the branding is there, read again by the sign-in screen', async () => {
     serveData();
     const session = signedIn(BASE_URL, 'p1');
     // Default cache times: inactive queries would otherwise be dropped by the test client itself.
@@ -1412,17 +1323,17 @@ describe('FlowApp', () => {
       </QueryClientProvider>,
     );
     await screen.findByRole('button', { name: /Title of/ });
-    const userData = () =>
-      queryClient
-        .getQueryCache()
-        .getAll()
-        .filter((q) =>
-          ['profiles', 'libraries', 'catalog', 'home'].includes(String(q.queryKey[0])),
-        );
-    expect(userData().length).toBeGreaterThan(0);
+    // Another server's, so that nothing on screen reads it again.
+    queryClient.setQueryData(['branding', OTHER], branding());
+    const before = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey);
     act(() => session.signOut());
     await screen.findByTestId('signin-unavailable');
-    expect(userData()).toHaveLength(0);
+    expect(before.filter((key) => queryClient.getQueryState(key))).toEqual([
+      ['branding', BASE_URL],
+    ]);
   });
 });
 
