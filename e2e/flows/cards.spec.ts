@@ -1,0 +1,474 @@
+import { expect, test, type Page } from '@playwright/test';
+import { distIndexUrl } from '../paths.ts';
+import { pressPlayKey, startFakeSilo, stopFakeServers, type FakeOptions } from '../fakeSilo.ts';
+
+test.afterAll(stopFakeServers);
+
+test('Home: OK on a Continue Watching episode opens its page, OK there resumes, Back returns step by step; the Play key plays the card at once', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+
+  // OK opens the episode's page (like the web's card), it does not play.
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  expect(seen.some((e) => e.path === '/api/v2/watch/e9')).toBe(false);
+  // The primary button has the focus; OK offers the saved position, OK again resumes 7 s before it.
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Bei 10:00 fortsetzen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect
+    .poll(() => {
+      const start = seen.find((e) => e.path === '/api/v2/playback/start');
+      return start ? (JSON.parse(start.body) as { start_position?: number }).start_position : null;
+    })
+    .toBe(593);
+  // Back from the player: the episode's page; Back again: Home on the card.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+
+  // The Play key on the card starts the player at once, without a page and without asking.
+  const starts = () => seen.filter((e) => e.path === '/api/v2/playback/start').length;
+  const before = starts();
+  await pressPlayKey(page);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('resume-prompt')).toHaveCount(0);
+  await expect.poll(starts).toBe(before + 1);
+  const last = seen.filter((e) => e.path === '/api/v2/playback/start').pop();
+  expect(JSON.parse(last?.body ?? '{}')).toMatchObject({ start_position: 593 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+});
+
+test('Home: the Play key on a movie card and on a series card with a target episode plays them, and Back returns to the card', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+
+  // The series' target episode (e11) plays; the series page is never opened.
+  await pressPlayKey(page);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/watch/e11')).toBe(true);
+  expect(seen.some((e) => e.path === '/api/v2/catalog/items/s1')).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+
+  // A movie of the same row plays itself.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+  await pressPlayKey(page);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/watch/m1')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+});
+
+/** Home, signed in, with the cards' states on the server and the focus on its first card. */
+async function toHomeCard(page: Page, options: FakeOptions = {}) {
+  const fake = await startFakeSilo({ cardStates: true, ...options });
+  await page.goto(`${distIndexUrl}?server=${fake.origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  const card = page
+    .getByTestId('row-continue_watching')
+    .getByRole('button', { name: /Second Title/ });
+  await expect(card).toBeFocused();
+  return { ...fake, card };
+}
+
+test('Home: OK held on a card opens its menu, the held key chooses nothing, and marking it watched shows on the card', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page);
+  await page.keyboard.press('ArrowDown');
+  const card = page.getByRole('button', { name: /First Title/ });
+  await expect(card).toBeFocused();
+  await expect(card.getByTestId('watch-status-done')).toHaveCount(0);
+
+  await page.keyboard.down('Enter');
+  const menu = page.getByTestId('card-menu');
+  await expect(menu).toContainText('First Title');
+  await expect(menu.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+  // Still down: a second `down` of the same key is a repeat, like the remote's. It would press Play.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(menu.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('button', { name: 'Als gesehen markieren' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
+  await expect(card.getByTestId('watch-status-done')).toBeVisible();
+  await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/m1')).toBe(true);
+  // The arrow keys go on from the card.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+test('Home: the menu of a Continue Watching card resumes it without asking, and Back lands on the card', async ({
+  page,
+}) => {
+  const { seen, card } = await toHomeCard(page);
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Fortsetzen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/playback/start')).toBe(true);
+  const start = seen.find((e) => e.path === '/api/v2/playback/start');
+  // 22:30, minus the default rewind of 7 s.
+  expect(JSON.parse(start?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(card).toBeFocused();
+});
+
+test('series page: OK held on an episode opens its menu; marked watched it shows the check, and Play starts that episode', async ({
+  page,
+}) => {
+  // One season: the series page lists its episodes itself.
+  const { seen } = await toHomeCard(page, { series: true, seasons: 1 });
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('A Show');
+  await expect(page.getByTestId('episode-grid')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /Episode 1.1/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const card = page.getByRole('button', { name: /Episode 1.2/ });
+  await expect(card).toBeFocused();
+
+  await page.keyboard.down('Enter');
+  const menu = page.getByRole('dialog', { name: 'S01F02 · Episode 1.2' });
+  await expect(menu.getByRole('button', { name: 'Abspielen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('button', { name: 'Als gesehen markieren' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
+  await expect(card.getByTestId('episode-watched')).toBeVisible();
+  await expect(page.getByTestId('episode-watched')).toHaveCount(1);
+  await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/e12')).toBe(true);
+
+  await page.keyboard.down('Enter');
+  await expect(menu.getByRole('button', { name: 'Abspielen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  expect(seen.some((e) => e.path.startsWith('/api/v2/watch/'))).toBe(false);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/watch/e12')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-title')).toHaveText('A Show');
+  await expect(card).toBeFocused();
+});
+
+test('series page: an episode in progress goes on at its position without asking, from its menu, with the Play key and with the play disc', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page, { series: true, seasons: 1, episodeInProgress: true });
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('episode-grid')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const card = page.getByRole('button', { name: /Episode 1.2/ });
+  await expect(card).toBeFocused();
+
+  const starts = () => seen.filter((e) => e.path === '/api/v2/playback/start');
+  /** The player is on the picture, from 22:30 minus the default rewind of 7 s; Back leaves it. */
+  const resumedAndBack = async (count: number) => {
+    await expect(page.getByTestId('player')).toBeVisible();
+    await expect.poll(() => starts().length).toBe(count);
+    await expect(page.getByTestId('resume-prompt')).toHaveCount(0);
+    expect(JSON.parse(starts()[count - 1]?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('episode-grid')).toBeVisible();
+    await expect(card).toBeFocused();
+  };
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Fortsetzen', exact: true })).toBeFocused();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await resumedAndBack(1);
+  await pressPlayKey(page);
+  await resumedAndBack(2);
+  // Waits until the card stands still, and leaves the pointer on its picture's middle.
+  await card.locator('.card-art').hover();
+  await card.getByTestId('card-play').click();
+  await resumedAndBack(3);
+});
+
+/** Removes the focused Continue Watching card with the last entry of its menu. */
+async function removeCard(page: Page) {
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId('card-menu')).toBeVisible();
+  await page.keyboard.up('Enter');
+  // The last of eight entries, the longest menu there is: seen without scrolling, or the pointer
+  // could not get to it.
+  const remove = page.getByRole('button', { name: 'Aus „Weiterschauen“ entfernen' });
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Aus „Weiterschauen“ entfernt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeFocused();
+  // It was the only card of its row: the row goes with it.
+  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+}
+const dismissals = (seen: { method: string; path: string }[]) =>
+  seen.filter((e) => e.path.includes('/dismissals/')).map((e) => `${e.method} ${e.path}`);
+
+test('Home: a card removed with its menu comes back with Undo and has the focus again', async ({
+  page,
+}) => {
+  const { seen, card } = await toHomeCard(page);
+  await removeCard(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('notice')).toHaveCount(0);
+  await expect(card).toBeFocused();
+  expect(dismissals(seen)).toEqual([
+    'PUT /api/v2/home/dismissals/continue_watching/m2',
+    'DELETE /api/v2/home/dismissals/continue_watching/m2',
+  ]);
+  // The arrow keys go on from the card.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+});
+
+test('Home: a removed card stays away when the notice runs out, and the next row has the focus', async ({
+  page,
+}) => {
+  const { seen } = await toHomeCard(page);
+  await removeCard(page);
+  await expect(page.getByTestId('notice')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+  await expect(page.getByTestId('row-continue_watching')).toHaveCount(0);
+  expect(dismissals(seen)).toEqual(['PUT /api/v2/home/dismissals/continue_watching/m2']);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+test('Home: the pointer held on a card opens its menu, the release chooses nothing, and a click on an entry does', async ({
+  page,
+}) => {
+  // The arrow key has scrolled the row into view; the pointer scrolls nothing.
+  const { seen, card } = await toHomeCard(page);
+  // Waits until the card stands still and does nothing else: the page slides to the row first.
+  await card.hover({ trial: true });
+
+  const box = (await card.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
+  await page.mouse.move(at.x, at.y - 40);
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await page.mouse.down();
+  const menu = page.getByTestId('card-menu');
+  await expect(menu).toContainText('Second Title');
+  await page.mouse.up();
+  // Longer than a click needs to choose an entry or to open the card's page.
+  await page.waitForTimeout(300);
+  await expect(menu).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Als gesehen markieren' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText('Als gesehen markiert');
+  await expect(card).toBeFocused();
+  expect(seen.some((e) => e.method === 'POST' && e.path === '/api/v2/watched/m2')).toBe(true);
+});
+
+/** Home with the pointer beside the centre of the first card's picture, and where that centre is. */
+async function toPointedCard(page: Page) {
+  const { seen, card } = await toHomeCard(page);
+  // Waits until the card stands still, and leaves the pointer on it: off the card again, the disc goes.
+  await card.hover({ trial: true });
+  const art = (await card.locator('.card-art').boundingBox())!;
+  const centre = { x: art.x + art.width / 2, y: art.y + art.height / 2 };
+  await page.mouse.move(art.x + 30, art.y - 30);
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await expect(card).toBeFocused();
+  const beside = { x: art.x + 30, y: centre.y };
+  await page.mouse.move(beside.x, beside.y - 20);
+  await page.mouse.move(beside.x, beside.y, { steps: 4 });
+  await expect(card.getByTestId('card-play')).toBeVisible();
+  return { seen, card, centre, beside };
+}
+
+test('Home: under the pointer a card shows the play disc, and a click on it resumes without asking', async ({
+  page,
+}) => {
+  const { seen, card, centre } = await toPointedCard(page);
+  await expect(page.getByTestId('card-play')).toHaveCount(1);
+  await page.mouse.move(centre.x, centre.y, { steps: 4 });
+  await page.mouse.click(centre.x, centre.y);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('resume-prompt')).toHaveCount(0);
+  await expect.poll(() => seen.some((e) => e.path === '/api/v2/playback/start')).toBe(true);
+  const start = seen.find((e) => e.path === '/api/v2/playback/start');
+  // 22:30, minus the default rewind of 7 s: where the Play key and the menu resume it, too.
+  expect(JSON.parse(start?.body ?? '{}')).toMatchObject({ start_position: 1343 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(card).toBeFocused();
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+});
+
+test('Home: a click beside the play disc opens the page and plays nothing', async ({ page }) => {
+  const { seen, beside } = await toPointedCard(page);
+  await page.mouse.click(beside.x, beside.y);
+  await expect(page.getByTestId('detail-title')).toHaveText('Second Title');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  expect(seen.some((e) => e.path === '/api/v2/playback/start')).toBe(false);
+});
+
+test('Home: a key press takes the play disc away, and only a moving pointer brings one back', async ({
+  page,
+}) => {
+  const { beside } = await toPointedCard(page);
+  // Down slides the next row under the resting pointer.
+  await page.keyboard.press('ArrowDown');
+  const next = page.getByRole('button', { name: /First Title/ });
+  await expect(next).toBeFocused();
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('card-play')).toHaveCount(0);
+  await expect(next).toBeFocused();
+  await page.mouse.move(beside.x + 4, beside.y, { steps: 2 });
+  await expect(page.getByTestId('card-play')).toHaveCount(1);
+});
+
+test('cards: a Home row card shows the profile badges top left and the watch state top right, 16 px round, 20 px text', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ badges: true, series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const first = page.getByRole('button', { name: /First Title/ }).first();
+  await expect(first).toBeVisible({ timeout: 10_000 });
+
+  // The default badges of the server: resolution, range and audio top left, the release bottom left.
+  const badges = first.locator('.badge-stack-top-left .badge');
+  await expect(badges).toHaveText([/1080p/i, 'DV', 'EAC3']);
+  // The pill preset draws a monitor before the resolution and a speaker before the audio codec,
+  // none before the Dolby Vision wordmark.
+  await expect(badges.nth(0).locator('svg')).toHaveCount(1);
+  await expect(badges.nth(1).locator('svg')).toHaveCount(0);
+  await expect(badges.nth(2).locator('svg')).toHaveCount(1);
+  await expect(first.locator('.badge-stack-bottom-left .badge')).toHaveText('BluRay');
+  // They read as upper case, in at least 20 px.
+  const look = await badges.first().evaluate((el) => {
+    const style = el.ownerDocument.defaultView!.getComputedStyle(el);
+    return { size: parseFloat(style.fontSize), transform: style.textTransform };
+  });
+  expect(look.size).toBeGreaterThanOrEqual(20);
+  expect(look.transform).toBe('uppercase');
+
+  // A watched title has the green check in the top-right corner, the badges are on the left.
+  const art = (await first.locator('.card-art').boundingBox())!;
+  const check = (await first.getByTestId('watch-status-done').boundingBox())!;
+  expect(check.x + check.width).toBeGreaterThan(art.x + art.width - 16);
+  expect(check.y).toBeLessThan(art.y + 16);
+  expect(check.width).toBeGreaterThanOrEqual(40);
+  const badge = (await badges.first().boundingBox())!;
+  expect(badge.x).toBeLessThan(art.x + 16);
+  expect(badge.x + badge.width).toBeLessThan(check.x);
+
+  // The art's corners are 16 px round.
+  await expect(first.locator('.card-art')).toHaveCSS('border-radius', '16px');
+  // Each card's art has its own compositor layer, so a focus move does not re-raster the row.
+  await expect(first.locator('.card-art')).toHaveCSS('will-change', 'transform');
+  await expect(first.locator('.art')).toHaveCSS('border-radius', '16px');
+
+  // A started series shows how many episodes it has left, and has no file data for badges.
+  const show = page.getByRole('button', { name: /A Show/ }).first();
+  await expect(show.getByTestId('watch-status-left')).toHaveText('3');
+  await expect(show.locator('.card-badges')).toHaveCount(0);
+});
+
+test('cards: the library grid draws badges on its posters', async ({ page }) => {
+  const { origin } = await startFakeSilo({ badges: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Second Title/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tab-movies')).toBeVisible();
+  await expect(page.getByTestId('row-title')).toHaveText(['Empfohlen für dich']);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'Empfohlen' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('browse')).toBeVisible();
+  await expect(page.getByTestId('card-title')).toHaveCount(6);
+  const grid = page.getByTestId('browse').locator('.card-grid');
+  await expect(grid.first().locator('.badge-stack-top-left .badge')).toHaveText('4K');
+  await expect(grid.first().locator('.card-art')).toHaveCSS('border-radius', '16px');
+  await expect(grid.first().locator('.card-art')).toHaveCSS('will-change', 'transform');
+});
+
+test('cards: the seasons of a started series show the check and the episodes left', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true, posters: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  const first = page.getByRole('button', { name: /Staffel 1/ });
+  const second = page.getByRole('button', { name: /Staffel 2/ });
+  await expect(first.getByTestId('watch-status-done')).toBeVisible();
+  await expect(second.getByTestId('watch-status-left')).toHaveText('1');
+  await expect(second.getByTestId('watch-status-done')).toHaveCount(0);
+  await expect(first.locator('.card-art')).toHaveCSS('border-radius', '16px');
+});

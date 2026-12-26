@@ -1,0 +1,126 @@
+import { expect, type Page } from '@playwright/test';
+import { type FakeOptions } from '../fakeSilo.ts';
+import { activate, byKey, DIALOG, RICH, screenTest, setUpAudits } from './harness.ts';
+
+setUpAudits();
+
+const openSettings = async (page: Page) => {
+  await activate(page, byKey(page, 'shell-avatar'));
+  await activate(page, byKey(page, 'avatar-menu-settings'));
+  await expect(page.getByTestId('settings-nav-language')).toBeVisible();
+};
+/** The settings screen with the focus entered in one section's rows (OK on its list entry, Right). */
+const settingsSection = (section: string) => async (page: Page) => {
+  await openSettings(page);
+  await activate(page, page.getByTestId(`settings-nav-${section}`));
+  await expect(page.getByTestId(`settings-pane-${section}`)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId(`settings-pane-${section}`).locator(':focus')).toHaveCount(1);
+};
+// Only OK shows another section, and the walk never presses it: the walk of the whole screen
+// (`settings`) covers the section list and the rows of the first section, Playback. Every other
+// section is a state of its own below, where only its pane is walked.
+const pane = (section: string) => `[data-testid="settings-pane-${section}"]`;
+screenTest('settings', RICH, openSettings);
+screenTest(
+  'settings, Language & Subtitles section',
+  RICH,
+  settingsSection('language'),
+  pane('language'),
+);
+screenTest('settings, This TV section', RICH, settingsSection('tv'), pane('tv'));
+screenTest(
+  'settings bitrate dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-playback'));
+    await activate(page, page.getByTestId('settings-bitrate'));
+    await expect(page.getByRole('dialog', { name: 'Maximale Bitrate' })).toBeVisible();
+  },
+  DIALOG,
+);
+screenTest(
+  'settings Show Next Up dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-playback'));
+    await activate(page, page.getByTestId('settings-next-up'));
+    await expect(page.getByRole('dialog', { name: 'Nächste Folgen anzeigen' })).toBeVisible();
+  },
+  DIALOG,
+);
+// The learned-limit row sits under the buffering row only when the server offers one.
+screenTest(
+  'settings, playback section with a learned limit',
+  { ...RICH, learnedLimit: true },
+  settingsSection('playback'),
+  pane('playback'),
+);
+screenTest(
+  'settings, appearance section with its own title art value',
+  { ...RICH, titleArt: true },
+  async (page) => {
+    await settingsSection('appearance')(page);
+    // OK on Off writes this TV's value, and the reset row joins the audit.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-title-art-reset')).toBeVisible();
+  },
+  pane('appearance'),
+);
+// The libraries group needs the server's three libraries (numeric ids).
+const HOME_LIBRARIES: FakeOptions = { ...RICH, homeLibraries: true };
+screenTest(
+  'settings, Home & Libraries section',
+  HOME_LIBRARIES,
+  settingsSection('home'),
+  pane('home'),
+);
+screenTest(
+  'settings, Home & Libraries section with its own values',
+  HOME_LIBRARIES,
+  async (page) => {
+    await settingsSection('home')(page);
+    // OK on Separate row stores a value, and the reset rows join the audit (the second one after
+    // OK on On in its own row).
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-next-up-mode-reset')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('settings-new-episodes-first-reset')).toBeVisible();
+  },
+  pane('home'),
+);
+// The Connection section exists only where the server offers speed tests. It is walked with the whole
+// screen, because its entry in the section list is on no other walk.
+screenTest(
+  'settings, Connection section',
+  { ...RICH, speedTest: true },
+  settingsSection('connection'),
+);
+screenTest(
+  'settings language dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-language'));
+    await activate(page, page.getByTestId('settings-subtitle-language'));
+    await expect(page.getByRole('dialog', { name: 'Untertitelsprache' })).toBeVisible();
+  },
+  DIALOG,
+);
+screenTest(
+  'settings subtitle appearance dialog',
+  RICH,
+  async (page) => {
+    await openSettings(page);
+    await activate(page, page.getByTestId('settings-nav-language'));
+    await activate(page, page.getByTestId('settings-subtitles'));
+    await expect(page.getByRole('dialog')).toBeVisible();
+  },
+  DIALOG,
+);

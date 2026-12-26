@@ -255,6 +255,6 @@ describe('hero text column', () => {
     const backdrop = 255 * (1 - DETAIL_SCROLLED_DIM_ALPHA);
     const text = 0.6 * 237 + 0.4 * backdrop;
     expect(contrast(luminance(text), luminance(backdrop))).toBeGreaterThanOrEqual(4.5);
-    // The stylesheet draws exactly that alpha; e2e/flow.spec.ts checks the computed colour.
+    // The stylesheet draws exactly that alpha; e2e/flows/detail.hero.spec.ts checks the computed colour.
   });
 });

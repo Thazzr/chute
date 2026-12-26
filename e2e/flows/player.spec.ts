@@ -1,0 +1,793 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { distIndexUrl } from '../paths.ts';
+import { pressPlayKey, routeControlSocket, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
+import { armVideo, moveTo, playRewatchFromHome } from './support.ts';
+
+test.afterAll(stopFakeServers);
+
+test('player Info (blue key): two columns of readable rows, inside the safe area and above the overlay gradient', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
+  // The label no longer waits for the episodes (it follows the series' counts), so wait for the
+  // pills and the strip before a key moves down to them.
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+
+  // Blue is key code 406 on the remote; Playwright has no key name for it. It opens the overlay
+  // and Info with the focus on the Info button; no separate diagnostics window exists.
+  const blue =
+    "document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 406, bubbles: true }))";
+  await page.evaluate(blue);
+  const panel = page.getByTestId('player-info');
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('player-diagnostics')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Info' })).toBeFocused();
+
+  // The probe screen's dl rules must not leak in: no 280 px grid, no break-anywhere values.
+  const styles = await panel.evaluate((el) => {
+    const view = el.ownerDocument.defaultView!;
+    const dd = el.querySelector('dd')!;
+    return {
+      display: view.getComputedStyle(el).display,
+      columns: view.getComputedStyle(el).gridTemplateColumns,
+      wordBreak: view.getComputedStyle(dd).wordBreak,
+    };
+  });
+  expect(styles.display).toBe('grid');
+  expect(styles.columns).not.toContain('280px');
+  expect(styles.wordBreak).not.toBe('break-all');
+
+  // Two columns side by side: "now" on the left, the source file on the right.
+  const columns = await panel.locator('.player-info-column').evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { left: box.left, right: box.right, title: el.querySelector('h2')!.textContent };
+    }),
+  );
+  expect(columns.map((column) => column.title)).toEqual(['Jetzt', 'Quelldatei']);
+  expect(columns[1]!.left).toBeGreaterThanOrEqual(columns[0]!.right);
+
+  const rows = await panel.locator('.player-info-fact').evaluateAll((els) =>
+    els.map((el) => {
+      const dt = el.querySelector('dt')!.getBoundingClientRect();
+      const dd = el.querySelector('dd')!.getBoundingClientRect();
+      return {
+        label: el.querySelector('dt')!.textContent ?? '',
+        dtRight: dt.right,
+        ddLeft: dd.left,
+        dtTop: dt.top,
+        ddTop: dd.top,
+        height: el.getBoundingClientRect().height,
+        fontSize: parseFloat(el.ownerDocument.defaultView!.getComputedStyle(el).fontSize),
+      };
+    }),
+  );
+  expect(rows.length).toBeGreaterThanOrEqual(10);
+  for (const row of rows) {
+    // Label and value sit side by side, in this order, on one compact row.
+    expect(row.ddLeft, row.label).toBeGreaterThanOrEqual(row.dtRight);
+    expect(Math.abs(row.ddTop - row.dtTop), row.label).toBeLessThan(10);
+    expect(row.height, row.label).toBeLessThanOrEqual(31);
+    expect(row.fontSize, row.label).toBeGreaterThanOrEqual(20);
+  }
+
+  // The panel lies inside the screen's safe area, below Exit, about 1100 px wide, and clear of
+  // the scrubber and the button row.
+  const box = (await panel.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(viewport.width * 0.05 - 1);
+  expect(box.y).toBeGreaterThanOrEqual(viewport.height * 0.05 - 1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width * 0.95 + 1);
+  expect(box.width).toBeGreaterThanOrEqual(1000);
+  expect(box.width).toBeLessThanOrEqual(1100 + 1);
+  const exit = (await page.getByRole('button', { name: 'Beenden' }).boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(exit.y + exit.height);
+  const scrubber = (await page.getByTestId('player-scrubber').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(scrubber.y);
+
+  // The overlay fades in over 200 ms; measure colours once it is fully there.
+  await expect(page.getByTestId('player-osd')).toHaveCSS('opacity', '1');
+  // Nothing overflows the panel (the footer's rows included).
+  expect(await panel.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
+  // Above the overlay's gradient: the panel is a little see-through (78 % of #15171c over the
+  // picture), so a spot inside it is at least 0.78 x (21, 23, 28); under the gradient's 88 % black
+  // it would be near zero.
+  const shot = await page.screenshot({
+    clip: { x: box.x + 12, y: box.y + box.height - 10, width: 4, height: 4 },
+  });
+  const pixel = (await page.evaluate(`(async () => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,${shot.toString('base64')}';
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(1, 1, 1, 1).data);
+  })()`)) as number[];
+  expect(pixel[0]!).toBeGreaterThanOrEqual(14);
+  expect(pixel[1]!).toBeGreaterThanOrEqual(15);
+  expect(pixel[2]!).toBeGreaterThanOrEqual(18);
+  expect(pixel[0]!).toBeLessThanOrEqual(30);
+
+  // The blue key again closes it.
+  await page.evaluate(blue);
+  await expect(panel).toHaveCount(0);
+});
+
+/**
+ * Tells the player's video that its first frame is there, and waits until the player shows it.
+ * Before the first frame only Back works, so a key pressed too early is rightly ignored. The label
+ * of Play/Pause is no sign of the frame (it reads Pause from the start, as the player autoplays);
+ * the loading cue is: it shows while no frame is in and leaves in the render that takes it in.
+ */
+async function announceFirstFrame(page: Page) {
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+}
+
+test('player controls: a key opens the overlay on the scrubber, Up reaches Exit, the gear menu opens and closes, Exit and Back leave, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
+  await expect(play).toBeFocused();
+  // The episodes tell Play what the watch state is; before that the player asks for itself.
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+
+  const osd = page.getByTestId('player-osd');
+  await expect(osd).toHaveAttribute('data-visible', 'false');
+  // Before the first frame only Back works: a key changes nothing.
+  await page.keyboard.press('ArrowUp');
+  await expect(osd).toHaveAttribute('data-visible', 'false');
+  // Media never plays in this test; the engine is told the first frame is there.
+  await announceFirstFrame(page);
+
+  // The first key only opens the overlay, with the focus on the scrubber.
+  await page.keyboard.press('ArrowUp');
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+  // Up from the scrubber reaches Exit, top left; Down returns to the scrubber.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Beenden' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+  // Down reaches the buttons on Play/Pause (showing what it does now: pause).
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: '30 Sekunden vor' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: '10 Sekunden zurück' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+
+  // Down to the row, Right to the settings gear (the fake plan offers a quality), Enter opens its
+  // menu above the button with the checked quality focused; Down moves in it, Back closes it with
+  // the focus on the gear, and the overlay stays.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Einstellungen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const menu = page.getByTestId('player-menu-settings');
+  await expect(menu).toBeVisible();
+  const auto = page.getByRole('menuitemradio', { name: 'Automatisch', exact: true });
+  await expect(auto).toBeFocused();
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: '1080p' })).toBeFocused();
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Einstellungen' })).toBeFocused();
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByTestId('player')).toBeVisible();
+
+  // Back hides the overlay; Down with the overlay hidden only shows it again.
+  await page.keyboard.press('Escape');
+  await expect(osd).toHaveAttribute('data-visible', 'false');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+  await expect(page.getByTestId('player-menu-settings')).toHaveCount(0);
+
+  // Exit, reached with Up from the scrubber, leaves the player and stops the session.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Beenden' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(play).toBeVisible();
+  // Leaving while the start is still in flight ends the session when its answer arrives, 2 s after
+  // the video was unloaded (STOP_AFTER_UNLOAD_MS); the default 5 s is too tight on a slow machine.
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
+  // Back with the overlay hidden leaves at once.
+  await play.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+});
+
+test('player: OK with the overlay hidden and a click on the picture pause and resume', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  // No media plays here: the element is given a play state of its own, which the events follow.
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    let paused = false;
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.play = () => {
+      paused = false;
+      video.dispatchEvent(new Event('play'));
+      video.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
+    };
+    video.pause = () => {
+      paused = true;
+      video.dispatchEvent(new Event('pause'));
+    };
+    video.dispatchEvent(new Event('playing'));
+  })()`);
+
+  const osd = page.getByTestId('player-osd');
+  // The loading cue leaves in the render that takes the first frame in (the Pause label reads Pause
+  // from the start and proves nothing).
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+  await expect(osd).toHaveAttribute('data-visible', 'false');
+
+  // OK with the overlay hidden pauses at once and shows the overlay on Play/Pause; OK again resumes.
+  await page.keyboard.press('Enter');
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused();
+
+  // The pointer opens the overlay by moving; a click in the middle of the picture then pauses, and
+  // another click resumes. The overlay stays up throughout.
+  await page.mouse.move(960, 400);
+  await page.mouse.move(970, 420);
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await page.mouse.click(960, 400);
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  await page.mouse.click(960, 400);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(osd).toHaveAttribute('data-visible', 'true');
+  // The bottom part of the overlay is no control either: its empty space is the picture.
+  await page.mouse.click(960, 1050);
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
+});
+
+test('player: Next episode stops the session, opens the next episode in its place, and Back leaves to where the first one was started, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  // The Play key on the rewatch card of Continue Watching plays at once.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await pressPlayKey(page);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
+  await announceFirstFrame(page);
+  // The first episode has no Previous (a spacer) and a Next once the season reads are in.
+  await expect(
+    page.getByRole('button', { name: 'Nächste Folge', includeHidden: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('button', { name: 'Vorherige Folge', includeHidden: true }),
+  ).toHaveCount(0);
+
+  // Up opens the overlay on the scrubber, Down moves to Pause, Right twice to Next episode.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Nächste Folge' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  // The old session was ended, a new one started, and the player names the next episode.
+  await expect
+    .poll(
+      () => seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start').length,
+    )
+    .toBe(2);
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  expect(seen.some((e) => e.path === '/api/v2/watch/e12')).toBe(true);
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.2');
+  // Back (before the first frame) leaves the player for Continue Watching, where it started.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+});
+
+test('player: repeated stalls ask to lower the quality, Lower sends a quality_change replan and the undo pill follows, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, buffering: 'ask' });
+  // The stall rules run on real time (10 s grace); the clock is moved instead of waited for.
+  await page.clock.install();
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
+  await expect(play).toBeFocused();
+  // The episodes tell Play what the watch state is; before that the player asks for itself.
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  // Media never plays in this test: the first frame and the metadata are announced by hand, and
+  // the element is told it is not paused (autoplay may be blocked in the test browser).
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    Object.defineProperty(video, 'paused', { value: false });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    video.dispatchEvent(new Event('playing'));
+  })()`);
+  // The loading cue leaves in the render that takes the first frame in (the Pause label reads Pause
+  // from the start and proves nothing).
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+  // The startup grace is over; then two stalls of 1.5 s.
+  await page.clock.fastForward(11_000);
+  const stall = async () => {
+    // Media data arrived just before: the link is not silent.
+    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('progress'))");
+    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('waiting'))");
+    await page.clock.fastForward(1_500);
+    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
+  };
+  await stall();
+  await page.clock.fastForward(1_000);
+  await stall();
+
+  const prompt = page.getByTestId('player-buffering');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText('Wiedergabe puffert immer wieder');
+  const lower = page.getByTestId('player-buffering-lower');
+  await expect(lower).toBeFocused();
+  await expect(lower).toHaveText('Qualität senken');
+  expect(seen.some((e) => e.path.endsWith('/replan'))).toBe(false);
+
+  await page.keyboard.press('Enter');
+  await expect.poll(() => seen.some((e) => e.path.endsWith('/replan'))).toBe(true);
+  const replan = JSON.parse(seen.find((e) => e.path.endsWith('/replan'))!.body) as Record<
+    string,
+    unknown
+  >;
+  expect(replan).toMatchObject({
+    operation: 'quality_change',
+    quality_preference: 'auto',
+    bandwidth_estimate_kbps: 7000,
+  });
+  await expect(page.getByTestId('player-buffering-restore')).toBeFocused();
+  await expect(page.getByTestId('player-buffering-restore')).toHaveText(
+    'Qualität wiederherstellen',
+  );
+});
+
+test('player: the end screen comes 30 s before the end, counts down after it and plays the next episode, and the last episode shows the finished state, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    rewatch: true,
+    seasons: 1,
+    upNext: { rich: true },
+  });
+  const starts = () =>
+    seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start');
+  await playRewatchFromHome(page, origin);
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
+  await armVideo(page);
+
+  // 40 s before the end nothing shows; at 30 s the end screen covers the picture and waits for the
+  // credits to end.
+  await moveTo(page, 2660);
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await expect(page.getByTestId('player-upnext')).toHaveCount(0);
+  expect(seen.some((e) => e.path === '/api/v2/progress')).toBe(false);
+  await moveTo(page, 2670);
+  const end = page.getByTestId('player-end');
+  await expect(end).toBeVisible();
+  await expect(end.getByText('Als Nächstes', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('player-end-series')).toHaveText('A Show');
+  await expect(page.getByTestId('player-end-code')).toHaveText('S1:F2');
+  await expect(page.getByTestId('player-end-title')).toContainText(
+    'The Long Night of the Patrol Car',
+  );
+  await expect(page.getByTestId('player-end-meta')).toHaveText('1. Januar 20262 Std. 8 Min.');
+  await expect(page.getByTestId('player-end-waits')).toHaveText(
+    'Startet automatisch nach dem Abspann',
+  );
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
+  const covered = (await end.boundingBox())!;
+  expect([covered.x, covered.y, covered.width, covered.height]).toEqual([0, 0, 1920, 1080]);
+
+  // The layout of the web's wide end screen inside the safe area: the finishing episode plays in a
+  // mini player on the left, one column of 640 px sits right of it, and nothing leaves 54..1026.
+  // This is the tallest case: a title of two lines, an overview of two, the German note wrapped
+  // under the button, and cards of three lines.
+  const boxOf = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return [box.x, box.y, box.width, box.height].map(Math.round);
+  };
+  expect(await boxOf(page.locator('.player-video'))).toEqual([96, 306, 832, 468]);
+  expect(await boxOf(page.getByTestId('player-end-mini'))).toEqual([96, 306, 832, 468]);
+  await expect(page.getByTestId('player-end-mini')).toContainText(
+    'Läuft noch · OK zum Zurückkehren',
+  );
+  const column = await boxOf(page.locator('.player-end-column'));
+  expect(column[0]).toBeGreaterThanOrEqual(1024);
+  expect(column[0]).toBe(1024);
+  expect(column[2]).toBe(640);
+  // The still is as wide as the column, 16:9 cropped to a capped height.
+  const still = await boxOf(page.getByTestId('player-end-still'));
+  expect(still[0]).toBe(1024);
+  expect(still[2]).toBe(640);
+  expect(still[3]).toBe(270);
+  // The title wraps to two lines at most, and the German note wraps under the button.
+  expect((await boxOf(page.getByTestId('player-end-title')))[3]).toBeLessThanOrEqual(64);
+  const playBox = await boxOf(page.getByTestId('player-end-play'));
+  const noteBox = await boxOf(page.getByTestId('player-end-waits'));
+  expect(noteBox[1]!).toBeGreaterThanOrEqual(playBox[1]! + playBox[3]!);
+  expect(noteBox[3]!).toBeGreaterThanOrEqual(28);
+  // With the focus the button turns white and gets its ring; without it, it stays light (below).
+  const playBackground = () =>
+    page.evaluate(
+      'getComputedStyle(document.querySelector(\'[data-testid="player-end-play"]\')).backgroundColor',
+    );
+  expect(await playBackground()).toBe('rgb(255, 255, 255)');
+  // The row reads the progress list and the items' details, and leaves the playing series out.
+  const ondeck = page.getByTestId('player-end-ondeck');
+  const cards = ondeck.locator('.card-landscape');
+  await expect(cards).toHaveCount(4);
+  await expect(ondeck.getByTestId('card-title').first()).toHaveText('Second Title');
+  await expect(ondeck.getByTestId('card-episode').first()).toHaveText(
+    'S1:F4 · A Pilot With a Rather Long Title',
+  );
+  await expect(ondeck.getByTestId('card-status').nth(1)).toHaveText('noch 9 Min.');
+  // 1350 s of 5400 s: a quarter of the bar's track.
+  await expect(ondeck.getByTestId('card-progress').first()).toHaveAttribute('style', 'width: 25%;');
+  const progressReads = seen.filter((e) => e.path === '/api/v2/progress');
+  expect(progressReads).toHaveLength(1);
+  expect(progressReads[0]!.search).toContain('status=in_progress');
+  expect(progressReads[0]!.search).toContain('limit=20');
+  // Three whole cards lie inside the column, the fourth waits outside it (the arrow keys bring it).
+  for (let i = 0; i < 3; i += 1) {
+    const card = await boxOf(cards.nth(i));
+    expect(card[0]!).toBeGreaterThanOrEqual(1024);
+    expect(card[0]! + card[2]!).toBeLessThanOrEqual(1024 + 640);
+  }
+  expect((await boxOf(cards.nth(3)))[0]!).toBeGreaterThanOrEqual(1024 + 640);
+  expect((await boxOf(cards.first()))[2]).toBe(204);
+  await expect(ondeck.getByTestId('card-badge')).toHaveCount(0);
+  await expect(ondeck.locator('.watch-status')).toHaveCount(0);
+  await expect(ondeck.getByTestId('card-progress').first()).toBeVisible();
+  const heading = page.locator('.player-end-heading');
+  const top = (await boxOf(heading))[1]!;
+  expect(top).toBeGreaterThanOrEqual(54);
+  // The last thing in the column is the On Deck row's captions: the bottom of each card's last
+  // line is inside the row's visible box and inside the safe area, nothing is cut.
+  const rowBox = await boxOf(ondeck.locator('.row-strip'));
+  const rowBottom = rowBox[1]! + rowBox[3]!;
+  // The whole column: from the heading down to the last card caption, inside the safe area.
+  expect(rowBottom).toBeLessThanOrEqual(1026);
+  const lines = ondeck.locator('.card-caption > :last-child');
+  expect(await lines.count()).toBeGreaterThan(0);
+  for (let i = 0; i < (await lines.count()); i += 1) {
+    const line = await boxOf(lines.nth(i));
+    expect(line[1]! + line[3]!).toBeLessThanOrEqual(rowBottom);
+    expect(line[1]! + line[3]!).toBeLessThanOrEqual(1026);
+  }
+  // The row is as tall as its captions need: the card's art is 115 px, not the wide card's 177.
+  expect((await boxOf(ondeck.locator('.card-art').first()))[3]).toBe(115);
+  expect(await page.evaluate('document.documentElement.scrollHeight > window.innerHeight')).toBe(
+    false,
+  );
+
+  // Down reaches the switch, Down again the On Deck row ("Laufend"), Up returns.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('player-end-autoplay')).toBeFocused();
+  await expect(page.getByTestId('player-end-autoplay')).toHaveAttribute('aria-checked', 'true');
+  expect(await playBackground()).toBe('rgb(245, 243, 239)');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('player-end-ondeck')).toBeVisible();
+  await expect(page.getByTestId('player-end-ondeck').getByText('Laufend')).toBeVisible();
+  await expect(page.getByTestId('player-end-ondeck').locator('[data-focus-key]:focus')).toHaveCount(
+    1,
+  );
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
+  // Still waiting for the end: nothing starts by itself.
+  await page.waitForTimeout(1500);
+  expect(starts()).toHaveLength(1);
+
+  // Left reaches the mini player and Right goes back; OK on it returns to the full picture, the
+  // 30 s do not bring the end screen back, and the stream's end does.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('player-end-mini')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('player-end-mini')).toBeFocused();
+  // The video has no media here; its play and pause are counted. One OK is one action: the return
+  // must not also toggle the playback it returns to.
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    window.__toggles = 0;
+    video.play = () => { window.__toggles += 1; return Promise.resolve(); };
+    video.pause = () => { window.__toggles += 1; };
+  })()`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate('window.__toggles')).toBe(0);
+  expect(await boxOf(page.locator('.player-video'))).toEqual([0, 0, 1920, 1080]);
+  await moveTo(page, 2600);
+  await moveTo(page, 2680);
+  await expect(page.getByTestId('player-end')).toHaveCount(0);
+  await page.evaluate('window.__endVideo()');
+  await expect(page.getByTestId('player-end')).toBeVisible();
+  await expect(page.getByTestId('player-end-mini')).toBeDisabled();
+  await expect(page.locator('.player')).toHaveAttribute('data-end', 'ended');
+
+  // The countdown runs and the next episode starts by itself.
+  await expect(page.getByTestId('player-end-startsin')).toContainText('Startet in');
+  await expect.poll(() => starts().length, { timeout: 20_000 }).toBe(2);
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.2');
+
+  // The second episode is the last one of the series: the finished state, Back button first.
+  await armVideo(page);
+  await moveTo(page, 2670);
+  await expect(page.getByTestId('player-end-finished')).toBeVisible();
+  await expect(page.getByText('Du hast A Show beendet')).toBeVisible();
+  await expect(page.getByTestId('player-end-hint')).toHaveText(
+    'Es sind keine weiteren Folgen verfügbar. Wähle unten etwas anderes aus „Laufend“.',
+  );
+  await expect(page.getByTestId('player-end-back')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(page.getByTestId('home')).toBeVisible();
+});
+
+test('player: Back on the end screen stops playback and leads to the episode page', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    rewatch: true,
+    seasons: 1,
+    upNext: {},
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
+    timeout: 10_000,
+  });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-detail')).toContainText('EPISODE 1.1');
+  await armVideo(page);
+  await moveTo(page, 2670);
+  await expect(page.getByTestId('player-end')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
+});
+
+test('player: the control channel shows a server message, follows an administrator pause and ends on a stop with the reason, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true });
+  const control = await routeControlSocket(page);
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
+  await expect(play).toBeFocused();
+  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('player-cue')).toBeVisible();
+  // No media plays here: the element is given a play state of its own, which the events follow.
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    let paused = false;
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.play = () => {
+      paused = false;
+      video.dispatchEvent(new Event('play'));
+      video.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
+    };
+    video.pause = () => {
+      paused = true;
+      video.dispatchEvent(new Event('pause'));
+    };
+    video.dispatchEvent(new Event('playing'));
+  })()`);
+  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+
+  // The ticket was asked for the session and the socket said hello.
+  await expect
+    .poll(() => control.received.some((frame) => frame.type === 'hello'), { timeout: 10_000 })
+    .toBe(true);
+  expect(
+    seen.some(
+      (e) =>
+        e.method === 'POST' && e.path === '/api/v2/playback/sessions/e2e-session/control/ws-ticket',
+    ),
+  ).toBe(true);
+  expect(control.received[0]).toMatchObject({
+    type: 'hello',
+    session_id: 'e2e-session',
+    client: { name: 'chute' },
+  });
+
+  // A message: the card shows the text, and the app answered ack, then completed.
+  control.send({
+    type: 'command',
+    command_id: 'm1',
+    session_id: 'e2e-session',
+    name: 'display_message',
+    payload: { title: 'Hinweis vom Admin', message: 'Das Essen ist fertig.' },
+  });
+  const notice = page.getByTestId('server-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Hinweis vom Admin');
+  await expect(notice).toContainText('Das Essen ist fertig.');
+  await expect
+    .poll(() => control.received.filter((frame) => frame.command_id === 'm1').map((f) => f.type))
+    .toEqual(['ack', 'result']);
+  expect(control.received.find((frame) => frame.type === 'result')).toMatchObject({
+    status: 'completed',
+  });
+  // It took no focus: the player's keys still work.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('player-osd')).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByRole('slider', { name: 'Position' })).toBeFocused();
+
+  // An administrator pauses: the picture and the bar follow, as after the remote's key.
+  control.send({
+    type: 'command',
+    command_id: 'p1',
+    session_id: 'e2e-session',
+    name: 'pause',
+    issued_by: { kind: 'admin' },
+    payload: {},
+  });
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
+  await expect
+    .poll(() => control.received.some((f) => f.command_id === 'p1' && f.type === 'result'))
+    .toBe(true);
+
+  // An administrator stops with a reason: the notice screen shows it and OK leaves to the detail page.
+  control.send({
+    type: 'command',
+    command_id: 's1',
+    session_id: 'e2e-session',
+    name: 'stop',
+    reason: 'Wartung',
+    issued_by: { kind: 'admin' },
+    payload: {},
+  });
+  const ended = page.getByTestId('player-server-ended');
+  await expect(ended).toBeVisible();
+  await expect(ended.getByRole('heading')).toHaveText(
+    'Ein Administrator hat diese Wiedergabesitzung beendet.',
+  );
+  await expect(ended).toContainText('Wartung');
+  const back = page.getByRole('button', { name: 'Zurück' });
+  await expect(back).toBeFocused();
+  // The stop went out, then the app answered and closed the channel.
+  await expect
+    .poll(
+      () => seen.some((e) => e.method === 'DELETE' && e.path === '/api/v2/playback/e2e-session'),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
+  await expect
+    .poll(() => control.received.some((f) => f.command_id === 's1' && f.type === 'result'), {
+      timeout: 15_000,
+    })
+    .toBe(true);
+  await expect.poll(() => control.closed()).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player-server-ended')).toHaveCount(0);
+  await expect(play).toBeVisible();
+});
