@@ -66,8 +66,11 @@ export interface ReplanDeps {
   buffering?(): { feature: boolean; mode: BufferingMode; keptKbps: number | null };
   /** A quality change that went back to the quality before one that did not play. */
   onQualityFallback?(): void;
-  /** The display or output changed: the device profile is read again and kept. */
-  refreshProfile(): Promise<{ capabilities: ClientCapabilities; context: PlaybackContext }>;
+  /** Recheck the output or withdraw a failed native route only for the current session. */
+  refreshProfile(
+    nativeHlsFailed: boolean,
+    unwanted: () => boolean,
+  ): Promise<{ capabilities: ClientCapabilities; context: PlaybackContext }>;
   /** The load starts here; until its first frame this is the position to report. */
   setStartPosition(position: number): void;
   setQuality(quality: string): void;
@@ -323,13 +326,18 @@ export class Replanner {
     this.running = epoch;
     /** The session was stopped, or another one took its place, before the answer. */
     const unwanted = () => this.deps.isStopped() || this.deps.epoch() !== epoch;
-    /** Part of what follows a failure, not something the viewer or the app asked for. */
-    const chained = recovery || Boolean(options.reconnect || options.fallback);
+    const failed = recovery || Boolean(options.fallback);
+    /** A reconnect continues the chain without ruling out the current route. */
+    const chained = failed || Boolean(options.reconnect);
     try {
       let profile = { capabilities, context };
-      if (operation === 'output_change') profile = await this.deps.refreshProfile();
+      const nativeHlsFailed = failed && this.deps.load().nativeHls;
+      if (operation === 'output_change' || nativeHlsFailed) {
+        profile = await this.deps.refreshProfile(nativeHlsFailed, unwanted);
+        if (unwanted()) return { kind: 'busy' };
+      }
       if (recovery) this.recoveries += 1;
-      if (recovery || options.fallback) this.recordFailure(plan.plan_attempt_key);
+      if (failed) this.recordFailure(plan.plan_attempt_key);
       const before = this.deps.state();
       const cap = this.deps.bandwidthCap();
       const buffering = this.deps.buffering?.() ?? NO_BUFFERING;
