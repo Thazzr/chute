@@ -1,0 +1,20 @@
+{
+  "shell.tabs": "Bereiche",
+  "shell.tab.home": "Start",
+  "shell.tab.movies": "Filme",
+  "shell.tab.series": "Serien",
+  "shell.tab.forYou": "Für dich",
+  "shell.tab.calendar": "Kalender",
+  "shell.tab.yourStuff": "Deine Inhalte",
+  "shell.tab.search": "Suche",
+  "shell.avatar": "Profilmenü für {name}",
+  "shell.menu.label": "Profilmenü",
+  "shell.menu.switchProfile": "Profil wechseln",
+  "shell.menu.launch": "Profil beim Start",
+  "shell.menu.switchServer": "Server wechseln",
+  "shell.menu.signOut": "Abmelden",
+  "shell.comingSoon.title": "Kommt bald",
+  "shell.comingSoon.text": "Diese Seite kommt in einer späteren Version.",
+  "shell.comingSoon.home": "Zur Startseite",
+  "shell.menu.settings": "Einstellungen"
+}

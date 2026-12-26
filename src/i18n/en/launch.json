@@ -1,0 +1,12 @@
+{
+  "launch.title": "Profile at launch",
+  "launch.automatic": "Automatic",
+  "launch.every": "Every time",
+  "launch.hour": "After 1 hour",
+  "launch.halfday": "After 12 hours",
+  "launch.hint": "When to ask who is watching.",
+  "launch.offer.title": "Open {name} automatically next time?",
+  "launch.offer.hint": "You can change this in the profile menu under \"Profile at launch\".",
+  "launch.offer.yes": "Yes",
+  "launch.offer.no": "No"
+}

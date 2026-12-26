@@ -1,0 +1,10 @@
+{
+  "history.remove.title": "Wiedergabedaten entfernen?",
+  "history.remove.titleShow": "Wiedergabedaten der Serie entfernen?",
+  "history.remove.body": "Dadurch werden Wiedergabeverlauf, Gesehen-Status und Fortsetzungspunkt dieses Titels für dieses Profil gelöscht.",
+  "history.remove.bodyShow": "Dadurch werden Wiedergabeverlauf, gesehene Folgen und Fortsetzungspunkt der Serie für dieses Profil gelöscht.",
+  "history.remove.cancel": "Abbrechen",
+  "history.remove.confirm": "Entfernen",
+  "history.remove.done": "Wiedergabedaten entfernt",
+  "history.remove.failed": "Verlauf konnte nicht entfernt werden"
+}

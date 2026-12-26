@@ -1,0 +1,124 @@
+import deBoxset from './de/boxset.json';
+import deCard from './de/card.json';
+import deCommon from './de/common.json';
+import deDetail from './de/detail.json';
+import deExit from './de/exit.json';
+import deExtras from './de/extras.json';
+import deForYou from './de/forYou.json';
+import deHero from './de/hero.json';
+import deHistory from './de/history.json';
+import deHome from './de/home.json';
+import deLaunch from './de/launch.json';
+import deLibrary from './de/library.json';
+import deLists from './de/lists.json';
+import deMedia from './de/media.json';
+import dePassword from './de/password.json';
+import dePerson from './de/person.json';
+import dePin from './de/pin.json';
+import dePlatform from './de/platform.json';
+import dePlayer from './de/player.json';
+import deProbe from './de/probe.json';
+import deProfiles from './de/profiles.json';
+import deSearch from './de/search.json';
+import deSection from './de/section.json';
+import deServer from './de/server.json';
+import deServers from './de/servers.json';
+import deSettings from './de/settings.json';
+import deShell from './de/shell.json';
+import deSignIn from './de/signIn.json';
+import enBoxset from './en/boxset.json';
+import enCard from './en/card.json';
+import enCommon from './en/common.json';
+import enDetail from './en/detail.json';
+import enExit from './en/exit.json';
+import enExtras from './en/extras.json';
+import enForYou from './en/forYou.json';
+import enHero from './en/hero.json';
+import enHistory from './en/history.json';
+import enHome from './en/home.json';
+import enLaunch from './en/launch.json';
+import enLibrary from './en/library.json';
+import enLists from './en/lists.json';
+import enMedia from './en/media.json';
+import enPassword from './en/password.json';
+import enPerson from './en/person.json';
+import enPin from './en/pin.json';
+import enPlatform from './en/platform.json';
+import enPlayer from './en/player.json';
+import enProbe from './en/probe.json';
+import enProfiles from './en/profiles.json';
+import enSearch from './en/search.json';
+import enSection from './en/section.json';
+import enServer from './en/server.json';
+import enServers from './en/servers.json';
+import enSettings from './en/settings.json';
+import enShell from './en/shell.json';
+import enSignIn from './en/signIn.json';
+
+/*
+ * The texts, one file per group (the first segment of the key) and language. Every file is listed by
+ * hand: the shipped bundle is one classic script, so nothing is imported at run time, and an
+ * `import.meta.glob` would lose the key types that `MessageKey` is made of.
+ */
+
+export const de = {
+  ...deBoxset,
+  ...deCard,
+  ...deCommon,
+  ...deDetail,
+  ...deExit,
+  ...deExtras,
+  ...deForYou,
+  ...deHero,
+  ...deHistory,
+  ...deHome,
+  ...deLaunch,
+  ...deLibrary,
+  ...deLists,
+  ...deMedia,
+  ...dePassword,
+  ...dePerson,
+  ...dePin,
+  ...dePlatform,
+  ...dePlayer,
+  ...deProbe,
+  ...deProfiles,
+  ...deSearch,
+  ...deSection,
+  ...deServer,
+  ...deServers,
+  ...deSettings,
+  ...deShell,
+  ...deSignIn,
+};
+
+export const en = {
+  ...enBoxset,
+  ...enCard,
+  ...enCommon,
+  ...enDetail,
+  ...enExit,
+  ...enExtras,
+  ...enForYou,
+  ...enHero,
+  ...enHistory,
+  ...enHome,
+  ...enLaunch,
+  ...enLibrary,
+  ...enLists,
+  ...enMedia,
+  ...enPassword,
+  ...enPerson,
+  ...enPin,
+  ...enPlatform,
+  ...enPlayer,
+  ...enProbe,
+  ...enProfiles,
+  ...enSearch,
+  ...enSection,
+  ...enServer,
+  ...enServers,
+  ...enSettings,
+  ...enShell,
+  ...enSignIn,
+};

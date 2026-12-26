@@ -1,0 +1,20 @@
+{
+  "shell.tabs": "Sections",
+  "shell.tab.home": "Home",
+  "shell.tab.movies": "Movies",
+  "shell.tab.series": "Series",
+  "shell.tab.forYou": "For You",
+  "shell.tab.calendar": "Calendar",
+  "shell.tab.yourStuff": "Your Stuff",
+  "shell.tab.search": "Search",
+  "shell.avatar": "Profile menu for {name}",
+  "shell.menu.label": "Profile menu",
+  "shell.menu.switchProfile": "Switch profile",
+  "shell.menu.launch": "Profile at launch",
+  "shell.menu.switchServer": "Switch server",
+  "shell.menu.signOut": "Sign out",
+  "shell.comingSoon.title": "Coming soon",
+  "shell.comingSoon.text": "This page arrives in a later version.",
+  "shell.comingSoon.home": "Go to Home",
+  "shell.menu.settings": "Settings"
+}

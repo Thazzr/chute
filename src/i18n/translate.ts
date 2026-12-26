@@ -1,8 +1,7 @@
-import de from './de.json';
-import en from './en.json';
+import { de, en } from './messages';
 
 export type Language = 'de' | 'en';
-export type MessageKey = keyof typeof de;
+export type MessageKey = keyof typeof en;
 export type MessageTables = Record<Language, Record<string, string>>;
 export type Params = Record<string, string | number>;
 

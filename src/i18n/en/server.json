@@ -1,0 +1,11 @@
+{
+  "server.title": "Connect to a server",
+  "server.hint": "Enter the address of your server. Press OK on the input field to open the keyboard.",
+  "server.label": "Server address",
+  "server.connect": "Connect",
+  "server.checking": "Checking server …",
+  "server.error.invalid": "That is not a valid server address. Check what you typed, for example https://silo.example.test.",
+  "server.error.unreachable": "The server does not answer. Check the address and that the server is reachable.",
+  "server.error.notSilo": "There is no Silo server at this address.",
+  "server.error.unsupportedApi": "This server uses an API version the app does not support."
+}

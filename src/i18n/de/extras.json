@@ -1,0 +1,21 @@
+{
+  "extras.group.trailer": "Trailer",
+  "extras.group.teaser": "Teaser",
+  "extras.group.featurette": "Featurettes",
+  "extras.group.clip": "Clips",
+  "extras.group.behindTheScenes": "Hinter den Kulissen",
+  "extras.group.bloopers": "Outtakes",
+  "extras.group.deletedScene": "Entfallene Szenen",
+  "extras.group.other": "Sonstige",
+  "extras.kind.trailer": "Trailer",
+  "extras.kind.teaser": "Teaser",
+  "extras.kind.featurette": "Featurette",
+  "extras.kind.clip": "Clip",
+  "extras.kind.behindTheScenes": "Hinter den Kulissen",
+  "extras.kind.bloopers": "Outtakes",
+  "extras.kind.deletedScene": "Entfallene Szene",
+  "extras.kind.other": "Extra",
+  "extras.youtube": "YouTube",
+  "extras.official": "Offiziell",
+  "extras.youtubeUnavailable": "YouTube ist auf diesem Fernseher nicht verfügbar."
+}

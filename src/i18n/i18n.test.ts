@@ -1,18 +1,44 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import de from './de.json';
-import en from './en.json';
-import { detectLanguage, translate, translateWith, type MessageKey } from './translate';
+import * as messages from './messages';
+import {
+  detectLanguage,
+  translate,
+  translateWith,
+  type Language,
+  type MessageKey,
+} from './translate';
+
+/** The message files of a language as they are on disk, by group (the file's name). */
+const filesOf = (lang: Language): [group: string, texts: Record<string, string>][] =>
+  readdirSync(`src/i18n/${lang}`)
+    .sort()
+    .map((file) => [
+      file.replace(/\.json$/, ''),
+      JSON.parse(readFileSync(`src/i18n/${lang}/${file}`, 'utf-8')) as Record<string, string>,
+    ]);
 
 describe('message files', () => {
-  it('have exactly the same keys', () => {
-    const deKeys = Object.keys(de);
-    const enKeys = Object.keys(en);
-    const missingInEn = deKeys.filter((k) => !enKeys.includes(k));
-    const missingInDe = enKeys.filter((k) => !deKeys.includes(k));
-    expect(
-      { missingInEn, missingInDe },
-      `Missing keys - en.json: [${missingInEn.join(', ')}], de.json: [${missingInDe.join(', ')}]`,
-    ).toEqual({ missingInEn: [], missingInDe: [] });
+  it.each(['de', 'en'] as const)('are all part of the %s catalogue', (lang) => {
+    const onDisk = Object.assign({}, ...filesOf(lang).map(([, texts]) => texts)) as object;
+    expect(messages[lang]).toEqual(onDisk);
+  });
+
+  it('are the same files with the same keys in both languages', () => {
+    const keysByFile = (lang: Language) =>
+      filesOf(lang).map(([group, texts]) => [group, Object.keys(texts).sort()]);
+    expect(keysByFile('de')).toEqual(keysByFile('en'));
+  });
+
+  // This also keeps a key from standing in two files: only one file has its group's name.
+  it.each(['de', 'en'] as const)('hold only keys of their own group (%s)', (lang) => {
+    const misplaced = filesOf(lang).flatMap(([group, texts]) =>
+      Object.keys(texts)
+        .filter((key) => !key.startsWith(`${group}.`))
+        .map((key) => `${group}.json: ${key}`),
+    );
+    expect(misplaced).toEqual([]);
   });
 });
 

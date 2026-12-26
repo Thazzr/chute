@@ -1,0 +1,11 @@
+{
+  "server.title": "Mit Server verbinden",
+  "server.hint": "Gib die Adresse deines Servers ein. Drück OK auf dem Eingabefeld, um die Tastatur zu öffnen.",
+  "server.label": "Serveradresse",
+  "server.connect": "Verbinden",
+  "server.checking": "Server wird geprüft …",
+  "server.error.invalid": "Das ist keine gültige Serveradresse. Prüf die Eingabe, zum Beispiel https://silo.example.test.",
+  "server.error.unreachable": "Der Server antwortet nicht. Prüf die Adresse und ob der Server erreichbar ist.",
+  "server.error.notSilo": "Unter dieser Adresse läuft kein Silo-Server.",
+  "server.error.unsupportedApi": "Dieser Server nutzt eine API-Version, die die App nicht unterstützt."
+}

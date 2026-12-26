@@ -3,8 +3,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, translate, type Language } from '../../i18n';
-import de from '../../i18n/de.json';
-import en from '../../i18n/en.json';
+import { de, en } from '../../i18n/messages';
 import { FakeEngine } from '../../test/fakeEngine';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import { ACCESS_TOKEN, playbackPlan } from '../../test/playbackFixtures';

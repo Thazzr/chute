@@ -3,8 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { I18nProvider } from './index';
 import { setProfileLanguage } from './appLanguage';
-import de from './de.json';
-import en from './en.json';
+import { de, en } from './messages';
 import { sectionTitle, useSectionTitle } from './sectionTitle';
 import { translate, type Language, type MessageKey, type Params } from './translate';
 

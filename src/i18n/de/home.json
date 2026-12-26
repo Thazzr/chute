@@ -1,0 +1,19 @@
+{
+  "home.loading": "Startseite wird geladen …",
+  "home.error": "Die Startseite konnte nicht geladen werden.",
+  "home.empty.title": "Noch nichts zum Anschauen",
+  "home.empty.text": "Füge Medien zu deinen Bibliotheken hinzu oder fang an zu schauen, dann erscheint es hier.",
+  "home.exploreAll": "Alle entdecken",
+  "home.exploreAllOf": "Alle entdecken: {title}",
+  "home.remove.removedFromContinueWatching": "Aus „Weiterschauen“ entfernt",
+  "home.remove.removedFromNextUp": "Aus „Nächste Folgen“ entfernt",
+  "home.remove.removedFromBoth": "Aus „Weiterschauen“ und „Nächste Folgen“ entfernt",
+  "home.remove.undo": "Rückgängig",
+  "home.remove.undoFailed": "Entfernen konnte nicht rückgängig gemacht werden",
+  "home.remove.failed": "Das Entfernen hat nicht geklappt. Versuch es noch einmal.",
+  "home.grid.loading": "Titel werden geladen …",
+  "home.grid.error": "Die Titel konnten nicht geladen werden.",
+  "home.grid.empty": "In dieser Reihe ist gerade nichts.",
+  "home.grid.gone": "Diese Reihe gibt es nicht mehr.",
+  "home.grid.back": "Zurück"
+}

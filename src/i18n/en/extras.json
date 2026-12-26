@@ -1,0 +1,21 @@
+{
+  "extras.group.trailer": "Trailers",
+  "extras.group.teaser": "Teasers",
+  "extras.group.featurette": "Featurettes",
+  "extras.group.clip": "Clips",
+  "extras.group.behindTheScenes": "Behind the Scenes",
+  "extras.group.bloopers": "Bloopers",
+  "extras.group.deletedScene": "Deleted Scenes",
+  "extras.group.other": "Other",
+  "extras.kind.trailer": "Trailer",
+  "extras.kind.teaser": "Teaser",
+  "extras.kind.featurette": "Featurette",
+  "extras.kind.clip": "Clip",
+  "extras.kind.behindTheScenes": "Behind the Scenes",
+  "extras.kind.bloopers": "Bloopers",
+  "extras.kind.deletedScene": "Deleted Scene",
+  "extras.kind.other": "Extra",
+  "extras.youtube": "YouTube",
+  "extras.official": "Official",
+  "extras.youtubeUnavailable": "YouTube isn't available on this TV."
+}

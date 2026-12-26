@@ -1,0 +1,11 @@
+{
+  "hero.episodeIdentity": "S{season} · E{episode}",
+  "hero.carousel": "Featured content",
+  "hero.play": "Play",
+  "hero.moreInfo": "More Info",
+  "hero.pauseSlideshow": "Pause slideshow",
+  "hero.playSlideshow": "Play slideshow",
+  "hero.failed": "This featured section could not be loaded right now.",
+  "hero.failedLibrary": "The featured section could not be loaded right now.",
+  "hero.retry": "Retry section"
+}

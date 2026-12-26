@@ -1,0 +1,11 @@
+{
+  "pin.title": "Enter PIN",
+  "pin.prompt": "Enter the PIN for {name}.",
+  "pin.entered": "{count} digits entered",
+  "pin.delete": "Delete",
+  "pin.confirm": "OK",
+  "pin.wrong": "Wrong PIN. Try again.",
+  "pin.locked": "Too many wrong PINs. Try again in {time}.",
+  "pin.lockedGeneric": "Too many wrong PINs. Try again later.",
+  "pin.error": "The PIN could not be checked."
+}

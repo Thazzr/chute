@@ -1,0 +1,14 @@
+{
+  "forYou.subtitle.personal": "Persönliche Tipps auf Basis deines Wiedergabeverlaufs und deiner Bewertungen.",
+  "forYou.subtitle.default": "Gut bewertete und kürzlich hinzugefügte Titel aus deiner Mediathek. Sieh dir Titel an und bewerte sie, um diese Seite zu personalisieren.",
+  "forYou.taste.title": "Dein Geschmacksprofil",
+  "forYou.taste.genres": "Top-Genres",
+  "forYou.taste.directors": "Lieblingsregie",
+  "forYou.empty.title": "Noch nichts anzuzeigen",
+  "forYou.empty.text": "Filme und Serien erscheinen hier, sobald deine Mediatheken Titel enthalten, die du ansehen kannst.",
+  "forYou.error": "Empfehlungen konnten nicht geladen werden.",
+  "forYou.refreshFailed": "Empfehlungen konnten nicht aktualisiert werden.",
+  "forYou.section.empty.title": "Hier ist noch nichts",
+  "forYou.section.empty.text": "Sieh dir mehr an und bewerte Titel, damit hier Tipps für diesen Bereich erscheinen.",
+  "forYou.section.error": "Dieser Bereich konnte nicht geladen werden."
+}
