@@ -3,6 +3,7 @@ import {
   CardSkeleton,
   Grid,
   protectsEpisodeStill,
+  useMeasures,
   useMediaUrl,
   useSpoilerSettings,
   type FocusIndexMemory,
@@ -20,14 +21,15 @@ const SKELETON_ROWS = 2;
 
 /** The loading stand-in of the episode grid: stills of the same size, in the same slots. */
 export function EpisodeGridSkeleton() {
-  const { columns, rowPitch, card, gap, inset } = EPISODE_GRID;
+  const { columns, card, gap, inset } = EPISODE_GRID;
+  const rowPitch = useMeasures().gridRowPitch(EPISODE_GRID);
   const step = card.width + gap;
   return (
     <div
       className="detail-episode-grid"
       data-testid="episode-skeleton"
       aria-hidden="true"
-      style={gridHeight(SKELETON_ROWS)}
+      style={gridHeight(SKELETON_ROWS, rowPitch)}
     >
       <div className="grid-viewport">
         <div className="grid-track" style={{ left: inset, height: SKELETON_ROWS * rowPitch }}>
@@ -47,8 +49,8 @@ export function EpisodeGridSkeleton() {
 }
 
 /** The grid is as tall as its rows, but never taller than what is left of the screen. */
-function gridHeight(rows: number): CSSProperties {
-  return { '--grid-rows-height': `${rows * EPISODE_GRID.rowPitch + 14}px` } as CSSProperties;
+function gridHeight(rows: number, rowPitch: number): CSSProperties {
+  return { '--grid-rows-height': `${rows * rowPitch + 14}px` } as CSSProperties;
 }
 
 /**
@@ -77,6 +79,7 @@ export function EpisodeGrid({
 }) {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
+  const rowPitch = useMeasures().gridRowPitch(EPISODE_GRID);
   // The picture ahead of the focus is fetched, unless it is a protected still.
   const artUrl = useCallback(
     (episode: Episode) => (protectsEpisodeStill(episode, spoilers) ? null : url(episode.still_url)),
@@ -102,7 +105,7 @@ export function EpisodeGrid({
     <div
       className="detail-episode-grid"
       data-testid="episode-grid"
-      style={gridHeight(Math.ceil(episodes.length / EPISODE_GRID.columns))}
+      style={gridHeight(Math.ceil(episodes.length / EPISODE_GRID.columns), rowPitch)}
     >
       <Grid
         gridId={gridId}

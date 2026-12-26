@@ -25,6 +25,7 @@ export type {
   ScreenInfo,
 } from './types';
 export { chromeMajorFromUserAgent } from './shared/deviceBasics';
+export { readProfileEntry, writeProfileEntry } from './shared/profileRecord';
 export { isValidYouTubeVideoId } from './shared/youtube';
 export { CANDIDATES, DOLBY_VISION_PROFILES } from './shared/mediaProbe';
 

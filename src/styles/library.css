@@ -68,12 +68,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  /* prettier-ignore */
+  --flex-gap: after :not(:last-child);
   height: 75px;
 }
 
-/* Where the row is too narrow for both, the switch keeps its width and the tools give way. */
+/* Where the row is too narrow for both, the switch keeps its width and the tools give way. They
+   stand at the right end, before the button of every view (Shuffle) when there is one. */
 .library-tools {
   min-width: 0;
+  margin-left: auto;
 }
 
 /* Skeletons and grids fill the body; the grid scrolls inside it with a transform. The viewport
@@ -112,15 +116,14 @@
   height: 75px;
   margin: 0;
   padding: 0 36px;
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-tab);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
-  border-radius: 38px;
 }
 
 /* The selected pill is marked like the selected season: a lighter fill, the accent underneath. */
 .lib-pill.selected {
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   background: var(--chrome-selected);
   border-color: rgba(255, 255, 255, 0.1);
   border-bottom-color: var(--accent, rgba(255, 255, 255, 0.1));
@@ -191,7 +194,7 @@
   display: block;
   height: 0;
   overflow: hidden;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   visibility: hidden;
   content: attr(data-label);
 }
@@ -216,7 +219,7 @@
   --hero-h: var(--library-head);
   --hero-shift: 0px;
   /* As on Home: the stage also moves up by this much while the focus is in the rows. */
-  --rows-lift: 56px;
+  --rows-lift: calc(104px * var(--text-scale) - 48px);
   position: absolute;
   inset: 0;
   transition: transform var(--transition);
@@ -277,27 +280,27 @@
 /* Quieter than the buttons: the size of the list the sort and filters give. */
 .browse-count {
   margin-right: 28px;
-  font-size: 22px;
-  font-weight: 500;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
   white-space: nowrap;
   color: var(--text-secondary);
 }
 
-.browse-tools .btn {
+/* Without a button after it, it ends at the row's right edge. */
+.library-tools:last-child > .browse-count {
+  margin-right: 0;
+}
+
+.library-head-row .lib-tool {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: 75px;
   margin: 0;
   padding: 0 28px;
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
-  border-radius: 38px;
-  transition: transform var(--transition);
-}
-
-.browse-tools .lib-tool {
-  flex: none;
 }
 
 /* The sort is the tool with the long names; a name that does not fit ends in an ellipsis. */
@@ -312,15 +315,31 @@
   text-overflow: ellipsis;
 }
 
-/* A 1280 px window has no room for the count beside the views and the buttons. */
+/* A 1280 px window has no room for the count and Shuffle's name beside the views and the buttons. */
 @media (max-width: 1600px) {
-  .browse-count {
+  .browse-count,
+  .library-shuffle-name {
     display: none;
   }
-}
 
-.browse-tools .btn:focus {
-  transform: scale(1.04);
+  .library-shuffle .lib-tool-icon {
+    margin: 0;
+  }
+
+  /* At the largest text a single letter of the sort's name would be left: its icon stands alone. */
+  .lib-tool-sort .lib-tool-name {
+    max-width: calc((1.2 - var(--text-scale)) * 10000px);
+  }
+
+  .lib-tool-sort .lib-tool-icon {
+    margin-right: max(0px, min(12px, calc((1.2 - var(--text-scale)) * 1000px)));
+  }
+
+  /* Larger text takes its room from the switch's own edges, so the sort keeps some of its name. */
+  .lib-pills.lib-switch .lib-pill {
+    padding-right: calc(98px - 64px * var(--text-scale));
+    padding-left: calc(98px - 64px * var(--text-scale));
+  }
 }
 
 .lib-tool-icon {
@@ -342,9 +361,9 @@
   margin-left: 12px;
   padding: 0 8px;
   box-sizing: border-box;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 34px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+  line-height: calc(34px * var(--text-scale));
   text-align: center;
   color: var(--text);
   background: rgba(0, 0, 0, 0.25);
@@ -372,6 +391,26 @@
   inset: 0;
 }
 
+/* The heading's two lines are GRID_HEAD_HEIGHT without the space under them (ui/media/layout.ts). */
+.collections-title {
+  margin: 0 0 calc(8px * var(--text-scale));
+  font-size: var(--fs-profile-title);
+  font-weight: var(--fw-bold);
+  line-height: calc(72px * var(--text-scale));
+}
+
+.collections-note {
+  margin: 0;
+  font-size: var(--fs-card-title);
+  line-height: calc(32px * var(--text-scale));
+  color: var(--text-secondary);
+}
+
+/* Where no grid carries the heading (no collections, an error) it stands at the same place. */
+.collections-head {
+  padding: 14px 80px 0;
+}
+
 /* The rail runs down the whole right edge of Browse; letters share its height. */
 .alpha-rail {
   position: absolute;
@@ -389,8 +428,9 @@
   min-height: 0;
   padding: 0;
   font: inherit;
-  font-size: 22px;
-  font-weight: 600;
+  /* Scaled in place, not by its token: the rail sets a scale of its own in a low window. */
+  font-size: calc(22px * var(--text-scale));
+  font-weight: var(--fw-semibold);
   line-height: 1;
   color: var(--text);
   cursor: pointer;
@@ -405,7 +445,7 @@
 }
 
 .alpha-letter.active {
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   background: var(--chrome-selected);
 }
 
@@ -419,6 +459,13 @@
 .alpha-letter.active:focus {
   color: var(--focus-content);
   background: var(--focus-fill);
+}
+
+/* In a 720 px window a letter has 17 px of the rail: larger text would lie over the next letter. */
+@media (max-height: 800px) {
+  .alpha-rail {
+    --text-scale: 1;
+  }
 }
 
 /* ---- Sort list and filter panel ---- */
@@ -439,7 +486,7 @@
   margin: 0;
   padding: 8px 16px 12px;
   font-size: var(--fs-small);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -456,9 +503,19 @@
 }
 
 /* ---- A collection's page ---- */
+.collection-page {
+  /* The top safe line, the title and two lines of description. */
+  --collection-head: calc(62px + 128px * var(--text-scale));
+}
+
+/* A `library-head-row` too: Shuffle stands at its right end as in a library's header. */
 .collection-head {
+  gap: 40px;
+  /* prettier-ignore */
+  --flex-gap: after :not(:last-child);
+  align-items: flex-start;
   box-sizing: border-box;
-  height: 190px;
+  height: var(--collection-head);
   padding: var(--safe-y) 80px 0;
 }
 
@@ -472,12 +529,12 @@
   margin: 8px 0 0;
   overflow: hidden;
   font-size: var(--fs-card-title);
-  line-height: 32px;
+  line-height: calc(32px * var(--text-scale));
   color: var(--text-secondary);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
 .collection-page .grid-viewport {
-  height: calc(100vh - 190px);
+  height: calc(100vh - var(--collection-head));
 }

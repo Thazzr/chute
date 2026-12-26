@@ -17,7 +17,8 @@ import {
 import { KEY, pressKey } from '../../test/keys';
 import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
-import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, gridCardKey, GRID_ROW_PITCH } from '../../ui/media';
+import { CARD_FOCUS_SCALE, GRID_CARD_SIZE, DEFAULT_GRID, gridCardKey } from '../../ui/media';
+import { gridRowPitch } from '../../ui/media/measures';
 import { stubPixelRatio } from '../../test/pixelRatio';
 import { DEFAULT_BROWSE } from './browse';
 import { LibraryScreen } from './LibraryScreen';
@@ -1067,7 +1068,9 @@ describe('Browse alphabet rail', () => {
     expect(calls.browse.some((query) => query.has('name_prefix'))).toBe(false);
     expect(calls.browse.some((query) => query.has('groups'))).toBe(false);
     // The list stays complete: the grid is as long as the whole list.
-    expect(screen.getByTestId('grid-track').style.height).toBe(`${100 * GRID_ROW_PITCH}px`);
+    expect(screen.getByTestId('grid-track').style.height).toBe(
+      `${100 * gridRowPitch(DEFAULT_GRID, 1)}px`,
+    );
     expect(memory.browseOf('movie', 'lib-1')).toEqual(DEFAULT_BROWSE);
     // Another jump works from the same place.
     await focus('alpha:A');
@@ -1195,9 +1198,11 @@ describe('Browse alphabet rail', () => {
     await posterShown('Title401');
     // The grid starts at the row of the card it had the focus on, with the whole list's length.
     expect(screen.getByTestId('grid-track').style.transform).toBe(
-      `translateY(${-66 * GRID_ROW_PITCH}px)`,
+      `translateY(${-66 * gridRowPitch(DEFAULT_GRID, 1)}px)`,
     );
-    expect(screen.getByTestId('grid-track').style.height).toBe(`${100 * GRID_ROW_PITCH}px`);
+    expect(screen.getByTestId('grid-track').style.height).toBe(
+      `${100 * gridRowPitch(DEFAULT_GRID, 1)}px`,
+    );
     expect(calls.browse.some((query) => query.has('name_prefix'))).toBe(false);
   });
 });

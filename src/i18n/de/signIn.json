@@ -1,0 +1,16 @@
+{
+  "signIn.title": "Anmelden",
+  "signIn.preparing": "Anmeldung wird vorbereitet …",
+  "signIn.unavailable": "Dieser Server bietet keine Anmeldung per Code an.",
+  "signIn.error": "Die Anmeldung per Code ist fehlgeschlagen.",
+  "signIn.denied": "Die Anmeldung wurde abgelehnt.",
+  "signIn.expired": "Der Code ist abgelaufen.",
+  "signIn.newCode": "Neuer Code",
+  "signIn.instructions": "Öffne diese Seite auf deinem Handy oder Computer, oder scanne den QR-Code:",
+  "signIn.enterCode": "Gib dort diesen Code ein:",
+  "signIn.opened": "Der Code wurde auf einem anderen Gerät geöffnet. Bestätige die Anmeldung dort.",
+  "signIn.waiting": "Warte auf die Bestätigung …",
+  "signIn.qrLabel": "QR-Code zur Anmeldung",
+  "signIn.changeServer": "Server ändern",
+  "signIn.withPassword": "Mit Passwort anmelden"
+}

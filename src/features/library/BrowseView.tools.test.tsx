@@ -102,7 +102,6 @@ describe('Browse tools in the header row', () => {
     await screen.findByTestId(view === 'recommended' ? 'recommended' : 'collections-empty');
     expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull();
-    expect(screen.queryByTestId('browse-count')).toBeNull();
   });
 
   it('keeps the filter badge and its active state', async () => {
@@ -512,7 +511,7 @@ describe('Browse tools leave with the view', () => {
       await focus(`lib-view:${next}`);
       await pressKey(KEY.enter);
       await waitFor(() => expect(screen.queryByTestId('browse')).toBeNull());
-      expect(screen.queryByTestId('browse-count')).toBeNull();
+      expect(screen.queryByText('3 movies')).toBeNull();
       expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull();
     },

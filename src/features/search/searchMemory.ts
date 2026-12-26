@@ -40,11 +40,4 @@ export class SearchMemory {
     this.current = segment;
     this.indices.clear();
   }
-
-  reset(): void {
-    this.text = '';
-    this.current = 'all';
-    this.key = undefined;
-    this.indices.clear();
-  }
 }

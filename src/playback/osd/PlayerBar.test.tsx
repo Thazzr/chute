@@ -1,6 +1,6 @@
 // The player's bottom bar on the real PlayerScreen: the Lucide glyphs, the order of the transport
-// row and of the menu buttons, the subtitles dot, the quality pill, and the episode buttons with
-// their spacers and what a press does. Real timers throughout (MSW and the spatial layer need them).
+// row and of the menu buttons, the choices beside their glyphs, and the episode buttons with their
+// spacers and what a press does. Real timers throughout (MSW and the spatial layer need them).
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -310,30 +310,24 @@ describe('the transport row and the menu buttons', () => {
     }
   });
 
-  it('shows the amber dot and the on glyph while a subtitle plays, neither without one', async () => {
-    await mount({ start: [playableDecision(plan(true))], watch: watchDetail(PLAYS_SUBTITLE) });
+  it('crosses the Subtitles glyph out while no subtitle plays', async () => {
+    await mount();
     key(KEY.up);
-    expect(screen.getByTestId('player-subtitles-dot')).toBeInTheDocument();
-    expect(glyph('subtitles')).toHaveClass('lucide-captions');
-    cleanup();
-    await mount({ start: [playableDecision(plan(false))] });
-    key(KEY.up);
-    expect(screen.queryByTestId('player-subtitles-dot')).not.toBeInTheDocument();
     expect(glyph('subtitles')).toHaveClass('lucide-captions-off');
   });
 
-  it('shows the gear with the quality in use as a pill, and only the gear without one', async () => {
-    await mount({ start: [playableDecision(plan(false))] });
+  it('says the choice in effect beside each glyph but Info, under the names of the menus', async () => {
+    serveSeries();
+    await mount({ lang: 'de', watch: episodeWatch(1, 2) });
     key(KEY.up);
-    expect(screen.getByTestId('player-quality-label')).toHaveTextContent('Auto');
-    expect(button('settings')).toHaveClass('player-btn-wide');
-    expect(button('info')).not.toHaveClass('player-btn-wide');
-  });
-
-  it('reads Automatisch in the pill in German', async () => {
-    await mount({ lang: 'de', start: [playableDecision(plan(false))] });
-    key(KEY.up);
-    expect(screen.getByTestId('player-quality-label')).toHaveTextContent('Automatisch');
+    const menus = [...document.querySelectorAll('.player-osd-menus button')];
+    expect(menus.map((el) => [el.getAttribute('aria-label'), el.textContent])).toEqual([
+      ['Ton', 'Englisch Stereo'],
+      ['Kapitel', 'Kapitel'],
+      ['Untertitel', 'Aus'],
+      ['Einstellungen', 'Auto'],
+      ['Info', ''],
+    ]);
   });
 
   it('marks the focused button with its kind of class and data-focused only', async () => {

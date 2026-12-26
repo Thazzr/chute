@@ -1,0 +1,23 @@
+{
+  "watchTonight.open": "Watch Tonight",
+  "watchTonight.question": "What are you in the mood for?",
+  "watchTonight.continue": "Continue something",
+  "watchTonight.discover": "Something new",
+  "watchTonight.loading": "Loading suggestions",
+  "watchTonight.source.continueWatching": "Continue watching",
+  "watchTonight.source.nextUp": "Next up",
+  "watchTonight.source.recommended": "Recommended for you",
+  "watchTonight.with": "With {names}",
+  "watchTonight.play": "Play",
+  "watchTonight.resume": "Resume",
+  "watchTonight.another": "Another",
+  "watchTonight.previous": "Back to the last one",
+  "watchTonight.moreInfo": "More info",
+  "watchTonight.genres": "Only these genres (optional)",
+  "watchTonight.end": "That's all for now",
+  "watchTonight.startOver": "Start over",
+  "watchTonight.back": "Back",
+  "watchTonight.empty": "Nothing to suggest right now",
+  "watchTonight.withoutGenres": "Without genres",
+  "watchTonight.missing": "This server does not offer Watch Tonight."
+}

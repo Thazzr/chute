@@ -7,6 +7,7 @@ import { getPlatform, type KeyValueStore } from '../platform';
 import { PasswordScreen } from '../features/auth/PasswordScreen';
 import { SignInScreen } from '../features/auth/SignInScreen';
 import { ProfileLanguage } from '../features/settings/ProfileLanguage';
+import { ProfileReadability } from '../features/settings/ProfileReadability';
 import { ProfileSettingsSync } from '../features/settings/profileSettings';
 import { AccentTheme, BrandBackdrop, BrandHeader } from '../features/branding/components';
 import { BoxSetMemory, type BoxSetTarget } from '../features/boxset/boxSetMemory';
@@ -26,11 +27,15 @@ import { ServerScreen } from '../features/server/ServerScreen';
 import { ServerListScreen } from '../features/servers/ServerListScreen';
 import { SectionGridScreen } from '../features/home/SectionGridScreen';
 import { CollectionScreen } from '../features/library/CollectionScreen';
-import type { CollectionTarget } from '../features/library/targets';
+import type { CollectionTarget, ExploreTarget } from '../features/library/targets';
 import { PlayerScreen } from '../playback/PlayerScreen';
 import type { StartIntent } from '../playback/resume';
+import type { ShufflePlay } from '../playback/shuffle';
+import { MoodScreen } from '../features/watchTonight/MoodScreen';
+import type { WatchTonightMode } from '../features/watchTonight/queries';
+import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
-import { CardPrefsProvider, FocusIndexMemory } from '../ui/media';
+import { CardPrefsProvider } from '../ui/media';
 import type { Launch } from './launch';
 import { KeepOkRepeats, Navigator, useNavigator, type NavApi } from './nav';
 import { NoticeProvider, QuietNotices } from './notice';
@@ -49,13 +54,10 @@ type FlowScreen =
   /** `autoSelect` is off after "Switch profile", so a single profile is still shown. */
   | { name: 'profiles'; autoSelect: boolean; resumeId?: string }
   | { name: 'shell' }
-  /** The full list of a Home row, or of a row of a library's Recommended view ("Explore all"). */
-  | {
-      name: 'sectionGrid';
-      sectionId: string;
-      title: string;
-      library?: { id: string; type?: string };
-    }
+  /** The full list of a row of Home, of a library's Recommended view or of For You ("Explore all"). */
+  | ({ name: 'sectionGrid' } & ExploreTarget)
+  /** Watch Tonight: the question, and with a mode one suggestion at a time. */
+  | { name: 'watchTonight'; mode?: WatchTonightMode }
   /** One collection of a library, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -67,8 +69,16 @@ type FlowScreen =
   /**
    * The intent says how it starts; without one the player asks when there is something to resume.
    * `automatic`: a countdown opened it, not the viewer (see the player's still-watching gate).
+   * `shuffle`: the shuffle the title was picked by, which says what plays after it.
    */
-  | { name: 'player'; contentId: string; title: string; intent?: StartIntent; automatic?: boolean }
+  | {
+      name: 'player';
+      contentId: string;
+      title: string;
+      intent?: StartIntent;
+      automatic?: boolean;
+      shuffle?: ShufflePlay;
+    }
   /** The device settings. */
   | { name: 'settings' };
 
@@ -127,26 +137,23 @@ function startScreen(
 }
 
 /**
+ * The query roots that outlive a profile: what the profile picker already shows while the rest is
+ * dropped. Their keys carry no profile, and the answer is the same whichever profile asks.
+ */
+const KEPT_ROOTS: readonly unknown[] = [
+  'branding', // The server's own face: its name, pictures and accent.
+  'profiles', // The account's profile list.
+];
+
+/**
  * Leaves the open profile: `show` puts another screen in the place of its screens, and everything
- * fetched for it is dropped; the next one starts clean. The screens go first: an element that has
+ * but `KEPT_ROOTS` is dropped; the next one starts clean. The screens go first: an element that has
  * just drawn hands its query to React Query again in an effect a moment later, which would bring a
  * query of the old profile back after it was dropped.
  */
 function leaveProfile(queryClient: QueryClient, show: () => void): void {
   flushSync(show);
-  for (const key of [
-    'libraries',
-    'catalog',
-    'home',
-    'library',
-    'detail',
-    'person',
-    'boxset',
-    'search',
-    'settings',
-  ]) {
-    queryClient.removeQueries({ queryKey: [key] });
-  }
+  queryClient.removeQueries({ predicate: ({ queryKey }) => !KEPT_ROOTS.includes(queryKey[0]) });
 }
 
 /** The server no longer accepts the open profile's PIN proof: back to the picker, as on the web. */
@@ -213,9 +220,7 @@ export function FlowApp({
   /** "Open {name} automatically?", asked once after the first pick on this server. */
   const [offer, setOffer] = useState<{ origin: string; name: string } | null>(null);
   const clearOffer = useCallback(() => setOffer(null), []);
-  const [shellMemory] = useState(() => new ShellMemory());
-  /** Where the focus was in each row grid; it survives the player being opened over the grid. */
-  const [gridMemory] = useState(() => new FocusIndexMemory());
+  const [shellMemory, setShellMemory] = useState(() => new ShellMemory());
   /** What each open detail page remembers (season, focused cards) while the player covers it. */
   const [detailMemory] = useState(() => new DetailMemory());
   /** What each open person page remembers (filter, focused card) while a title covers it. */
@@ -235,14 +240,10 @@ export function FlowApp({
   }, [origin, registry, prefs]);
 
   /** Opens the shell as the root of a fresh visit: Home selected, no focus remembered. */
-  const openShell = useCallback(
-    (nav: NavApi<FlowScreen>) => {
-      shellMemory.reset();
-      gridMemory.clear();
-      nav.reset({ name: 'shell' });
-    },
-    [shellMemory, gridMemory],
-  );
+  const openShell = useCallback((nav: NavApi<FlowScreen>) => {
+    setShellMemory(new ShellMemory());
+    nav.reset({ name: 'shell' });
+  }, []);
 
   /** Makes a server the active one and goes on at the step its session allows. */
   const enter = useCallback(
@@ -291,11 +292,13 @@ export function FlowApp({
         content
       );
 
-    // Every screen of an open profile also sets the app's language from the profile's settings.
+    // Every screen of an open profile also sets the app's language, text size, text weight and
+    // contrast from the profile's settings.
     const provideProfile = (content: ReactNode) =>
       provide(
         <>
           <ProfileLanguage />
+          <ProfileReadability />
           {content}
         </>,
       );
@@ -405,18 +408,18 @@ export function FlowApp({
                   }
                 : null
             }
-            onPlay={(item, intent) =>
-              nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
-            }
-            onOpenDetail={openDetail}
-            onExploreSection={(section) =>
+            onPlay={(item, intent, shuffle) =>
               nav.push({
-                name: 'sectionGrid',
-                sectionId: section.id,
-                title: section.title,
-                library: section.library,
+                name: 'player',
+                contentId: item.content_id,
+                title: item.title,
+                intent,
+                shuffle,
               })
             }
+            onOpenDetail={openDetail}
+            onExploreSection={(target) => nav.push({ name: 'sectionGrid', ...target })}
+            onWatchTonight={() => nav.push({ name: 'watchTonight' })}
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
@@ -435,10 +438,8 @@ export function FlowApp({
       case 'sectionGrid':
         return provideCards(
           <SectionGridScreen
-            sectionId={screen.sectionId}
-            title={screen.title}
-            library={screen.library}
-            memory={gridMemory}
+            target={screen}
+            memory={shellMemory.grids}
             onPlay={(item, intent) =>
               nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
             }
@@ -446,13 +447,43 @@ export function FlowApp({
             onBack={nav.pop}
           />,
         );
+      case 'watchTonight':
+        return provideCards(
+          screen.mode ? (
+            <SuggestionScreen
+              mode={screen.mode}
+              memory={shellMemory.watchTonight}
+              onPlay={(item, intent) =>
+                nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
+              }
+              onOpenDetail={openDetail}
+              onBack={nav.pop}
+              // The question goes too: back to the page it was opened from.
+              onMissing={() => {
+                nav.pop();
+                nav.pop();
+              }}
+            />
+          ) : (
+            <MoodScreen
+              memory={shellMemory.watchTonight}
+              onChoose={(mode) => nav.push({ name: 'watchTonight', mode })}
+            />
+          ),
+        );
       case 'collection':
         return provideCards(
           <CollectionScreen
             target={screen}
-            memory={gridMemory}
-            onPlay={(item, intent) =>
-              nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
+            memory={shellMemory.grids}
+            onPlay={(item, intent, shuffle) =>
+              nav.push({
+                name: 'player',
+                contentId: item.content_id,
+                title: item.title,
+                intent,
+                shuffle,
+              })
             }
             onOpenDetail={openDetail}
             onBack={nav.pop}
@@ -463,14 +494,7 @@ export function FlowApp({
           <DetailScreen
             target={screen}
             memory={detailMemory.of(screen)}
-            onPlay={(request) =>
-              nav.push({
-                name: 'player',
-                contentId: request.contentId,
-                title: request.title,
-                intent: request.intent,
-              })
-            }
+            onPlay={(request) => nav.push({ name: 'player', ...request })}
             onOpenDetail={openDetail}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
@@ -516,6 +540,7 @@ export function FlowApp({
               title={screen.title}
               intent={screen.intent}
               automatic={screen.automatic}
+              shuffle={screen.shuffle}
               onExit={nav.pop}
               // Back from the new episode goes where Back from this one would have gone.
               onEpisode={(episode) =>
@@ -523,8 +548,9 @@ export function FlowApp({
                   name: 'player',
                   contentId: episode.contentId,
                   title: episode.title,
-                  intent: { kind: 'resume' },
+                  intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
                   automatic: episode.automatic,
+                  shuffle: episode.shuffle,
                 })
               }
             />

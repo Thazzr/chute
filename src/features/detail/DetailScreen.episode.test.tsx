@@ -849,19 +849,17 @@ describe('DetailScreen: More Episodes on an episode page', () => {
     expect(await row()).toBeInTheDocument();
   });
 
-  it('marks the current episode with a ring, its title in the text colour and a "Now Viewing" badge, and no other', async () => {
+  it('marks the current episode with a ring and a "Now Viewing" badge, and no other', async () => {
     serveEpisode();
     setup({ itemId: 'e2' });
     await row();
     const current = document.querySelector(`[data-focus-key="${ROW_KEY('e2')}"]`)!;
-    expect(current).toHaveClass('card-episode-current');
     expect(current.querySelector('.episode-current-ring')).not.toBeNull();
     expect(within(current as HTMLElement).getByTestId('episode-now')).toHaveTextContent(
       'Now Viewing',
     );
     for (const id of ['e1', 'e3']) {
       const other = document.querySelector(`[data-focus-key="${ROW_KEY(id)}"]`)!;
-      expect(other).not.toHaveClass('card-episode-current');
       expect(other.querySelector('.episode-current-ring')).toBeNull();
       expect(other.querySelector('[data-testid="episode-now"]')).toBeNull();
     }

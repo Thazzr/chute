@@ -28,13 +28,4 @@ describe('SearchMemory', () => {
     memory.setQuery('a'.repeat(300));
     expect(memory.query).toHaveLength(200);
   });
-
-  it('is reset by a fresh visit', () => {
-    const memory = new SearchMemory();
-    memory.setQuery('sag');
-    memory.setSegment('series');
-    memory.rememberKey('x');
-    memory.reset();
-    expect([memory.query, memory.segment, memory.lastKey]).toEqual(['', 'all', undefined]);
-  });
 });

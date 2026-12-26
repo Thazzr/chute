@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from '../../i18n/en.json';
+import { en } from '../../i18n/messages';
 import { ShellMemory } from '../../app/shell/tabs';
 import {
   appliedOrder,
@@ -143,21 +143,16 @@ describe('appliedOrder', () => {
 describe('ListsMemory', () => {
   const byYear: ListOrder = { sort: 'year', descending: true };
 
-  it('starts on the favourites in their own order, and forgets everything on a new sign-in', () => {
+  it('starts on the favourites in their own order, and keeps the choices of each view', () => {
     const memory = new ListsMemory();
     const all = (list: PersonalList) => [memory.orderOf(list), memory.typeOf(list)];
     expect([memory.view, ...all('history')]).toEqual(['favorites', OWN_ORDER, 'all']);
     memory.show('history');
     memory.setOrder('history', byYear);
     memory.setType('history', 'movie');
-    memory.indices.set('list:history', 3);
     expect([memory.view, ...all('history')]).toEqual(['history', byYear, 'movie']);
     // Each view has its own.
     expect(all('watchlist')).toEqual([OWN_ORDER, 'all']);
-    memory.reset();
-    expect([memory.view, ...all('history')]).toEqual(['favorites', OWN_ORDER, 'all']);
-    expect(memory.visit).toEqual({});
-    expect(memory.indices.get('list:history')).toBeUndefined();
   });
 
   it('keeps the sort of a visit until another view takes the place of this one', () => {

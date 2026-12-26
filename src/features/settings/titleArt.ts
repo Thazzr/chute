@@ -1,18 +1,18 @@
-import { useRef, useState } from 'react';
 import {
   useProfileSettings,
   useRereadEffectiveSettings,
   useResetProfileSettingAt,
   useSetProfileSettingAt,
 } from './profileSettings';
+import { useWriteSequence } from './writeSequence';
 
 const KEY = 'ui.title_art';
 
 /** Where the effective value comes from: the profile (every device), this TV, or the server's default. */
 export type TitleArtSource = 'profile' | 'profile_device' | 'default';
 
-/** The row that was used last and whose write failed. */
-export type TitleArtStep = 'value' | 'allDevices' | 'reset';
+/** The rows, by what they write. */
+type TitleArtStep = 'value' | 'allDevices' | 'reset';
 
 /**
  * `ui.title_art` as the three rows of the Appearance section edit it. Unlike the other settings
@@ -28,30 +28,12 @@ export function useTitleArtSetting() {
   const setDevice = useSetProfileSettingAt('profile_device');
   const resetProfile = useResetProfileSettingAt('profile');
   const resetDevice = useResetProfileSettingAt('profile_device');
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<TitleArtStep | null>(null);
-  // Set at once, where `saving` only shows after the next render: two presses in a row are one run.
-  const running = useRef(false);
+  const { saving, failed, run } = useWriteSequence<TitleArtStep>();
 
   const value = values[KEY];
   const stored = sources[KEY];
   const source: TitleArtSource =
     stored === 'profile' || stored === 'profile_device' ? stored : 'default';
-
-  const run = async (step: TitleArtStep, sequence: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    setSaving(true);
-    try {
-      await sequence();
-      setFailed(null);
-    } catch {
-      setFailed(step);
-    } finally {
-      running.current = false;
-      setSaving(false);
-    }
-  };
 
   /** Resolves once the effective values have been read again, so the rows show what the server holds. */
   const reread = useRereadEffectiveSettings();
@@ -69,7 +51,7 @@ export function useTitleArtSetting() {
       }),
     /** Makes the value in effect the profile's (on) or this TV's own again (off). */
     setAllDevices: (all: boolean) => {
-      if (all === (source === 'profile')) return Promise.resolve();
+      if (all === (source === 'profile')) return Promise.resolve(true);
       return run('allDevices', async () => {
         if (all) {
           await setProfile(KEY, value);

@@ -1,7 +1,7 @@
 // The choices a movie or episode page holds before Play: which file, which audio track and which
 // subtitle. The pills show them, the chips and quality badges follow the file, and Play starts
 // with them.
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLanguage, useT } from '../../i18n';
 import type { StartChoices } from '../../playback/resume';
@@ -14,6 +14,7 @@ import {
   audioSummary,
   autoAudioIndex,
   autoSubtitle,
+  downloadedKey,
   startChoices,
   subtitleLists,
   subtitlePill,
@@ -37,7 +38,8 @@ const NO_TRACKS: NonNullable<FileVersion['audio_tracks']> = [];
  * A choice that is shown at once and saved in the background. When the save fails the shown
  * choice goes back to the last one the server kept, unless the viewer has chosen again since: it
  * never shows a choice the server did not keep. `forget` returns to the initial choice without
- * saving anything (another file's track list means something else).
+ * saving anything (another file's track list means something else). `watch` starts to watch: the
+ * function it returns says whether nothing was chosen or forgotten since, on a page still open.
  */
 function useKeptChoice<T>(initial: T) {
   const [shown, setShown] = useState<T>(initial);
@@ -64,7 +66,13 @@ function useKeptChoice<T>(initial: T) {
     kept.current = initial;
     setShown(initial);
   }, [initial]);
-  return { shown, choose, forget };
+  const watch = useCallback(() => {
+    const choice = latest.current;
+    const born = era.current;
+    return () => latest.current === choice && era.current === born;
+  }, []);
+  useEffect(() => () => void (era.current += 1), []);
+  return { shown, choose, forget, watch };
 }
 
 export interface AudioPill {
@@ -86,6 +94,12 @@ export interface SubtitlePills extends SubtitlePill {
   /** Reads the downloaded subtitles; the list calls it when it opens. */
   load: () => void;
   pick: (row: SubtitleRow) => void;
+  /**
+   * Called when a download begins. The function it returns reads the downloaded subtitles again and
+   * picks the new one, unless the list lacks it, or the viewer has chosen something else or left
+   * the page meanwhile.
+   */
+  startDownload: () => (storedId: string) => Promise<void>;
   off: () => void;
   reset: () => void;
 }
@@ -241,6 +255,13 @@ export function usePicks(detail: ItemDetail, kind: DetailKind): Picks {
             ),
         };
 
+  const pickSubtitle = (row: SubtitleRow) =>
+    subtitle.choose(
+      { mode: 'track', key: row.key },
+      save((key) => prefs.subtitle(key, row.item)),
+      landed,
+    );
+
   const pills: Pills = {
     version,
     picker: versionPicker(detail, version, t('detail.pill.standardEdition')),
@@ -255,12 +276,17 @@ export function usePicks(detail: ItemDetail, kind: DetailKind): Picks {
       lists,
       loading: stored.isLoading,
       load: loadDownloaded,
-      pick: (row) =>
-        subtitle.choose(
-          { mode: 'track', key: row.key },
-          save((key) => prefs.subtitle(key, row.item)),
-          landed,
-        ),
+      pick: pickSubtitle,
+      startDownload: () => {
+        const untouched = subtitle.watch();
+        return async (storedId) => {
+          const { data } = await stored.refetch();
+          const row = subtitleLists(version, data ?? [], lang, t).downloaded.find(
+            (one) => one.key === downloadedKey(storedId),
+          );
+          if (row && untouched()) pickSubtitle(row);
+        };
+      },
       off: () =>
         subtitle.choose(
           { mode: 'off' },

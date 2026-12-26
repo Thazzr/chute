@@ -405,43 +405,87 @@ describe('the undo pill and the notices', () => {
 });
 
 describe('the timers', () => {
-  it('leave nothing behind after dispose, and a media-data event then does nothing', async () => {
+  it('a stall that runs at dispose lowers nothing', async () => {
     const ctx = await ready();
-    const idle = vi.getTimerCount();
-    ctx.manager.waiting();
-    expect(vi.getTimerCount()).toBeGreaterThan(idle);
-    ctx.manager.dispose();
-    expect(vi.getTimerCount()).toBe(idle);
+    // HLS: 6 s without data are still a stall, not an outage.
+    ctx.engine.decoder = 'hlsjs';
     ctx.engine.emit('data');
-    ctx.engine.emit('seeked');
-    expect(vi.getTimerCount()).toBe(idle);
+    ctx.manager.waiting();
+    ctx.manager.dispose();
+    await ctx.wait(8000);
+    expect(ctx.calls).toHaveLength(0);
   });
 
-  it('a wait that begins after the session stopped arms nothing', async () => {
+  it('media data after dispose does not bring a silent wait back', async () => {
     const ctx = await ready();
-    const idle = vi.getTimerCount();
+    // The link has been silent since the first frame: an outage, which media data would end.
+    ctx.manager.waiting();
+    ctx.manager.dispose();
+    await ctx.hold(8000);
+    expect(ctx.calls).toHaveLength(0);
+  });
+
+  it('a wait that begins after the session stopped lowers nothing', async () => {
+    const ctx = await ready();
     ctx.state.stopped = true;
     ctx.manager.waiting();
-    expect(vi.getTimerCount()).toBe(idle);
+    await ctx.hold(8000);
+    expect(ctx.calls).toHaveLength(0);
   });
 
-  it('two waits and then a frame leave no timer', async () => {
+  it('a wait reported twice does not cut the next stall short', async () => {
     const ctx = await ready();
-    const idle = vi.getTimerCount();
+    // Two counted stalls whose trigger is held back by another replan.
+    ctx.state.replanning = true;
+    await ctx.stall(1500);
+    await ctx.wait(1000);
+    ctx.engine.emit('data');
     ctx.manager.waiting();
     ctx.manager.waiting();
+    await ctx.wait(1500);
     ctx.manager.playing();
-    expect(vi.getTimerCount()).toBe(idle);
+    ctx.state.replanning = false;
+    await ctx.wait(1000);
+    // The next stall acts at its own 6 s, not 6 s after the one before it began.
+    ctx.engine.emit('data');
+    ctx.manager.waiting();
+    await ctx.hold(5000);
+    expect(ctx.calls).toHaveLength(0);
+    await ctx.hold(1000);
+    expect(ctx.calls).toHaveLength(1);
   });
+
+  it.each([
+    ['at the end of the buffer, and then a frame', 0, 'playing'],
+    ['with 3 s buffered, and then a frame', 3, 'playing'],
+    ['at the end of the buffer, and then a pause', 0, 'paused'],
+  ] as const)(
+    'a wait reported twice %s: the buffer is not watched until the next wait',
+    async (_name, end, over) => {
+      const ctx = await ready();
+      ctx.engine.buffered = [{ start: 0, end }];
+      ctx.engine.emit('data');
+      ctx.manager.waiting();
+      ctx.manager.waiting();
+      ctx.manager[over]();
+      ctx.engine.currentTime = end;
+      ctx.engine.buffered = [{ start: 0, end: end + 0.5 }];
+      await ctx.wait(5000);
+      // Seen only now, the growth makes this wait a stall from its start, not an outage.
+      ctx.manager.waiting();
+      await ctx.wait(3000);
+      ctx.engine.emit('data');
+      await ctx.wait(3000);
+      expect(ctx.calls).toHaveLength(1);
+    },
+  );
 
   it.each(['paused', 'seeking', 'interrupted'] as const)(
-    'a %s stops them and counts nothing',
+    'a wait that ends %s lowers nothing',
     async (end) => {
       const ctx = await ready();
-      const idle = vi.getTimerCount();
       ctx.manager.waiting();
       ctx.manager[end]();
-      expect(vi.getTimerCount()).toBe(idle);
       await ctx.hold(8000);
       expect(ctx.calls).toHaveLength(0);
     },
@@ -554,6 +598,21 @@ describe('the buffered end as media data, round 5', () => {
       { start: 450, end: 500.2 },
     ];
     ctx.manager.seeking();
+    ctx.engine.emit('seeked');
+    await waitAfterSilence(ctx);
+  });
+
+  it('a jump during a seek that ended a wait is no data either', async () => {
+    const ctx = await baseline();
+    ctx.manager.waiting();
+    ctx.manager.seeking();
+    await ctx.wait(1000);
+    ctx.engine.currentTime = 500;
+    ctx.engine.buffered = [
+      { start: 0, end: 100 },
+      { start: 450, end: 500.2 },
+    ];
+    await ctx.wait(1500);
     ctx.engine.emit('seeked');
     await waitAfterSilence(ctx);
   });
@@ -734,37 +793,48 @@ describe('the recheck when a suppression ends, round 5', () => {
     expect(ctx.calls).toHaveLength(2);
   });
 
-  it('a blocked trigger that is not in a wait sets no recheck timer', async () => {
+  it('a blocked trigger is not acted on while it plays when the block ends', async () => {
     const ctx = await ready();
     ctx.behaviour.next = async () => ({ kind: 'applied' });
     await ctx.twoStalls();
     expect(ctx.view().notice?.kind).toBe('cantLower');
-    await ctx.wait(1000);
-    const idle = vi.getTimerCount();
-    await ctx.stall(1500);
-    expect(vi.getTimerCount()).toBe(idle);
+    // Two stalls in the last seconds of the 300 s in which the plan is left alone.
+    await ctx.wait(290_000);
+    await ctx.twoStalls();
+    await ctx.wait(20_000);
+    expect(ctx.calls).toHaveLength(1);
   });
 });
 
 describe('the rearm timer, round 5', () => {
-  it('dispose clears it', async () => {
+  it('dispose ends the watch: a stall that runs when the minute is over lowers nothing', async () => {
     const ctx = await ready();
-    const idle = vi.getTimerCount();
+    ctx.engine.decoder = 'hlsjs';
     ctx.behaviour.next = async () => ({ kind: 'transient' });
     await ctx.twoStalls();
-    expect(vi.getTimerCount()).toBeGreaterThan(idle);
+    expect(ctx.calls).toHaveLength(1);
+    await ctx.wait(55_000);
+    ctx.engine.emit('data');
+    ctx.manager.waiting();
     ctx.manager.dispose();
-    expect(vi.getTimerCount()).toBe(idle);
+    await ctx.wait(20_000);
+    expect(ctx.calls).toHaveLength(1);
   });
 
-  it('a lowering that rejects after the session stopped arms no rearm', async () => {
+  it('a lowering that rejects after the session stopped does not hold back the next session', async () => {
     const ctx = await ready();
-    const idle = vi.getTimerCount();
     ctx.behaviour.next = async () => {
       ctx.state.stopped = true;
       throw new Error('boom');
     };
     await ctx.twoStalls();
-    expect(vi.getTimerCount()).toBe(idle);
+    expect(ctx.calls).toHaveLength(1);
+    // The viewer continues after a paused timeout.
+    ctx.state.stopped = false;
+    ctx.manager.started();
+    ctx.manager.playing();
+    await ctx.wait(10_001);
+    await ctx.twoStalls();
+    expect(ctx.calls).toHaveLength(2);
   });
 });

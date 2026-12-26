@@ -98,6 +98,7 @@ function renderLists(
           nav.push({ name: 'detail', ...target });
         }}
         onExploreSection={() => undefined}
+        onWatchTonight={() => undefined}
         onOpenCollection={() => undefined}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}

@@ -6,8 +6,9 @@ import { spySpatialSearch } from '../../app/nav/testing';
 import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { renderWithSilo } from '../../test/renderFlow';
+import { applyTextScale } from '../textScale';
 import { PosterCard } from './Cards';
-import { rowHeight } from './layout';
+import { rowHeight } from './measures';
 import { cardFocusKey, EXPLORE_KEY, Row, rowFocusKey, type RowProps } from './Row';
 import { FocusIndexMemory } from './scroll';
 
@@ -407,9 +408,23 @@ describe('Row metrics', () => {
 
   it('is as tall as its cards need', () => {
     renderWithSilo(<TestRow data={items(3)} metrics={metrics} />);
-    expect(screen.getByTestId('row-r').style.height).toBe(`${rowHeight(metrics)}px`);
-    expect(rowHeight(metrics)).toBeGreaterThan(rowHeight('landscape'));
+    expect(screen.getByTestId('row-r').style.height).toBe(`${rowHeight(metrics, 1)}px`);
+    expect(rowHeight(metrics, 1)).toBeGreaterThan(rowHeight('landscape', 1));
   });
+});
+
+it('grows with the text size while it is drawn: the settings answer after the first screen is up', () => {
+  renderWithSilo(<TestRow />);
+  const heights = () =>
+    [screen.getByTestId('row-r'), document.querySelector<HTMLElement>('.row-strip')!].map((el) =>
+      parseFloat(el.style.height),
+    );
+  const [row, strip] = heights();
+  act(() => applyTextScale(1.25));
+  // The title line (48 px) is 12 px higher, the caption (57 px) 15 px.
+  expect(heights()).toEqual([row! + 12 + 15, strip! + 15]);
+  act(() => applyTextScale(null));
+  expect(heights()).toEqual([row, strip]);
 });
 
 describe('Row visibleCards', () => {

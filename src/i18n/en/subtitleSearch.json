@@ -1,0 +1,16 @@
+{
+  "subtitleSearch.entry": "Search subtitles…",
+  "subtitleSearch.title": "Search subtitles",
+  "subtitleSearch.language": "Language: {language}",
+  "subtitleSearch.languages": "Language",
+  "subtitleSearch.search": "Search",
+  "subtitleSearch.searching": "Searching…",
+  "subtitleSearch.none": "No subtitles found for this language.",
+  "subtitleSearch.failed": "The search failed.",
+  "subtitleSearch.hearingImpaired": "HI",
+  "subtitleSearch.downloads.one": "1 download",
+  "subtitleSearch.downloads": "{count} downloads",
+  "subtitleSearch.downloading": "Downloading…",
+  "subtitleSearch.downloadFailed": "Couldn't download the subtitle.",
+  "subtitleSearch.downloaded": "Subtitle downloaded"
+}

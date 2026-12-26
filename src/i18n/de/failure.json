@@ -1,0 +1,6 @@
+{
+  "failure.title": "Etwas ist schiefgelaufen",
+  "failure.message": "Dieser Bildschirm konnte nicht angezeigt werden.",
+  "failure.back": "Zurück",
+  "failure.restart": "Neu starten"
+}

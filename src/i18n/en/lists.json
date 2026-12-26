@@ -1,0 +1,21 @@
+{
+  "lists.view.favorites": "Favorites",
+  "lists.view.watchlist": "Watchlist",
+  "lists.view.history": "History",
+  "lists.empty": "No items found.",
+  "lists.count.one": "1 result",
+  "lists.count.many": "{count} results",
+  "lists.sort.listOrder": "List order",
+  "lists.sort.watchHistory": "Watch history",
+  "lists.sort.lastAirDate": "Latest episode air date",
+  "lists.sort.latestEpisodeAdded": "Latest episode added",
+  "lists.sort.imdb": "IMDb rating",
+  "lists.sort.tmdb": "TMDB rating",
+  "lists.sort.resolution": "Resolution",
+  "lists.sort.bitrate": "Bitrate",
+  "lists.sort.dateViewed": "Date viewed",
+  "lists.sort.saveFailed": "The sort order could not be saved",
+  "lists.type.all": "All Media",
+  "lists.type.video": "Movies & Series",
+  "lists.type.episode": "Episodes"
+}

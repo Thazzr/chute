@@ -1,0 +1,14 @@
+{
+  "forYou.subtitle.personal": "Personalized picks based on your viewing history and ratings.",
+  "forYou.subtitle.default": "Highly rated and recently added titles from your library. Watch and rate titles to personalize this page.",
+  "forYou.taste.title": "Your Taste Profile",
+  "forYou.taste.genres": "Top Genres",
+  "forYou.taste.directors": "Favorite Directors",
+  "forYou.empty.title": "Nothing to show yet",
+  "forYou.empty.text": "Movies and series appear here once your libraries have titles you can watch.",
+  "forYou.error": "Failed to load recommendations.",
+  "forYou.refreshFailed": "Couldn't refresh recommendations.",
+  "forYou.section.empty.title": "Nothing here yet",
+  "forYou.section.empty.text": "Watch and rate more content to surface picks for this section.",
+  "forYou.section.error": "Failed to load this section."
+}

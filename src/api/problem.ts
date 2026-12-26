@@ -26,6 +26,10 @@ export class SiloApiError extends Error {
   }
 }
 
+/** The answer of a server that is too old to know the route, or that lacks what was asked for. */
+export const lacksRoute = (error: unknown): boolean =>
+  error instanceof SiloApiError && error.status === 404;
+
 function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }

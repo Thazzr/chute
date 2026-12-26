@@ -185,6 +185,10 @@ export const PROFILE_SETTINGS = {
   // The server knows it from revision 28 and it applies per device.
   'ui.app_language': optionalLanguage(28),
   'ui.title_art': bool(16, true),
+  // How the app is drawn for this viewer (see `ProfileReadability`).
+  'ui.text_scale': oneOf(1, ['default', 'large', 'x-large'] as const, 'default'),
+  'ui.text_weight': oneOf(1, ['default', 'strong'] as const, 'default'),
+  'ui.high_contrast': bool(1, false),
   'ui.time_format': oneOf(1, ['auto', '12h', '24h'] as const, 'auto'),
   // How the app writes a calendar date; profile scope only (see `../../i18n/dates`).
   'ui.date_format': oneOf(1, DATE_FORMATS, 'auto'),
@@ -462,6 +466,9 @@ export function useProfileSetting<K extends ProfileSettingKey>(
  */
 const DEVICE_SETTING_KEYS = [
   'ui.app_language',
+  'ui.text_scale',
+  'ui.text_weight',
+  'ui.high_contrast',
   'ui.theme_music_enabled',
   'ui.theme_music_loop',
   'playback.intro_skip_mode',

@@ -32,12 +32,26 @@ import {
 import { useLibrarySettings } from './libraries';
 import { LanguageRow } from './LanguageRow';
 import { LAUNCH_KEY, LaunchRow } from './LaunchRow';
+import { getLessMotion, setLessMotion } from './lessMotion';
 import {
   LearnedLimitRow,
   LEARNED_LIMIT_KEY,
   useLearnedLimit,
   usePlaybackFeatures,
 } from './learnedLimit';
+import { useReadabilitySettings } from './readability';
+import {
+  CONTRAST_KEY,
+  ContrastRow,
+  READABILITY_ALL_KEY,
+  READABILITY_PROFILE_KEY,
+  ReadabilityAllDevicesRow,
+  ReadabilityProfileRow,
+  TEXT_SIZE_KEY,
+  TEXT_WEIGHT_KEY,
+  TextSizeRow,
+  TextWeightRow,
+} from './ReadabilityRows';
 import { SKIP_SECONDS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import {
   AppLanguageRow,
@@ -78,7 +92,7 @@ const TIME_TEXT: Record<TimeMode, MessageKey> = {
  * `SettingsShell`). A section is listed here with its rows as elements; a new row is one more
  * element. The profile's rows (quality, skipping, languages, subtitles, …) are stored on the server
  * for the profile, as Silo's web app does; the device rows are kept on this device only (see
- * `resumeRewind`, `timeDisplay`).
+ * `resumeRewind`, `timeDisplay`, `lessMotion`).
  */
 export function SettingsScreen({
   onBack,
@@ -119,6 +133,9 @@ export function SettingsScreen({
     badges: useServerKnowsSetting('ui.card_overlays_enabled'),
     dateFormat: useServerKnowsSetting('ui.date_format'),
     timeFormat: useServerKnowsSetting('ui.time_format'),
+    textSize: useServerKnowsSetting('ui.text_scale'),
+    textWeight: useServerKnowsSetting('ui.text_weight'),
+    contrast: useServerKnowsSetting('ui.high_contrast'),
     nextUpMode: useServerKnowsSetting('ui.next_up_mode'),
     newEpisodesFirst: useServerKnowsSetting('ui.next_up_new_releases_first'),
     hideWatched: useServerKnowsSetting('home.hide_watched_items'),
@@ -147,6 +164,7 @@ export function SettingsScreen({
   );
   const features = usePlaybackFeatures();
   const titleArt = useTitleArtSetting();
+  const readability = useReadabilitySettings();
   const nextUpMode = useServerDefaultSetting('ui.next_up_mode');
   const newEpisodesFirst = useServerDefaultSetting('ui.next_up_new_releases_first');
   // The libraries are read once their section is on show.
@@ -155,6 +173,7 @@ export function SettingsScreen({
   const [rewind, setRewind] = useState(getResumeRewind);
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
+  const [lessMotion, setLessMotionShown] = useState(getLessMotion);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
   const subtitlesRow = {
@@ -230,6 +249,23 @@ export function SettingsScreen({
         onPick={(count) => {
           setStillWatchingThreshold(count);
           setStillWatching(count);
+        }}
+      />
+    ),
+  };
+  const lessMotionRow = {
+    focusKey: 'settings-less-motion',
+    element: (
+      <PillRow
+        id="settings-less-motion"
+        title={t('settings.lessMotion.title')}
+        hint={t('settings.lessMotion.hint')}
+        scope="device"
+        choices={onOff}
+        selected={lessMotion}
+        onPick={(on) => {
+          setLessMotion(on);
+          setLessMotionShown(on);
         }}
       />
     ),
@@ -533,6 +569,28 @@ export function SettingsScreen({
         ),
       },
     ]),
+    ...group('settings.group.readability', [
+      known.textSize && {
+        focusKey: TEXT_SIZE_KEY,
+        element: <TextSizeRow readability={readability} />,
+      },
+      known.textWeight && {
+        focusKey: TEXT_WEIGHT_KEY,
+        element: <TextWeightRow readability={readability} />,
+      },
+      known.contrast && {
+        focusKey: CONTRAST_KEY,
+        element: <ContrastRow readability={readability} />,
+      },
+      readability.ownsValue && {
+        focusKey: READABILITY_ALL_KEY,
+        element: <ReadabilityAllDevicesRow readability={readability} />,
+      },
+      readability.ownsValue && {
+        focusKey: READABILITY_PROFILE_KEY,
+        element: <ReadabilityProfileRow readability={readability} />,
+      },
+    ]),
   ];
 
   const libraryRows: SettingsRowData[] = libraries.loadFailed
@@ -657,6 +715,7 @@ export function SettingsScreen({
         timeRow,
         rewindRow,
         stillWatchingRow,
+        lessMotionRow,
       ],
     },
   ];

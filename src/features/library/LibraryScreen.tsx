@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
+import { useStartShuffle, type ShufflePlay } from '../../playback/shuffle';
 import { Button } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
 import { RowSkeleton, type CatalogItem } from '../../ui/media';
@@ -11,6 +12,7 @@ import { LIBRARY_VIEWS, type LibraryMemory, type LibraryView } from './libraryMe
 import { PillRow } from './PillRow';
 import { librariesOfKind, useLibraries, type LibraryKind } from './queries';
 import { RecommendedView } from './RecommendedView';
+import { ShuffleButton } from './ShuffleButton';
 import type { CollectionTarget, ExploreTarget } from './targets';
 import { ViewsFrame } from './ViewsFrame';
 
@@ -31,7 +33,8 @@ const NO_LIBRARY_TEXT: Record<LibraryKind, MessageKey> = {
 export interface LibraryScreenProps {
   kind: LibraryKind;
   memory: LibraryMemory;
-  onPlay: (item: CatalogItem, intent?: StartIntent) => void;
+  /** Plays a title; `shuffle` is set when a shuffle of the library picked it. */
+  onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   onOpenDetail: (target: DetailTarget) => void;
   /** "Explore all" of a Recommended row: opens its full list. */
   onExploreSection: (section: ExploreTarget) => void;
@@ -45,7 +48,8 @@ export interface LibraryScreenProps {
  * a switch below it (with Browse's tools at its right end), and the selected view. A segment
  * shows its content only on OK or a click; focus and hover only move the highlight, so moving on
  * leaves the content as it was. The library, the sub-view and the
- * Browse choices are kept in `memory`.
+ * Browse choices are kept in `memory`. At the right end of the header stands Shuffle, in every
+ * view, when the server can shuffle a library.
  */
 export function LibraryScreen({
   kind,
@@ -82,6 +86,7 @@ export function LibraryScreen({
     [kind, memory],
   );
   const severalLibraries = candidates.length > 1;
+  const shuffleOf = useStartShuffle(onPlay);
 
   // --- Body --------------------------------------------------------------------------------------
   if (libraries.isPending) {
@@ -149,12 +154,14 @@ export function LibraryScreen({
             library={library}
             kind={kind}
             memory={memory}
+            toolsSlot={tools.toolsSlot}
             onOpenCollection={onOpenCollection}
           />
         );
     }
   };
 
+  const startShuffle = shuffleOf('library', library.id);
   return (
     <ViewsFrame
       testId="library-screen"
@@ -183,6 +190,7 @@ export function LibraryScreen({
             }
           : undefined
       }
+      action={startShuffle ? <ShuffleButton onStart={startShuffle} /> : undefined}
     >
       {content}
     </ViewsFrame>

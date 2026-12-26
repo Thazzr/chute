@@ -6,6 +6,7 @@ import { BASE_URL } from '../../test/apiFixtures';
 import { branding } from '../../test/flowFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
 import type * as Nav from '../nav';
+import { TAB_IDS } from './tabs';
 import { TopBar } from './TopBar';
 
 /** The focus keys of the bar's elements, once per render of each. */
@@ -37,6 +38,7 @@ it('draws no tab and no button again when the minute turns', async () => {
   });
   renderWithSilo(
     <TopBar
+      tabs={TAB_IDS}
       selected="home"
       initialTab="home"
       profileName="Alex"

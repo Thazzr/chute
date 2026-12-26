@@ -1,6 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FocusGroup, Focusable, moveFocusTo, type ArrowHandler } from '../../app/nav';
+import {
+  FocusGroup,
+  Focusable,
+  getCurrentFocusKey,
+  moveFocusTo,
+  setFocus,
+  type ArrowHandler,
+} from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import { appLanguageChoice, type AppLanguageChoice } from '../../i18n/appLanguage';
@@ -56,7 +63,7 @@ export function PillRow<V extends string | number | boolean>({
 }: {
   id: string;
   title: string;
-  hint: string;
+  hint?: string;
   /** What the row applies to; null for a row that says so in a line of its own. */
   scope: Scope | null;
   choices: readonly Choice<V>[];
@@ -86,7 +93,7 @@ export function PillRow<V extends string | number | boolean>({
       <p className="settings-name" id={`${id}-label`}>
         {title}
       </p>
-      <p className="settings-hint">{hint}</p>
+      {hint === undefined ? null : <p className="settings-hint">{hint}</p>}
       {notice === undefined ? null : (
         <p className="settings-hint" data-testid={noticeTestId ?? `${id}-notice`}>
           {notice}
@@ -119,6 +126,52 @@ export function PillRow<V extends string | number | boolean>({
           </Focusable>
         ))}
       </FocusGroup>
+      {failed ? <SaveFailed /> : null}
+    </>
+  );
+}
+
+/**
+ * A single button that acts on a setting's stored values, mounted only while there are any. When it
+ * leaves while it holds the focus (the action worked), the focus goes to the setting's own row,
+ * through the queued `setFocus`: the navigation service removes the row's element in a queue of its
+ * own, and `moveFocusTo` would run before that.
+ */
+export function ActionRow({
+  focusKey,
+  settingKey,
+  label,
+  saving,
+  failed,
+  onPress,
+}: {
+  focusKey: string;
+  /** The focus key of the setting's row, where the focus goes when this row leaves while focused. */
+  settingKey: string;
+  label: string;
+  saving: boolean;
+  failed: boolean;
+  onPress: () => void;
+}) {
+  useEffect(
+    () => () => {
+      if (getCurrentFocusKey() === focusKey) void setFocus(settingKey);
+    },
+    [focusKey, settingKey],
+  );
+  return (
+    <>
+      <div className="settings-choices">
+        <Button
+          focusKey={focusKey}
+          className="choice settings-pill"
+          data-testid={focusKey}
+          aria-disabled={saving}
+          onClick={onPress}
+        >
+          {label}
+        </Button>
+      </div>
       {failed ? <SaveFailed /> : null}
     </>
   );

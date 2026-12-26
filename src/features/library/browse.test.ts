@@ -153,21 +153,6 @@ describe('LibraryMemory', () => {
     expect(memory.browseOf('series', 'lib-1').sort).toBe('title');
   });
 
-  it('forgets everything on reset', () => {
-    const memory = new LibraryMemory();
-    memory.selectLibrary('movie', 'lib-b');
-    memory.selectView('series', 'browse');
-    memory.setBrowse('movie', 'lib-1', { ...DEFAULT_BROWSE, sort: 'year' });
-    memory.indices.set('grid', 4);
-    memory.setJumped('grid', true);
-    memory.reset();
-    expect(memory.libraryOf('movie')).toBeUndefined();
-    expect(memory.viewOf('series')).toBe('recommended');
-    expect(memory.browseOf('movie', 'lib-1')).toEqual(DEFAULT_BROWSE);
-    expect(memory.indices.get('grid')).toBeUndefined();
-    expect(memory.isJumped('grid')).toBe(false);
-  });
-
   it('remembers which Browse grids jumped to a letter', () => {
     const memory = new LibraryMemory();
     expect(memory.isJumped('grid')).toBe(false);

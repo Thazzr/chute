@@ -56,19 +56,16 @@ describe('directTransport', () => {
     it('rejects a request nobody answers after 30 s with a network-failure TypeError', async () => {
       vi.useFakeTimers();
       vi.stubGlobal('fetch', hangingFetch());
-      const result = directTransport(new Request(URL_)).then(
-        () => 'resolved',
-        (error: unknown) => error,
-      );
+      let error: unknown;
+      directTransport(new Request(URL_)).catch((reason: unknown) => (error = reason));
       await vi.advanceTimersByTimeAsync(29_999);
-      expect(vi.getTimerCount()).toBe(1);
+      expect(error).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
-      const error = await result;
       expect(error).toBeInstanceOf(TypeError);
       expect((error as Error).message).toMatch(/no answer within 30 s/);
     });
 
-    it('still aborts when the caller aborts, and leaves no timer behind', async () => {
+    it('still aborts when the caller aborts', async () => {
       vi.useFakeTimers();
       vi.stubGlobal('fetch', hangingFetch());
       const caller = new AbortController();
@@ -80,17 +77,19 @@ describe('directTransport', () => {
       const error = await result;
       expect((error as Error).name).toBe('AbortError');
       expect(error).not.toBeInstanceOf(TypeError);
-      expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('clears its timer when the request answers in time', async () => {
+    it('does not cut off an answer whose body is still being read when the 30 s pass', async () => {
       vi.useFakeTimers();
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => new Response('ok')),
-      );
+      let signal!: AbortSignal;
+      vi.stubGlobal('fetch', async (_input: Request, init: RequestInit) => {
+        signal = init.signal!;
+        return new Response('ok');
+      });
       await directTransport(new Request(URL_));
-      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(30_000);
+      // The browser ends the body's stream when the signal it was given fires.
+      expect(signal.aborted).toBe(false);
     });
 
     it('does not call the refresh endpoint or sign out when a request times out', async () => {
@@ -140,7 +139,6 @@ describe('directTransport', () => {
       );
       await vi.advanceTimersByTimeAsync(30_000);
       expect(await result).toBeInstanceOf(TypeError);
-      expect(vi.getTimerCount()).toBe(0);
     });
   });
 });

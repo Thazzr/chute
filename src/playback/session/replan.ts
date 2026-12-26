@@ -107,6 +107,8 @@ export class Replanner {
   private seek: number | null = null;
   /** A Restore that met a running replan. */
   private restore = false;
+  /** Who waits in `whenFree`. */
+  private waiting: (() => void)[] = [];
 
   constructor(private readonly deps: ReplanDeps) {}
 
@@ -164,11 +166,27 @@ export class Replanner {
    * a seek that starts a replan makes the Restore wait for that one too.
    */
   settlePending(): void {
-    if (!this.due) return;
-    const { seek, restore } = this;
-    this.dropPending();
-    if (seek !== null) void this.seekTo(seek);
-    if (restore) void this.qualityChange('auto', { restore: true });
+    if (this.due) {
+      const { seek, restore } = this;
+      this.dropPending();
+      if (seek !== null) void this.seekTo(seek);
+      if (restore) void this.qualityChange('auto', { restore: true });
+    }
+    // What was pending goes first: a replan it has started keeps the others waiting.
+    if (this.free) this.waiting.splice(0).forEach((resolve) => resolve());
+  }
+
+  /** The session goes on, and nothing else decides about its load: a replan goes out at once. */
+  private get free(): boolean {
+    return !this.deps.isStopped() && !this.undecided && this.deps.plan() !== null;
+  }
+
+  /**
+   * Resolves when a replan can go out: at once, or after the one that runs and what is pending
+   * behind it. Never for a session that ends before that.
+   */
+  whenFree(): Promise<void> {
+    return this.free ? Promise.resolve() : new Promise((resolve) => this.waiting.push(resolve));
   }
 
   /** The position of the next request when a seek is pending, else null. */

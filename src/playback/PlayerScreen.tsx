@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { suspendWheel, useBackHandler } from '../app/nav';
 import { Button, Screen } from '../app/ui';
-import { protectsEpisodeStill } from '../ui/media';
+import { useNotify } from '../app/notice';
 import { useSilo } from '../app/SiloContext';
 import { useLanguage, useT, type MessageKey } from '../i18n';
 import { SubtitleAppearanceDialog } from '../features/settings/SubtitleAppearanceDialog';
+import { useSubtitleProviders } from '../features/subtitleSearch/queries';
+import { SubtitleSearchDialog } from '../features/subtitleSearch/SubtitleSearchDialog';
 import {
   useProfileSetting,
   useProfileSettings,
@@ -27,10 +29,14 @@ import { SettingsMenu } from './menus/SettingsMenu';
 import { useSubtitleDelay } from './menus/subtitleDelay';
 import { SubtitlesMenu } from './menus/SubtitlesMenu';
 import {
+  audioChannelsBadge,
   audioRows,
+  currentAudioIndex,
   subtitleRows,
+  trackChoice,
   tracksForAudioPick,
   tracksForSubtitlePick,
+  type InventoryItem,
   type TrackText,
 } from './menus/trackMenus';
 import { isPopover, MENU_ORDER, usePanelState, type PanelState } from './menus/usePanelState';
@@ -40,12 +46,14 @@ import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './o
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
 import { useTrickplay } from './osd/useTrickplay';
+import { useShuffleSource, type ShufflePlay } from './shuffle';
 import { provenanceLine } from './skip/provenance';
 import { SkipPillButton } from './skip/SkipPill';
 import { useSkipPill } from './skip/useSkipPill';
 import { PlayerSubtitles } from './subtitles/SubtitleOverlay';
 import { EndBackdrop } from './upnext/EndBackdrop';
 import { EndScreen } from './upnext/EndScreen';
+import { useEpisodeSource, type NextTitle } from './upnext/nextSource';
 import { recordAutoAdvance, resetStillWatchingStreak } from './upnext/stillWatching';
 import type { StartIntent } from './resume';
 import { isHlsStream } from './engine/PlayerEngine';
@@ -58,6 +66,8 @@ import type { Heading, MediaFacts, PreviewFacts, Plan, SessionFailure } from './
 
 /** How long the hint about a quality that did not play stays on screen. */
 export const QUALITY_NOTICE_MS = 4_000;
+/** How long the notice about a downloaded subtitle that does not play stays on screen. */
+const SUBTITLE_NOTICE_MS = 4_000;
 /** How long the buffering notices ("Quality lowered", "can't go lower") stay on screen. */
 export const BUFFERING_NOTICE_MS = 5_000;
 
@@ -83,11 +93,19 @@ export interface PlayerScreenProps {
   onExit: () => void;
   /** The stream played to its end and the session is stopped. Defaults to leaving the player. */
   onEnded?: () => void;
+  /** The shuffle this title belongs to: it says what comes next, in place of the series. */
+  shuffle?: ShufflePlay;
   /**
-   * Opens another episode (previous or next) in this player's place. `automatic` is set when
-   * nobody asked for it: the countdown of the end screen ran out.
+   * Opens another title (the previous or next episode, a shuffle's next one) in this player's
+   * place. `automatic` is set when nobody asked for it: the countdown of the end screen ran out.
+   * `shuffle` is set when the title goes on with it.
    */
-  onEpisode: (episode: { contentId: string; title: string; automatic?: true }) => void;
+  onEpisode: (episode: {
+    contentId: string;
+    title: string;
+    automatic?: true;
+    shuffle?: ShufflePlay;
+  }) => void;
   /**
    * This player was opened by an automatic start. Any other start is the viewer's and clears the
    * count of automatic advances in a row (the still-watching gate).
@@ -100,6 +118,7 @@ export function PlayerScreen({
   contentId,
   title,
   intent,
+  shuffle,
   onExit,
   onEnded,
   onEpisode,
@@ -122,8 +141,9 @@ export function PlayerScreen({
   const preferredQuality = profileSettings.values['playback.preferred_quality'];
   const bandwidthCapKbps = profileSettings.values['playback.max_bitrate_kbps'];
   const bufferingMode = profileSettings.values['playback.buffering_quality_mode'];
-  // "Show Next Up": when the end screen of an episode comes. Off: none, and the episode's end
-  // closes the player. On: `nextUpSeconds` before the end (0: only at the end of the stream).
+  // "Show Next Up": when the end screen comes. Off: none, and an episode's end closes the player,
+  // while a shuffle still asks at the end of the stream. On: `nextUpSeconds` before the end (0:
+  // only at the end of the stream).
   const nextUpEnabled = profileSettings.values['playback.next_up_enabled'];
   const nextUpSeconds = profileSettings.values['playback.next_up_prompt_seconds'];
   // A server whose settings do not know the key runs `always` and gets no buffering fields.
@@ -152,19 +172,20 @@ export function PlayerScreen({
       showForced,
     ],
   );
-  // An episode that played to its end is the end screen's (or, with Show Next Up off, closes the
-  // player); anything else leaves, as it did.
+  // A title with something to follow it (an episode, or any title of a shuffle) that played to its
+  // end is the end screen's, or, with Show Next Up off, closes the player; anything else leaves.
   const [ended, setEnded] = useState(false);
-  const isEpisode = useRef(false);
+  const hasSource = useRef(false);
   const handleEnded = useCallback(() => {
-    if (isEpisode.current) setEnded(true);
+    if (hasSource.current) setEnded(true);
     else (onEnded ?? onExit)();
   }, [onEnded, onExit]);
   const playback = usePlaybackSession(contentId, intent, handleEnded, profile);
   const { state, stop } = playback;
   const ready = state.kind === 'ready' ? state : null;
+  const followed = shuffle !== undefined || ready?.media.isEpisode === true;
   useEffect(() => {
-    isEpisode.current = ready?.media.isEpisode === true;
+    hasSource.current = followed;
   });
   // The end screen: from the moment Show Next Up names, or when the stream ended before that was
   // noticed (which is also the only moment of "At the end").
@@ -173,26 +194,32 @@ export function PlayerScreen({
   // The early moment brings the end screen up once at most: the trigger is used up when the viewer
   // went back from the mini player to the picture. The end of the stream still brings it up.
   const [triggerUsed, setTriggerUsed] = useState(false);
-  const postRoll = (ended && nextUpEnabled) || (postRollEntered && !triggerUsed);
+  const asksAtEnd = nextUpEnabled || shuffle !== undefined;
+  const postRoll = (ended && asksAtEnd) || (postRollEntered && !triggerUsed);
   // The player has its own keys; the wheel would only press Up and Down there. An open menu is a
   // list like any other, and so is the end screen, so the wheel moves their focus while they show.
   const wheelFree = popoverOpen || postRoll;
   useEffect(() => (wheelFree ? undefined : suspendWheel()), [wheelFree]);
   const returnToPicture = useCallback(() => setTriggerUsed(true), []);
-  // The next and previous episode, read here so a reloaded stream and the end screen share them.
+  // The next and previous episode, read here so a reloaded stream and the end screen share them. A
+  // shuffle takes the place of the series' order.
   const neighbours = useEpisodeNeighbours(
-    ready?.media.isEpisode ? ready.media.seriesId : undefined,
+    ready?.media.isEpisode && !shuffle ? ready.media.seriesId : undefined,
     ready?.heading?.seasonNumber ?? 0,
     ready?.heading?.episodeNumber ?? 0,
   );
-  // The session ends as Back ends it; the host swaps this entry for the episode, which starts by
-  // the resume rule with no tracks carried over.
+  // The session ends as Back ends it; the host swaps this entry for the title, which starts by the
+  // resume rule (from the beginning in a shuffle) with no tracks carried over.
   const startEpisode = useCallback(
-    (target: { contentId: string; title: string }, byItself: boolean) => {
+    (target: { contentId: string; title: string }, byItself: boolean, inShuffle?: ShufflePlay) => {
       void stop();
       if (byItself) recordAutoAdvance();
-      const episode = { contentId: target.contentId, title: target.title };
-      onEpisode(byItself ? { ...episode, automatic: true } : episode);
+      onEpisode({
+        contentId: target.contentId,
+        title: target.title,
+        automatic: byItself ? true : undefined,
+        shuffle: inShuffle,
+      });
     },
     [stop, onEpisode],
   );
@@ -200,6 +227,16 @@ export function PlayerScreen({
     void stop();
     onExit();
   }, [stop, onExit]);
+  const episodeSource = useEpisodeSource(neighbours, ready?.heading?.seriesTitle);
+  const { playNext: playNextOfShuffle, ...shuffleSource } = useShuffleSource(
+    shuffle,
+    contentId,
+    postRoll,
+    (item, byItself) =>
+      startEpisode({ contentId: item.content_id, title: item.title }, byItself, shuffle),
+    leave,
+  );
+  const source = shuffle ? shuffleSource : episodeSource;
   // The subtitle delay and the track saves live here, above the playing view: a track change may
   // reload the stream and mount a new view while a write is still due.
   const subtitleDelay = useSubtitleDelay();
@@ -232,13 +269,24 @@ export function PlayerScreen({
     return () => clearTimeout(handle);
   }, [noticeId]);
   const shownNotice = bufferingNotice && bufferingNotice.id !== goneNotice ? bufferingNotice : null;
+  // Asked here and not in the playing view, which every load mounts anew.
+  const searchOffered = useSubtitleProviders();
+  const notify = useNotify();
+  // A downloaded subtitle does not play (the new plan lacks it, or the viewer picked another one),
+  // or its download failed after the dialog was closed.
+  const [subtitleNotice, setSubtitleNotice] = useState<MessageKey | null>(null);
+  useEffect(() => {
+    if (!subtitleNotice) return undefined;
+    const handle = setTimeout(() => setSubtitleNotice(null), SUBTITLE_NOTICE_MS);
+    return () => clearTimeout(handle);
+  }, [subtitleNotice]);
   // A message from the server; like the notices above it outlives the playing view.
   const serverNoticeShown = useServerNoticeShown(playback.serverNotice);
   // A server end that carries nothing to read (no administrator, no message) leaves as Back does.
   const silentEnd = state.kind === 'endedByServer' && !state.admin && state.message === null;
   useOnceWhen(silentEnd, leave);
   // An episode that ends with Show Next Up off starts nothing and leaves as the end screen's Close does.
-  useOnceWhen(ended && !nextUpEnabled, leave);
+  useOnceWhen(ended && !asksAtEnd, leave);
 
   if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
 
@@ -317,6 +365,12 @@ export function PlayerScreen({
         panel={panel}
         subtitleDelay={subtitleDelay}
         trackPrefs={trackPrefs}
+        searchOffered={searchOffered}
+        onSubtitleNotice={(key) => {
+          setSubtitleNotice(key);
+          // The app's notice is quiet over the player; it shows when the viewer has left it.
+          notify(t(key));
+        }}
         started={started}
         onStarted={markStarted}
         contentId={contentId}
@@ -324,9 +378,10 @@ export function PlayerScreen({
         token={token}
         playback={playback}
         neighbours={neighbours}
+        next={source.next}
         postRoll={postRoll}
         ended={ended}
-        nextUpSeconds={nextUpEnabled ? nextUpSeconds : 0}
+        nextUpSeconds={followed && nextUpEnabled ? nextUpSeconds : 0}
         onPostRoll={enterPostRoll}
         leave={leave}
         startEpisode={startEpisode}
@@ -334,6 +389,11 @@ export function PlayerScreen({
       {notice && !postRoll ? (
         <p className="player-notice" role="status" data-testid="player-quality-notice">
           {t('player.menu.quality.unavailable')}
+        </p>
+      ) : null}
+      {subtitleNotice && !postRoll ? (
+        <p className="player-notice subtitle-notice" role="status">
+          {t(subtitleNotice)}
         </p>
       ) : null}
       {shownNotice && !postRoll ? (
@@ -348,12 +408,12 @@ export function PlayerScreen({
       {postRoll ? (
         <EndScreen
           seriesId={state.media.seriesId}
-          seriesTitle={state.heading?.seriesTitle}
-          neighbours={neighbours}
+          source={source}
           ended={ended}
-          // Narrowing only: the screen offers Play now only with a next episode.
           onPlayNext={(byItself) => {
-            if (neighbours.next) startEpisode(neighbours.next, byItself);
+            if (shuffle) playNextOfShuffle(byItself);
+            // Narrowing only: the screen offers Play now only with a next episode.
+            else if (neighbours.next) startEpisode(neighbours.next, byItself);
           }}
           onPlayItem={(item) =>
             startEpisode({ contentId: item.content_id, title: item.title }, false)
@@ -408,6 +468,8 @@ function PlayingView({
   panel,
   subtitleDelay,
   trackPrefs,
+  searchOffered,
+  onSubtitleNotice,
   started,
   onStarted,
   contentId,
@@ -415,6 +477,7 @@ function PlayingView({
   token,
   playback,
   neighbours,
+  next,
   postRoll,
   ended,
   nextUpSeconds,
@@ -433,6 +496,10 @@ function PlayingView({
   panel: PanelState;
   subtitleDelay: ReturnType<typeof useSubtitleDelay>;
   trackPrefs: TrackPrefWriter;
+  /** The server can search its subtitle providers. */
+  searchOffered: boolean;
+  /** Says what became of a download that does not play. */
+  onSubtitleNotice(key: MessageKey): void;
   started: boolean;
   onStarted(): void;
   contentId: string;
@@ -440,13 +507,15 @@ function PlayingView({
   token: string | undefined;
   playback: PlaybackSession;
   neighbours: EpisodeNeighbours;
+  /** What the end screen offers: its picture is the background. */
+  next: NextTitle | null;
   /** The end screen is up: it has the keys, and the corner pills give way. */
   postRoll: boolean;
   /** The stream has played to its end: the mini player of the end screen fades out. */
   ended: boolean;
   /** The end screen comes this many seconds before the end; 0: never before the end of the stream. */
   nextUpSeconds: number;
-  /** The playhead is inside the last `nextUpSeconds` of an episode. */
+  /** The playhead is inside the last `nextUpSeconds`. */
   onPostRoll(): void;
   leave(): void;
   /** Stops this session and opens an episode in its place; `byItself` for an automatic start. */
@@ -488,12 +557,15 @@ function PlayingView({
   // The appearance dialog over the player; the Subtitles menu under it stays open, so the overlay
   // stays up and the video keeps playing.
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  // The subtitle search, over the player in the same way.
+  const [searchOpen, setSearchOpen] = useState(false);
   const knowsAppearance = useServerKnowsSetting('playback.subtitle_appearance');
   const total = plan.source.duration_seconds;
   const popoverOpen = isPopover(panel.open);
 
   // The menu buttons the playing file has something for, in the order of the row. Audio needs a
-  // choice between tracks; Subtitles has the delay besides the tracks, so any subtitle is enough.
+  // choice between tracks; Subtitles has the delay besides the tracks, so any subtitle is enough,
+  // and the search finds one where there is none.
   const qualities = useMemo(
     () => qualityMenu(plan, quality, activeQualityFeature),
     [plan, quality, activeQualityFeature],
@@ -502,7 +574,7 @@ function PlayingView({
   const hasChapters = previews.chapters.length > 0;
   const hasAudio = media.audioTracks.length > 1;
   // A plan that leaves `subtitle` out (the schema requires it; a partial server may not) has none.
-  const hasSubtitles = (plan.subtitle?.inventory?.length ?? 0) > 0;
+  const hasSubtitles = searchOffered || (plan.subtitle?.inventory?.length ?? 0) > 0;
   const menus = useMemo(
     () =>
       MENU_ORDER.filter(
@@ -593,23 +665,18 @@ function PlayingView({
     answer: playback.bufferingAnswer,
     shown: playback.bufferingShown,
   });
-  // The moment Show Next Up names brings up the end screen of an episode; 0 seconds is the end
-  // of the stream alone.
+  // The moment Show Next Up names brings up the end screen; 0 seconds is the end of the stream
+  // alone, or a title with nothing to follow it.
   const remaining = duration - position;
   const lastStretch =
-    media.isEpisode &&
-    nextUpSeconds > 0 &&
-    started &&
-    position > 0 &&
-    remaining >= 0 &&
-    remaining <= nextUpSeconds;
+    nextUpSeconds > 0 && started && position > 0 && remaining >= 0 && remaining <= nextUpSeconds;
   useEffect(() => {
     if (lastStretch) onPostRoll();
   }, [lastStretch, onPostRoll]);
   const controls = usePlayerControls({
     engine,
     started,
-    locked: postRoll,
+    locked: postRoll || searchOpen,
     paused,
     buffering,
     position,
@@ -769,11 +836,6 @@ function PlayingView({
   const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
   const block = titleBlock(heading, title, media.year);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
-  const qualityText = qualityInUse
-    ? qualityInUse.kind === 'auto'
-      ? t('player.menu.quality.auto')
-      : qualityInUse.name
-    : null;
 
   /** The popover of the open menu, drawn above its button by the overlay. */
   const trackText: TrackText = {
@@ -781,9 +843,36 @@ function PlayingView({
     audio: t('player.menu.audio.generic'),
     stereo: t('player.menu.audio.stereo'),
     bitDepth: (depth) => t('player.menu.audio.bitDepth', { depth }),
+    forced: t('player.menu.subtitles.forced'),
+    sdh: t('player.menu.subtitles.sdh'),
+  };
+  // The menu buttons say what is in effect: the plan's tracks, which the menus check too.
+  const playingAudio = media.audioTracks[currentAudioIndex(plan) ?? -1];
+  const playingSubtitle = plan.selected_tracks.subtitle;
+  const choices = {
+    audio: trackChoice(
+      playingAudio,
+      lang,
+      t('player.menu.audio.heading'),
+      trackText,
+      audioChannelsBadge(playingAudio?.channels, trackText.stereo),
+    ),
+    subtitles: playingSubtitle
+      ? trackChoice(
+          plan.subtitle.inventory.find((item) => item.track_id === playingSubtitle.id),
+          lang,
+          t('player.menu.subtitles'),
+          trackText,
+        )
+      : t('player.menu.subtitles.off'),
+    chapters: t('player.menu.chapters'),
+    settings: qualityInUse?.kind === 'auto' ? t('player.menu.quality.auto') : qualityInUse?.name,
   };
   // Where a pick is remembered: the episode's series, else the movie.
   const prefKey = trackPrefKey(media, contentId);
+  const saveSubtitle = (item: InventoryItem | null) => {
+    if (prefKey) void trackPrefs.subtitle(prefKey, item);
+  };
   let popover = null;
   if (panel.open === 'audio') {
     popover = (
@@ -803,16 +892,15 @@ function PlayingView({
     popover = (
       <SubtitlesMenu
         rows={subtitleRows(plan, lang, trackText)}
-        offChecked={plan.selected_tracks.subtitle === undefined}
+        offChecked={playingSubtitle === undefined}
         delayMs={subtitleDelay.delayMs}
         pick={(item) => playback.trackChange(tracksForSubtitlePick(plan, item), 'subtitle')}
-        save={(item) => {
-          if (prefKey) void trackPrefs.subtitle(prefKey, item);
-        }}
+        save={saveSubtitle}
         onDelay={subtitleDelay.nudge}
         onDelayReset={subtitleDelay.reset}
         onApplied={() => panel.finish('subtitles')}
         onAppearance={knowsAppearance ? () => setAppearanceOpen(true) : undefined}
+        onSearch={searchOffered ? () => setSearchOpen(true) : undefined}
         remember={panel.remember}
         recall={panel.recall}
         onSide={controls.menuSide}
@@ -861,15 +949,7 @@ function PlayingView({
     >
       {postRoll ? (
         <EndBackdrop
-          thumbhash={
-            neighbours.nextEntry !== null &&
-            !protectsEpisodeStill(neighbours.nextEntry, {
-              images: settings.values['catalog.hide_unwatched_episode_images'],
-              overviews: settings.values['catalog.hide_unwatched_episode_overviews'],
-            })
-              ? neighbours.nextEntry.still_thumbhash
-              : undefined
-          }
+          thumbhash={next && !next.picture.protect ? next.picture.thumbhash : undefined}
         />
       ) : null}
       <video ref={setRef} className="player-video" preload="auto" autoPlay={autoplay} />
@@ -900,9 +980,9 @@ function PlayingView({
         previews={trickplay}
         menus={menus}
         episodes={episodes}
-        subtitlesOn={plan.selected_tracks.subtitle !== undefined}
+        subtitlesOn={playingSubtitle !== undefined}
         openMenu={panel.open}
-        qualityText={qualityText}
+        choices={choices}
         timeMode={timeMode}
         timeFormat={timeFormat}
         popover={popover}
@@ -926,6 +1006,26 @@ function PlayingView({
       />
       {appearanceOpen ? (
         <SubtitleAppearanceDialog onClose={() => setAppearanceOpen(false)} />
+      ) : null}
+      {searchOpen && !postRoll ? (
+        <SubtitleSearchDialog
+          mediaFileId={media.fileId}
+          onDownload={() => {
+            const play = playback.subtitleDownload();
+            return (storedId) => {
+              if (storedId === null) return onSubtitleNotice('subtitleSearch.downloadFailed');
+              void play(storedId).then((item) => {
+                // It plays like a pick in the menu, and is remembered like one.
+                if (item) saveSubtitle(item);
+                else onSubtitleNotice('subtitleSearch.downloaded');
+              });
+            };
+          }}
+          onClose={(downloaded) => {
+            setSearchOpen(false);
+            if (downloaded) controls.closeMenu();
+          }}
+        />
       ) : null}
       {bufferingOffer && bufferingPill.visible ? (
         <BufferingPill

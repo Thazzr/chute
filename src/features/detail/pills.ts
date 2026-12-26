@@ -178,6 +178,9 @@ export interface SubtitleLists {
   all: SubtitleRow[];
 }
 
+/** The key of a downloaded subtitle's row, by its id on the server. */
+export const downloadedKey = (storedId: string): string => `downloaded:${storedId}`;
+
 const plain = (value: string | undefined): string =>
   (value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -274,7 +277,7 @@ export function subtitleLists(
       const provider = subtitle.provider.trim();
       const format = formatOf(subtitle.format);
       return {
-        key: `downloaded:${subtitle.id}`,
+        key: downloadedKey(subtitle.id),
         source: 'downloaded',
         language: trackLanguage(code, lang, t),
         format,
@@ -283,7 +286,7 @@ export function subtitleLists(
         isDefault: false,
         description: release || null,
         item: {
-          track_id: `downloaded:${subtitle.id}`,
+          track_id: downloadedKey(subtitle.id),
           combined_index: -1,
           source: 'downloaded',
           language: code,

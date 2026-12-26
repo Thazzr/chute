@@ -8,6 +8,8 @@
 //    "server-row": the server and its Remove button) and of a media row (class "row-strip": its
 //    cards) form one row;
 //  - the choice pills of the settings screen (class "settings-choices") form one row;
+//  - the week buttons and the day buttons of the calendar ("calendar-week", "calendar-days") form a
+//    row each;
 //  - the pills of a library tab (class "lib-pills") form a row, and its Browse tools stand at the
 //    right end of the last one, and the letters of the alphabet rail (class "alpha-rail") stand in
 //    a column far to the right, level with the first poster of the grid;
@@ -54,7 +56,7 @@ function measure(node: HTMLElement): ReturnType<typeof rect> {
     return rect(2000 + cells.indexOf(node) * 120, level * 1000, 100, 100);
   }
   const row = node.closest<HTMLElement>(
-    '.topbar, .server-row, .row-strip, .detail-row, .detail-season-strip, .lib-pills, .settings-choices',
+    '.topbar, .server-row, .row-strip, .detail-row, .detail-season-strip, .lib-pills, .settings-choices, .calendar-week, .calendar-days',
   );
   if (row) {
     const cells = all.filter((el) => row.contains(el));

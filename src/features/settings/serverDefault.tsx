@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { getCurrentFocusKey, setFocus } from '../../app/nav';
-import { Button } from '../../app/ui';
+import type { ComponentProps } from 'react';
 import { useT } from '../../i18n';
 import {
   useProfileSettings,
@@ -9,63 +7,25 @@ import {
   useSetProfileSettingAt,
   type SettingValues,
 } from './profileSettings';
-import { SaveFailed } from './settingsRows';
+import { ActionRow } from './settingsRows';
+import { useWriteSequence } from './writeSequence';
 
 /** The line that says the value in effect is the server's default, with the shown label of that value. */
 export function serverDefaultNote(t: ReturnType<typeof useT>, label: string): string {
   return t('settings.serverDefault.note', { value: label });
 }
 
-/**
- * "Use the server's default", mounted only while a value of the profile is stored. When it leaves
- * while it holds the focus (the reset worked), the focus goes to the setting's own row, through
- * the queued `setFocus`: the navigation service removes the row's element in a queue of its own,
- * and `moveFocusTo` would run before that.
- */
+/** "Use the server's default", mounted only while a value of the profile is stored. */
 export function ServerDefaultReset({
-  focusKey,
-  settingKey,
-  saving,
-  failed,
   onReset,
-}: {
-  focusKey: string;
-  /** The focus key of the setting's row, where the focus goes when this row leaves while focused. */
-  settingKey: string;
-  saving: boolean;
-  failed: boolean;
-  onReset: () => void;
-}) {
+  ...row
+}: Omit<ComponentProps<typeof ActionRow>, 'label' | 'onPress'> & { onReset: () => void }) {
   const t = useT();
-  useEffect(
-    () => () => {
-      if (getCurrentFocusKey() === focusKey) void setFocus(settingKey);
-    },
-    [focusKey, settingKey],
-  );
-  return (
-    <>
-      <div className="settings-choices">
-        <Button
-          focusKey={focusKey}
-          className="choice settings-pill"
-          data-testid={focusKey}
-          aria-disabled={saving}
-          onClick={onReset}
-        >
-          {t('settings.serverDefault.use')}
-        </Button>
-      </div>
-      {failed ? <SaveFailed /> : null}
-    </>
-  );
+  return <ActionRow {...row} label={t('settings.serverDefault.use')} onPress={onReset} />;
 }
 
 /** The settings whose default an administrator can change, so the profile may have none of its own. */
 type ServerDefaultKey = 'ui.next_up_mode' | 'ui.next_up_new_releases_first';
-
-/** The step that was used last and whose write failed. */
-type Step = 'value' | 'reset';
 
 /**
  * A profile setting that may hold no value of its own: while nothing is stored the server's
@@ -79,25 +39,7 @@ export function useServerDefaultSetting<K extends ServerDefaultKey>(key: K) {
   const setProfile = useSetProfileSettingAt('profile');
   const resetProfile = useResetProfileSettingAt('profile');
   const reread = useRereadEffectiveSettings();
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<Step | null>(null);
-  // Set at once, where `saving` only shows after the next render: two presses in a row are one run.
-  const running = useRef(false);
-
-  const run = async (step: Step, write: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    setSaving(true);
-    try {
-      await write();
-      setFailed(null);
-    } catch {
-      setFailed(step);
-    } finally {
-      running.current = false;
-      setSaving(false);
-    }
-  };
+  const { saving, failed, run } = useWriteSequence<'value' | 'reset'>();
 
   return {
     value: values[key],

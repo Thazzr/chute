@@ -1,7 +1,8 @@
+import type { RecommendationKind } from '../forYou/queries';
 import type { LibraryKind } from './queries';
 
-/** A row of a library's Recommended view whose full list a screen of its own shows. */
-export interface ExploreTarget {
+/** A row of Home or of a library's Recommended view whose full list a screen of its own shows. */
+export interface SectionTarget {
   id: string;
   title: string;
   /** Set for a row of a library; Home's rows have none. */
@@ -11,6 +12,17 @@ export interface ExploreTarget {
     type?: LibraryKind;
   };
 }
+
+/** The same for a row of the For You page. */
+export interface RecommendationTarget {
+  kind: RecommendationKind;
+  /** Which row of the kind it is (a genre, a cluster); absent for a kind with one row. */
+  key?: string;
+  title: string;
+}
+
+/** What "Explore all" opens. */
+export type ExploreTarget = SectionTarget | RecommendationTarget;
 
 /** A collection of a library whose page a screen of its own shows. */
 export interface CollectionTarget {

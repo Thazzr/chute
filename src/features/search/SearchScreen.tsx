@@ -22,6 +22,7 @@ import {
   useArtUrl,
   type CatalogBoxSet,
   type CatalogItem,
+  useMeasures,
 } from '../../ui/media';
 import { useBranding } from '../branding/queries';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
@@ -61,7 +62,7 @@ import {
   SEARCH_ROW_INSET,
   fieldShift,
   SEARCH_ROW_VISIBLE,
-  searchScrollOffset,
+  rowsScrolledOut,
   type SearchZone,
 } from './layout';
 import { useSearchBoxSets, useSearchPeople, useSearchTitles } from './queries';
@@ -275,7 +276,9 @@ export function SearchScreen({
 
   // --- The results column -----------------------------------------------------------------------
   const requestKey = `${query}|${segment}`;
-  const offset = searchScrollOffset(zone, boxSets.items.length > 0, people.items.length > 0);
+  const offset = useMeasures().rowsHeight(
+    rowsScrolledOut(zone, boxSets.items.length > 0, people.items.length > 0),
+  );
   useBarAway(offset > 0);
   let count = '';
   if (searching) count = t('search.searching');

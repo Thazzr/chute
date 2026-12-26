@@ -1,0 +1,13 @@
+{
+  "servers.title": "Servers",
+  "servers.secure": "Secure",
+  "servers.http": "HTTP",
+  "servers.add": "Add server",
+  "servers.remove": "Remove",
+  "servers.removeNamed": "Remove {name}",
+  "servers.remove.title": "Remove this server?",
+  "servers.remove.text": "{name} is removed from this TV and you are signed out there. Your account on the server is not affected.",
+  "servers.remove.cancel": "Cancel",
+  "servers.remove.confirm": "Remove",
+  "servers.remove.removing": "Removing …"
+}

@@ -3,15 +3,13 @@ import { FocusGroup, focusFromPointer, moveFocusTo, type ArrowDirection } from '
 import { ExploreAllCard } from './Cards';
 import {
   CARD_SIZE,
-  cardBlockHeight,
-  rowHeight,
   rowStep,
   rowVisibleCards,
   ROW_INSET,
-  STRIP_PADDING,
   type CardMetrics,
   type CardShape,
 } from './layout';
+import { useMeasures } from './measures';
 import { prefetchImage } from './prefetch';
 import { FocusIndexMemory, mountedIndices, nextScrollIndex, prefetchIndices } from './scroll';
 
@@ -98,6 +96,7 @@ function RowImpl<T>({
   const count = items.length + (onExploreAll ? 1 : 0);
   const size = metrics ?? shape;
   const step = rowStep(size);
+  const measures = useMeasures();
   // The lead space of all items up to and including each index; the explore slot adds none.
   const leads = useMemo(() => {
     if (leadSpace === undefined) return null;
@@ -173,7 +172,7 @@ function RowImpl<T>({
   // A list that got shorter: the last card stands in for one past the end.
   const focusedItem = items[Math.min(focused, count - 1)];
   const focusedKey = focusedItem === undefined ? EXPLORE_KEY : getKey(focusedItem);
-  const stripHeight = cardBlockHeight(size) + 2 * STRIP_PADDING;
+  const strip = { height: measures.stripHeight(size) };
   const indices = mounted
     ? mountedIndices(effectiveScroll, focused, visible, count, MOUNT_BEFORE, MOUNT_AFTER)
     : [];
@@ -203,7 +202,7 @@ function RowImpl<T>({
     <section
       className="row-section"
       data-testid={`row-${rowId}`}
-      style={{ height: rowHeight(size) }}
+      style={{ height: measures.rowHeight(size) }}
       aria-label={title}
     >
       <h2 className="row-title" data-testid="row-title" style={{ paddingLeft: inset }}>
@@ -217,7 +216,7 @@ function RowImpl<T>({
           // A row that was unmounted and mounted again has forgotten its last focused card.
           preferredChildFocusKey={cardFocusKey(rowId, focusedKey)}
           className="row-strip"
-          style={{ height: stripHeight }}
+          style={strip}
           data-shape={shape}
           onArrow={arrow}
           data-transform-scrolled="box"
@@ -254,7 +253,7 @@ function RowImpl<T>({
           </div>
         </FocusGroup>
       ) : (
-        <div className="row-strip" style={{ height: stripHeight }} data-shape={shape} />
+        <div className="row-strip" style={strip} data-shape={shape} />
       )}
     </section>
   );

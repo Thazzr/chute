@@ -618,8 +618,11 @@ describe('the Subtitles list', () => {
       subtitle_language: 'de',
       track_signature: { source: 'embedded', language: 'de', codec: 'subrip', forced: true },
     });
+    // Sent side by side, so they arrive in any order.
     expect(
-      settingsWrites(writes).map((call) => [call.id, (call.body as { value: unknown }).value]),
+      settingsWrites(writes)
+        .map((call) => [call.id, (call.body as { value: unknown }).value])
+        .sort(),
     ).toEqual([
       ['playback.subtitle_language', 'de'],
       ['playback.subtitle_mode', 'always'],

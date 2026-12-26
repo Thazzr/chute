@@ -11,7 +11,6 @@ import {
   routeOf,
   selectedAudio,
   streamKind,
-  subtitleChoice,
 } from './info';
 
 const media = (overrides: Partial<MediaFacts> = {}): MediaFacts => ({
@@ -32,86 +31,6 @@ describe('routeOf', () => {
     ['something_new', null],
   ])('%s is %s', (delivery, route) => {
     expect(routeOf(delivery)).toBe(route);
-  });
-});
-
-describe('subtitleChoice', () => {
-  it('is null (off) when the plan selects no subtitle', () => {
-    expect(subtitleChoice(playbackPlan(), media(), 'en')).toBeNull();
-  });
-
-  it('names the label of the inventory item, else the track list (a bare language as its name), else only "on"', () => {
-    const inventory = {
-      combined_index: 0,
-      default: false,
-      delivery: 'sidecar',
-      forced: false,
-      hearing_impaired: false,
-      source: 'embedded',
-      track_id: 'file:1:subtitle:0',
-      label: 'English (SDH)',
-    };
-    const selected = { id: 'file:1:subtitle:0', index: 0 };
-    const withInventory = playbackPlan({
-      selected_tracks: { subtitle: selected },
-      subtitle: { inventory: [inventory], mode: 'sidecar' },
-    });
-    expect(subtitleChoice(withInventory, media(), 'en')).toEqual({ label: 'English (SDH)' });
-    const listed = playbackPlan({ selected_tracks: { subtitle: selected } });
-    expect(
-      subtitleChoice(
-        listed,
-        media({
-          subtitleTracks: [
-            {
-              default: false,
-              external: false,
-              forced: false,
-              hearing_impaired: false,
-              index: 0,
-              language: 'de',
-            },
-          ],
-        }),
-        'en',
-      ),
-    ).toEqual({ label: 'German' });
-    expect(subtitleChoice(listed, media(), 'en')).toEqual({ label: null });
-  });
-
-  it('prefers the inventory label over the listed title when both exist', () => {
-    const plan = playbackPlan({
-      selected_tracks: { subtitle: { id: 'file:1:subtitle:0', index: 0 } },
-      subtitle: {
-        inventory: [
-          {
-            combined_index: 0,
-            default: false,
-            delivery: 'sidecar',
-            forced: false,
-            hearing_impaired: false,
-            source: 'embedded',
-            track_id: 'file:1:subtitle:0',
-            label: 'Inventory label',
-          },
-        ],
-        mode: 'sidecar',
-      },
-    });
-    const withTitle = media({
-      subtitleTracks: [
-        {
-          default: false,
-          external: false,
-          forced: false,
-          hearing_impaired: false,
-          index: 0,
-          title: 'Listed title',
-          language: 'de',
-        },
-      ],
-    });
-    expect(subtitleChoice(plan, withTitle, 'en')).toEqual({ label: 'Inventory label' });
   });
 });
 

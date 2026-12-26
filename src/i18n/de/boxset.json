@@ -1,0 +1,16 @@
+{
+  "boxset.badge": "FILMREIHE",
+  "boxset.films": "{count} Filme",
+  "boxset.filmOne": "1 Film",
+  "boxset.watched": "{played} / {count} gesehen",
+  "boxset.watchedOf": "{played} von {count} gesehen",
+  "boxset.play": "{film} abspielen",
+  "boxset.continue": "Weiter · {film}",
+  "boxset.movies": "Filme",
+  "boxset.thisFilm": "DIESER FILM",
+  "boxset.loading": "Filmreihe wird geladen …",
+  "boxset.gone": "Diese Filmreihe ist nicht verfügbar",
+  "boxset.goneHint": "Filmreihen sind für diese Mediathek eventuell ausgeschaltet, oder zu wenige ihrer Filme sind hier.",
+  "boxset.goneBack": "Zurück",
+  "boxset.error": "Die Filmreihe konnte nicht geladen werden."
+}

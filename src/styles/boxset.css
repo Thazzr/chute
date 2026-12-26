@@ -4,22 +4,22 @@
 
 /* The "Movies" heading of the films block: 48 px high, 16 px above the grid. */
 .boxset-films-title {
-  height: 48px;
+  height: calc(48px * var(--text-scale));
   margin: 0 0 16px;
   padding: 0 80px;
   font-size: var(--fs-row-title);
-  font-weight: 600;
-  line-height: 48px;
+  font-weight: var(--fw-semibold);
+  line-height: calc(48px * var(--text-scale));
 }
 
 /* From the heading down to the foot of the screen: the page is scrolled so the heading sits on the
-   safe line (54 px), under it 48 px of heading and 16 px of space (BOXSET_GRID_TOP). */
+   safe line (54 px), under it the heading (48 px at text scale 1) and 16 px of space. */
 .boxset-films .grid-viewport {
-  height: calc(100vh - 118px);
+  height: calc(100vh - 70px - 48px * var(--text-scale));
 }
 
 .boxset-gone-title {
   margin: 0 0 12px;
   font-size: var(--fs-row-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }

@@ -66,6 +66,9 @@ async function focus(key: string) {
   await waitFor(() => expect(getCurrentFocusKey()).toBe(key));
 }
 
+const heading = () => screen.queryByRole('heading', { name: 'Collections' });
+const count = () => screen.queryByTestId('browse-count')?.textContent;
+
 const gridKey = (id: string) => gridCardKey('collections:lib-1', id);
 
 const TAB = collectionTab(
@@ -105,6 +108,8 @@ describe('Collections view', () => {
       '12 titles',
       '1 title',
     ]);
+    // The header counts the posters that are shown.
+    expect(count()).toBe('3 collections');
     expect(calls.collections).toEqual(['lib-1']);
     // Missing artwork keeps the poster placeholder: the cards are there without a picture.
     expect(screen.getAllByRole('button').filter((b) => b.className.includes('card'))).toHaveLength(
@@ -176,15 +181,30 @@ describe('Collections view', () => {
     expect(onOpenCollection).toHaveBeenCalledWith(expect.objectContaining({ type: 'series' }));
   });
 
+  it('counts a single collection in the singular', async () => {
+    serveLibrary(server, {
+      collections: {
+        'lib-1': collectionTab('lib-1', [
+          { name: 'Franchises', order: 0, cards: [collectionCard('c1')] },
+        ]),
+      },
+    });
+    setupView();
+    await screen.findByTestId('collections');
+    expect(count()).toBe('1 collection');
+  });
+
   it('says so when the library has no collections', async () => {
     serveLibrary(server, { collections: { 'lib-1': collectionTab('lib-1', []) } });
     setupView();
     expect(await screen.findByTestId('collections-empty')).toHaveTextContent(
       'This library has no collections.',
     );
+    expect(heading()).toBeInTheDocument();
+    expect(count()).toBe('0 collections');
   });
 
-  it('shows a grid skeleton while the collections load', async () => {
+  it('shows the heading over a grid skeleton while the collections load, and no count yet', async () => {
     serveLibrary(server);
     server.use(
       http.get(`${BASE_URL}/api/v2/library/:id/collections`, async () => {
@@ -194,6 +214,8 @@ describe('Collections view', () => {
     );
     setupView();
     expect(await screen.findByTestId('grid-skeleton')).toBeInTheDocument();
+    expect(heading()).toBeInTheDocument();
+    expect(count()).toBeUndefined();
     await screen.findByTestId('collections');
     expect(screen.queryByTestId('grid-skeleton')).toBeNull();
   });
@@ -205,6 +227,8 @@ describe('Collections view', () => {
     expect(await screen.findByTestId('collections-error')).toHaveTextContent(
       'The collections could not be loaded.',
     );
+    expect(heading()).toBeInTheDocument();
+    expect(count()).toBeUndefined();
     fail = false;
     await act(async () => {
       screen.getByRole('button', { name: 'Try again' }).click();

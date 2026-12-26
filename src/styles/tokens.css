@@ -12,6 +12,10 @@
   --chrome: rgba(255, 255, 255, 0.07);
   --chrome-border: rgba(255, 255, 255, 0.09);
   --chrome-selected: rgba(255, 255, 255, 0.14);
+  /* The same two over 90 % black, as one colour each: chrome that stands on a bare picture. Over a
+     white one, text of 0.6 alpha needs 82 % black for 4.5:1, and 89 % on the selected chrome. */
+  --chrome-on-picture: rgba(20, 20, 20, 0.907);
+  --chrome-selected-on-picture: rgba(39, 39, 39, 0.914);
   --focus-fill: #ffffff;
   --focus-content: #000000;
   --focus-ring: rgba(255, 255, 255, 0.7);
@@ -31,17 +35,32 @@
   --progress-track: rgba(0, 0, 0, 0.6);
   --progress-outline: rgba(255, 255, 255, 0.35);
   --radius-card: 16px;
-  --radius-control: 12px;
+  /* Fields and the rows of a list. */
+  --radius-control: 20px;
 
   --font: 'Inter', system-ui, sans-serif;
+  /* Every font size is a multiple of this one factor, and so is every height that is made for lines
+     of text. Set it on the root element only (src/ui/textScale.ts): the --fs-* tokens are resolved
+     there, and the rest of the page inherits their results. */
+  --text-scale: 1;
   /* Type scale (design.md); nothing below 20 px (LG checklist). */
-  --fs-body: 28px;
-  --fs-small: 20px;
-  --fs-card-title: 24px;
-  --fs-tab: 26px;
-  --fs-row-title: 36px;
-  --fs-profile-title: 64px;
-  --fs-first-run: 88px;
+  --fs-body: calc(28px * var(--text-scale));
+  --fs-small: calc(20px * var(--text-scale));
+  --fs-card-title: calc(24px * var(--text-scale));
+  --fs-tab: calc(26px * var(--text-scale));
+  --fs-row-title: calc(36px * var(--text-scale));
+  --fs-profile-title: calc(64px * var(--text-scale));
+  --fs-meta: calc(22px * var(--text-scale));
+  --fs-key: calc(30px * var(--text-scale));
+  --fs-dialog-title: calc(34px * var(--text-scale));
+  --fs-section-title: calc(48px * var(--text-scale));
+  --fs-hero-title: calc(72px * var(--text-scale));
+  --fs-detail-title: calc(84px * var(--text-scale));
+  --fs-code: calc(96px * var(--text-scale));
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
 
   /* Layout */
   --safe-x: 96px;
@@ -59,8 +78,52 @@
   --player-play: 88px;
   --card-gap: 40px;
 
-  /* Motion: transform and opacity only. */
-  --transition: 150ms ease-out;
+  /* Motion: transform and opacity only. Every time is a multiple of this one factor, which is 0 with
+     "Less motion", and no rule has a time of its own. Only what tells the viewer that something is
+     going on or running out (the spinner, the countdowns, the carousel's rail) keeps its raw time;
+     textScale.test.ts names those. */
+  --motion: 1;
+  --transition-time: calc(150ms * var(--motion));
+  --transition: var(--transition-time) ease-out;
   /* The detail page scrolling from block to block (transform), with the fades that go with it. */
-  --scroll-transition: 400ms cubic-bezier(0.33, 1, 0.68, 1);
+  --scroll-transition: calc(400ms * var(--motion)) cubic-bezier(0.33, 1, 0.68, 1);
+  /* The player's bars and the server's notice over the video. */
+  --overlay-time: calc(200ms * var(--motion));
+  --overlay-transition: var(--overlay-time) ease-out;
+  /* The video and its mini player at the stream's end. */
+  --end-time: calc(700ms * var(--motion));
+  --end-transition: var(--end-time) ease-out;
+  /* The hero's picture under a focused card; the carousel's crossfade, and a slide's late picture. */
+  --picture-transition: calc(240ms * var(--motion)) ease-out;
+  --slide-transition: calc(1000ms * var(--motion)) ease-in-out;
+  --slide-picture-transition: calc(600ms * var(--motion)) ease-out;
+}
+
+/* This TV's "Less motion" (src/features/settings/lessMotion.ts). */
+html[data-less-motion='true'] {
+  --motion: 0;
+}
+
+/* The profile's "Text weight: Bolder": every weight one step up. */
+html[data-text-weight='strong'] {
+  --fw-regular: 500;
+  --fw-medium: 600;
+  --fw-semibold: 700;
+  --fw-bold: 800;
+}
+
+/* The profile's "Contrast: High". Plain values: Chromium 79 has no color-mix(). */
+html[data-high-contrast='true'] {
+  --surface: #141414;
+  --surface-raised: #24272e;
+  --text: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.86);
+  --hairline: rgba(255, 255, 255, 0.4);
+  --chrome: rgba(255, 255, 255, 0.13);
+  --chrome-border: rgba(255, 255, 255, 0.42);
+  --chrome-selected: rgba(255, 255, 255, 0.26);
+  --chrome-on-picture: rgba(36, 36, 36, 0.913);
+  --chrome-selected-on-picture: rgba(72, 72, 72, 0.926);
+  --focus-ring: #ffffff;
+  --focus-ring-width: 6px;
 }

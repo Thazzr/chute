@@ -23,7 +23,10 @@ export interface Choice {
   description?: string;
   /** Small tags beside the label; an outlined one is the quieter kind. */
   badges?: readonly { text: string; outlined?: boolean }[];
-  /** In a list of options: whether this is the current one (it shows a check). */
+  /**
+   * In a list of options: whether this is the current one (it shows a check). Left out for a row
+   * that is no option but does something else.
+   */
   checked?: boolean;
   /** A heading over this choice and the ones after it that share it. */
   section?: string;
@@ -122,8 +125,8 @@ export function ChoiceDialog({
               <Button
                 focusKey={choice.key}
                 className="detail-choice"
-                role={options ? 'radio' : undefined}
-                aria-checked={options ? choice.checked === true : undefined}
+                role={choice.checked === undefined ? undefined : 'radio'}
+                aria-checked={choice.checked}
                 onFocused={() => reveal(choice.key)}
                 onClick={choice.onSelect}
               >

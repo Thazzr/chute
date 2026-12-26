@@ -179,6 +179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming and recent airings and releases in a window of the viewer's local days, grouped by day. */
+        get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/capabilities/metadata-ai": {
         parameters: {
             query?: never;
@@ -1020,6 +1037,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/recommendations/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings. */
+        get: operations["getDiscover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recommendations/section/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One recommendation row in full, for a dedicated see-all page; empty when the profile has no such row. */
+        get: operations["getRecommendationSection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/recommendations/similar/{item_id}": {
         parameters: {
             query?: never;
@@ -1029,6 +1080,40 @@ export interface paths {
         };
         /** Cards similar to the item by content; personalised only by the acting profile's access and by leaving out the titles it marked Not interested. */
         get: operations["listSimilar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recommendations/taste-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The acting profile's taste summary; empty members until the engine has computed one. */
+        get: operations["getTasteProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recommendations/watch-tonight/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of Watch Tonight swipe cards with cast, in continue or discover mode, minus the identifiers already swiped. */
+        get: operations["listWatchTonightCards"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1822,6 +1907,84 @@ export interface components {
             storage_available: boolean;
             /** Format: uri-reference */
             wordmark_url?: string;
+        };
+        Calendar: {
+            /** @description Empty, never null */
+            events: components["schemas"]["CalendarDay"][];
+        };
+        CalendarDay: {
+            /**
+             * Format: date
+             * @description YYYY-MM-DD in the viewer's zone
+             * @example 2026-01-10
+             */
+            date: string;
+            /** @description Empty, never null */
+            items: components["schemas"]["CalendarEvent"][];
+        };
+        CalendarEvent: {
+            /**
+             * Format: date-time
+             * @description The airing as an instant, when the network's time and zone are known
+             */
+            air_at?: string;
+            /**
+             * Format: date
+             * @description The source air date, YYYY-MM-DD
+             * @example 2026-01-09
+             */
+            air_date: string;
+            /**
+             * @description Wall-clock time in the network's zone, HH:MM
+             * @example 21:00
+             */
+            air_time?: string;
+            /**
+             * @description The network's IANA zone
+             * @example America/New_York
+             */
+            air_timezone?: string;
+            /** @description series_premiere, season_premiere, finale; on a movie, digital or physical: the home release it is listed on. Empty, never null */
+            badges: string[];
+            /** @example episode:severance-s02e01 */
+            content_id: string;
+            /**
+             * Format: int64
+             * @example 1
+             */
+            episode_number?: number;
+            episode_title?: string;
+            /**
+             * Format: date
+             * @description The air date in the viewer's zone, YYYY-MM-DD; the day this event is listed under
+             * @example 2026-01-10
+             */
+            local_air_date: string;
+            poster_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @example https://s3.example.test/poster.jpg
+             */
+            poster_url?: string;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            season_number?: number;
+            /** @example series:severance */
+            series_id?: string;
+            /**
+             * @description The movie or series title
+             * @example Severance
+             */
+            title: string;
+            /**
+             * @description movie, episode, or season_premiere
+             * @example episode
+             */
+            type: string;
+            /** @example false */
+            watched: boolean;
         };
         CancelDeviceLoginInputBody: {
             /**
@@ -2767,7 +2930,7 @@ export interface components {
              * @enum {string}
              */
             match?: "all" | "any";
-            /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+            /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
             name_prefix?: string;
             /** @enum {string} */
             order?: "asc" | "desc";
@@ -4674,7 +4837,7 @@ export interface components {
             width?: number;
         };
         PlaybackStartBody: {
-            /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
+            /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions. */
             allow_alternate_versions?: boolean;
             /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
             audio_track_id?: string;
@@ -4722,6 +4885,11 @@ export interface components {
              * @description What the plan that kept buffering received, measured as plan_summary throughput_kbps. Only with bandwidth_estimate_source observed_rebuffer; the server plans with, and learns, the lower of it and bandwidth_estimate_kbps.
              */
             observed_throughput_kbps?: number;
+            /**
+             * @description What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.
+             * @enum {string}
+             */
+            origin?: "library" | "tv";
             playback_attempt_id: string;
             /**
              * @description Opaque identifier
@@ -4894,7 +5062,7 @@ export interface components {
             /**
              * Format: uri-reference
              * @description Where to fetch the avatar; absent when there is none to fetch
-             * @example /profile-avatars/farm-cow.png
+             * @example /api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc
              */
             avatar_url?: string;
             /**
@@ -5295,6 +5463,50 @@ export interface components {
             icon: string;
             /** @example new_this_week */
             key: string;
+        };
+        RecommendationRow: {
+            /** @description Empty, never null */
+            items: components["schemas"]["CatalogItem"][];
+            /**
+             * @description Section key paired with kind (cluster index or genre name)
+             * @example 0
+             */
+            key?: string;
+            /**
+             * @description Section kind for getRecommendationSection; absent when the row has no dedicated page
+             * @example cluster
+             */
+            kind?: string;
+            /**
+             * @description Display label
+             * @example Because you enjoy Crime
+             */
+            title: string;
+            /**
+             * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+             * @example {
+             *       "library": "Movies"
+             *     }
+             */
+            title_args?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+             * @example home.section.recentlyAddedIn
+             */
+            title_key?: string;
+            /**
+             * @description Row type: cluster, similar_users_liked, popular, recently_added, top_rated, genre_sampler
+             * @example cluster
+             */
+            type: string;
+        };
+        RecommendationRowCollection: {
+            /** @description The page's items; empty, never null */
+            items: components["schemas"]["RecommendationRow"][];
+            /** @description Cursor state; absent for bounded unpaginated collections */
+            page?: components["schemas"]["PageInfo"];
         };
         RefreshSessionInputBody: {
             /**
@@ -6185,6 +6397,21 @@ export interface components {
              */
             openapi: string;
         };
+        TasteProfile: {
+            /** @description Empty, never null */
+            favorite_directors: string[];
+            /** @description How many signals of each kind (rated, favorited, watched, …) fed the profile; empty, never null */
+            signal_counts: {
+                [key: string]: number;
+            };
+            /** @description Strongest genres, best first; empty, never null */
+            top_genres: string[];
+            /**
+             * Format: date-time
+             * @description When the profile was last computed; absent until it has been
+             */
+            updated_at?: string;
+        };
         TerminalV3: {
             message: string;
             reason: string;
@@ -6754,6 +6981,257 @@ export interface components {
             language?: string;
             resolution?: string;
             title?: string;
+        };
+        WatchTonightCard: {
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant in UTC with millisecond precision
+             */
+            added_at?: string;
+            /**
+             * Format: int64
+             * @description Recommended minimum viewer age from an advisory service. A profile with max_advisory_age hides titles whose advisory age is above it; the age never changes the content-rating ceiling
+             * @example 13
+             */
+            advisory_age?: number;
+            /**
+             * @description Who recommended advisory_age
+             * @example commonsense
+             * @enum {string}
+             */
+            advisory_source?: "commonsense" | "mdblist";
+            /**
+             * Format: date
+             * @description An episode's air date, YYYY-MM-DD. An episode card carries it when episode_labels is air_date
+             */
+            air_date?: string;
+            /**
+             * @description On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author
+             * @example [
+             *       "Frank Herbert"
+             *     ]
+             */
+            authors?: string[];
+            /** @description On a series, complete seasons out of seasons that have aired. On a season, episodes in the library out of the episodes the season lists. Sent only while the acting profile's poster badges are on and include the availability badge. Absent for other types, for specials, and when episode metadata is incomplete. */
+            availability?: components["schemas"]["CatalogAvailability"];
+            /** @description Whether backdrop_url is an episode still. False for series artwork; absent when provenance is unavailable. */
+            backdrop_is_episode_still?: boolean;
+            backdrop_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived
+             */
+            backdrop_url?: string;
+            /** @description Section-specific badges (new, returning, …) */
+            badges?: string[];
+            /** @description Up to four cast members; empty, never null */
+            cast: components["schemas"]["WatchTonightCastMember"][];
+            /**
+             * @description Deterministic catalog identifier
+             * @example movie:heat-1995
+             */
+            content_id: string;
+            /** @example R */
+            content_rating?: string;
+            /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
+            custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
+            /**
+             * Format: double
+             * @description The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair
+             */
+            duration_seconds?: number;
+            /**
+             * @description How to label the episodes of this series, or of the series an episode belongs to; a season's detail carries its series' value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode's air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers
+             * @example air_date
+             * @enum {string}
+             */
+            episode_labels?: "air_date";
+            /** Format: int64 */
+            episode_number?: number;
+            /** @description Empty, never null */
+            genres: string[];
+            /**
+             * @description The item's IMDb ID, the one item detail shows. On movie and series cards in catalog browse, collection, favorites, and history listings, and on item detail, when the item has one; Home and library section cards and episode cards leave it absent
+             * @example tt0113277
+             */
+            imdb_id?: string;
+            /** @description On a continue-watching card: in_progress or next_up */
+            item_source?: string;
+            /**
+             * Format: date
+             * @description Calendar date, YYYY-MM-DD
+             */
+            last_air_date?: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived
+             */
+            logo_url?: string;
+            /** @description Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone. */
+            machine_translated_fields?: ("overview" | "tagline")[];
+            /** Format: int64 */
+            manga_chapter_count?: number;
+            /** Format: int64 */
+            manga_volume_count?: number;
+            networks?: string[];
+            /**
+             * @description Original language, normally an ISO 639-1 code (ISO 639-3 when none exists, such as fil); provider codes such as TMDB's xx pass through, and audiobook and ebook items can carry the file's raw tag
+             * @example en
+             */
+            original_language?: string;
+            /** @description Technical badges of the best file */
+            overlay_summary?: components["schemas"]["CatalogItemOverlay"];
+            overview?: string;
+            /** @description The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language. */
+            pending_translation_language?: string;
+            /** @description The item to play when the card is a series or season; absent when the item plays itself */
+            play_content_id?: string;
+            /**
+             * Format: double
+             * @description The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card
+             */
+            position_seconds?: number;
+            /** @description Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable. */
+            poster_is_episode_still?: boolean;
+            poster_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived
+             */
+            poster_url?: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 instant in UTC with millisecond precision
+             */
+            progress_updated_at?: string;
+            /** Format: double */
+            rating_imdb?: number;
+            /**
+             * Format: int64
+             * @description Rotten Tomatoes audience score, 0-100. Absent unless an administrator shows rt_audience (see getRatingsCapability); a viewer who curates the item's metadata gets it on item detail regardless
+             */
+            rating_rt_audience?: number;
+            /**
+             * Format: int64
+             * @description Rotten Tomatoes critic score, 0-100. Absent unless an administrator shows rt_critic (see getRatingsCapability); a viewer who curates the item's metadata gets it on item detail regardless
+             */
+            rating_rt_critic?: number;
+            /** Format: double */
+            rating_tmdb?: number;
+            /**
+             * Format: date
+             * @description Calendar date, YYYY-MM-DD
+             * @example 1995-12-15
+             */
+            release_date?: string;
+            /**
+             * Format: int64
+             * @description Minutes
+             * @example 170
+             */
+            runtime?: number;
+            /** Format: int64 */
+            season_number?: number;
+            /** @description On an episode card: the season poster's ThumbHash */
+            season_poster_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description On an episode card: the season poster, at poster_url's size. Presigned, short-lived; absent when the season has none or the surface does not load it
+             */
+            season_poster_url?: string;
+            /** @description On an episode card: the series backdrop's ThumbHash */
+            series_backdrop_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description On an episode card: the series backdrop, at backdrop_url's size. Unlike backdrop_url it is never the episode still. Presigned, short-lived; absent when the series has none or the surface does not load it
+             */
+            series_backdrop_url?: string;
+            /** @description Owning series of an episode or season */
+            series_id?: string;
+            /** @description On an episode card: the series poster's ThumbHash */
+            series_poster_thumbhash?: string;
+            /**
+             * Format: uri-reference
+             * @description On an episode card: the series poster, at poster_url's size. Presigned, short-lived; absent when the series has none or the surface does not load it
+             */
+            series_poster_url?: string;
+            series_title?: string;
+            /** @description Airing state of a series */
+            show_status?: string;
+            /** @description The values the listing was sorted by */
+            sort_metrics?: components["schemas"]["CatalogItemSortMetrics"];
+            /**
+             * @description Metadata match state of the item
+             * @example matched
+             */
+            status: string;
+            studios?: string[];
+            /** @example Heat */
+            title: string;
+            /**
+             * @description The item's TMDB ID, the one item detail shows. Present where imdb_id is
+             * @example 949
+             */
+            tmdb_id?: string;
+            /**
+             * @description The item's TVDB ID, the one item detail shows. Present where imdb_id is
+             * @example 81189
+             */
+            tvdb_id?: string;
+            /**
+             * @description movie, series, season, episode, audiobook, ebook, podcast, podcast_episode
+             * @example movie
+             */
+            type: string;
+            upcoming_event?: components["schemas"]["CatalogItemUpcomingEvent"];
+            /** @description The viewer's flags; absent without a profile */
+            user_state?: components["schemas"]["CatalogItemUserState"];
+            /**
+             * @description Which pool the card came from
+             * @example recommendation
+             * @enum {string}
+             */
+            watch_tonight_source: "continue_watching" | "next_up" | "recommendation";
+            /** @description Sibling editions of the same work */
+            work_formats?: components["schemas"]["CatalogWorkFormat"][];
+            /** @description The work (book) an audiobook or ebook edition belongs to */
+            work_id?: string;
+            work_title?: string;
+            /**
+             * Format: int64
+             * @example 1995
+             */
+            year?: number;
+        };
+        WatchTonightCardPage: {
+            /**
+             * @description Whether eligible cards remain beyond this page; paging_limited may require restarting the swipe session
+             * @example true
+             */
+            has_more: boolean;
+            /**
+             * @description True when the cards are a generic fallback rather than taste-driven
+             * @example false
+             */
+            is_cold: boolean;
+            /** @description Empty, never null */
+            items: components["schemas"]["WatchTonightCard"][];
+            /**
+             * @description True when eligible cards remain but the 200-card exclusion budget is full; restart with no exclusions
+             * @example false
+             */
+            paging_limited: boolean;
+        };
+        WatchTonightCastMember: {
+            /** @example Lt. Vincent Hanna */
+            character?: string;
+            /** @example Al Pacino */
+            name: string;
+            /**
+             * Format: uri-reference
+             * @description Presigned, short-lived
+             */
+            photo_url?: string;
         };
         WatchTrickplay: {
             /**
@@ -8151,6 +8629,118 @@ export interface operations {
             };
         };
     };
+    getCalendar: {
+        parameters: {
+            query: {
+                /** @description First local day of the window, YYYY-MM-DD */
+                start: string;
+                /** @description Last local day of the window, YYYY-MM-DD; at most 30 days after start */
+                end: string;
+                /** @description Which items to include; absent is all */
+                filter?: "all" | "everything" | "following" | "favorites" | "watchlist" | "popular" | "trending";
+                /** @description IANA zone the days are reckoned in; absent is UTC */
+                timezone?: string;
+                /** @description Restrict to one library */
+                library_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMetadataAICapability: {
         parameters: {
             query?: never;
@@ -8424,7 +9014,7 @@ export interface operations {
                 person_id?: string;
                 /** @description Search text */
                 q?: string;
-                /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix. */
+                /** @description Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work. */
                 name_prefix?: string;
                 /** @description How the filters combine; default all */
                 match?: "all" | "any";
@@ -14955,6 +15545,248 @@ export interface operations {
             };
         };
     };
+    getDiscover: {
+        parameters: {
+            query?: {
+                /** @description Artwork size for every image in the response; absent picks each surface's default */
+                image_size?: "small" | "medium" | "large" | "original";
+                /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+                poster_width?: number;
+                /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+                backdrop_width?: number;
+                /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+                logo_width?: number;
+                /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+                still_width?: number;
+                /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+                photo_width?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "X-Silo-Discover-Scope"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationRowCollection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+                    "X-Silo-Discover-Scope"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+                    "X-Silo-Discover-Scope"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+                    "X-Silo-Discover-Scope"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRecommendationSection: {
+        parameters: {
+            query?: {
+                /** @description Section key: the cluster index of a cluster section or the genre name of a genre section */
+                key?: string;
+                /** @description Cards to answer; default and maximum 60 */
+                limit?: number;
+                /** @description Artwork size for every image in the response; absent picks each surface's default */
+                image_size?: "small" | "medium" | "large" | "original";
+                /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+                poster_width?: number;
+                /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+                backdrop_width?: number;
+                /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+                logo_width?: number;
+                /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+                still_width?: number;
+                /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+                photo_width?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Section kind, as a discover row's kind names it */
+                kind: "for-you-main" | "cluster" | "similar-users" | "popular" | "recently-added" | "top-rated" | "genre";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationRow"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listSimilar: {
         parameters: {
             query?: {
@@ -14989,6 +15821,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItemCollection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getTasteProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteProfile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listWatchTonightCards: {
+        parameters: {
+            query: {
+                /** @description continue answers in-progress and next-up cards; discover answers taste candidates */
+                mode: "continue" | "discover";
+                /** @description Discover-mode genre filter, repeated (genres=Crime&genres=Thriller); each must be a known genre */
+                genres?: string[];
+                /** @description Catalog identifiers already swiped, repeated (exclude_ids=a&exclude_ids=b) */
+                exclude_ids?: string[];
+                /** @description Cards per page; default 12, maximum 20 */
+                limit?: number;
+                /** @description Artwork size for every image in the response; absent picks each surface's default */
+                image_size?: "small" | "medium" | "large" | "original";
+                /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+                poster_width?: number;
+                /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+                backdrop_width?: number;
+                /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+                logo_width?: number;
+                /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+                still_width?: number;
+                /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+                photo_width?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchTonightCardPage"];
                 };
             };
             /** @description Bad Request */

@@ -16,6 +16,7 @@ import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { selectSection } from '../../test/selectSection';
 import { serveSettings } from '../../test/settingsFixtures';
+import { applyLessMotion } from './lessMotion';
 import { PROFILE_SETTINGS, useProfileSettings, useServerKnowsSetting } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { launchProps } from '../../test/launchFixtures';
@@ -65,6 +66,9 @@ const APPEARANCE_KEYS = [
   'ui.card_overlays_enabled',
   'ui.date_format',
   'ui.time_format',
+  'ui.text_scale',
+  'ui.text_weight',
+  'ui.high_contrast',
 ] as const;
 
 /** Every key a row of the Home & Libraries section edits. */
@@ -199,7 +203,7 @@ describe('SettingsScreen sections', () => {
     expect(screen.queryByTestId('settings-language')).toBeNull();
   });
 
-  it('puts the four rows in the This TV section: launch, time display, rewind, still watching', async () => {
+  it('puts the five rows in the This TV section: launch, time display, rewind, still watching, less motion', async () => {
     await setup();
     await showSection('This TV');
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
@@ -207,6 +211,7 @@ describe('SettingsScreen sections', () => {
       'settings-time',
       'settings-rewind',
       'settings-still-watching',
+      'settings-less-motion',
     ]);
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-labelledby'))).toEqual(
       [
@@ -214,6 +219,7 @@ describe('SettingsScreen sections', () => {
         'settings-time-label',
         'settings-rewind-label',
         'settings-still-watching-label',
+        'settings-less-motion-label',
       ],
     );
     const pane = within(screen.getByTestId('settings-pane-tv'));
@@ -386,9 +392,11 @@ describe('SettingsScreen focus', () => {
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     await pressKey(KEY.down);
-    await waitFor(() => expect(pill('3')).toHaveFocus());
     await pressKey(KEY.down);
-    expect(pill('3')).toHaveFocus();
+    const last = group('settings-less-motion').getByRole('radio', { name: 'Off' });
+    await waitFor(() => expect(last).toHaveFocus());
+    await pressKey(KEY.down);
+    expect(last).toHaveFocus();
   });
 
   it('Down and Up walk the rows in order, onto the selected pill of each', async () => {
@@ -597,6 +605,28 @@ describe('SettingsScreen still-watching row', () => {
   });
 });
 
+describe('SettingsScreen less motion row', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts from what the engine reports, and the choice of this TV outlasts it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+    }));
+    applyLessMotion();
+    expect(document.documentElement).toHaveAttribute('data-less-motion', 'true');
+    await setup();
+    await showSection('This TV');
+    const row = group('settings-less-motion');
+    expect(row.getByRole('radio', { name: 'On' })).toBeChecked();
+    fireEvent.click(row.getByRole('radio', { name: 'Off' }));
+    expect(row.getByRole('radio', { name: 'Off' })).toBeChecked();
+    expect(document.documentElement).toHaveAttribute('data-less-motion', 'false');
+    // What the start of the app does.
+    applyLessMotion();
+    expect(document.documentElement).toHaveAttribute('data-less-motion', 'false');
+  });
+});
+
 describe('SettingsScreen rewind row', () => {
   it('lists its pills', async () => {
     await setup();
@@ -662,9 +692,9 @@ describe('SettingsScreen rewind row', () => {
   it('Off stores 0', async () => {
     await setup();
     await showSection('This TV');
-    fireEvent.click(pill('Off'));
+    fireEvent.click(group('settings-rewind').getByRole('radio', { name: 'Off' }));
     expect(getResumeRewind()).toBe(0);
-    expect(pill('Off')).toHaveClass('selected');
+    expect(group('settings-rewind').getByRole('radio', { name: 'Off' })).toHaveClass('selected');
   });
 
   it('hover only moves the highlight; a click selects', async () => {

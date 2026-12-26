@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import de from './de.json';
 import { useLanguage, useT } from './index';
+import { de } from './messages';
 import type { Language, MessageKey, Params } from './translate';
 
 /** What a Home or library section carries for its title: the server's text and, for its own rows, a key. */

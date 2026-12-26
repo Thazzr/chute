@@ -1,0 +1,10 @@
+{
+  "history.remove.title": "Remove watch data?",
+  "history.remove.titleShow": "Remove show watch data?",
+  "history.remove.body": "This clears the item's watch history, watched status, and resume progress for this profile.",
+  "history.remove.bodyShow": "This clears the show's watch history, watched episodes, and resume progress for this profile.",
+  "history.remove.cancel": "Cancel",
+  "history.remove.confirm": "Remove",
+  "history.remove.done": "Removed watch data",
+  "history.remove.failed": "Failed to remove history"
+}

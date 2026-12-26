@@ -1,5 +1,5 @@
 // The reachability audit: explores a screen with the arrow keys only and reports every interactive
-// element the keys never reached. Used by reachability.spec.ts; audit.selftest.spec.ts proves on small
+// element the keys never reached. Used by reachability/harness.ts; audit.selftest.spec.ts proves on small
 // pages of its own that each kind of failure is reported.
 //
 // The exploration is a depth-first walk over "focus states". A node is the element that holds the

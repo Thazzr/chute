@@ -1,0 +1,12 @@
+{
+  "launch.title": "Profil beim Start",
+  "launch.automatic": "Automatisch",
+  "launch.every": "Jedes Mal",
+  "launch.hour": "Nach 1 Stunde",
+  "launch.halfday": "Nach 12 Stunden",
+  "launch.hint": "Wann du gefragt wirst, wer schaut.",
+  "launch.offer.title": "{name} nächstes Mal automatisch öffnen?",
+  "launch.offer.hint": "Das kannst du im Profilmenü unter „Profil beim Start“ ändern.",
+  "launch.offer.yes": "Ja",
+  "launch.offer.no": "Nein"
+}

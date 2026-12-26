@@ -55,12 +55,4 @@ export class LibraryMemory {
     if (jumped) this.jumped.add(gridId);
     else this.jumped.delete(gridId);
   }
-
-  reset(): void {
-    for (const key of Object.keys(this.libraries)) delete this.libraries[key as TabKind];
-    for (const key of Object.keys(this.views)) delete this.views[key as TabKind];
-    this.browse.clear();
-    this.jumped.clear();
-    this.indices.clear();
-  }
 }

@@ -1,7 +1,7 @@
 // Sizes of the search screen (docs/design.md), in CSS pixels on the 1920x1080 layout. They must match
 // src/styles/search.css. The keyboard sits left, the results in a column from x 736 (the cards
 // start 24 px further in, at x 760, so a focused card's scale is not clipped).
-import { gridMetrics, rowHeight } from '../../ui/media';
+import { gridMetrics, type CardShape } from '../../ui/media';
 
 /** Four posters across the results column: 4 x 236 and three gaps of 40 fill its 1064 px. */
 export const SEARCH_GRID = gridMetrics(4, { width: 236, height: 354 }, 40, 24);
@@ -23,11 +23,11 @@ export function fieldShift(contentWidth: number, boxWidth: number): number {
 export type SearchZone = 'top' | 'grid';
 
 /**
- * How far the results page is moved up. With the focus in the titles the rows of box sets and
+ * The rows the results page is moved up by. With the focus in the titles the rows of box sets and
  * people above them make way, so the count and the grid take the whole column; otherwise the page
  * rests at the top.
  */
-export function searchScrollOffset(zone: SearchZone, boxSets: boolean, people: boolean): number {
-  if (zone !== 'grid') return 0;
-  return (boxSets ? rowHeight('poster') : 0) + (people ? rowHeight('person') : 0);
+export function rowsScrolledOut(zone: SearchZone, boxSets: boolean, people: boolean): CardShape[] {
+  if (zone !== 'grid') return [];
+  return [...(boxSets ? (['poster'] as const) : []), ...(people ? (['person'] as const) : [])];
 }

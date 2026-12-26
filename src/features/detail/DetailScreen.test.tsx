@@ -561,7 +561,7 @@ describe('DetailScreen: the hero like the web', () => {
 
   it('cuts a movie synopsis at six lines and a series synopsis at three', async () => {
     // Between three and six lines of text: only the series is cut.
-    const text = 'Some words of the synopsis. '.repeat(14).trim();
+    const text = 'Some words of the synopsis. '.repeat(11).trim();
     serveDetail(server, { item: () => itemDetail({ overview: text }) });
     const movie = setup({ itemId: 'm1' });
     await ready();

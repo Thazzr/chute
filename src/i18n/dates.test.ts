@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DATE_FORMATS,
   formatCalendarDate,
+  formatDayRange,
   formatWrittenDate,
   type DateFormat,
   type DateStyle,
@@ -73,5 +74,20 @@ describe('formatWrittenDate', () => {
 
   it.each(CASES)('writes %s in %s with the month in letters', (format, lang, text) => {
     expect(formatWrittenDate(JAN_20, lang, format)).toBe(text);
+  });
+});
+
+describe('formatDayRange', () => {
+  const from = { year: 2026, month: 12, day: 21 };
+  const to = { year: 2026, month: 12, day: 27 };
+
+  it.each<[DateFormat, Language, string]>([
+    ['auto', 'en', 'Dec 21 – 27, 2026'],
+    ['auto', 'de', '21.–27. Dez. 2026'],
+    ['DD/MM/YYYY', 'en', '21 – 27 Dec 2026'],
+    ['YYYY-MM-DD', 'de', '2026-12-21 – 2026-12-27'],
+  ])('writes a range in %s in %s without what both days share', (format, lang, text) => {
+    // Which kind of space stands around the dash changes with the engine's locale data.
+    expect(formatDayRange(from, to, lang, format).replace(/\s/g, ' ')).toBe(text);
   });
 });

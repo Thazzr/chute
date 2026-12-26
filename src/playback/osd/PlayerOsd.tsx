@@ -56,7 +56,7 @@ export const buttonRow = (
 ];
 
 /** The glyph of the menu buttons, at the size they draw. */
-const GLYPH = 32;
+const GLYPH = 28;
 
 /** What a menu button looks like; the Subtitles glyph is crossed out while no subtitle plays. */
 function menuLook(menu: OsdMenu, subtitlesOn: boolean): { label: MessageKey; icon: ReactNode } {
@@ -104,12 +104,12 @@ export interface PlayerOsdProps {
   menus: readonly OsdMenu[];
   /** The episode buttons' slots; null for a movie. */
   episodes: EpisodeSlots | null;
-  /** A subtitle track plays: the Subtitles button wears its dot. */
+  /** A subtitle track plays: the Subtitles glyph is not crossed out. */
   subtitlesOn: boolean;
   /** The open menu, if any. */
   openMenu: OsdMenu | null;
-  /** The settings button's second line: the quality in use. */
-  qualityText: string | null;
+  /** The text beside a menu button's glyph: the choice in effect. A menu without one is a glyph. */
+  choices: Partial<Record<OsdMenu, string | null>>;
   /** What the clock above the scrubber says, and how it writes the end time. */
   timeMode: TimeMode;
   timeFormat: TimeFormat;
@@ -250,7 +250,7 @@ export function PlayerOsd(props: PlayerOsdProps) {
     const label = t(look.label);
     const popover = isPopover(menu);
     const open = openMenu === menu;
-    const pill = menu === 'settings' && props.qualityText;
+    const choice = props.choices[menu];
     return (
       <div key={menu} className="player-menu-anchor">
         {open && props.popover ? <div className="player-popover">{props.popover}</div> : null}
@@ -259,17 +259,14 @@ export function PlayerOsd(props: PlayerOsdProps) {
           label,
           <>
             {look.icon}
-            {pill ? (
-              <span className="player-btn-label" data-testid="player-quality-label">
-                {props.qualityText}
+            {choice ? (
+              <span className="player-btn-label" data-testid={`player-choice-${menu}`}>
+                {choice}
               </span>
-            ) : null}
-            {menu === 'subtitles' && props.subtitlesOn ? (
-              <span className="player-btn-dot" data-testid="player-subtitles-dot" />
             ) : null}
           </>,
           {
-            className: pill
+            className: choice
               ? 'player-btn player-btn-tool player-btn-wide'
               : 'player-btn player-btn-tool',
             menu: { open, popover },

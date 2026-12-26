@@ -1,0 +1,5 @@
+{
+  "media.runtime.minutes": "{m} Min.",
+  "media.runtime.hours": "{h} Std.",
+  "media.runtime.hoursMinutes": "{h} Std. {m} Min."
+}

@@ -1,6 +1,5 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import * as messages from '../../i18n/messages';
 import {
   activeSegmentIndex,
   bandOf,
@@ -208,12 +207,9 @@ describe('texts', () => {
   const keys = ['intro', 'recap', 'credits', 'preview', 'watchIntro'].map(
     (k) => `player.skip.${k}`,
   );
-  for (const lang of ['de', 'en']) {
-    it(`${lang}.json has every pill text`, () => {
-      const table = JSON.parse(readFileSync(`src/i18n/${lang}.json`, 'utf-8')) as Record<
-        string,
-        string
-      >;
+  for (const lang of ['de', 'en'] as const) {
+    it(`the ${lang} catalogue has every pill text`, () => {
+      const table: Record<string, string> = messages[lang];
       for (const key of keys) expect(table[key], key).toBeTruthy();
     });
   }

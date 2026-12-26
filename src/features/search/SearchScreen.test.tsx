@@ -31,7 +31,8 @@ import {
   type SearchCalls,
   type SearchServe,
 } from '../../test/searchFixtures';
-import { cardFocusKey, gridCardKey, rowHeight } from '../../ui/media';
+import { cardFocusKey, gridCardKey } from '../../ui/media';
+import { gridRowPitch, rowHeight } from '../../ui/media/measures';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import type { DetailTarget } from '../detail/detailMemory';
 import type { PersonTarget } from '../person/personMemory';
@@ -786,7 +787,7 @@ describe('SearchScreen: moving between the keyboard and the results', () => {
     await focusOn(titleCard('title-1'));
     await waitFor(() =>
       expect(page.style.transform).toBe(
-        `translateY(-${rowHeight('poster') + rowHeight('person')}px)`,
+        `translateY(-${rowHeight('poster', 1) + rowHeight('person', 1)}px)`,
       ),
     );
     await focusOn(boxSetCard('bs-1'));
@@ -807,7 +808,7 @@ describe('SearchScreen: moving between the keyboard and the results', () => {
   });
 
   describe('and the pointer', () => {
-    const gridOffset = `translateY(-${rowHeight('poster') + rowHeight('person')}px)`;
+    const gridOffset = `translateY(-${rowHeight('poster', 1) + rowHeight('person', 1)}px)`;
 
     it('keeps the page at the top for a hovered title; the next key inside the grid scrolls it (inGrid)', async () => {
       setup({ ...FULL });
@@ -1068,7 +1069,7 @@ describe('SearchScreen: coming back from a page', () => {
     await pressKey(KEY.back);
     await focusKeyIs(titleCard('title-25'));
     expect(screen.getByTestId('grid-track').style.transform).toBe(
-      `translateY(-${6 * SEARCH_GRID.rowPitch}px)`,
+      `translateY(-${6 * gridRowPitch(SEARCH_GRID, 1)}px)`,
     );
   });
 

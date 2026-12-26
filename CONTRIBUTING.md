@@ -17,7 +17,7 @@ Thank you for helping. Reports from TVs and webOS versions other than the test T
 - For anything larger than a small fix, open an issue first, so we can agree on the behaviour before you build it.
 - Setup, commands, running in the browser and installing on a TV are in [`docs/development.md`](docs/development.md).
 - The full house rules are in [`CLAUDE.md`](CLAUDE.md). The ones that matter most:
-  - **Everything in the repository is English**, except the German UI texts in `src/i18n/de.json`. Every UI text exists in German (informal "du") and English.
+  - **Everything in the repository is English**, except the German UI texts in `src/i18n/de/`. Every UI text exists in German (informal "du") and English.
   - **Made for the remote:** every element is reachable with the arrow keys and OK, Back works everywhere, and the focus is always visible.
   - **Old browser engine:** the bundle runs on Chromium 79 (webOS 6). Newer APIs need a polyfill or a fallback.
   - **Silo's API** is used only through the generated client for `/api/v2`, never with a raw `fetch`.

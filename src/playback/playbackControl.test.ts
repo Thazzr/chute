@@ -27,7 +27,8 @@ import {
 } from '../test/playbackFixtures';
 import { memoryStorage, testDevice } from '../test/renderFlow';
 import type { StartIntent } from './resume';
-import { PlaybackController } from './session/PlaybackController';
+import { PlaybackController, type ControllerDeps } from './session/PlaybackController';
+import { LONG_STALL_MS, STARTUP_GRACE_MS } from './session/bufferingQuality';
 import { MAX_RECOVERIES } from './session/replan';
 import { PROGRESS_INTERVAL_MS } from './session/ProgressReporter';
 import { clearInstallationCache } from './session/startSession';
@@ -63,7 +64,12 @@ function signedIn() {
   return session;
 }
 
-function build(client: SiloClient, session: Session, intent?: StartIntent) {
+function build(
+  client: SiloClient,
+  session: Session,
+  intent?: StartIntent,
+  over: Partial<ControllerDeps> = {},
+) {
   const states: SessionState[] = [];
   const onEnded = vi.fn();
   const controller = new PlaybackController({
@@ -75,6 +81,7 @@ function build(client: SiloClient, session: Session, intent?: StartIntent) {
     onState: (state) => states.push(state),
     onMediaError: () => undefined,
     onEnded,
+    ...over,
   });
   controllers.push(controller);
   const engine = new FakeEngine();
@@ -764,6 +771,19 @@ describe('position before the first frame', () => {
     controller.onPlaying();
     await controller.stop();
     expect(calls.stop[0]?.body).toMatchObject({ position: 2750 });
+  });
+
+  it('is what a paused timeout reports that comes before the video has an engine', async () => {
+    const { controller, states } = make({ serve: { watch: resumable } });
+    server.use(
+      http.post(`${BASE_URL}/api/v2/playback/sessions/:sessionId/control/ws-ticket`, () =>
+        HttpResponse.json(problem('playback_session_paused_timeout', 410), { status: 410 }),
+      ),
+    );
+    await controller.begin();
+    await controller.start(2700);
+    await until(() => states.at(-1)?.kind === 'pausedTimeout');
+    expect(states.at(-1)).toMatchObject({ position: 2700 });
   });
 });
 
@@ -1663,6 +1683,10 @@ describe('frozen playback', () => {
       response: okStatus(),
     });
 
+  const endedBy = (code: string) => () =>
+    Promise.resolve({ error: { type: `x/${code}`, status: 410 }, response: okStatus(410) });
+  const pausedTimeout = endedBy('playback_session_paused_timeout');
+
   // The element reports no waiting and no error; only the position stands still.
   it('reloads the same route at the frozen position once the position stood for 5 s', async () => {
     const { log, engine, ready } = await playingFor(12);
@@ -1745,69 +1769,127 @@ describe('frozen playback', () => {
     expect(log.replan).toHaveLength(1);
   });
 
-  it('leaves no timer behind after stop', async () => {
-    const { controller } = await playingFor(12);
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
+  it('sends the stop and nothing else after stop', async () => {
+    const { log, controller, states } = await playingFor(12);
+    const sent = log.requests.length;
+    const shown = states.length;
     void controller.stop();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(log.requests.slice(sent)).toEqual(['DELETE /api/v2/playback/{session_id}']);
+    expect(states).toHaveLength(shown);
   });
 
   describe.each([
     ['a paused timeout', 'playback_session_paused_timeout', 'pausedTimeout'],
     ['any other end by the server', 'playback_session_ended', 'error'],
-  ])('leaves no timer behind when it is disposed after %s', (_name, code, kind) => {
-    const gone = () =>
-      Promise.resolve({ error: { type: `x/${code}`, status: 410 }, response: okStatus(410) });
+  ])('sends and shows nothing more once it is disposed after %s', (_name, code, kind) => {
+    const gone = endedBy(code);
 
     it('that a pick met during a stall, before the metadata', async () => {
-      const { controller, engine, states } = await begun(gone);
+      const { log, controller, engine, states } = await begun(gone);
       controller.attachEngine(engine);
       engine.paused = false;
       controller.onPlaying();
       controller.onWaiting();
       await controller.qualityChange('720p');
       expect(states.at(-1)?.kind).toBe(kind);
+      const sent = log.requests.length;
+      const shown = states.length;
       controller.dispose();
-      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(log.requests).toHaveLength(sent);
+      expect(states).toHaveLength(shown);
     });
 
     it('that came while a reconnect was waiting', async () => {
-      const { controller, engine, states } = await begun(applied, gone);
+      const { log, controller, engine, states } = await begun(applied, gone);
       controller.attachEngine(engine);
       engine.paused = false;
       controller.onPlaying();
       void controller.onMediaError({ code: 2, message: 'network' });
       await vi.advanceTimersByTimeAsync(0);
       expect(states.at(-1)?.kind).toBe(kind);
+      const sent = log.requests.length;
+      const shown = states.length;
       controller.dispose();
-      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(log.requests).toHaveLength(sent);
+      expect(states).toHaveLength(shown);
     });
   });
 
-  it('leaves no timer behind when the engine is detached', async () => {
-    const { controller, engine } = await begun();
+  it('shows nothing about buffering behind the notice when a pick during a stall ended the session', async () => {
+    const onBuffering = vi.fn();
+    const { controller, engine, states } = await begun(pausedTimeout, undefined, {
+      buffering: () => ({ feature: true, mode: 'ask' }),
+      onBuffering,
+    });
+    engine.autoAdvance = true;
     controller.attachEngine(engine);
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
-    controller.attachEngine(null);
-    expect(vi.getTimerCount()).toBe(0);
+    controller.onLoadedMetadata();
+    engine.paused = false;
+    controller.onPlaying();
+    await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS + 1);
+    // Data keeps arriving, so the wait is a stall and no outage. The pick is sent a second before
+    // the stall is long enough for the offer.
+    engine.emit('data');
+    engine.waiting = true;
+    controller.onWaiting();
+    for (let ms = 1_000; ms < LONG_STALL_MS; ms += 1_000) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      engine.emit('data');
+    }
+    await controller.qualityChange('720p');
+    expect(states.at(-1)?.kind).toBe('pausedTimeout');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onBuffering).not.toHaveBeenCalled();
   });
 
-  it('starts no timer for an engine attached after stop', async () => {
-    const { controller, engine } = await begun();
+  it('retries nothing of the old session once the viewer continues after a paused timeout', async () => {
+    const { log, controller, engine, states } = await begun(applied, pausedTimeout);
+    controller.attachEngine(engine);
+    engine.paused = false;
+    controller.onPlaying();
+    void controller.onMediaError({ code: 2, message: 'network' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states.at(-1)?.kind).toBe('pausedTimeout');
+    controller.attachEngine(null);
+    await controller.continueAt(10);
+    expect(states.at(-1)?.kind).toBe('ready');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(log.replan).toHaveLength(0);
+  });
+
+  it('recovers nothing once the engine is detached before its metadata', async () => {
+    const { log, controller, engine, states } = await begun();
+    controller.attachEngine(engine);
+    const shown = states.length;
+    controller.attachEngine(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(log.replan).toHaveLength(0);
+    expect(states).toHaveLength(shown);
+  });
+
+  it('recovers nothing for an engine attached after stop', async () => {
+    const { log, controller, engine, states } = await begun();
     void controller.stop();
     await vi.advanceTimersByTimeAsync(1_000);
+    const sent = log.requests.length;
+    const shown = states.length;
     controller.attachEngine(engine);
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(log.requests).toHaveLength(sent);
+    expect(states).toHaveLength(shown);
   });
 
   /** A controller that began and has not attached an engine. */
   async function begun(
     answer: (call: number) => Promise<unknown> = applied,
     progress: () => Promise<unknown> = () => Promise.resolve({ response: okStatus() }),
+    over: Partial<ControllerDeps> = {},
   ) {
     vi.useFakeTimers();
-    const log = { replan: [] as { body: Json }[] };
+    const log = { replan: [] as { body: Json }[], requests: [] as string[] };
     const client = {
       GET: vi.fn((path: string) =>
         Promise.resolve(
@@ -1817,6 +1899,7 @@ describe('frozen playback', () => {
         ),
       ),
       POST: vi.fn((path: string, init: { body: Json }) => {
+        log.requests.push(`POST ${path}`);
         if (path.endsWith('/start')) {
           return Promise.resolve({
             data: playableDecision(playbackPlan({ session_id: SESSION_ID }), SESSION_ID),
@@ -1829,9 +1912,12 @@ describe('frozen playback', () => {
         }
         return path.endsWith('/progress') ? progress() : Promise.resolve({ response: okStatus() });
       }),
-      DELETE: vi.fn(() => Promise.resolve({ response: okStatus(204) })),
+      DELETE: vi.fn((path: string) => {
+        log.requests.push(`DELETE ${path}`);
+        return Promise.resolve({ response: okStatus(204) });
+      }),
     } as unknown as SiloClient;
-    const ctx = build(client, signedIn());
+    const ctx = build(client, signedIn(), undefined, over);
     await ctx.controller.begin();
     return { log, ...ctx };
   }

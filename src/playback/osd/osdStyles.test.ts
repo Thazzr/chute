@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fontSizesPx } from '../../test/cssFontSize';
 
 const css = readFileSync('src/styles.css', 'utf-8');
 const tokens = readFileSync('src/styles/tokens.css', 'utf-8');
@@ -11,40 +12,10 @@ const SEGMENT_KINDS = ['intro', 'recap', 'credits', 'preview'];
 // stylesheet selecting exactly that, so a rename on either side cannot hide the focus again.
 describe('player overlay focus styles', () => {
   it.each([
-    ".player-btn[data-focused='true']",
     ".player-scrubber[data-focused='true']",
     ".player-scrubber[data-focused='true'] .player-scrubber-thumb",
   ])('styles %s', (selector) => {
     expect(css).toContain(selector);
-  });
-
-  it('shows the focused button as a white fill with a dark glyph, a ring and a larger scale', () => {
-    const button =
-      /\.player-btn\[data-focused='true'\],\s*\.player-btn:hover \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(button).toContain('color: var(--focus-content)');
-    expect(button).toContain('transform: scale(1.1)');
-    // The fill and the ring are on the disc layer, so a button may draw smaller than its target.
-    const disc =
-      /\.player-btn\[data-focused='true'\]::before,\s*\.player-btn:hover::before \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? '';
-    expect(disc).toContain('background: var(--focus-fill)');
-    expect(disc).toContain('box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring)');
-  });
-
-  it('keeps the white play button visible when focused: dark glyph, ring and scale like the rest', () => {
-    // Play is white at rest, so the focus is the ring and the scale; the dark glyph stays dark.
-    expect(css).toMatch(/\.player-btn-play \{[^}]*color: #0a0a0b/);
-    expect(css.indexOf('.player-btn-play {')).toBeLessThan(
-      css.indexOf(".player-btn[data-focused='true']"),
-    );
-  });
-
-  it('keeps the overlay on a compositor layer and its gradient dark under the text', () => {
-    const rule = /\.player-osd \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toContain('will-change: opacity');
-    expect(rule).toContain('min-height: 38vh');
-    expect(rule).toMatch(/rgba\(0, 0, 0, 0\.8[5-9]|0\.9\d?\)/);
   });
 });
 
@@ -77,19 +48,17 @@ describe('scrub preview and chapter ticks styles', () => {
     expect(rule('.player-preview')).not.toMatch(/padding|overflow/);
   });
 
-  it('sets the card text as the web does, scaled: 22 px semibold time, 20 px lines, dot of 10 px', () => {
+  it('sets the card text as the web does, scaled: 22 px time, 20 px lines, dot of 10 px', () => {
     const time = rule('.player-preview-time');
-    expect(time).toContain('font-size: 22px');
-    expect(time).toContain('font-weight: 600');
+    expect(fontSizesPx(time)).toEqual([22]);
     expect(time).toContain('tabular-nums');
     expect(time).toContain('justify-content: space-between');
     const chapter = rule('.player-preview-chapter');
-    expect(chapter).toContain('font-size: 20px');
+    expect(fontSizesPx(chapter)).toEqual([20]);
     expect(chapter).toContain('rgba(255, 255, 255, 0.5)');
     expect(chapter).toContain('white-space: nowrap');
     const segment = rule('.player-preview-segment');
-    expect(segment).toContain('font-size: 20px');
-    expect(segment).toContain('font-weight: 600');
+    expect(fontSizesPx(segment)).toEqual([20]);
     expect(rule('.player-preview-range')).toContain('rgba(255, 255, 255, 0.45)');
     expect(rule('.player-preview-dot')).toContain('width: 10px');
     expect(rule('.player-preview-text')).toContain('padding: 10px 16px');
@@ -134,24 +103,6 @@ describe('scrub preview and chapter ticks styles', () => {
     expect(tick).toContain('rgba(255, 255, 255, 0.55)');
   });
 
-  it('draws the track 4 px at rest and 8 px while focused, with a 20 px thumb shown on focus only', () => {
-    expect(rule('.player-scrubber')).toContain('--track-h: 4px');
-    const focused =
-      /\.player-scrubber\[data-focused='true'\],\s*\.player-scrubber\[data-scrubbing='true'\],\s*\.player-scrubber:hover \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? '';
-    expect(focused).toContain('--track-h: 8px');
-    expect(rule('.player-scrubber-track')).toContain('height: var(--track-h)');
-    expect(rule('.player-scrubber-rail')).toContain('rgba(255, 255, 255, 0.15)');
-    expect(rule('.player-scrubber-buffered')).toContain('rgba(255, 255, 255, 0.3)');
-    const thumb = rule('.player-scrubber-thumb');
-    expect(thumb).toContain('width: 20px');
-    expect(thumb).toContain('opacity: 0');
-    expect(css).toMatch(
-      /\.player-scrubber\[data-focused='true'\] \.player-scrubber-thumb,[^{]*\{[^}]*opacity: 1/,
-    );
-  });
-
   it('raises the highlighted segment to a 12 px pill with a 2 px white ring, above the rail', () => {
     const pill = rule('.player-scrubber-pill');
     expect(pill).toContain('height: 12px');
@@ -183,22 +134,6 @@ describe('overlay layout styles', () => {
     return start < 0 ? '' : css.slice(start, css.indexOf('}', start));
   };
 
-  it('puts Exit in the top-left, inside the safe area, on a soft gradient and no blur', () => {
-    const top = rule('.player-osd-top');
-    expect(top).toContain('padding: var(--safe-y) var(--safe-x)');
-    expect(top).toContain('linear-gradient(to bottom');
-    expect(top).toContain('top: 0');
-    expect(top).not.toMatch(/backdrop-filter|filter:|blur\(|box-shadow/);
-    expect(top).toContain('will-change: opacity');
-  });
-
-  it('shows the focused Exit pill like the other buttons: white fill, dark content', () => {
-    const focus = /\.player-exit\[data-focused='true'\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(focus).toContain('background: var(--focus-fill)');
-    expect(focus).toContain('color: var(--focus-content)');
-    expect(css).toMatch(/\.player-exit:hover/);
-  });
-
   it('keeps Exit a pill at least 75 px tall with text of at least 20 px', () => {
     const exit = rule('.player-exit');
     expect(exit).toContain('height: var(--target)');
@@ -220,36 +155,7 @@ describe('overlay layout styles', () => {
       expect(body, kind).toContain(`background: rgba(var(--segment-${kind}), 0.45);`);
       expect(body, kind).not.toMatch(/backdrop-filter|filter:|blur\(/);
     }
-    expect(rule('.player-scrubber-buffered')).toContain('rgba(255, 255, 255, 0.3)');
     expect(rule('.player-scrubber-band')).not.toMatch(/backdrop-filter|filter:|blur\(/);
-  });
-
-  it('marks a button whose menu is open with a ring and a wash, not the white fill', () => {
-    const open = rule(".player-btn[data-open='true']::before");
-    expect(open).toContain('border-color: var(--focus-ring)');
-    expect(open).toContain('background: var(--chrome-selected)');
-    expect(open).not.toContain('--focus-fill');
-    // Before the focus rule, so a focused open button (Info) still shows the focus.
-    expect(css.indexOf(".player-btn[data-open='true']::before")).toBeLessThan(
-      css.indexOf(".player-btn[data-focused='true']"),
-    );
-  });
-
-  it('lays the row out in three parts, so a long title never pushes the centre', () => {
-    expect(rule('.player-osd-row')).toContain('grid-template-columns: 1fr auto 1fr');
-    expect(rule('.player-osd-titles')).toContain('min-width: 0');
-    const title = rule('.player-osd-title');
-    expect(title).toContain('text-overflow: ellipsis');
-    expect(title).toContain('white-space: nowrap');
-    // Only the detail shrinks, with an ellipsis; the time, with its dot, never does.
-    expect(rule('.player-osd-meta')).toContain('display: flex');
-    const detail = rule('.player-osd-detail');
-    expect(detail).toContain('min-width: 0');
-    expect(detail).toContain('overflow: hidden');
-    expect(detail).toContain('text-overflow: ellipsis');
-    const clock = rule('.player-osd-clock');
-    expect(clock).toContain('flex-shrink: 0');
-    expect(clock).not.toContain('overflow');
   });
 
   it('right-aligns the clock above the scrubber, 22 px, never shrinking, inside the safe area', () => {
@@ -257,16 +163,16 @@ describe('overlay layout styles', () => {
     expect(clock).toContain('text-align: right');
     expect(clock).toContain('flex-shrink: 0');
     expect(clock).toContain('white-space: pre');
-    expect(parseInt(/font-size: (\d+)px/.exec(clock)?.[1] ?? '0', 10)).toBeGreaterThanOrEqual(22);
+    expect(fontSizesPx(clock)[0]).toBeGreaterThanOrEqual(22);
     // The overlay's own padding keeps its content, the clock included, off the screen edge.
     expect(rule('.player-osd')).toContain('padding: 72px var(--safe-x) var(--safe-y)');
     // The title block's second line no longer carries it.
     expect(rule('.player-osd-meta')).not.toContain('tabular');
   });
 
-  it('uses no backdrop filter, blur or shadow on the overlay, its buttons and Exit', () => {
+  it('uses no backdrop filter or blur on the overlay, its buttons and Exit', () => {
     for (const selector of ['.player-osd', '.player-osd-top', '.player-btn', '.player-exit']) {
-      expect(rule(selector), selector).not.toMatch(/backdrop-filter|filter:|blur\(|box-shadow/);
+      expect(rule(selector), selector).not.toMatch(/backdrop-filter|filter:|blur\(/);
     }
   });
 
@@ -286,27 +192,17 @@ describe('overlay layout styles', () => {
     expect(rule('.player-btn-spacer')).toContain('height: var(--target)');
     // The small buttons draw 67 px (75 less 4 px each side) in their 75 px target; play draws 88.
     expect(rule('.player-btn-small::before')).toContain('inset: 4px');
-    expect(rule('.player-btn-small::before')).toContain('rgba(255, 255, 255, 0.08)');
-    expect(rule('.player-btn-small::before')).toContain('rgba(255, 255, 255, 0.12)');
     expect(rule('.player-btn-play')).toContain('width: var(--player-play)');
-    expect(rule('.player-btn-play::before')).toContain('background: var(--focus-fill)');
-    // The menu buttons are glyph only at rest: no fill, no border.
-    expect(rule('.player-btn')).toContain('background: none');
-    expect(rule('.player-btn::before')).not.toContain('background');
-    expect(rule('.player-btn-wide')).toContain('min-width: var(--target)');
   });
 
-  it('keeps the skip number and the quality label at 20 px or more, and the dot amber', () => {
-    expect(rule('.player-skip-glyph-number')).toContain('font-size: 20px');
-    expect(rule('.player-btn-wide')).toContain('font-size: var(--fs-small)');
-    expect(rule('.player-btn-dot')).toContain('background: #e8b86e');
+  it('keeps the skip number at 20 px', () => {
+    expect(fontSizesPx(rule('.player-skip-glyph-number'))).toEqual([20]);
   });
 
-  it('sets the title 28 px semibold and the episode line 20 px, single line', () => {
+  it('sets the title 28 px and the episode line 20 px, single line', () => {
     const title = rule('.player-osd-title');
-    expect(title).toContain('font-size: 28px');
-    expect(title).toContain('font-weight: 600');
-    expect(rule('.player-osd-meta')).toContain('font-size: 20px');
+    expect(fontSizesPx(title)).toEqual([28]);
+    expect(fontSizesPx(rule('.player-osd-meta'))).toEqual([20]);
     expect(rule('.player-osd-meta')).toContain('white-space: nowrap');
   });
 
@@ -314,11 +210,6 @@ describe('overlay layout styles', () => {
     expect(css).not.toContain('.player-osd-times');
     expect(css).not.toContain('data-covered');
     expect(css).not.toContain('player-cue-aside');
-  });
-
-  it('draws no text under 20 px in the overlay', () => {
-    const sizes = [...css.matchAll(/\.player-(?:osd|exit|btn)[^{]*\{[^}]*font-size: (\d+)px/g)];
-    for (const match of sizes) expect(Number(match[1])).toBeGreaterThanOrEqual(20);
   });
 });
 
@@ -360,12 +251,11 @@ describe('player menu styles', () => {
     expect(row).toContain('var(--focus-ring)');
   });
 
-  it('keeps rows at least 75 px tall and text at least 20 px', () => {
+  it('keeps rows at least 75 px tall and headings at 20 px', () => {
     expect(tokens).toContain('--target: 75px');
     expect(block('.player-menu-row')).toContain('min-height: var(--target)');
-    expect(menus).not.toMatch(/font-size: (1\d|[0-9])px/);
     expect(block('.player-menu-heading')).toContain('font-size: var(--fs-small)');
-    expect(tokens).toContain('--fs-small: 20px');
+    expect(fontSizesPx(block('.player-menu-heading'))).toEqual([20]);
   });
 
   it('fills the focused row of the playing chapter with the focus fill, like any focused row', () => {
@@ -419,10 +309,10 @@ describe('player menu styles', () => {
 
   it('keeps the Info rows compact: 30 px rows, 22 px text, nothing under 20 px', () => {
     expect(block('.player-info-fact')).toContain('min-height: 30px');
-    expect(block('.player-info-fact')).toContain('font-size: 22px');
-    const sizes = [...menus.slice(menus.indexOf('.player-info {')).matchAll(/font-size: (\d+)px/g)];
+    expect(fontSizesPx(block('.player-info-fact'))).toEqual([22]);
+    const sizes = fontSizesPx(menus.slice(menus.indexOf('.player-info {')));
     expect(sizes.length).toBeGreaterThan(0);
-    for (const match of sizes) expect(Number(match[1])).toBeGreaterThanOrEqual(20);
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(20);
     expect(block('.player-info .player-menu-heading')).not.toMatch(/font-size/);
     expect(block('.player-menu-heading')).toContain('font-size: var(--fs-small)');
   });

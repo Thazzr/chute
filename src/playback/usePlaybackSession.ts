@@ -13,6 +13,7 @@ import {
 } from './session/BufferingManager';
 import { PlaybackController } from './session/PlaybackController';
 import { SUBTITLE_DEFAULTS, type SubtitleDefaults } from './subtitleAuto';
+import type { InventoryItem } from './menus/trackMenus';
 import type {
   MediaFailure,
   PlayerReading,
@@ -64,6 +65,8 @@ export interface PlaybackSession {
   /** `kind` is what the viewer picked; see `PlaybackController.trackChange`. */
   trackChange(selected: SelectedTracks, kind: 'audio' | 'subtitle'): Promise<ReplanResult>;
   qualityChange(label: string): Promise<ReplanResult>;
+  /** See `PlaybackController.subtitleDownload`. */
+  subtitleDownload(): (storedId: string) => Promise<InventoryItem | null>;
   stop(): Promise<void>;
   /** What the buffering controller offers: the prompt, the undo pill and the notices. */
   buffering: BufferingView;
@@ -203,6 +206,10 @@ export function usePlaybackSession(
       controller.current?.qualityChange(label) ?? Promise.resolve<ReplanResult>({ kind: 'busy' }),
     [],
   );
+  const subtitleDownload = useCallback(
+    () => controller.current?.subtitleDownload() ?? (() => Promise.resolve(null)),
+    [],
+  );
   const stop = useCallback(() => controller.current?.stop() ?? Promise.resolve(), []);
 
   return useMemo(
@@ -227,6 +234,7 @@ export function usePlaybackSession(
       seekTo,
       trackChange,
       qualityChange,
+      subtitleDownload,
       stop,
       buffering,
       bufferingAnswer,
@@ -253,6 +261,7 @@ export function usePlaybackSession(
       seekTo,
       trackChange,
       qualityChange,
+      subtitleDownload,
       stop,
       buffering,
       bufferingAnswer,

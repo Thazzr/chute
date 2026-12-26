@@ -5,13 +5,15 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
-import { toApiError } from '../../api/client';
+import { toApiError, type SiloClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import { useT } from '../../i18n';
 import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
 import { refreshCards } from '../cardMenu/refreshCards';
+import { readRecommendations, RECOMMENDATIONS_FRESH_MS } from '../forYou/queries';
+import type { ExploreTarget, SectionTarget } from '../library/targets';
 
 export type HomeSection = components['schemas']['Section'];
 export type HomeItem = components['schemas']['CatalogItem'];
@@ -233,42 +235,75 @@ export function useUndoDismissal() {
 }
 
 /**
- * The pages of one section's full list, 40 cards at a time, following the server's cursor. A row
- * of a library's Recommended view is read as that library's section; a mixed library's row also
- * carries the kind its tab shows.
+ * One page of a section's full list, 40 cards at a time. A row of a library's Recommended view is
+ * read as that library's section; a mixed library's row also carries the kind its tab shows.
  */
-export function useSectionPages(sectionId: string, library?: { id: string; type?: string }) {
+async function readSectionPage(
+  client: SiloClient,
+  { id, library }: SectionTarget,
+  cursor: string | undefined,
+) {
+  const { data, error, response } = await client.GET('/api/v2/catalog', {
+    params: {
+      query: {
+        source: 'section',
+        scope: library ? 'library' : 'home',
+        section_id: id,
+        library_id: library?.id,
+        type: library?.type,
+        limit: GRID_PAGE_SIZE,
+        cursor,
+        ...gridImageQuery(),
+      },
+    },
+  });
+  if (!data) throw toApiError(error, response);
+  return data;
+}
+
+interface ExplorePage {
+  items: HomeItem[];
+  page?: components['schemas']['PageInfo'];
+}
+
+/**
+ * The full list behind "Explore all". A section follows the server's cursor; a row of For You is one
+ * page without a cursor, so nothing follows it.
+ */
+export function useExplorePages(target: ExploreTarget) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
+  const reader =
+    'kind' in target
+      ? {
+          queryKey: [
+            'recommendations',
+            'section',
+            baseUrl,
+            profileId,
+            target.kind,
+            target.key ?? '',
+          ],
+          staleTime: RECOMMENDATIONS_FRESH_MS,
+          read: (): Promise<ExplorePage> => readRecommendations(client, target),
+        }
+      : {
+          queryKey: [
+            'home',
+            'section-pages',
+            baseUrl,
+            profileId,
+            target.id,
+            target.library?.id ?? '',
+            target.library?.type ?? '',
+          ],
+          read: (cursor?: string): Promise<ExplorePage> => readSectionPage(client, target, cursor),
+        };
   return useInfiniteQuery({
-    queryKey: [
-      'home',
-      'section-pages',
-      baseUrl,
-      profileId,
-      sectionId,
-      library?.id ?? '',
-      library?.type ?? '',
-    ],
+    queryKey: reader.queryKey,
+    staleTime: reader.staleTime,
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) => {
-      const { data, error, response } = await client.GET('/api/v2/catalog', {
-        params: {
-          query: {
-            source: 'section',
-            scope: library ? 'library' : 'home',
-            section_id: sectionId,
-            library_id: library?.id,
-            type: library?.type,
-            limit: GRID_PAGE_SIZE,
-            cursor: pageParam,
-            ...gridImageQuery(),
-          },
-        },
-      });
-      if (!data) throw toApiError(error, response);
-      return data;
-    },
+    queryFn: ({ pageParam }) => reader.read(pageParam),
     getNextPageParam: (last) => (last.page?.has_more ? last.page.next_cursor : undefined),
   });
 }

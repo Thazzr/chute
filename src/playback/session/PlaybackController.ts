@@ -20,6 +20,7 @@ import { controlSocketUrl } from '../control/protocol';
 import { mintTicket } from '../control/ticket';
 import { isHlsStream, type PlayerEngine } from '../engine/PlayerEngine';
 import { mediaUrlWithToken } from '../mediaUrl';
+import { tracksForSubtitlePick } from '../menus/trackMenus';
 import { rewound, type StartIntent } from '../resume';
 import { getResumeRewind } from '../resumeRewind';
 import {
@@ -154,6 +155,10 @@ export class PlaybackController {
   private subtitleAuto: 'pending' | 'following' | 'manual';
   /** The subtitle (none = `undefined`) an automatic `track_change` in flight asks the plan for. */
   private requestedSubtitle: { id: string | undefined } | null = null;
+  /** Counts the viewer's subtitle picks, the refused ones too. */
+  private subtitlePicks = 0;
+  /** The screen shows the error: nothing may bring the playback back. */
+  private failed = false;
   /** The control channel of the session that plays; one per session id. */
   private control: ControlChannel | null = null;
   private noticeId = 0;
@@ -283,6 +288,7 @@ export class PlaybackController {
   }
 
   private fail(reason: SessionFailure, message?: string, code?: string): void {
+    this.failed = true;
     // An errored session is not worth a heartbeat, nor a control channel.
     this.closeControl();
     this.progress.clearTimer();
@@ -776,7 +782,10 @@ export class PlaybackController {
    * audio and sends the result with the audio change, as Silo's web player does.
    */
   trackChange(selected: SelectedTracks, kind: 'audio' | 'subtitle'): Promise<ReplanResult> {
-    if (kind === 'subtitle') this.subtitleAuto = 'manual';
+    if (kind === 'subtitle') {
+      this.subtitleAuto = 'manual';
+      this.subtitlePicks += 1;
+    }
     const plan = this.plan;
     if (this.subtitleAuto !== 'following' || !plan) return this.replanner.trackChange(selected);
     const wanted = this.resolveSubtitle(plan, selected.audio?.index);
@@ -784,6 +793,31 @@ export class PlaybackController {
       { ...(selected.audio ? { audio: selected.audio } : {}) },
       wanted,
     );
+  }
+
+  /**
+   * A subtitle download for the playing file begins. The function this returns takes the id of the
+   * stored subtitle once the server has it, and plays it: a `track_change` that changes nothing
+   * brings the plan that lists it, because a track can only be picked by its place in the plan's
+   * inventory (protocol §8), and then it is picked like any other. It resolves with the track that
+   * plays, or null when that did not happen; a subtitle the viewer picked since the beginning stays.
+   */
+  subtitleDownload(): (storedId: string) => Promise<InventoryItem | null> {
+    const picks = this.subtitlePicks;
+    return async (storedId) => {
+      if (this.failed) return null;
+      await this.replanner.whenFree();
+      const listed = await this.replanner.trackChange(this.plan!.selected_tracks);
+      if (listed.kind !== 'applied') return null;
+      await this.replanner.whenFree();
+      const plan = this.plan!;
+      const item = plan.subtitle.inventory.find(
+        (track) => String(track.stored_subtitle_id) === storedId,
+      );
+      if (!item || picks !== this.subtitlePicks) return null;
+      const picked = await this.trackChange(tracksForSubtitlePick(plan, item), 'subtitle');
+      return picked.kind === 'applied' ? item : null;
+    };
   }
 
   /** Switches to a quality label from the plan's `available_qualities` (or `auto`). */

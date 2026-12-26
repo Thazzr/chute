@@ -1,0 +1,22 @@
+{
+  "card.series": "Serie",
+  "card.wide.episode": "Staffel {season} Folge {episode}",
+  "card.wide.episodeWithTitle": "Staffel {season} Folge {episode} • {title}",
+  "card.onDeck.code": "S{season}:F{episode}",
+  "card.onDeck.minutesLeft": "noch {minutes} Min.",
+  "card.wide.minutesLeft": "Noch {minutes} Min.",
+  "card.wide.nextEpisode": "Nächste Folge",
+  "card.episodesLeft": "{count} Folgen übrig",
+  "card.episodeLeftOne": "1 Folge übrig",
+  "card.menu.addToFavorites": "Zu den Favoriten hinzufügen",
+  "card.menu.removeFromFavorites": "Aus den Favoriten entfernen",
+  "card.menu.removeFromContinueWatching": "Aus „Weiterschauen“ entfernen",
+  "card.menu.removeFromNextUp": "Aus „Nächste Folgen“ entfernen",
+  "card.menu.removeFromHistory": "Aus dem Verlauf entfernen",
+  "card.badge.multiAudio": "Multi-Audio",
+  "card.badge.rtAudience": "RT-Publikum",
+  "card.status.returning": "Wird fortgesetzt",
+  "card.status.ended": "Beendet",
+  "card.status.cancelled": "Abgesetzt",
+  "card.status.upcoming": "Demnächst"
+}

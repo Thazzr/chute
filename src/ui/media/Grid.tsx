@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { FocusGroup, focusFromPointer, moveFocusTo, type ArrowDirection } from '../../app/nav';
-import { CardSkeleton } from './Skeletons';
+import { CardSkeleton, GridHead } from './Skeletons';
 import { DEFAULT_GRID, type GridMetrics } from './layout';
+import { useMeasures } from './measures';
 import { prefetchImage } from './prefetch';
 import {
   FocusIndexMemory,
@@ -79,6 +80,8 @@ export interface GridProps<T> {
    * land on) but must not peek into the top of a viewport that is cut mid-page.
    */
   hideRowsAbove?: boolean;
+  /** A heading over the first row (`GRID_HEAD_HEIGHT` high) that scrolls away with the rows. */
+  head?: ReactNode;
 }
 
 /**
@@ -100,8 +103,11 @@ export function Grid<T>({
   onWindow,
   jumpTo,
   hideRowsAbove = false,
+  head,
 }: GridProps<T>) {
-  const { columns, rowPitch } = layout;
+  const { columns } = layout;
+  const measures = useMeasures();
+  const rowPitch = measures.gridRowPitch(layout);
   const loadAhead = columns * 3;
   const count = items.length;
   const [focused, setFocused] = useState(() =>
@@ -259,13 +265,17 @@ export function Grid<T>({
         data-testid="grid-track"
         onArrow={arrow}
         style={{
-          transform: `translateY(${-effectiveScroll * rowPitch}px)`,
+          // At the top the rows make room for the heading; from the second row on it has gone.
+          transform: `translateY(${
+            head && effectiveScroll === 0 ? measures.gridHeadHeight : -effectiveScroll * rowPitch
+          }px)`,
           height: totalRows * rowPitch,
           left: layout.inset,
           // The cards are absolute, so the track needs its width for the navigation to see its box.
           width: columns * step - layout.gap,
         }}
       >
+        <GridHead>{head}</GridHead>
         {rows.flatMap((row) => {
           const cells: ReactNode[] = [];
           for (let col = 0; col < columns; col += 1) {

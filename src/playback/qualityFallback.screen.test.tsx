@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../api/session';
 import type { components } from '../api/generated/schema';
 import { account } from '../test/apiFixtures';
+import { fontSizesPx } from '../test/cssFontSize';
 import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import { KEY, pressKey } from '../test/keys';
@@ -139,7 +140,7 @@ async function pickAndFail(ctx: Awaited<ReturnType<typeof openedMenu>>) {
   const before = ctx.video();
   await pressKey(KEY.enter);
   await waitFor(() => expect(ctx.video()).not.toBe(before));
-  expect(screen.getByTestId('player-quality-label')).toHaveTextContent('720p');
+  expect(screen.getByTestId('player-choice-settings')).toHaveTextContent('720p');
   const failing = ctx.video();
   fakeVideo(failing).error = { code: 4, message: 'unsupported' };
   fireEvent.error(failing);
@@ -178,7 +179,7 @@ describe('the hint after a quality fell back', () => {
       'aria-checked',
       'false',
     );
-    expect(screen.getByTestId('player-quality-label')).toHaveTextContent('Auto');
+    expect(screen.getByTestId('player-choice-settings')).toHaveTextContent('Auto');
 
     await act(async () => {
       // A second of slack on each side: this fake clock also follows real time, so a busy machine
@@ -323,8 +324,7 @@ describe('the hint style', () => {
   it('is flat, with no blur or shadow, and its text is at least 20 px', () => {
     expect(start).toBeGreaterThan(-1);
     expect(rule).not.toMatch(/backdrop-filter|box-shadow|text-shadow|filter:/);
-    const size = Number(/font-size: (\d+)px/.exec(rule)?.[1]);
-    expect(size).toBeGreaterThanOrEqual(20);
+    expect(fontSizesPx(rule)[0]).toBeGreaterThanOrEqual(20);
   });
 
   it('lets pointer and keys through, stays inside the safe area and above the bar', () => {

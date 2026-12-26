@@ -24,7 +24,7 @@
 .subtitle-eyebrow {
   margin: 0;
   font-size: var(--fs-small);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.22em;
   color: rgba(255, 255, 255, 0.65);
   text-transform: uppercase;
@@ -32,8 +32,8 @@
 
 .subtitle-dialog-title {
   margin: 4px 0 0;
-  font-size: 34px;
-  font-weight: 600;
+  font-size: var(--fs-dialog-title);
+  font-weight: var(--fw-semibold);
 }
 
 /* A dark diagonal gradient with a faint dot texture, as the web's preview; the sample lines are
@@ -73,7 +73,7 @@
 .subtitle-section-title {
   margin: 20px 0 8px;
   font-size: var(--fs-small);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.2em;
   color: rgba(255, 255, 255, 0.65);
   text-transform: uppercase;
@@ -92,13 +92,14 @@
   display: flex;
   align-items: center;
   gap: 24px;
+  --flex-gap: after .subtitle-row-label;
   box-sizing: border-box;
   width: 100%;
   min-height: var(--target);
   margin: 0 0 4px;
   padding: 6px 16px;
   font: inherit;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   color: rgba(255, 255, 255, 0.85);
   text-align: left;
   cursor: pointer;
@@ -133,8 +134,8 @@
 
 .subtitle-chip {
   padding: 8px 22px;
-  font-size: 22px;
-  font-weight: 500;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
   color: rgba(255, 255, 255, 0.75);
   background: rgba(255, 255, 255, 0.06);
   border-radius: 999px;
@@ -177,8 +178,8 @@
 
 .subtitle-percent {
   min-width: 110px;
-  font-size: 28px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -230,11 +231,12 @@
   align-items: center;
   white-space: nowrap;
   gap: 12px;
+  --flex-gap: after svg;
   box-sizing: border-box;
   min-height: var(--target);
   padding: 0 32px;
   font: inherit;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   color: rgba(255, 255, 255, 0.8);
   cursor: pointer;
   background: rgba(255, 255, 255, 0.06);

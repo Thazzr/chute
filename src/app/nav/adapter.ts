@@ -63,8 +63,9 @@ function overshoot(innerStart: number, innerEnd: number, outerStart: number, out
 }
 
 /**
- * Room kept between the focused element and the edge it is scrolled to: a focused element grows
- * (scale 1.04 to 1.05) and casts a shadow, so flush with the edge it would be cut.
+ * Room kept between the focused element and the edge it is scrolled to: a focused button's ring
+ * stands outside it, and a focused card grows and casts a shadow, so flush with the edge they would
+ * be cut.
  */
 const EDGE_MARGIN = 24;
 

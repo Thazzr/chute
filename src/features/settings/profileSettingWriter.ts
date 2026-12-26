@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import {
   hasDeviceScope,
   useHoldsDeviceValue,
@@ -9,6 +9,7 @@ import {
   type ProfileSettingKey,
   type SettingValues,
 } from './profileSettings';
+import { useWriteSequence } from './writeSequence';
 
 /**
  * One profile setting for a row that edits it, written the way Silo's web app writes it. Not
@@ -39,31 +40,11 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
   const setProfile = useSetProfileSettingAt('profile');
   const resetProfile = useResetProfileSettingAt('profile');
   const resetDevice = useResetProfileSettingAt('profile_device');
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // Set at once, where `saving` only shows after the next render: two presses in a row are one write.
-  const running = useRef(false);
-
-  const run = useCallback(async (write: () => Promise<void>): Promise<boolean> => {
-    if (running.current) return false;
-    running.current = true;
-    setSaving(true);
-    try {
-      await write();
-      setFailed(false);
-      return true;
-    } catch {
-      setFailed(true);
-      return false;
-    } finally {
-      running.current = false;
-      setSaving(false);
-    }
-  }, []);
+  const { saving, failed, run } = useWriteSequence<'write'>();
 
   const save = useCallback(
     (next: SettingValues[K]) =>
-      run(async () => {
+      run('write', async () => {
         await setProfile(key, next);
         if (ownedByDevice && hasDeviceScope(key)) await resetDevice(key);
       }),
@@ -72,12 +53,12 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
 
   const reset = useCallback(
     () =>
-      run(async () => {
+      run('write', async () => {
         await resetProfile(key);
         if (hasDeviceScope(key)) await resetDevice(key);
       }),
     [run, resetProfile, key, resetDevice],
   );
 
-  return { known, value, saving, failed, save, reset };
+  return { known, value, saving, failed: failed !== null, save, reset };
 }

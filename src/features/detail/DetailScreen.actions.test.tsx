@@ -858,15 +858,7 @@ describe('the More menu', () => {
     setup();
     const menu = await open();
     const text = menu.textContent ?? '';
-    for (const left of [
-      'Download',
-      'Collection',
-      'Watch Party',
-      'Marker',
-      'Allow for',
-      'Manage',
-      'Shuffle',
-    ]) {
+    for (const left of ['Download', 'Collection', 'Watch Party', 'Marker', 'Allow for', 'Manage']) {
       expect(text).not.toContain(left);
     }
   });

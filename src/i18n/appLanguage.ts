@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { getPlatform } from '../platform';
+import { getPlatform, readProfileEntry, writeProfileEntry } from '../platform';
 import type { Language } from './translate';
 
 /**
@@ -44,34 +44,18 @@ export function useProfileLanguage(): Language | null {
 
 const MEMORY_KEY = 'chute.language.profiles';
 
-function readMemory(): Record<string, Language> {
-  try {
-    const parsed: unknown = JSON.parse(getPlatform().storage.get(MEMORY_KEY) ?? '{}');
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    return parsed as Record<string, Language>;
-  } catch {
-    return {};
-  }
-}
-
 /** The language last applied for a profile on this TV, so a start does not flip; null without one. */
 export function rememberedLanguage(profileId: string): Language | null {
-  const stored = readMemory()[profileId];
+  const stored = readProfileEntry(getPlatform().storage, MEMORY_KEY, profileId);
   return stored === 'de' || stored === 'en' ? stored : null;
 }
 
 /**
  * Keeps the language applied for a profile (null: it follows the TV, so there is nothing to keep).
- * Writes only when it differs from the record; an unusable storage is no memory, never an error.
+ * Writes only when it differs from the record.
  */
 export function rememberLanguage(profileId: string, language: Language | null): void {
-  try {
-    const record = readMemory();
-    if ((record[profileId] ?? null) === language) return;
-    if (language === null) delete record[profileId];
-    else record[profileId] = language;
-    getPlatform().storage.set(MEMORY_KEY, JSON.stringify(record));
-  } catch {
-    // Without storage the next start shows the TV's language until the settings answer.
-  }
+  const { storage } = getPlatform();
+  if ((readProfileEntry(storage, MEMORY_KEY, profileId) ?? null) === language) return;
+  writeProfileEntry(storage, MEMORY_KEY, profileId, language);
 }

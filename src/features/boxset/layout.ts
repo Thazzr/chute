@@ -4,11 +4,6 @@ import { SAFE_TOP } from '../detail/layout';
 
 /** The least height of the hero (no logo, so lower than a detail page's). */
 export const BOXSET_HERO_HEIGHT = 690;
-/** The "Movies" heading of the films block and the space below it. */
-export const FILMS_HEAD_HEIGHT = 48;
-export const FILMS_HEAD_GAP = 16;
-/** The grid viewport starts below the heading when the page is scrolled to the films. */
-export const BOXSET_GRID_TOP = SAFE_TOP + FILMS_HEAD_HEIGHT + FILMS_HEAD_GAP;
 
 /** Where the focus is: the hero (title, Play), or the grid of films. */
 export type BoxSetZone = 'top' | 'films';

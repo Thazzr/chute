@@ -1,0 +1,21 @@
+{
+  "person.loading": "Loading person …",
+  "person.gone": "Person not found",
+  "person.goneBack": "Back",
+  "person.error": "Can't load this person.",
+  "person.born": "Born {date}",
+  "person.died": "Died {date} (age {age})",
+  "person.diedNoAge": "Died {date}",
+  "person.age": "{age} years old",
+  "person.filmography": "Filmography",
+  "person.count": "{count} titles",
+  "person.countOne": "1 title",
+  "person.countMore": "{count}+ titles",
+  "person.filter.label": "Filter titles",
+  "person.filter.all": "All",
+  "person.filter.movies": "Movies",
+  "person.filter.series": "Series",
+  "person.titles.emptyTitle": "No titles found",
+  "person.titles.empty": "There are no movies or series linked to this person yet.",
+  "person.titles.error": "Can't load this person's titles."
+}

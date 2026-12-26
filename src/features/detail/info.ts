@@ -60,6 +60,10 @@ export function runtimeChip(minutes: number, t: Translate): string | null {
   return h > 0 ? t('detail.runtimeHoursMinutes', { h, m }) : t('detail.runtimeMinutes', { m });
 }
 
+/** How many episodes a series has, by the counts of its seasons. */
+export const countedEpisodes = (seasons: readonly Season[]): number =>
+  seasons.reduce((sum, season) => sum + (season.episode_count ?? 0), 0);
+
 /**
  * The chips under the title, in the web's order. A movie: year, content rating, runtime of the
  * selected version. A series: years, content rating, the numbers of seasons and episodes (from the
@@ -84,7 +88,7 @@ export function detailChips(
   }
   const chips: (string | null)[] = [yearChip(detail), detail.content_rating ?? null];
   if (isSeries(detail)) {
-    const episodes = seasons.reduce((sum, season) => sum + (season.episode_count ?? 0), 0);
+    const episodes = countedEpisodes(seasons);
     const count = seasons.length;
     if (count > 0) {
       chips.push(count === 1 ? t('detail.seasonOne') : t('detail.seasonCount', { count }));

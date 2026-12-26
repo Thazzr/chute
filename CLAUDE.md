@@ -3,7 +3,7 @@
 A native client for LG webOS TVs for the self-hosted media server [Silo](https://github.com/Silo-Server/silo-server). It should do everything the Silo web client offers a viewer (feature plan and phases: [`docs/roadmap.md`](docs/roadmap.md)); it does not need the admin area.
 
 - **Language:** TypeScript. The app is React with Vite. A small webOS JS service in Node is planned in case Phase 0 shows it is needed as a CORS proxy. The tooling in `tools/` is PowerShell.
-- **Repository language: English.** Everything in the repository is English: docs, code comments, script output, test names, commit messages and the generated changelog (user decision 2026-11-08). The only German in the repository is the app's German translation, `src/i18n/de.json`. Conversation with the user stays German.
+- **Repository language: English.** Everything in the repository is English: docs, code comments, script output, test names, commit messages and the generated changelog (user decision 2026-11-08). The only German in the repository is the app's German translation, the files in `src/i18n/de/`. Conversation with the user stays German.
 - **Public project:** The repository is public, and the app should be as usable for every Silo user as Silo itself. It works with any Silo server.
   - **Nothing user-specific goes into the repository:** no server addresses, account names, e-mail addresses or tokens, neither in files nor in commit messages.
   - Such details live in the git-ignored `CLAUDE.local.md`.
@@ -41,6 +41,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - when a second or third fix lands on the same place, that is the sign to rework the place instead of adding to it.
 
   A package names this in its acceptance criteria, and the review of a diff asks it: could this have replaced something instead?
+- **No list kept in step by hand that fails silently** (user decision 2026-12-26, from a reading of the code against another client's: leaving a profile dropped nine query roots named one by one, and a feature that forgot its root would have shown one profile's data to the next). Such a list is derived from its source, or a check fails when the two drift apart.
 - After a completed implementation task, run the relevant verification before answering.
 - Commit completed, verified work with Conventional Commits, in English.
 - `CHANGELOG.md` is **generated** by [git-cliff](https://git-cliff.org) from the commit messages: config `cliff.toml`, helper `tools/update-changelog.ps1`. **Never edit it by hand.**
@@ -66,35 +67,43 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - the goal,
   - the files or areas involved,
   - the acceptance criteria,
-  - the tests to write,
+  - the behaviours that must hold,
   - the checks to run.
 
   The main session makes product decisions beforehand, with the user. A package contains no open question the subagent would have to guess.
-- **Parallel only what shares no files.** Shared bottlenecks are the i18n JSONs (`src/i18n/*.json`), the generated API client (`src/api/generated/`), `package.json`/`package-lock.json` and `appinfo.json`. Packages that touch them run one after another. Parallel packages run with `isolation: "worktree"`; a worktree has no `node_modules`, so run `npm ci` first.
+  - **The package names behaviours, not test cases** (user decision 2026-12-26: the briefs listed some 25 test cases for one screen, and they were the reason the tests outgrew the code). The `implementer` chooses the smallest set of tests that holds the behaviours (see *Testing Rules*), and its report names the lines of product code and of test code the package adds. A screen whose tests are more than its code says why.
+- **Parallel only what shares no files, and at most three packages at once**: the main session reads every diff, and that is the limit. Parallel packages run with `isolation: "worktree"`; a worktree has no `node_modules`, so run `npm ci` first.
+  - Shared bottlenecks are the generated API client (`src/api/generated/`), `package.json`/`package-lock.json` and `appinfo.json`. Packages that touch them run one after another.
+  - **What every feature touches is kept per feature, so that features do not meet in one file** (user decision 2026-12-26: of 94 commits with code in December, 43 touched the one file of e2e flows, 23 the one of reachability walks, 20 the fake server and 17 the two text files, so nearly every package waited for the one before it). A feature's texts are `src/i18n/<language>/<group>.json`, its flows `e2e/flows/<area>.spec.ts`, its reachability walks `e2e/reachability/<area>.spec.ts` and its fake routes `e2e/fake/<area>.ts`. Shared are only the lists that put them together (`src/i18n/messages.ts`, the areas in `e2e/fakeSilo.ts`): a new group or area adds its lines there, and work inside an existing one does not touch them. A new file of this kind that every feature would have to edit is split the same way before it grows.
 - **Review before committing.** The main session
-  1. reads the diff (`git diff`) against the package and the house rules;
-  2. has the subagent `mutation-checker` (Sonnet, `.claude/agents/mutation-checker.md`) check the new tests with targeted counter-tests;
+  1. reads the diff (`git diff`) against the package and the house rules, and asks: could this have replaced something, and could fewer tests show the same?
+  2. has the subagent `mutation-checker` (Sonnet, `.claude/agents/mutation-checker.md`) check the new tests with targeted counter-tests **where the package changes logic**: the playback session and protocol, the API layer, the navigation layer, and rules that compute or decide something. A screen that puts existing parts together is checked by the diff, its e2e flow and the look (user decision 2026-12-26: counter-tests for every package rewarded each further test, whatever it protected);
   3. runs the quick checks for the package: `npm run typecheck`, `npm run lint`, all unit tests (`npx vitest run`) and the e2e tests the package touches;
   4. looks at visible changes: in the browser at 1920×1080 with keyboard navigation, and at the end of a phase on the TV.
 
   Findings go back to the `implementer` as a new package. Commit only when diff, counter-tests and quick checks agree.
+- **A new screen is shown before it is hardened** (user decision 2026-12-26: 43 fixes stood against 28 features in December, many of them for something the user saw on the TV after its tests were written).
+  1. The screen is built with its normal case and one e2e flow, and goes to the TV from a snapshot copy.
+  2. The user looks at it.
+  3. The edge cases, the remaining states and their tests follow, with whatever the look changed. Only then is the package reviewed and committed.
+- **A package that touches playback is run on the TV before its commit**, with the screen confirmed on. What the app requests is recorded there (segment numbers, status codes, never addresses), and the user is asked to read the server's log for that window (user decision 2026-12-26: the faults that mattered last, the wrong first segment and the pause, were found on the TV and in the server's log, not by a test).
 - **A change of look alone is checked lighter** (user decision 2026-12-23: a few changed lines spent 25 minutes in checks before anyone saw them on the TV).
   - It counts as one when it changes only how something is drawn: a size, a distance, a colour, a position, a picture, a transition. Anything that changes what a key does, what can take the focus, what is requested or stored, or a text, goes the normal way; so does every case of doubt.
   - **Shown first:** as soon as it is written it is installed on the TV from a snapshot copy, and the checks run while the user looks. A value that is a matter of taste (a size, a gap, a colour) is tried on the running app through the inspector first, and only the chosen value goes into the code.
   - **Checks:** `npm run typecheck`, `npm run lint`, the unit tests of the touched area and the e2e tests the package touches. The `implementer` proves each new or changed test itself, by breaking the rule once and naming the test that fails; no `mutation-checker` run.
-  - Unchanged: the test that would fail without the change, the main session's reading of the diff, the commit only when the checks are green, and the full gate at the end of the round.
+  - It gets a test only where the look carries a rule (see *Testing Rules*). Unchanged: the main session's reading of the diff, the commit only when the checks are green, and the full gate at the end of the round.
   - Small findings from one sitting at the TV are collected into one package.
 - **The full gate runs once per round** (user decision 2026-12-21; it ran before every commit until then, nine minutes each time): `tools/verify.ps1` runs when all packages of a round are committed, and always before a push and before a tag. A step that fails then is traced to its package and fixed in a commit of its own.
 - **Subagents** do not commit, tag or push. They start no other subagents and report in the fixed schema of their definition, in English. A report is material, not proof: the main session verifies what it claims.
 
 ### After EVERY phase (mandatory, in this order)
 
-1. **Check `README.md`, `docs/roadmap.md` and `docs/development.md` and update them if needed.** This applies when the phase changes structure, setup, architecture, commands, verification, CI, dependencies or the state of a feature. The README stays short: features, status and links. Setup, commands, TV installation and the checks belong in `docs/development.md`, and test counts in the README's results card, which CI draws.
+1. **Check `README.md`, `docs/roadmap.md` and `docs/development.md` and update them if needed.** This applies when the phase changes structure, setup, architecture, commands, verification, CI, dependencies or the state of a feature. Within a phase the docs are brought up to date once, when a round's packages are committed, not after each package (user decision 2026-12-26: 83 of December's commits were docs, 34 of them the roadmap); only a decision of the user is written down when it is made. The README stays short: features, status and links. Setup, commands, TV installation and the checks belong in `docs/development.md`, and test counts in the README's results card, which CI draws.
 2. **Commit with a Conventional Commit.** Format `type(scope): description`, e.g. `feat(player): skip intro`.
    - The subject becomes the changelog line, so **always write a body**: root cause, fix, verification, and at the end of a phase the result of the TV test.
    - Type → section: `feat`→Added, `fix`→Fixed, `perf`/`refactor`/`docs`/`test`/`chore`/`build`→Changed, `revert`→Removed, `fix(sec…)`/`sec…`→Security.
 3. **Generate `CHANGELOG.md`, and set the version tag when the phase is complete on its own.**
-   - Without a release: `pwsh tools/update-changelog.ps1`, committed as `docs(changelog): update`.
+   - Only a release writes the changelog (user decision 2026-12-26: 24 of December's commits were `docs(changelog): update`, each rewritten by the next release anyway). Between releases the commit history is the record.
    - A release, in this order (user decision 2026-12-23: one CI run verifies and publishes a release, and it finds the tag only on the last commit of the push):
      1. raise the version in `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json`;
      2. `pwsh tools/update-changelog.ps1 -Tag v0.X.0` writes the changelog as that version and sets no tag;
@@ -139,7 +148,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 - **CSS newer than Chromium 79** is lowered by the build only in part (audit of the built stylesheet, 2026-12-20).
   - Vite's CSS step (Lightning CSS, with the same target) writes `inset` out as `top`/`right`/`bottom`/`left` and gives `:is()` a `:-webkit-any()` twin.
   - When an edge depends on `var()`, write out `top`, `right`, `bottom` and `left`, as on the search screen. The build leaves `inset` with a variable intact, and Chromium versions before 87 ignore the entire declaration.
-  - Write flex `gap` as usual. `build/flexGap.ts` generates margins for engines without flex spacing (before Chromium 84). `src/main.tsx` measures a flex layout once before rendering, because Grid support alone makes a property check pass. Check the rendered spacing when adding bare text, absolutely positioned children or `display: contents` to a flex container: the visible items can differ from the direct child elements that receive margins.
+  - Write flex `gap` as usual. `src/main.tsx` measures flex spacing once because Grid support alone makes a property check pass. `build/flexGap.ts` generates margins for engines without flex spacing. Keep the direction and wrapping with the gap. Where the visible items differ from the direct children or a margin is already in use, mark the rule with `--flex-gap` (e.g., `--flex-gap: after svg` spaces an icon before bare text). The build consumes the marker. `e2e/flexGap.spec.ts` checks the built stylesheet for missing margins and measures the layout with and without native flex spacing.
   - Keep `:focus-visible` (86), `aspect-ratio` and `:where()` (88), and `:has()` (105) out of the styles, because the build cannot lower them. The gate check is tracked in `docs/roadmap.md` → *Later – older TVs*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
@@ -169,6 +178,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - Request images at a fitting width (`poster_width`, `backdrop_width`, …): the slot's CSS width, its focus scale included, times the device pixel ratio read at run time (`requestedWidth` in `src/ui/media/cardInfo.ts`). No card draws a full-HD picture: a row of landscape cards with 1920 px backdrops made the main thread wait 118 ms per move for the compositor (TV trace 2026-12-20), so they draw the 300 px one and the hero reads its own.
   - No `backdrop-filter`, no large shadow animations, no layout animations; animate only `transform`/`opacity`.
     - One exception (user decision 2026-12-23): the surface behind the top bar over scrolled content is a blurred glass, on Chromium 120 and newer only; older engines get a gradient in its place. Measured on the test TV (Chrome 132, a library grid three rows down, the bar sliding in and out): 52 frames per second with the glass, 57 with the gradient it replaces, no long frame added. Nothing else blurs its backdrop, and the glass shows only while the bar is shown over content that is away from its top.
+    - Over the video a blur shows nothing at all (TV, 2026-12-26, Chrome 132): the engine accepts `backdrop-filter` on the player's buttons, but the video lies on a plane of its own. For the same reason a look over the video can only be judged by someone in front of the TV: a screenshot shows the overlay over an empty picture.
   - Whatever moves or scales over pictures sits on a permanent compositor layer (`will-change`), e.g. every card's art. A TV at device pixel ratio 2 (the test TV before its 2026-11-17 firmware) rasters at 4K: without the layer, a focus move re-rasters the whole row with its pictures (Home walk on the TV, 2026-11-12: 11 instead of 37 frames per second). The layers stay at device pixel ratio 1 too (the same TV after its firmware update, 2026-12-20: without them the walk down Home's rows runs at 3 instead of 12–23 frames per second).
   - A hidden element that stays mounted (the carousel under the focused card) runs no animation and paints nothing (`visibility: hidden`), or it keeps compositor layers.
   - A held arrow key is paced in the navigation layer (`src/app/nav/arrowPace.ts`), for every screen at once; a screen adds no limit of its own.
@@ -209,10 +219,15 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 - **Name: Chute** (user decision 2026-12-20; the working title was `silo-tv`). Silo's trademark policy does not allow "Silo …", "Silo[word]" or "[word]Silo"; wordplay is allowed, and a chute is where a silo lets its grain out. The description reads "a client for Silo". Repository `Thazzr/chute`, app ID `io.github.thazzr.chute`, JS service `io.github.thazzr.chute.service`; machine identifiers (package name, client header, storage keys) are the lower-case `chute`. The name was checked by web search only (no TV or streaming app of that name; two lapsed US marks); the trademark registers themselves are checked before the first store submission.
 - **Text:**
   - UI text exists in German (informal "du") and English.
-  - Every key is in both `src/i18n/de.json` and `src/i18n/en.json`.
+  - Every key is in both languages, in the file of its group (the first part of the key): `src/i18n/de/<group>.json` and `src/i18n/en/<group>.json`. A new group joins the import list in `src/i18n/messages.ts`; a check fails when it is forgotten.
   - The language follows the TV's language.
-- **Focus:** The focused state is always clearly visible (outline and scale) and is kept when navigating back: Back lands on the card you came from.
+- **Focus:** The focused state is always clearly visible and is kept when navigating back: Back lands on the card you came from.
+  - A focused button, pill or field has the white fill; a focused card has its ring and grows. **Nothing but a card grows with the focus** (user decision 2026-12-26: the growing was too pronounced beside the web app). The one exception is Play in the player's bar.
+  - **The player's bar is the one place with a quiet focus** (user decision 2026-12-26, tuned on the TV): its buttons carry a faint tint instead of the white fill, after the web player's. High contrast gives them the white fill and the ring. Before the store submission this is held against LG's rule that every object shows a focus effect.
+- **Shapes** (user decision 2026-12-26): whatever triggers or toggles something is a pill; fields and the rows of a list are rounded surfaces (`--radius-control`). A new control takes its shape from the base rule, not from a radius of its own.
+- **Nearer to the web app means its look, not its layout** (user decision 2026-12-26, when the player's bar was rebuilt after the web player's: "only the look, not the layout"). No part of a screen is moved, reordered or resized to match the web app without asking first. `docs/design.md` describes the look, and `docs/roadmap.md` → *Where the TV differs from Silo's web app* lists what stays the TV's own.
 - **Loading states:** Every loading skeleton matches the layout it replaces (a row skeleton for rows, a grid skeleton for grids).
+- **No unexpected failure is invisible** (user decision 2026-12-26; until then a throw while drawing left a blank screen and no trace). The screens sit under an error boundary that offers a way on, and what failed is recorded on the TV, without titles, addresses or tokens.
 - **Data** goes through React Query. A `queryFn` throws on errors.
 
 ## LG Content Store rules
@@ -238,7 +253,13 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 
 ## Testing Rules
 
-- **Every new rule, hook, component and UI behaviour gets a test that would fail without it.**
+- **Every new behaviour gets a test that would fail without it, and tests check behaviour, not how it is built** (user decision 2026-12-26, from a reading of the code against another client's: 17 test files asserted on CSS source text, 94 assertions counted timers, there were 101,000 lines of tests for 43,000 of code, and a change of the font sizes that altered nothing visible broke nine tests).
+  - A test stands for something a viewer, the server or another module can notice. It does not assert on CSS source text, on the number of running timers, on a private method, or on a constant against itself.
+  - A rule about styles that comes from the platform or the store (text of 20 px, targets of 75 px, no `backdrop-filter`, the compositor layers, nothing newer than Chromium 79) is one check over all stylesheets, not a check per component.
+  - A change of look alone gets no unit test. It is shown on the TV, and a pixel test holds it only where a wrong look would break a rule or a flow.
+  - A state that an e2e flow or a broader test already shows gets no test of its own.
+  - Strict where logic decides something (the playback session, the API layer, navigation, rules that compute), light where a screen puts existing parts together.
+  - Existing tests of the kinds named above are replaced or removed when their place is touched, and in the clean-up round in `docs/roadmap.md`. A test goes only when it pins how something is built and the mutation score of the logic it sits in does not fall.
 - **Unit and component tests:** Vitest with React Testing Library and jsdom.
   - The API is mocked with MSW.
   - Fixtures are typed against the generated types, so a spec change breaks them.
@@ -256,6 +277,7 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 - **Mutation testing** (StrykerJS, weekly in CI, baseline 77 % on the merged score):
   - The unit under test is built and called inside each test, never in a `describe` body. Stryker credits a mutant only to code that runs inside a test, so a build at collection time leaves its mutants uncaught even when the tests check the values.
   - A hardening package that targets surviving mutants proves each kill by running the mutant (a targeted Stryker run or the mutation-checker's definitions), not by test design alone.
+  - A mutant that only a test of how something is built could kill is no reason to write that test: the code is simplified, or the mutant is accepted and named.
 
 ## Verification
 

@@ -13,6 +13,9 @@ type S = components['schemas'];
 const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.app_language': null,
   'ui.title_art': true,
+  'ui.text_scale': 'default',
+  'ui.text_weight': 'default',
+  'ui.high_contrast': false,
   'ui.time_format': 'auto',
   'ui.date_format': 'auto',
   'ui.card_overlays': null,
@@ -103,6 +106,9 @@ export interface SettingsCalls {
 const INTRODUCED_IN: Record<string, number> = {
   'ui.app_language': 28,
   'ui.title_art': 16,
+  'ui.text_scale': 1,
+  'ui.text_weight': 1,
+  'ui.high_contrast': 1,
   'ui.time_format': 1,
   'ui.date_format': 1,
   'ui.card_overlays': 1,

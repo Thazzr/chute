@@ -647,8 +647,7 @@ describe('a card that leaves when the lists are read again', () => {
     server.use(http.get(`${BASE_URL}/api/v2/catalog`, () => HttpResponse.json(catalogPage(list))));
     renderWithSilo(
       <SectionGridScreen
-        sectionId="row"
-        title="Row"
+        target={{ id: 'row', title: 'Row' }}
         memory={new FocusIndexMemory()}
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}

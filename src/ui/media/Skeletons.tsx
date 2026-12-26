@@ -1,16 +1,15 @@
+import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 import {
-  cardBlockHeight,
   DEFAULT_GRID,
   type GridMetrics,
-  rowHeight,
   rowStep,
   rowVisibleCards,
   ROW_INSET,
-  STRIP_PADDING,
   type CardMetrics,
   type CardShape,
 } from './layout';
+import { useMeasures } from './measures';
 
 /**
  * A card-shaped block: the picture box and the caption lines, as the real card has them (a wide
@@ -51,16 +50,17 @@ export function RowSkeleton({
   const size = metrics ?? shape;
   const cards = (visibleCards ?? rowVisibleCards(size)) + 1;
   const step = rowStep(size);
+  const measures = useMeasures();
   return (
     <section
       className="row-section row-skeleton"
       data-testid="row-skeleton"
       data-shape={shape}
       aria-hidden="true"
-      style={{ height: rowHeight(size) }}
+      style={{ height: measures.rowHeight(size) }}
     >
       <div className="row-title skeleton-title" style={{ marginLeft: inset }} />
-      <div className="row-strip" style={{ height: cardBlockHeight(size) + 2 * STRIP_PADDING }}>
+      <div className="row-strip" style={{ height: measures.stripHeight(size) }}>
         <div className="row-track" style={{ left: inset }}>
           {Array.from({ length: cards }, (_, i) => (
             <div className="row-slot" key={i} style={{ left: i * step }}>
@@ -73,10 +73,28 @@ export function RowSkeleton({
   );
 }
 
-/** The loading stand-in of a grid: two rows of posters in the grid's columns. */
-export function GridSkeleton({ layout = DEFAULT_GRID }: { layout?: GridMetrics }) {
+/** A grid's heading: it hangs over the track's upper edge, so it moves with the rows. */
+export function GridHead({ children }: { children: ReactNode }) {
+  const height = useMeasures().gridHeadHeight;
+  return children ? (
+    <div className="grid-head" style={{ top: -height }}>
+      {children}
+    </div>
+  ) : null;
+}
+
+/** The loading stand-in of a grid: its heading and two rows of posters in the grid's columns. */
+export function GridSkeleton({
+  layout = DEFAULT_GRID,
+  head,
+}: {
+  layout?: GridMetrics;
+  head?: ReactNode;
+}) {
   const t = useT();
-  const { columns, rowPitch } = layout;
+  const { columns } = layout;
+  const measures = useMeasures();
+  const rowPitch = measures.gridRowPitch(layout);
   const rows = 2;
   const step = layout.card.width + layout.gap;
   return (
@@ -86,7 +104,15 @@ export function GridSkeleton({ layout = DEFAULT_GRID }: { layout?: GridMetrics }
       aria-label={t('home.grid.loading')}
       data-testid="grid-skeleton"
     >
-      <div className="grid-track" style={{ left: layout.inset, height: rows * rowPitch }}>
+      <div
+        className="grid-track"
+        style={{
+          left: layout.inset,
+          height: rows * rowPitch,
+          transform: head ? `translateY(${measures.gridHeadHeight}px)` : undefined,
+        }}
+      >
+        <GridHead>{head}</GridHead>
         {Array.from({ length: rows * columns }, (_, i) => (
           <div
             className="grid-slot"

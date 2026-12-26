@@ -38,8 +38,8 @@ interface State {
   cycle: number;
 }
 
-/** The backdrop a slide shows: the series' for an episode, a blurred stand-in when it would spoil. */
-function useSlideArt() {
+/** The full-bleed backdrop of an item: the series' for an episode, a blurred stand-in when it would spoil. */
+export function useSlideArt() {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   return (item: CatalogItem): string | null => {

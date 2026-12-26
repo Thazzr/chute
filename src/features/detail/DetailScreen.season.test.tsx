@@ -20,6 +20,7 @@ import {
 } from '../../test/detailFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
+import { shuffleCapability } from '../../test/shuffleFixtures';
 import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
@@ -350,6 +351,38 @@ describe('DetailScreen: the actions of a season page', () => {
     // The toggle itself still marks the rest of the season watched.
     await pressKey(KEY.back);
     expect(await screen.findByRole('button', { name: 'Mark Season Watched' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['offers Shuffle when several of its episodes can play', 'season' as const, 1, true],
+    ['offers no Shuffle when only one of its episodes can play', 'season' as const, 2, false],
+    ['offers no Shuffle for a series in which only one can play', 'series' as const, 2, false],
+  ])('%s', async (_, type, unreadable, offered) => {
+    const file = { file_id: 'f', file_size: 1, hdr: false };
+    serveSeason(
+      { type, user_data: rollup({ watched_count: 1, unplayed_count: 2 }) },
+      {
+        seasons: [seasonOf(1, { episode_count: 3 })],
+        episodes: () =>
+          [1, 2, 3].map((n) =>
+            episodeOf(1, n, { files: [{ ...file, unreadable: n <= unreadable }] }),
+          ),
+      },
+    );
+    let asked = false;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/shuffles/capabilities`, () => {
+        asked = true;
+        return HttpResponse.json(shuffleCapability({ scope_kinds: [type] }));
+      }),
+    );
+    setup({ itemId: 'season-1' });
+    await grid();
+    await waitFor(() => expect(asked).toBe(true));
+    await delay(20);
+    fireEvent.click(cardOf('More actions'));
+    const menu = await screen.findByTestId('more-menu');
+    expect(within(menu).queryByRole('button', { name: 'Shuffle' }) !== null).toBe(offered);
   });
 
   it('marks the season watched, then reads the season, its episodes and Home again', async () => {

@@ -1,0 +1,156 @@
+/* ---- Watch Tonight: the question, then one suggestion over its backdrop ---- */
+.screen.mood {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding-bottom: var(--safe-y);
+}
+
+.mood h1 {
+  margin: 0 0 56px;
+  font-size: var(--fs-profile-title);
+  font-weight: var(--fw-bold);
+}
+
+.mood-choices {
+  display: flex;
+  gap: 40px;
+}
+
+.btn.mood-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  --flex-gap: column svg;
+  width: 460px;
+  height: 260px;
+  margin: 0;
+  font-size: var(--fs-row-title);
+  font-weight: var(--fw-semibold);
+}
+
+.mood-choice > svg {
+  flex: none;
+}
+
+.mood-genres-label {
+  margin: 48px 0 16px;
+  font-size: var(--fs-card-title);
+  color: var(--text-secondary);
+}
+
+.lib-pills.mood-genres {
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+  padding: 0;
+}
+
+/* A suggestion wears the detail page's classes; its text stands at the foot of the picture. */
+.suggestion {
+  position: absolute;
+  bottom: var(--safe-y);
+  left: 100px;
+}
+
+.suggestion-message {
+  margin: 0;
+  font-size: var(--fs-section-title);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+}
+
+/* Its text has no cover beside it and takes the block's whole width. */
+.watch-tonight {
+  --detail-column: 900px;
+}
+
+/* Lighter than the detail page's: here the picture is half of the message. The
+   text column ends at 1000 px in every window, so the stops are pixels too. */
+.watch-tonight .detail-shade {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0.8) 0, rgba(0, 0, 0, 0) 45%),
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.9) 0,
+      rgba(0, 0, 0, 0.82) 1000px,
+      rgba(0, 0, 0, 0.2) 1540px,
+      rgba(0, 0, 0, 0) 1920px
+    );
+}
+
+.suggestion .spinner {
+  box-sizing: border-box;
+  flex: none;
+  margin-right: 14px;
+}
+
+/* On the light fill of the focused button. */
+.suggestion .btn:focus .spinner {
+  border-color: rgba(0, 0, 0, 0.2);
+  border-top-color: var(--focus-content);
+}
+
+.suggestion-skeleton-source {
+  width: 260px;
+  height: calc(30px * var(--text-scale));
+}
+
+.suggestion-skeleton-cast {
+  width: 480px;
+  height: calc(31px * var(--text-scale));
+}
+
+.suggestion-skeleton-button {
+  width: 260px;
+  height: 76px;
+  border-radius: 38px;
+}
+
+/* In a 1280x720 window the genres, the longest suggestion and the four German buttons still have to fit. */
+@media (max-width: 1600px) {
+  .mood h1 {
+    margin-bottom: 32px;
+  }
+
+  /* Room for a name of two lines in larger text. */
+  .btn.mood-choice {
+    gap: calc(60px - 36px * var(--text-scale));
+    --flex-gap: column svg;
+    height: calc(84px + 96px * var(--text-scale));
+  }
+
+  .mood-genres-label {
+    margin-top: 24px;
+  }
+
+  .lib-pills.mood-genres .btn {
+    padding: 0 24px;
+  }
+
+  .suggestion {
+    gap: 10px;
+    --flex-gap: column;
+  }
+
+  .suggestion .detail-title {
+    font-size: var(--fs-section-title);
+  }
+
+  .suggestion .detail-logo {
+    width: 400px;
+    height: 100px;
+  }
+
+  .suggestion .detail-actions .detail-pill {
+    min-width: 0;
+    /* Larger text takes its room from the edges, so the four stay on one line. */
+    padding: 0 calc(70px - 48px * var(--text-scale));
+    font-size: var(--fs-meta);
+  }
+}

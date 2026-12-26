@@ -1,0 +1,16 @@
+{
+  "subtitleSearch.entry": "Untertitel suchen…",
+  "subtitleSearch.title": "Untertitel suchen",
+  "subtitleSearch.language": "Sprache: {language}",
+  "subtitleSearch.languages": "Sprache",
+  "subtitleSearch.search": "Suchen",
+  "subtitleSearch.searching": "Suche läuft…",
+  "subtitleSearch.none": "Für diese Sprache wurden keine Untertitel gefunden.",
+  "subtitleSearch.failed": "Die Suche ist fehlgeschlagen.",
+  "subtitleSearch.hearingImpaired": "SDH",
+  "subtitleSearch.downloads.one": "1 Download",
+  "subtitleSearch.downloads": "{count} Downloads",
+  "subtitleSearch.downloading": "Wird heruntergeladen…",
+  "subtitleSearch.downloadFailed": "Untertitel konnte nicht heruntergeladen werden.",
+  "subtitleSearch.downloaded": "Untertitel heruntergeladen"
+}

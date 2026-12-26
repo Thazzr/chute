@@ -1,0 +1,108 @@
+/* The subtitle search (player, detail page): a dialog whose results scroll under its controls. */
+.subtitle-search {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 1300px;
+  max-width: calc(100vw - 2 * var(--safe-x));
+  max-height: calc(100vh - 2 * var(--safe-y));
+  padding: 32px 40px;
+}
+
+.subtitle-search h2 {
+  margin-bottom: 20px;
+}
+
+.subtitle-search p {
+  margin: 16px 0 0;
+}
+
+.subtitle-search-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.subtitle-search-controls .btn,
+.subtitle-search-controls p {
+  margin: 0;
+}
+
+.subtitle-search .btn[aria-disabled='true'],
+.subtitle-result[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.subtitle-search-warning {
+  font-size: var(--fs-meta);
+  color: var(--warning);
+}
+
+.subtitle-search-results {
+  min-height: 0;
+  margin-top: 16px;
+  overflow-y: auto;
+}
+
+.subtitle-search-results::-webkit-scrollbar {
+  display: none;
+}
+
+.subtitle-result {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: var(--fs-card-title);
+}
+
+/* The dark number is readable on all three colours, and they on the focused row's white. */
+.subtitle-result-score {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 64px;
+  padding: 2px 10px;
+  color: #000;
+  text-align: center;
+  background: #6fdc8c;
+  border-radius: 8px;
+}
+
+.subtitle-result-score[data-tone='fair'] {
+  background: var(--warning);
+}
+
+.subtitle-result-score[data-tone='poor'] {
+  background: var(--error);
+}
+
+/* Release names have no spaces to wrap at. */
+.subtitle-result-name {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.subtitle-result-mark {
+  flex: none;
+  padding: 0 10px;
+  font-size: var(--fs-small);
+  border: 2px solid currentColor;
+  border-radius: 8px;
+}
+
+.subtitle-result-meta {
+  flex: none;
+  font-size: var(--fs-small);
+  opacity: 0.7;
+}
+
+/* What became of a download: above the dialog, which the viewer may have opened again. */
+.subtitle-notice {
+  z-index: 11;
+}

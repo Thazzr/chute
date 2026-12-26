@@ -13,6 +13,7 @@ import {
 } from '../../app/nav';
 import { useT, type MessageKey } from '../../i18n';
 import { keepAtOrigin } from '../../ui/media/scroll';
+import { useTextScale } from '../../ui/textScale';
 import { rowScrollOffset } from './rowScroll';
 
 /** One row of a section: the element to draw and the key where the focus enters it. */
@@ -77,6 +78,9 @@ function SectionRows({
     },
     [section, onRowFocused],
   );
+  // A new text size changes every row's height, so the focused row is brought into view again.
+  const textScale = useTextScale();
+  useLayoutEffect(() => track(getCurrentFocusKey()), [track, textScale]);
   return (
     <FocusTrackerContext.Provider value={track}>
       <section

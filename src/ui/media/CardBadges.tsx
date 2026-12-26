@@ -38,7 +38,8 @@ const GLYPH_ICONS: Record<BadgeGlyph, LucideIcon> = {
  * The profile's overlay badges on a card's art: stacks in the corners and rails on the edges, drawn
  * in one look (a dark pill with a light edge, tinted with the badge's accent). Decoration only:
  * not focusable and hidden from assistive technology, the card's own name stays what it was.
- * `raised` lifts the bottom stacks above the progress bar; `without` leaves positions to
+ * What the picture has no room for is left out whole (media.css): the foot stays, the last badge of
+ * the top stack goes first. `raised` lifts the badges above the progress bar; `without` leaves positions to
  * something else on the card (the marker at the foot of a box set's current film).
  */
 export function CardBadges({
@@ -59,12 +60,8 @@ export function CardBadges({
     (position) => !without?.includes(position) && badges[position].length > 0,
   );
   if (positions.length === 0) return null;
-  const split = positions.includes('bottom-left') && positions.includes('bottom-right');
   return (
-    <span
-      className={`card-badges${raised ? ' card-badges-raised' : ''}${split ? ' card-badges-split' : ''}`}
-      aria-hidden="true"
-    >
+    <span className={`card-badges${raised ? ' card-badges-raised' : ''}`} aria-hidden="true">
       {positions.map((position) => (
         <span key={position} className={`badge-stack badge-stack-${position}`}>
           {badges[position].map((badge) => (

@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithSilo } from '../../test/renderFlow';
-import { gridMetrics, rowHeight, rowVisibleCards } from './layout';
+import { gridMetrics, rowVisibleCards } from './layout';
+import { rowHeight } from './measures';
 import { CardSkeleton, GridSkeleton, RowSkeleton } from './Skeletons';
 
 describe('skeletons', () => {
@@ -27,8 +28,8 @@ describe('skeletons', () => {
       </>,
     );
     const [poster, landscape] = screen.getAllByTestId('row-skeleton');
-    expect(poster!.style.height).toBe(`${rowHeight('poster')}px`);
-    expect(landscape!.style.height).toBe(`${rowHeight('landscape')}px`);
+    expect(poster!.style.height).toBe(`${rowHeight('poster', 1)}px`);
+    expect(landscape!.style.height).toBe(`${rowHeight('landscape', 1)}px`);
     expect(poster!.querySelectorAll('[data-testid="card-skeleton"]')).toHaveLength(
       rowVisibleCards('poster') + 1,
     );

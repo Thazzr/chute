@@ -7,7 +7,7 @@ import type { ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentFocusKey, HOLD_OK_MS, setFocus } from '../../app/nav';
 import { getPlatform, setPlatformForTests } from '../../platform';
-import { EndScreen } from '../../playback/upnext/EndScreen';
+import { EpisodeEndScreen } from '../../test/episodeEndScreen';
 import { BASE_URL } from '../../test/apiFixtures';
 import { boxSetDetail, boxSetSummary, serveBoxSet } from '../../test/boxSetFixtures';
 import { itemDetail, serveDetail } from '../../test/detailFixtures';
@@ -77,9 +77,7 @@ const search = (on: Handlers) => {
 };
 const grid = (on: Handlers, of?: { id: string }) => (
   <SectionGridScreen
-    sectionId="row"
-    title="Row"
-    library={of}
+    target={{ id: 'row', title: 'Row', library: of }}
     memory={new FocusIndexMemory()}
     {...on}
   />
@@ -315,7 +313,7 @@ describe('every other card has no menu, and OK acts as it goes down', () => {
       (on) => {
         serveOnDeck(server, { entries: [onDeckEpisode('d1')] });
         return (
-          <EndScreen
+          <EpisodeEndScreen
             seriesId="other"
             seriesTitle="Other"
             neighbours={{ previous: null, next: null, settled: true, nextEntry: null }}

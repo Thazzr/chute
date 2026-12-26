@@ -47,12 +47,45 @@ export function formatWrittenDate(date: CalendarDate, lang: Language, format: Da
   return formatInLocale(date, STYLES.long, lang, format);
 }
 
+/** A day as a heading over what happens on it: "Monday, December 21", "Montag, 21. Dezember". */
+export function formatDayHeading(date: CalendarDate, lang: Language, format: DateFormat): string {
+  return formatInLocale(date, { weekday: 'long', month: 'long', day: 'numeric' }, lang, format);
+}
+
+/** "Mon", "Mo". */
+export function formatShortWeekday(date: CalendarDate, lang: Language): string {
+  return formatInLocale(date, { weekday: 'short' }, lang, 'auto');
+}
+
+/** From one day to another, without what both share: "Dec 21 – 27, 2026", "21.–27. Dez. 2026". */
+export function formatDayRange(
+  from: CalendarDate,
+  to: CalendarDate,
+  lang: Language,
+  format: DateFormat,
+): string {
+  if (format === 'YYYY-MM-DD') {
+    return [from, to].map((date) => formatCalendarDate(date, 'medium', lang, format)).join(' – ');
+  }
+  return formatterFor(STYLES.medium, lang, format).formatRange(utcDate(from), utcDate(to));
+}
+
 function formatInLocale(
   date: CalendarDate,
   options: Intl.DateTimeFormatOptions,
   lang: Language,
   format: DateFormat,
 ): string {
+  return formatterFor(options, lang, format).format(utcDate(date));
+}
+
+const utcDate = ({ year, month, day }: CalendarDate) => new Date(Date.UTC(year, month - 1, day));
+
+function formatterFor(
+  options: Intl.DateTimeFormatOptions,
+  lang: Language,
+  format: DateFormat,
+): Intl.DateTimeFormat {
   const locale =
     lang === 'en' && format === 'DD/MM/YYYY'
       ? 'en-GB'
@@ -60,7 +93,5 @@ function formatInLocale(
         ? 'en-US'
         : lang;
   // UTC on both sides: a calendar date has no time zone, and local time could shift the day.
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
-    new Date(Date.UTC(date.year, date.month - 1, date.day)),
-  );
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
 }

@@ -1,5 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
+import { useNotify } from '../../app/notice';
 import { useLanguage, useT } from '../../i18n';
+import { useSubtitleProviders } from '../subtitleSearch/queries';
+import { SubtitleSearchDialog } from '../subtitleSearch/SubtitleSearchDialog';
 import { ChoiceDialog, type Choice } from './ChoiceDialog';
 import { videoRangeLabel } from './info';
 import { editionDetail, versionDetail, versionLabel, type SubtitleRow } from './pills';
@@ -134,6 +138,9 @@ function AudioDialog({ pills, onClose }: { pills: Pills; onClose: () => void }) 
 
 function SubtitleDialog({ pills, onClose }: { pills: Pills; onClose: () => void }) {
   const t = useT();
+  const notify = useNotify();
+  const searchOffered = useSubtitleProviders();
+  const [searching, setSearching] = useState(false);
   const { subtitles } = pills;
   const { load, lists, checked } = subtitles;
   // The downloaded subtitles are read when the list opens.
@@ -174,19 +181,48 @@ function SubtitleDialog({ pills, onClose }: { pills: Pills; onClose: () => void 
     ...lists.embedded.map((one) => row(one, t('player.menu.subtitles.source.embedded'))),
     ...lists.external.map((one) => row(one, t('player.menu.subtitles.source.external'))),
     ...lists.downloaded.map((one) => row(one, t('player.menu.subtitles.source.downloaded'))),
+    ...(searchOffered
+      ? [
+          {
+            key: 'detail-subtitle-search',
+            label: t('subtitleSearch.entry'),
+            icon: <Search size={28} aria-hidden="true" />,
+            onSelect: () => setSearching(true),
+          },
+        ]
+      : []),
   ];
   let note;
   if (subtitles.loading) note = { text: t('detail.pill.loadingDownloaded'), busy: true };
   else if (lists.all.length === 0) note = { text: t('detail.pill.noSubtitles') };
   return (
-    <ChoiceDialog
-      testId="pill-subtitles-dialog"
-      label={t('detail.pill.subtitles')}
-      title={t('detail.pill.subtitles')}
-      choices={choices}
-      initialKey={startOn(choices)}
-      note={note}
-      onClose={onClose}
-    />
+    <>
+      <ChoiceDialog
+        testId="pill-subtitles-dialog"
+        label={t('detail.pill.subtitles')}
+        title={t('detail.pill.subtitles')}
+        choices={choices}
+        initialKey={startOn(choices)}
+        note={note}
+        onClose={onClose}
+      />
+      {searching ? (
+        <SubtitleSearchDialog
+          mediaFileId={pills.version.file_id}
+          onDownload={() => {
+            const pickStored = subtitles.startDownload();
+            return (storedId) => {
+              if (storedId === null) return notify(t('subtitleSearch.downloadFailed'));
+              notify(t('subtitleSearch.downloaded'));
+              void pickStored(storedId);
+            };
+          }}
+          onClose={(downloaded) => {
+            setSearching(false);
+            if (downloaded) onClose();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

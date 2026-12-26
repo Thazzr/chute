@@ -10,9 +10,9 @@ import {
   keepAtOrigin,
   RowSkeleton,
   rowFocusKey,
-  rowHeight,
   sectionCardShape,
   useActiveRow,
+  useMeasures,
   type CardShape,
   type CatalogItem,
 } from '../../ui/media';
@@ -157,6 +157,7 @@ export function RecommendedView({
   const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
     null,
   );
+  const { rowsHeight } = useMeasures();
   // Whether the focus is on something in the rows (not in the hero or above it).
   const [focusInRows, setFocusInRows] = useState(false);
   const focusWithin = useKeyFocusWithin(setFocusInRows);
@@ -165,9 +166,7 @@ export function RecommendedView({
   // The hero shows the focused card while the focus is in the rows, else its carousel.
   const carouselMode = featured !== null && !inRows;
   const heroCard = carouselMode ? null : focusedCard;
-  const offset = carouselMode
-    ? 0
-    : rows.slice(0, activeRow).reduce((sum, row) => sum + rowHeight(row.shape), 0);
+  const offset = carouselMode ? 0 : rowsHeight(rows.slice(0, activeRow).map((row) => row.shape));
   // With a hero the stage moves up while the focus is in the rows; without one only the rows scroll,
   // and the first row is still where it starts. The top bar leaves with what moved.
   useBarAway(inRows && (featured !== null || offset > 0));

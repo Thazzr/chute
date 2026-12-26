@@ -32,10 +32,12 @@ import {
   useSpoilerSettings,
   type CatalogItem,
 } from '../../ui/media';
+import { useTextScale } from '../../ui/textScale';
 import { isPlayable } from '../../playback/episodes/neighbours';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import { useBoxSetsAvailable } from '../library/queries';
 import { resumePoint, type StartIntent } from '../../playback/resume';
+import { useStartShuffle, type ShufflePlay } from '../../playback/shuffle';
 import { useCardMenu } from '../cardMenu/CardMenu';
 import { episodeItem, seasonItem } from '../cardMenu/entries';
 import { useItemOpener } from '../home/useItemOpener';
@@ -51,6 +53,7 @@ import { CreditRow } from './CreditRow';
 import { extraGroups, youtubeVideos } from './extras';
 import { ExtrasSection } from './ExtrasSection';
 import {
+  countedEpisodes,
   defaultSeason,
   detailKind,
   episodeCaptionTitle,
@@ -64,7 +67,7 @@ import {
 import {
   DETAIL_INSET,
   detailScrollOffset,
-  pillsScrollOffset,
+  heroRowScrollOffset,
   isAbove,
   zoneOrder,
   type DetailBlockTops,
@@ -92,6 +95,8 @@ export interface PlayRequest {
   contentId: string;
   title: string;
   intent?: StartIntent;
+  /** The shuffle that picked the title. */
+  shuffle?: ShufflePlay;
 }
 
 export interface DetailScreenProps {
@@ -356,8 +361,8 @@ function DetailBody({
   // Only a movie and a series have such a row, as on the web.
   const similar = useSimilar(detail.content_id, kind === 'item' || series);
   const playItem = useCallback(
-    (item: CatalogItem, intent?: StartIntent) =>
-      onPlay({ contentId: item.content_id, title: item.title, intent }),
+    (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) =>
+      onPlay({ contentId: item.content_id, title: item.title, intent, shuffle }),
     [onPlay],
   );
   const {
@@ -369,6 +374,16 @@ function DetailBody({
     onOpenDetail,
   });
   const similarItems = similar.data ?? [];
+
+  // --- Shuffle ----------------------------------------------------------------------------------
+  // Where only one episode plays there is no order to shuffle. A series with several seasons does
+  // not list its episodes, so there the counts of its seasons stand in.
+  const shuffleOf = useStartShuffle(playItem);
+  const toShuffle = episodes ? episodes.filter(isPlayable).length : countedEpisodes(seasons);
+  const startShuffle =
+    (series || season) && toShuffle > 1
+      ? shuffleOf(series ? 'series' : 'season', detail.content_id)
+      : undefined;
 
   // --- Cast and crew ---------------------------------------------------------------------------
   // A movie and a series show one strip (directors or creators, writers, cast); a season and an
@@ -440,8 +455,11 @@ function DetailBody({
   const pageRef = useRef<HTMLDivElement>(null);
   const [tops, setTops] = useState<DetailBlockTops>({});
   // The pills row ends the hero: when it would end below the safe area, the page moves up while
-  // the focus is on it, and comes back when the focus returns to the buttons.
+  // the focus is on it, and comes back when the focus returns to the buttons. Larger text can push
+  // the buttons themselves out of a low window, so there the page moves up for them too.
   const [pillsBottom, setPillsBottom] = useState(0);
+  const [actionsBottom, setActionsBottom] = useState(0);
+  const largerText = useTextScale() > 1;
   const [onPills, setOnPills] = useState(false);
   const measure = useCallback(() => {
     const page = pageRef.current;
@@ -451,17 +469,21 @@ function DetailBody({
       const el = page.querySelector<HTMLElement>(`[data-zone="${block}"]`);
       if (el) next[block] = el.offsetTop;
     }
-    const pills = page.querySelector<HTMLElement>('.detail-pills');
-    setPillsBottom(
-      pills ? pills.getBoundingClientRect().bottom - page.getBoundingClientRect().top : 0,
-    );
+    const bottomOf = (row: string) => {
+      const el = page.querySelector(row);
+      return el ? el.getBoundingClientRect().bottom - page.getBoundingClientRect().top : 0;
+    };
+    setPillsBottom(bottomOf('.detail-pills'));
+    setActionsBottom(bottomOf('.detail-actions'));
     setTops((old) => (BLOCK_ZONES.every((block) => old[block] === next[block]) ? old : next));
   }, []);
   const offset =
     zone === 'hero'
       ? onPills
-        ? pillsScrollOffset(pillsBottom, window.innerHeight)
-        : 0
+        ? heroRowScrollOffset(pillsBottom, window.innerHeight)
+        : largerText
+          ? heroRowScrollOffset(actionsBottom, window.innerHeight)
+          : 0
       : detailScrollOffset(zone, tops);
   const order = zoneOrder(kind);
   const fade = (block: DetailZone) => (isAbove(block, zone, order) ? 'true' : 'false');
@@ -803,6 +825,7 @@ function DetailBody({
                   totalSeconds={totalSeconds}
                   stateKnown={stateKnown}
                   onPlay={play}
+                  onShuffle={startShuffle}
                   onFocused={inHero}
                   onPillsFocused={inPills}
                   pills={picks.pills}
@@ -821,6 +844,8 @@ function DetailBody({
           />
           <FocusGroup
             focusKey="detail-blocks"
+            className="detail-blocks"
+            data-scrolled={zone !== 'hero'}
             enterable={stops.length > 0}
             // Entering from the hero always lands on the first block, not on the last one used.
             saveLastFocusedChild={false}

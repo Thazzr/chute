@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { StartIntent } from '../../playback/resume';
+import { useStartShuffle, type ShufflePlay } from '../../playback/shuffle';
 import { SiloApiError } from '../../api/problem';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
@@ -13,20 +14,23 @@ import {
 import type { DetailTarget } from '../detail/detailMemory';
 import { useItemOpener } from '../home/useItemOpener';
 import { useCollectionPages, useLibraryCollections } from './queries';
+import { ShuffleButton } from './ShuffleButton';
 import type { CollectionTarget } from './targets';
 
 export interface CollectionScreenProps {
   target: CollectionTarget;
   /** The grid's focus survives the player and the detail page being opened over it. */
   memory: FocusIndexMemory;
-  onPlay: (item: CatalogItem, intent?: StartIntent) => void;
+  /** Plays a title; `shuffle` is set when a shuffle of the collection picked it. */
+  onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   onOpenDetail: (target: DetailTarget) => void;
   onBack: () => void;
 }
 
 /**
  * One collection of a library, read-only: its title and description above a poster grid of its
- * titles in the server's order. Back returns to the Collections view on the poster that opened it.
+ * titles in the server's order, with Shuffle beside the title when the server can shuffle it. Back
+ * returns to the Collections view on the poster that opened it.
  */
 export function CollectionScreen({
   target,
@@ -41,8 +45,8 @@ export function CollectionScreen({
   const collections = useLibraryCollections(target.libraryId);
   const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   const description = collections.data?.descriptions.get(target.collectionId);
-  const title =
-    collections.data?.cards.find((card) => card.id === target.collectionId)?.title ?? target.title;
+  const card = collections.data?.cards.find(({ id }) => id === target.collectionId);
+  const title = card?.title ?? target.title;
   const items = useMemo(
     () =>
       (pages.data?.pages.flatMap((page) => page.items) ?? []).filter(
@@ -51,6 +55,14 @@ export function CollectionScreen({
       ),
     [pages.data, target.type],
   );
+
+  // A page without titles has nothing to shuffle. A library lists personal collections beside its
+  // own, and only their cards name a maker.
+  const shuffleOf = useStartShuffle(onPlay);
+  const startShuffle =
+    card && items.length > 0
+      ? shuffleOf(card.creator_profile_id ? 'user_collection' : 'library_collection', card.id)
+      : undefined;
 
   let body;
   if (pages.isPending) {
@@ -107,15 +119,18 @@ export function CollectionScreen({
 
   return (
     <main className="screen section-grid collection-page" data-testid="collection-page">
-      <div className="collection-head">
-        <h1 className="section-grid-title" data-testid="collection-title">
-          {title}
-        </h1>
-        {description ? (
-          <p className="collection-description" data-testid="collection-description">
-            {description}
-          </p>
-        ) : null}
+      <div className="library-head-row collection-head">
+        <div>
+          <h1 className="section-grid-title" data-testid="collection-title">
+            {title}
+          </h1>
+          {description ? (
+            <p className="collection-description" data-testid="collection-description">
+              {description}
+            </p>
+          ) : null}
+        </div>
+        {startShuffle ? <ShuffleButton onStart={startShuffle} /> : null}
       </div>
       {body}
     </main>

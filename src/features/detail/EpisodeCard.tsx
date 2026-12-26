@@ -56,7 +56,7 @@ export function EpisodeCard({
     <CardFrame
       focusKey={focusKey}
       variant="landscape"
-      className={current ? 'card-episode card-episode-current' : 'card-episode'}
+      className="card-episode"
       onClick={() => onOpen(episode)}
       onHold={() => onHold(episode)}
       onFocused={onFocused}

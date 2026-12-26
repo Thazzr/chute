@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '../../api/generated/schema';
-import de from '../../i18n/de.json';
-import en from '../../i18n/en.json';
+import { de, en } from '../../i18n/messages';
 import { episodeOf, rollup, seasonOf } from '../../test/detailFixtures';
 import { catalogItem } from '../../test/flowFixtures';
 import type { CatalogItem } from '../../ui/media';

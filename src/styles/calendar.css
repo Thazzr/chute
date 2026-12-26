@@ -1,0 +1,167 @@
+/* ---- Calendar: the week's controls over one row of posters per day ---- */
+.calendar {
+  /* The rows move past the controls by this much: the heading's line 75, 16, the panel (its edges
+     and padding 32, the week's line 75, 8, the days), and 28 of room above the first row. */
+  --calendar-day: calc(24px + 60px * var(--text-scale));
+  --calendar-head: calc(234px + var(--calendar-day));
+}
+
+/* Above the top bar (z-index 5), whose fade would dim it, and gone with the bar the same way, like
+   the heading of For You. */
+.calendar-head {
+  position: relative;
+  z-index: 6;
+  box-sizing: border-box;
+  height: var(--calendar-head);
+  padding: 0 80px;
+  transition:
+    transform var(--transition),
+    opacity var(--transition);
+  will-change: transform, opacity;
+}
+
+/* It lies over the place of the bar then, and must not keep the pointer from it. */
+.calendar-head[data-away='true'] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-100%);
+}
+
+.calendar-rows {
+  transition: transform var(--transition);
+}
+
+.calendar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--target);
+  margin-bottom: 16px;
+}
+
+.calendar-top h1 {
+  margin: 0;
+  font-size: var(--fs-profile-title);
+  line-height: var(--target);
+}
+
+.calendar-filters {
+  min-width: 0;
+  margin-left: 40px;
+}
+
+.calendar-filters .lib-tool {
+  display: flex;
+  align-items: center;
+  height: var(--target);
+  margin: 0 0 0 24px;
+  white-space: nowrap;
+}
+
+.calendar-panel {
+  padding: 14px 20px;
+  background: var(--surface-raised);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+
+.calendar-week {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.calendar-week .btn {
+  flex: none;
+  height: var(--target);
+  margin: 0;
+  padding: 0 32px;
+}
+
+.calendar-week .btn[aria-label] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.calendar-week .btn:last-child {
+  margin-left: auto;
+}
+
+/* One width for every range, so the button after it stays where it is. */
+.calendar-range {
+  width: calc(440px * var(--text-scale));
+  margin: 0;
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  column-gap: 8px;
+}
+
+.calendar-day {
+  position: relative;
+  height: var(--calendar-day);
+  margin: 0;
+  padding: 0 0 10px;
+  font-weight: var(--fw-bold);
+  line-height: calc(34px * var(--text-scale));
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Without a frame, high contrast would leave the days no edge. */
+html[data-high-contrast='true'] .calendar-day:not(:focus) {
+  border-color: var(--chrome-border);
+}
+
+.calendar-day[aria-current='date']:not(:focus) {
+  background: var(--chrome-selected);
+  border-color: var(--hairline);
+}
+
+.calendar-weekday {
+  display: block;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  line-height: calc(26px * var(--text-scale));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.calendar-day:not(:focus) .calendar-weekday {
+  color: var(--text-secondary);
+}
+
+.calendar-dot {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+/* Three lines: the title, what the entry is, the time. */
+.calendar-card .card-caption {
+  height: calc(83px * var(--text-scale));
+}
+
+/* As written, not in capitals: "Neue Staffel" would not fit across the poster. */
+.calendar-card .badge {
+  text-transform: none;
+}
+
+/* Watched: only the picture steps back, the labels and the tick keep their contrast. */
+.calendar-card-watched .art {
+  opacity: 0.45;
+}

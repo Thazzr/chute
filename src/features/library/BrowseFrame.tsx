@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ArrowDownUp, SlidersHorizontal } from 'lucide-react';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { components } from '../../api/generated/schema';
@@ -16,7 +16,7 @@ import {
   type FocusIndexMemory,
   type GridProps,
 } from '../../ui/media';
-import type { ToolsSlot } from './toolsSlot';
+import { useTools, type ToolsSlot } from './toolsSlot';
 
 export type BrowseOverlay = 'sort' | 'filter' | null;
 
@@ -36,6 +36,17 @@ export interface BrowseTools {
 export interface CountLabels {
   one: MessageKey;
   many: MessageKey;
+}
+
+/** How many entries a view lists, in the header; nothing while the number is not known. */
+export function ViewCount({ count, labels }: { count: number | undefined; labels: CountLabels }) {
+  const t = useT();
+  const lang = useLanguage();
+  return count === undefined ? null : (
+    <span className="browse-count" data-testid="browse-count">
+      {t(count === 1 ? labels.one : labels.many, { count: groupThousands(count, lang) })}
+    </span>
+  );
 }
 
 /**
@@ -92,7 +103,6 @@ export function BrowseFrame({
   children?: ReactNode;
 }) {
   const t = useT();
-  const lang = useLanguage();
   const artUrl = useArtUrl('poster');
   // The first page is the one that asks for the total; an estimate is not shown.
   const firstPage = pages.data?.pages[0];
@@ -153,13 +163,7 @@ export function BrowseFrame({
     () => (
       // Like every group it enters on the child it had last: Up from the grid lands on that tool.
       <FocusGroup focusKey={TOOLS_KEY} enterable className="browse-tools">
-        {count === undefined ? null : (
-          <span className="browse-count" data-testid="browse-count">
-            {t(count === 1 ? countLabels.one : countLabels.many, {
-              count: groupThousands(count, lang),
-            })}
-          </span>
-        )}
+        <ViewCount count={count} labels={countLabels} />
         <Focusable
           focusKey={SORT_PILL_KEY}
           className="btn lib-tool lib-tool-sort"
@@ -189,15 +193,10 @@ export function BrowseFrame({
         </Focusable>
       </FocusGroup>
     ),
-    [count, countLabels, lang, t, sortName, filterLabel, filterCount, onOverlay],
+    [count, countLabels, t, sortName, filterLabel, filterCount, onOverlay],
   );
 
-  // The tools are shown by the header. Unmounting is a separate effect: one effect with a cleanup
-  // would unmount the tools between two versions and drop the focus.
-  useLayoutEffect(() => {
-    toolsSlot.set(tools);
-  }, [toolsSlot, tools]);
-  useLayoutEffect(() => () => toolsSlot.set(null), [toolsSlot]);
+  useTools(toolsSlot, tools);
 
   return (
     <div className="browse" data-testid="browse">

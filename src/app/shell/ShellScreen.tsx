@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
+import type { ShufflePlay } from '../../playback/shuffle';
 import { useBranding } from '../../features/branding/queries';
 import type { DetailTarget } from '../../features/detail/detailMemory';
+import { CalendarScreen } from '../../features/calendar/CalendarScreen';
+import { ForYouScreen } from '../../features/forYou/ForYouScreen';
 import { HomeScreen } from '../../features/home/HomeScreen';
 import { keepAtOrigin } from '../../ui/media';
 import { LibraryScreen } from '../../features/library/LibraryScreen';
@@ -16,7 +19,9 @@ import { useProfiles } from '../../features/profiles/queries';
 import {
   FocusGroup,
   FocusTrackerContext,
+  doesFocusableExist,
   getCurrentFocusKey,
+  isInside,
   setFocus,
   useBackHandler,
   useNavigator,
@@ -24,11 +29,11 @@ import {
 import { useSilo } from '../SiloContext';
 import type { LaunchMode } from '../../features/profiles/launchPrefs';
 import { AvatarMenu, type MenuView } from './AvatarMenu';
-import { ComingSoon } from './ComingSoon';
 import { SignOutDialog } from '../../features/profiles/SignOutDialog';
 import { LaunchOfferDialog } from './LaunchOfferDialog';
 import { ShellBackContext, type ContentBack } from './ShellBack';
 import { BarAwayStore, ShellBarContext } from './ShellBar';
+import { useOfferedTabs } from './offeredTabs';
 import { TopBar } from './TopBar';
 import {
   AVATAR_KEY,
@@ -43,11 +48,13 @@ import {
 export interface ShellScreenProps {
   memory: ShellMemory;
   /** Opens the player for a title; the screen stack keeps the shell underneath. */
-  onPlay: (item: CatalogItem, intent?: StartIntent) => void;
+  onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   /** Opens the detail page of a movie or series; the screen stack keeps the shell underneath. */
   onOpenDetail: (target: DetailTarget) => void;
   /** Opens the full list of a row ("Explore all") as a screen of its own. */
   onExploreSection: (section: ExploreTarget) => void;
+  /** Opens Watch Tonight, one suggestion at a time (For You). */
+  onWatchTonight: () => void;
   /** Opens a collection of a library as a screen of its own. */
   onOpenCollection: (target: CollectionTarget) => void;
   /** Opens the page of a person (a search result). */
@@ -65,14 +72,11 @@ export interface ShellScreenProps {
   offer?: { name: string; onAnswer: (automatic: boolean) => void } | null;
 }
 
-/** Home, the library tabs, the viewer's lists and Search clip and scroll their own content; the others flow with the page. */
-const CONTENT_CLASS: Partial<Record<TabId, string>> = {
-  home: 'shell-content shell-content-home',
-  movies: 'shell-content shell-content-library',
-  series: 'shell-content shell-content-library',
-  yourStuff: 'shell-content shell-content-library',
-  search: 'shell-content shell-content-library',
-};
+/** Every tab clips and scrolls its own content; Home's reaches up behind the bar. */
+const contentClass = (tab: TabId) =>
+  `shell-content ${tab === 'home' ? 'shell-content-home' : 'shell-content-library'}`;
+
+const contentKey = (tab: TabId) => `shell-content-${tab}`;
 
 function TabContent({
   tab,
@@ -80,20 +84,20 @@ function TabContent({
   onPlay,
   onOpenDetail,
   onExploreSection,
+  onWatchTonight,
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
-  onHome,
 }: {
   tab: TabId;
   memory: ShellMemory;
-  onPlay: (item: CatalogItem, intent?: StartIntent) => void;
+  onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   onOpenDetail: (target: DetailTarget) => void;
   onExploreSection: (section: ExploreTarget) => void;
+  onWatchTonight: () => void;
   onOpenCollection: (target: CollectionTarget) => void;
   onOpenPerson: (target: PersonTarget) => void;
   onOpenBoxSet: (target: BoxSetTarget) => void;
-  onHome: () => void;
 }) {
   switch (tab) {
     case 'home':
@@ -117,6 +121,16 @@ function TabContent({
           onOpenCollection={onOpenCollection}
         />
       );
+    case 'forYou':
+      return (
+        <ForYouScreen
+          memory={memory.forYou}
+          onPlay={onPlay}
+          onOpenDetail={onOpenDetail}
+          onExploreSection={onExploreSection}
+          onWatchTonight={onWatchTonight}
+        />
+      );
     case 'yourStuff':
       return <ListsScreen memory={memory.lists} onPlay={onPlay} onOpenDetail={onOpenDetail} />;
     case 'search':
@@ -129,9 +143,8 @@ function TabContent({
           onOpenBoxSet={onOpenBoxSet}
         />
       );
-    default:
-      // For You and Calendar come with Phase 2.
-      return <ComingSoon onHome={onHome} />;
+    case 'calendar':
+      return <CalendarScreen memory={memory.calendar} onOpenDetail={onOpenDetail} />;
   }
 }
 
@@ -151,6 +164,7 @@ export function ShellScreen({
   onPlay,
   onOpenDetail,
   onExploreSection,
+  onWatchTonight,
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
@@ -195,16 +209,6 @@ export function ShellScreen({
 
   // The floating top bar leaves while any part of the content reports that it is away from its top.
   const [barStore] = useState(() => new BarAwayStore());
-  // A page that scrolls natively (the placeholder tabs) is away from its top once it has scrolled.
-  useEffect(() => {
-    const page = {};
-    const onScroll = () => barStore.report(page, window.scrollY > 0);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      barStore.report(page, false);
-    };
-  }, [barStore]);
 
   const select = useCallback(
     (tab: TabId) => {
@@ -229,6 +233,19 @@ export function ShellScreen({
     select('home');
     void setFocus(tabKey('home'));
   }, [select]);
+
+  // The server turned out to lack a tab's page: the tab goes, and what stood on it moves on. A shell
+  // that opens without the tab leaves the focus to the screen, which has yet to place it.
+  const tabs = useOfferedTabs();
+  const [tabsAtFirst] = useState(tabs);
+  useEffect(() => {
+    const shown = selectedRef.current;
+    const gone = shown !== 'search' && !tabs.includes(shown);
+    const focused = getCurrentFocusKey();
+    const lost = !doesFocusableExist(focused) || (gone && isInside(focused, contentKey(shown)));
+    if (gone) select('home');
+    if (tabs.length < tabsAtFirst.length && lost) void setFocus(tabKey(selectedRef.current));
+  }, [tabs, tabsAtFirst, select]);
 
   useBackHandler(() => {
     if (offer) {
@@ -267,6 +284,7 @@ export function ShellScreen({
         <FocusTrackerContext.Provider value={report}>
           <main className="shell" data-testid="shell">
             <TopBar
+              tabs={tabs}
               selected={selected}
               initialTab={initialTab}
               focusAvatar={avatarFirst}
@@ -277,9 +295,9 @@ export function ShellScreen({
             {/* Keyed by tab: the content of another tab is a new group that starts at its memory. */}
             <FocusGroup
               key={selected}
-              focusKey={`shell-content-${selected}`}
+              focusKey={contentKey(selected)}
               enterable
-              className={CONTENT_CLASS[selected] ?? 'shell-content'}
+              className={contentClass(selected)}
               // A group with nothing focusable in it (still loading) takes no focus: the bar keeps it.
               onFocusSelf={() => void setFocus(tabKey(selectedRef.current))}
               // Search always opens on its keyboard (it remembers its last key itself); the others
@@ -287,7 +305,7 @@ export function ShellScreen({
               saveLastFocusedChild={selected !== 'search'}
               // Home clips its content; focus must not scroll that box (the rows scroll by transform).
               onScroll={keepAtOrigin}
-              data-transform-scrolled={CONTENT_CLASS[selected] ? 'page' : undefined}
+              data-transform-scrolled="page"
               // The bar floats over the top of this group: the navigation measures it from below the bar.
               data-nav-inset-top={BAR_HEIGHT}
               preferredChildFocusKey={
@@ -301,10 +319,10 @@ export function ShellScreen({
                 onPlay={onPlay}
                 onOpenDetail={onOpenDetail}
                 onExploreSection={onExploreSection}
+                onWatchTonight={onWatchTonight}
                 onOpenCollection={onOpenCollection}
                 onOpenPerson={onOpenPerson}
                 onOpenBoxSet={onOpenBoxSet}
-                onHome={goHome}
               />
             </FocusGroup>
             {menu ? (

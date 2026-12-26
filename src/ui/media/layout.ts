@@ -1,6 +1,8 @@
 // Sizes of the media cards, rows and grids (docs/design.md). All values are CSS pixels on the
 // 1920x1080 layout. The rows and the grid position their cards from these numbers instead of
-// measuring the DOM, so the scroll offsets and the mounted windows are plain arithmetic.
+// measuring the DOM, so the scroll offsets and the mounted windows are plain arithmetic. What
+// holds lines of text is given at text scale 1; the heights at the applied scale come from
+// `useMeasures` (measures.ts), and the stylesheets multiply the same heights by --text-scale.
 
 export type CardShape = 'poster' | 'landscape' | 'person';
 
@@ -59,12 +61,13 @@ export interface CardMetrics {
   height: number;
   /** Space between the art and its caption. */
   captionOffset: number;
+  /** At text scale 1. */
   captionHeight: number;
   /** Space between two cards; `CARD_GAP` when left out. */
   gap?: number;
 }
 
-function metricsOf(shape: CardShape | CardMetrics): CardMetrics {
+export function metricsOf(shape: CardShape | CardMetrics): CardMetrics {
   if (typeof shape !== 'string') return shape;
   return {
     ...CARD_SIZE[shape],
@@ -91,23 +94,11 @@ export function captionOffset(shape: CardShape): number {
   return CAPTION_OFFSET[shape];
 }
 
-/** Art plus caption: what a card needs in height. */
-export function cardBlockHeight(shape: CardShape | CardMetrics): number {
-  const m = metricsOf(shape);
-  return m.height + m.captionOffset + m.captionHeight;
-}
-
-/** The whole row: header, padded strip and the space to the next row. */
-export function rowHeight(shape: CardShape | CardMetrics): number {
-  return ROW_TITLE_HEIGHT + 2 * STRIP_PADDING + cardBlockHeight(shape) + ROW_SPACING;
-}
-
 export const GRID_COLUMNS = 6;
 const GRID_CAPTION_OFFSET = 16;
 const GRID_ROW_GAP = 57;
-/** Distance between the tops of two grid rows. */
-export const GRID_ROW_PITCH =
-  GRID_CARD_SIZE.height + GRID_CAPTION_OFFSET + CAPTION_HEIGHT + GRID_ROW_GAP;
+/** A heading over a grid at text scale 1: the title (72 px), 8, one sentence (32 px), 24. */
+export const GRID_HEAD_HEIGHT = 136;
 export const GRID_CAPTION_GAP = GRID_CAPTION_OFFSET;
 
 /** How a grid places its cards: the browse grid's numbers by default, a narrower one for Search. */
@@ -118,11 +109,13 @@ export interface GridMetrics {
   gap: number;
   /** Left inset of the first column inside the grid's viewport. */
   inset: number;
-  /** Distance between the tops of two grid rows. */
-  rowPitch: number;
+  /** The caption's lines at text scale 1. */
+  captionHeight: number;
+  /** The space between the art and its caption, and between the caption and the next row's art. */
+  rowSpace: number;
 }
 
-/** A grid of `columns` posters of `card` size; the row pitch adds the caption and the row gap. */
+/** A grid of `columns` posters of `card` size with their two caption lines. */
 export function gridMetrics(
   columns: number,
   card: { width: number; height: number },
@@ -134,14 +127,9 @@ export function gridMetrics(
     card,
     gap,
     inset,
-    rowPitch: card.height + GRID_CAPTION_OFFSET + CAPTION_HEIGHT + GRID_ROW_GAP,
+    captionHeight: CAPTION_HEIGHT,
+    rowSpace: GRID_CAPTION_OFFSET + GRID_ROW_GAP,
   };
 }
 
-export const DEFAULT_GRID: GridMetrics = {
-  columns: GRID_COLUMNS,
-  card: GRID_CARD_SIZE,
-  gap: CARD_GAP,
-  inset: ROW_INSET,
-  rowPitch: GRID_ROW_PITCH,
-};
+export const DEFAULT_GRID = gridMetrics(GRID_COLUMNS, GRID_CARD_SIZE, CARD_GAP, ROW_INSET);

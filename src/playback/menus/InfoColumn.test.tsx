@@ -3,13 +3,13 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, translate, type Language } from '../../i18n';
-import de from '../../i18n/de.json';
-import en from '../../i18n/en.json';
+import { de, en } from '../../i18n/messages';
 import { FakeEngine } from '../../test/fakeEngine';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import { ACCESS_TOKEN, playbackPlan } from '../../test/playbackFixtures';
 import type { MediaFacts, MediaFailure, Plan } from '../session/types';
 import { InfoColumn } from './InfoColumn';
+import type { InventoryItem } from './trackMenus';
 
 const media = (overrides: Partial<MediaFacts> = {}): MediaFacts => ({
   fileId: 'file-1',
@@ -93,14 +93,17 @@ const transformation = (name: string) => ({
 
 describe('the info panel: what plays now', () => {
   it('says direct play, plainly, for a file played as it is', () => {
-    render(column({ engine: new FakeEngine() }));
-    expect(value(now(), 'Type')).toBe('Direct play');
+    const plan = playbackPlan({ source: { ...playbackPlan().source, audio_channels: 6 } });
+    render(column({ plan, engine: new FakeEngine() }));
+    expect(value(now(), 'Method')).toBe('Direct play');
     expect(value(now(), 'Reason')).toBe('Plays directly');
-    expect(value(now(), 'Player')).toBe('Built-in');
-    expect(value(now(), 'Stream')).toBe('File (progressive)');
-    expect(value(now(), 'Picture')).toBe('1920×1080');
+    expect(value(now(), 'Player')).toBe('TV video player');
+    expect(value(now(), 'Stream type')).toBe('Progressive');
+    expect(value(now(), 'Resolution')).toBe('1920×1080');
     expect(value(now(), 'Codec', 0)).toBe('H.264 · direct');
-    expect(value(now(), 'Codec', 1)).toBe('AAC · direct');
+    expect(value(now(), 'Codec', 1)).toBe('AAC · 5.1 · direct');
+    // The file's list does not hold the playing track: the source's own facts, under the same label.
+    expect(value(source(), 'Audio track')).toBe('AAC · 5.1');
   });
 
   it('names a transcode: the chosen quality, hls.js, TS segments, what is converted and its bitrate', () => {
@@ -121,11 +124,11 @@ describe('the info panel: what plays now', () => {
       transformations: [transformation('video_to_h264'), transformation('audio_to_aac')],
     });
     render(column({ plan, engine, qualityName: '720p High' }));
-    expect(value(now(), 'Type')).toBe('Transcode');
+    expect(value(now(), 'Method')).toBe('Transcode');
     expect(value(now(), 'Reason')).toBe('Quality chosen: 720p High · Audio is converted');
     expect(value(now(), 'Player')).toBe('hls.js (MSE)');
-    expect(value(now(), 'Stream')).toBe('HLS · TS segments');
-    expect(value(now(), 'Picture')).toBe('1920×1080 · 23.976 fps');
+    expect(value(now(), 'Stream type')).toBe('HLS · TS segments');
+    expect(value(now(), 'Resolution')).toBe('1920×1080 · 23.976 fps');
     expect(value(now(), 'Codec', 0)).toBe('H.264 · converted');
     expect(value(now(), 'Bitrate')).toBe('4 Mbit/s');
   });
@@ -138,9 +141,9 @@ describe('the info panel: what plays now', () => {
       effective_recipe: { video_codec: 'h264', audio_codec: 'aac', segment_container: 'fmp4' },
     });
     render(column({ plan }));
-    expect(value(now(), 'Type')).toBe('Remux');
+    expect(value(now(), 'Method')).toBe('Remux');
     expect(value(now(), 'Reason')).toBe('Container is repackaged');
-    expect(value(now(), 'Stream')).toBe('HLS · fMP4');
+    expect(value(now(), 'Stream type')).toBe('HLS · fMP4');
     expect(value(now(), 'Codec', 0)).toBe('H.264 · direct');
   });
 
@@ -167,7 +170,7 @@ describe('the info panel: what plays now', () => {
     });
     render(column({ plan, media: media({ audioTracks: tracks }) }));
     // The title only names channels: the language alone, the codec has its own row.
-    expect(value(now(), 'Track', 0)).toBe('German');
+    expect(value(now(), 'Audio track', 0)).toBe('German');
     expect(value(now(), 'Codec', 1)).toBe('E-AC-3 · 5.1 · direct');
   });
 
@@ -176,16 +179,16 @@ describe('the info panel: what plays now', () => {
       { default: true, language: 'de', title, codec: 'ac3', channels: 6 },
     ];
     render(column({ media: media({ audioTracks: track('GER - AC3') }) }));
-    expect(value(now(), 'Track', 0)).toBe('German');
+    expect(value(now(), 'Audio track', 0)).toBe('German');
     cleanup();
     render(column({ media: media({ audioTracks: track("Director's Commentary") }) }));
-    expect(value(now(), 'Track', 0)).toBe("German · Director's Commentary");
+    expect(value(now(), 'Audio track', 0)).toBe("German · Director's Commentary");
   });
 
   it('writes the language and the track title in the app language, an undetermined one as its title', () => {
     const tracks = [{ default: true, language: 'und', title: 'Commentary', codec: 'aac' }];
     render(column({ media: media({ audioTracks: tracks }) }));
-    expect(value(now(), 'Track', 0)).toBe('Commentary');
+    expect(value(now(), 'Audio track', 0)).toBe('Commentary');
     cleanup();
     render(
       column({
@@ -193,34 +196,54 @@ describe('the info panel: what plays now', () => {
         media: media({ audioTracks: [{ default: true, language: 'fr', codec: 'aac' }] }),
       }),
     );
-    expect(value(now(), 'Spur', 0)).toBe('Französisch');
+    expect(value(now(), 'Tonspur', 0)).toBe('Französisch');
   });
 
-  it('says Off for no subtitle, and names the language for a selected one', () => {
+  it('says Off for no subtitle', () => {
     render(column());
-    expect(within(info()).getByText('Subtitles').nextElementSibling).toHaveTextContent('Off');
-    cleanup();
-    const plan = playbackPlan({
-      selected_tracks: { subtitle: { id: 'file:1:subtitle:0', index: 0 } },
-    });
-    render(
-      column({
-        plan,
-        media: media({
-          subtitleTracks: [
-            {
-              default: false,
-              external: false,
-              forced: false,
-              hearing_impaired: false,
-              index: 0,
-              language: 'ja',
-            },
-          ],
-        }),
-      }),
+    expect(value(now(), 'Track')).toBe('Off');
+  });
+
+  it('names the subtitle by its language with Forced and SDH, and by its title only without one', () => {
+    const flags = { default: false, forced: false, hearing_impaired: false };
+    const item = {
+      ...flags,
+      combined_index: 0,
+      delivery: 'sidecar',
+      source: 'embedded',
+      track_id: 'file:1:subtitle:0',
+    };
+    const listed = { ...flags, external: false, index: 0 };
+    type Listed = MediaFacts['subtitleTracks'][number];
+    const shown = (inventory: Partial<InventoryItem> | null, tracks: Listed[] = []) => {
+      const plan = playbackPlan({
+        selected_tracks: { subtitle: { id: item.track_id, index: 0 } },
+        subtitle: { inventory: inventory ? [{ ...item, ...inventory }] : [], mode: 'sidecar' },
+      });
+      render(column({ plan, lang: 'de', media: media({ subtitleTracks: tracks }) }));
+      const text = value(now(), 'Spur');
+      cleanup();
+      return text;
+    };
+    const german = { language: 'de', label: 'Forced Deutsch' };
+    expect(shown({ ...german, forced: true })).toBe('Deutsch · Erzwungen');
+    expect(shown({ ...german, hearing_impaired: true })).toBe('Deutsch · SDH');
+    expect(shown({ ...german, forced: true, hearing_impaired: true })).toBe(
+      'Deutsch · Erzwungen · SDH',
     );
-    expect(within(info()).getByText('Subtitles').nextElementSibling).toHaveTextContent('Japanese');
+    // The plan's language wins over the file's list, as in the Subtitles menu.
+    expect(shown(german, [{ ...listed, language: 'ja' }])).toBe('Deutsch');
+    // The plan lists no such track: the file's own list describes it.
+    expect(shown(null, [{ ...listed, language: 'ja', forced: true }])).toBe(
+      'Japanisch · Erzwungen',
+    );
+    // No known language: the plan's label, then the file's title, then the code, then only "on".
+    const titled = { ...listed, title: 'Listed title' };
+    expect(shown({ language: 'und', label: 'Signs', forced: true }, [titled])).toBe('Signs');
+    expect(shown({}, [titled])).toBe('Listed title');
+    expect(shown({}, [{ ...listed, embedded_title: 'Embedded title' }])).toBe('Embedded title');
+    expect(shown({ language: 'tlh' })).toBe('TLH');
+    expect(shown(null)).toBe('An');
   });
 });
 
@@ -262,9 +285,9 @@ describe('the info panel: the source file', () => {
     expect(value(source(), 'Container')).toBe('MKV · 4.2 GB');
     expect(value(source(), 'Bitrate', 0)).toBe('8.5 Mbit/s');
     expect(value(source(), 'Codec')).toBe('HEVC Main 10 · 10-bit');
-    expect(value(source(), 'Picture')).toBe('3840×2160 · 23.976 fps');
+    expect(value(source(), 'Resolution')).toBe('3840×2160 · 23.976 fps');
     expect(value(source(), 'Dynamic range')).toBe('HDR10');
-    expect(value(source(), 'Track')).toBe('English · E-AC-3 · 5.1');
+    expect(value(source(), 'Audio track')).toBe('English · E-AC-3 · 5.1');
     expect(value(source(), 'Bitrate', 1)).toBe('640 kbit/s · 48 kHz');
   });
 
@@ -308,10 +331,10 @@ describe('the info panel: the source file', () => {
     render(column({ plan, media: version, lang: 'de', engine }));
     expect(value(source(), 'Container')).toBe('MKV · 4,2 GB');
     expect(value(source(), 'Bitrate', 0)).toBe('8,5 Mbit/s');
-    expect(value(source(), 'Bild')).toBe('3840×2160 · 23,976 fps');
+    expect(value(source(), 'Auflösung')).toBe('3840×2160 · 23,976 fps');
     expect(value(source(), 'Codec')).toBe('HEVC Main 10 · 10 Bit');
     expect(value(now(), 'Bandbreite')).toBe('12,5 Mbit/s');
-    expect(within(info()).getByText('Jetzt')).toBeInTheDocument();
+    expect(within(info()).getByText('Wiedergabe')).toBeInTheDocument();
     expect(within(info()).getByText('Quelldatei')).toBeInTheDocument();
   });
 
@@ -340,8 +363,8 @@ describe('the info panel: the connection', () => {
     engine.buffered = [{ start: 40, end: 138.4 }];
     engine.bandwidthEstimate = 8_000_000;
     render(column({ video, engine }));
-    expect(value(now(), 'Buffer')).toBe('38 s ahead');
-    expect(value(now(), 'Frames')).toBe('0 of 972 dropped');
+    expect(value(now(), 'Buffer')).toBe('38 s');
+    expect(value(now(), 'Dropped frames')).toBe('0 of 972');
     // The estimate belongs to hls.js; the native player has none to show.
     expect(value(now(), 'Bandwidth')).toBeNull();
     cleanup();
@@ -354,7 +377,7 @@ describe('the info panel: the connection', () => {
     const engine = new FakeEngine();
     engine.decoder = 'hlsjs';
     render(column({ engine }));
-    expect(value(now(), 'Frames')).toBeNull();
+    expect(value(now(), 'Dropped frames')).toBeNull();
     expect(value(now(), 'Buffer')).toBeNull();
     expect(value(now(), 'Bandwidth')).toBeNull();
     expect(within(info()).queryByText('Connection')).toBeNull();
@@ -576,8 +599,8 @@ describe('the info panel: live', () => {
     engine.buffered = [{ start: 0, end: 20 }];
     const { unmount } = render(column({ video, engine }));
     expect(vi.getTimerCount()).toBeGreaterThan(0);
-    expect(value(now(), 'Buffer')).toBe('10 s ahead');
-    expect(value(now(), 'Picture')).toBe('–');
+    expect(value(now(), 'Buffer')).toBe('10 s');
+    expect(value(now(), 'Resolution')).toBe('–');
     // The size becomes known and more data arrives: the next second shows both.
     const state = fakeVideo(video);
     state.videoWidth = 3840;
@@ -585,10 +608,10 @@ describe('the info panel: live', () => {
     engine.buffered = [{ start: 0, end: 50 }];
     // Nothing changes between the ticks.
     act(() => void vi.advanceTimersByTime(999));
-    expect(value(now(), 'Buffer')).toBe('10 s ahead');
+    expect(value(now(), 'Buffer')).toBe('10 s');
     act(() => void vi.advanceTimersByTime(1));
     expect(info()).toHaveTextContent('3840×2160');
-    expect(value(now(), 'Buffer')).toBe('40 s ahead');
+    expect(value(now(), 'Buffer')).toBe('40 s');
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });

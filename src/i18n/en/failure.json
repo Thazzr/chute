@@ -1,0 +1,6 @@
+{
+  "failure.title": "Something went wrong",
+  "failure.message": "This screen could not be shown.",
+  "failure.back": "Back",
+  "failure.restart": "Restart"
+}

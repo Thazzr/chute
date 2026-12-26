@@ -221,21 +221,6 @@ describe('card badges', () => {
     await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay']));
   });
 
-  it('shares the width between the bottom corners only when both are in use', async () => {
-    serveSettings(server);
-    const alone = poster();
-    await waitFor(() => expect(badgeTexts()).toHaveLength(4));
-    expect(document.querySelector('.card-badges')).not.toHaveClass('card-badges-split');
-    alone.unmount();
-
-    serveSettings(server, {
-      values: { 'ui.card_overlays': document2({ content_rating: { enabled: true } }) },
-    });
-    poster(catalogItem({ ...movie, content_rating: 'PG-13' }));
-    await screen.findByText('PG-13');
-    expect(document.querySelector('.card-badges')).toHaveClass('card-badges-split');
-  });
-
   it('draws the layer on a landscape card too, and lifts the bottom stacks above its progress bar', async () => {
     serveSettings(server);
     landscape(catalogItem({ ...movie, position_seconds: 600, duration_seconds: 6000 }));

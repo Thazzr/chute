@@ -15,7 +15,7 @@ import {
   useContentAway,
   useReportBarHidden,
 } from './ShellBar';
-import { AVATAR_KEY, TAB_IDS, TAB_LABELS, tabKey, type TabId } from './tabs';
+import { AVATAR_KEY, TAB_LABELS, tabKey, type TabId } from './tabs';
 
 /** The first engine that draws the glass; older ones get a gradient in its place. */
 const GLASS_CHROME_MAJOR = 120;
@@ -27,10 +27,10 @@ function drawsGlass(): boolean {
 }
 
 /**
- * Server mark and name on the left, the tabs, and on the right the magnifier that opens the search,
- * the time of day and the avatar of the selected profile. Left and Right walk the tabs, the
- * magnifier and the avatar; entering the bar from below lands on the selected tab, or on the
- * magnifier while the search is shown.
+ * Server mark and name on the left, then the magnifier that opens the search and the tabs, and on
+ * the right the time of day and the avatar of the selected profile. Left and Right walk the
+ * magnifier, the tabs and the avatar; entering the bar from below lands on the selected tab, or on
+ * the magnifier while the search is shown.
  *
  * The bar floats over the content and leaves while the content is `away` from its top. It stays,
  * or comes back, while a key has put the focus on it, and while the pointer is on it and for a
@@ -47,6 +47,7 @@ function drawsGlass(): boolean {
  * nav/origin.ts. Otherwise a cursor left at the top would keep the bar shown against the keys.
  */
 export function TopBar({
+  tabs,
   selected,
   initialTab,
   focusAvatar = false,
@@ -54,6 +55,8 @@ export function TopBar({
   onTabPick,
   onAvatar,
 }: {
+  /** The places the server has, in their order. */
+  tabs: readonly TabId[];
   selected: TabId;
   /** The tab (or the magnifier) that takes the focus when the shell opens. */
   initialTab: TabId;
@@ -115,18 +118,18 @@ export function TopBar({
           </span>
         </div>
         <nav className="tabs" aria-label={t('shell.tabs')}>
-          {TAB_IDS.map((tab) => (
+          <Focusable className="bar-button" aria-label={t(TAB_LABELS.search)} {...opens('search')}>
+            <span className="search-symbol" aria-hidden="true">
+              <Search size={38} strokeWidth={2.25} />
+            </span>
+          </Focusable>
+          {tabs.map((tab) => (
             <Focusable key={tab} className="tab" {...opens(tab)}>
               {t(TAB_LABELS[tab])}
             </Focusable>
           ))}
         </nav>
         <div className="topbar-end">
-          <Focusable className="bar-button" aria-label={t(TAB_LABELS.search)} {...opens('search')}>
-            <span className="search-symbol" aria-hidden="true">
-              <Search size={30} strokeWidth={2.25} />
-            </span>
-          </Focusable>
           <BarClock />
           <Focusable
             focusKey={AVATAR_KEY}

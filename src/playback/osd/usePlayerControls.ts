@@ -12,7 +12,9 @@ interface Args {
   engine: PlayerEngine | null;
   /** The first frame has played; before that only Back works. */
   started: boolean;
-  /** The end screen covers the player: the keys and Back are the screen's, not the controls'. */
+  /**
+   * The end screen or a dialog covers the player: the keys and Back are its own, not the controls'.
+   */
   locked: boolean;
   paused: boolean;
   /** A stall: waiting for data while not paused. */

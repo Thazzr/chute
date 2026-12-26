@@ -173,7 +173,10 @@ export function InfoColumn({
   const converted = conversions(plan);
   const way = (isConverted: boolean) =>
     isConverted ? t('player.info.converted') : t('player.info.direct');
-  const subtitle = subtitleChoice(plan, media, lang);
+  const subtitle = subtitleChoice(plan, media, lang, {
+    forced: t('player.menu.subtitles.forced'),
+    sdh: t('player.menu.subtitles.sdh'),
+  });
   const track = selectedAudio(plan, media);
 
   const reasons = reasonsOf(plan).map((reason) =>
@@ -205,7 +208,7 @@ export function InfoColumn({
     // The language only; the codec has its own row. A title joins when it says something more.
     const name = languageName(track.language, lang, track.title);
     const extra = informativeTitle(track.title);
-    nowAudio.push([t('player.info.track'), dot([name, extra !== name ? extra : null])]);
+    nowAudio.push([t('player.info.audioTrack'), dot([name, extra !== name ? extra : null])]);
   }
   nowAudio.push([
     t('player.info.codec'),
@@ -305,7 +308,7 @@ export function InfoColumn({
   const sourceAudio: Row[] = [];
   if (track) {
     sourceAudio.push([
-      t('player.info.track'),
+      t('player.info.audioTrack'),
       dot([
         languageName(track.language, lang, track.title),
         audioCodecName(track.codec ?? source.audio_codec),
@@ -319,7 +322,7 @@ export function InfoColumn({
     if (rates) sourceAudio.push([t('player.info.bitrate'), rates]);
   } else {
     sourceAudio.push([
-      t('player.info.track'),
+      t('player.info.audioTrack'),
       dot([
         audioCodecName(source.audio_codec) ?? dash,
         channelLayout(source.audio_channels, source.audio_layout),

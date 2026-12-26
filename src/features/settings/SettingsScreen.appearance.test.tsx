@@ -137,16 +137,28 @@ describe('the Appearance section', () => {
     ]);
   });
 
-  it('has the groups Title pages, Spoilers, Posters and Date & time, in that order', async () => {
+  it('has the groups Title pages, Spoilers, Posters, Date & time and Text & contrast, in that order', async () => {
     await openSection();
     await screen.findByTestId('settings-time-format');
-    expect(headings()).toEqual(['Title pages', 'Spoilers', 'Posters', 'Date & time']);
+    expect(headings()).toEqual([
+      'Title pages',
+      'Spoilers',
+      'Posters',
+      'Date & time',
+      'Text & contrast',
+    ]);
   });
 
   it('has the groups in German', async () => {
     await openSection({ lang: 'de' });
     await screen.findByTestId('settings-time-format');
-    expect(headings()).toEqual(['Titelseiten', 'Spoiler', 'Poster', 'Datum & Uhrzeit']);
+    expect(headings()).toEqual([
+      'Titelseiten',
+      'Spoiler',
+      'Poster',
+      'Datum & Uhrzeit',
+      'Text & Kontrast',
+    ]);
   });
 
   it('walks down through every row, with the pills and Back on the way', async () => {
@@ -163,7 +175,7 @@ describe('the Appearance section', () => {
     await pressKey(KEY.left);
     expect(document.activeElement).toHaveTextContent('On');
     const walked: (string | null | undefined)[] = [focusedRow()];
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       await pressKey(KEY.down);
       walked.push(focusedRow());
     }
@@ -178,17 +190,20 @@ describe('the Appearance section', () => {
       'settings-badges',
       'settings-date-format',
       'settings-time-format',
+      'settings-text-size',
+      'settings-text-weight',
+      'settings-contrast',
     ]);
     // The last row stays.
     await pressKey(KEY.down);
-    expect(focusedRow()).toBe('settings-time-format');
+    expect(focusedRow()).toBe('settings-contrast');
     // Left past the first pill goes back to the list, and so does Back.
     await pressKey(KEY.left);
     await pressKey(KEY.left);
     await pressKey(KEY.left);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Appearance' })).toHaveFocus());
     await pressKey(KEY.right);
-    await waitFor(() => expect(focusedRow()).toBe('settings-time-format'));
+    await waitFor(() => expect(focusedRow()).toBe('settings-contrast'));
     await pressKey(KEY.back);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Appearance' })).toHaveFocus());
   });
@@ -212,7 +227,7 @@ describe('the Appearance section', () => {
     // Revision 10 knows the badges (8) and the date and time formats (1), not the rest.
     await openSection({ manifestRevision: 10 });
     await screen.findByTestId('settings-time-format');
-    expect(headings()).toEqual(['Posters', 'Date & time']);
+    expect(headings()).toEqual(['Posters', 'Date & time', 'Text & contrast']);
     expect(screen.queryByTestId('settings-title-art')).toBeNull();
     expect(screen.queryByTestId('settings-theme-music')).toBeNull();
     expect(screen.queryByTestId('settings-spoiler-images')).toBeNull();
@@ -231,7 +246,7 @@ describe('the Appearance section', () => {
       ]) {
         expect(screen.queryByTestId(id)).toBeNull();
       }
-      expect(headings()).toEqual(['Title pages', 'Posters', 'Date & time']);
+      expect(headings()).toEqual(['Title pages', 'Posters', 'Date & time', 'Text & contrast']);
     },
   );
 

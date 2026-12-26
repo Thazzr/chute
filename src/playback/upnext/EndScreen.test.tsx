@@ -21,7 +21,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import type { EpisodeRef } from '../episodes/neighbours';
 import type { EpisodeNeighbours } from '../episodes/useEpisodeNeighbours';
-import { EndScreen } from './EndScreen';
+import { EpisodeEndScreen } from '../../test/episodeEndScreen';
 import { recordAutoAdvance, resetStillWatchingStreak } from './stillWatching';
 
 const server = setupServer();
@@ -130,7 +130,7 @@ function setup(options: Options = {}) {
     const [settled, setSettled] = useState(false);
     later.settle = () => setSettled(true);
     return (
-      <EndScreen
+      <EpisodeEndScreen
         seriesId="ser1"
         seriesTitle={'seriesTitle' in options ? options.seriesTitle : 'A Show'}
         neighbours={
@@ -240,7 +240,7 @@ describe('the next episode block', () => {
       profileId: 'p1',
     });
     renderWithSilo(
-      <EndScreen
+      <EpisodeEndScreen
         seriesId="ser1"
         seriesTitle="A Show"
         neighbours={WITH_NEXT}
@@ -707,7 +707,7 @@ describe('the On Deck row', () => {
       profileId: 'p1',
     });
     renderWithSilo(
-      <EndScreen
+      <EpisodeEndScreen
         seriesId="ser1"
         seriesTitle="A Show"
         neighbours={WITH_NEXT}
@@ -736,7 +736,7 @@ describe('the On Deck row', () => {
       profileId: 'p1',
     });
     renderWithSilo(
-      <EndScreen
+      <EpisodeEndScreen
         seriesId="ser1"
         seriesTitle="A Show"
         neighbours={WITH_NEXT}

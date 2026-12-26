@@ -172,7 +172,7 @@ async function openMenu(name: OsdMenu) {
   await waitFor(() => expect(focusKey()).toMatch(/^player-menu-/));
 }
 
-const gearLabel = () => screen.getByTestId('player-quality-label').textContent;
+const gearLabel = () => screen.getByTestId('player-choice-settings').textContent;
 
 describe('opening and closing', () => {
   it('opens with Enter on its button, on the checked row, and the overlay stays', async () => {
@@ -460,7 +460,7 @@ describe('keys while a menu is open', () => {
     const { state } = await mount();
     await openMenu('info');
     fireEvent.click(screen.getByTestId('player-info-now'));
-    fireEvent.click(screen.getByRole('heading', { name: 'Now' }));
+    fireEvent.click(screen.getByRole('heading', { name: 'Playback' }));
     expect(info()).not.toBeNull();
     expect(state.play).not.toHaveBeenCalled();
     expect(state.pause).not.toHaveBeenCalled();
@@ -1384,8 +1384,8 @@ describe('info', () => {
     for (const text of [
       'Direct play',
       'Plays directly',
-      'Built-in',
-      'File (progressive)',
+      'TV video player',
+      'Progressive',
       '3840×2160',
       'H.264 · direct',
       'English · E-AC-3 · 5.1',
@@ -1429,7 +1429,7 @@ describe('info', () => {
     expect(info()).toHaveTextContent('Transcode');
     expect(info()).toHaveTextContent('HLS · TS segments');
     expect(info()).toHaveTextContent('Quality chosen: 720p');
-    expect(info()).not.toHaveTextContent('File (progressive)');
+    expect(info()).not.toHaveTextContent('Progressive');
   });
 
   it('stands inside the overlay, above its gradient', async () => {
@@ -1444,7 +1444,7 @@ describe('info', () => {
   it('leaves out the frames when the element cannot count them', async () => {
     await mount();
     await openMenu('info');
-    expect(info()).not.toHaveTextContent('Frames');
+    expect(info()).not.toHaveTextContent('Dropped frames');
   });
 
   it('shows the dropped frames from getVideoPlaybackQuality, refreshed while it is open', async () => {
@@ -1455,9 +1455,9 @@ describe('info', () => {
       value: () => ({ droppedVideoFrames: dropped, totalVideoFrames: 972 }),
     });
     await openMenu('info');
-    expect(info()).toHaveTextContent('Frames3 of 972 dropped');
+    expect(info()).toHaveTextContent('Dropped frames3 of 972');
     dropped = 9;
-    await waitFor(() => expect(info()).toHaveTextContent('Frames9 of 972 dropped'), {
+    await waitFor(() => expect(info()).toHaveTextContent('Dropped frames9 of 972'), {
       timeout: 2500,
     });
   });

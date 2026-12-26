@@ -1,0 +1,16 @@
+{
+  "signIn.title": "Sign in",
+  "signIn.preparing": "Preparing sign-in …",
+  "signIn.unavailable": "This server does not offer sign-in with a code.",
+  "signIn.error": "Sign-in with a code failed.",
+  "signIn.denied": "The sign-in was denied.",
+  "signIn.expired": "The code has expired.",
+  "signIn.newCode": "New code",
+  "signIn.instructions": "Open this page on your phone or computer, or scan the QR code:",
+  "signIn.enterCode": "Enter this code there:",
+  "signIn.opened": "The code was opened on another device. Confirm the sign-in there.",
+  "signIn.waiting": "Waiting for confirmation …",
+  "signIn.qrLabel": "Sign-in QR code",
+  "signIn.changeServer": "Change server",
+  "signIn.withPassword": "Sign in with password"
+}

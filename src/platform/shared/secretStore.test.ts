@@ -112,14 +112,6 @@ describe('openSecretStore', () => {
     expect(SECRET_STORE_TIMEOUT_MS).toBe(3000);
   });
 
-  it('leaves no timer behind once the open finished', async () => {
-    // The fake IndexedDB schedules with setImmediate, which must keep running.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { env: e } = env();
-    await openSecretStore(e);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
   it('draws the iv of every write from the crypto it was given', async () => {
     const { plain, env: e } = env();
     const getRandomValues = vi.fn((array: Uint8Array<ArrayBuffer>) =>

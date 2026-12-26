@@ -1,0 +1,23 @@
+{
+  "watchTonight.open": "Heute Abend",
+  "watchTonight.question": "Worauf hast du Lust?",
+  "watchTonight.continue": "Etwas weiterschauen",
+  "watchTonight.discover": "Etwas Neues",
+  "watchTonight.loading": "Vorschläge werden geladen",
+  "watchTonight.source.continueWatching": "Weiterschauen",
+  "watchTonight.source.nextUp": "Als Nächstes",
+  "watchTonight.source.recommended": "Für dich empfohlen",
+  "watchTonight.with": "Mit {names}",
+  "watchTonight.play": "Abspielen",
+  "watchTonight.resume": "Fortsetzen",
+  "watchTonight.another": "Etwas anderes",
+  "watchTonight.previous": "Vorheriger Vorschlag",
+  "watchTonight.moreInfo": "Mehr Infos",
+  "watchTonight.genres": "Nur diese Genres (optional)",
+  "watchTonight.end": "Das war's fürs Erste",
+  "watchTonight.startOver": "Von vorn",
+  "watchTonight.back": "Zurück",
+  "watchTonight.empty": "Gerade gibt es nichts vorzuschlagen",
+  "watchTonight.withoutGenres": "Ohne Genres",
+  "watchTonight.missing": "Dieser Server bietet „Heute Abend“ nicht an."
+}

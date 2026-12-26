@@ -7,10 +7,11 @@ import {
   type ArrowDirection,
 } from '../../app/nav';
 import { useT } from '../../i18n';
+import { useTextScale } from '../../ui/textScale';
 
 const CLOSE_KEY = 'synopsis-close';
 
-/** One Up or Down press moves the text by three lines (36 px each, see src/styles/detail.css). */
+/** One Up or Down press moves the text by three lines (36 px each at text scale 1, see src/styles/detail.css). */
 export const SYNOPSIS_STEP = 108;
 
 /**
@@ -66,13 +67,17 @@ export function SynopsisDialog({
   useEffect(() => {
     latest.current = { max };
   });
-  const arrow = useCallback((direction: ArrowDirection) => {
-    if (direction !== 'up' && direction !== 'down') return false;
-    const delta = direction === 'down' ? SYNOPSIS_STEP : -SYNOPSIS_STEP;
-    setOffset((old) => Math.max(0, Math.min(latest.current.max, old + delta)));
-    // The press is decided here whether or not the text scrolls: there is nowhere else to go.
-    return true;
-  }, []);
+  const step = SYNOPSIS_STEP * useTextScale();
+  const arrow = useCallback(
+    (direction: ArrowDirection) => {
+      if (direction !== 'up' && direction !== 'down') return false;
+      const delta = direction === 'down' ? step : -step;
+      setOffset((old) => Math.max(0, Math.min(latest.current.max, old + delta)));
+      // The press is decided here whether or not the text scrolls: there is nowhere else to go.
+      return true;
+    },
+    [step],
+  );
 
   return (
     <div className="dialog-backdrop">

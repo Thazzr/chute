@@ -9,7 +9,8 @@ import { BarAwayStore, ShellBarContext } from '../../app/shell/ShellBar';
 import { renderWithSilo } from '../../test/renderFlow';
 import { PosterCard } from './Cards';
 import { Grid, gridCardKey } from './Grid';
-import { GRID_ROW_PITCH, gridMetrics } from './layout';
+import { DEFAULT_GRID, gridMetrics } from './layout';
+import { gridRowPitch } from './measures';
 import { FocusIndexMemory } from './scroll';
 
 const makeItems = (from: number, to: number) =>
@@ -164,7 +165,7 @@ describe('Grid', () => {
     expect(track().style.transform).toBe('translateY(0px)');
     await down(5);
     expect(getCurrentFocusKey()).toBe(key('g31'));
-    expect(track().style.transform).toBe(`translateY(${-5 * GRID_ROW_PITCH}px)`);
+    expect(track().style.transform).toBe(`translateY(${-5 * gridRowPitch(DEFAULT_GRID, 1)}px)`);
     // The first rows are gone, the ones ahead are there.
     expect(document.querySelector(`[data-focus-key="${key('g1')}"]`)).toBeNull();
     expect(document.querySelector(`[data-focus-key="${key('g49')}"]`)).not.toBeNull();
@@ -209,7 +210,7 @@ describe('Grid', () => {
     expect(track().style.transform).toBe('translateY(0px)');
     await pressKey(KEY.down);
     expect(getCurrentFocusKey()).toBe(key('g19'));
-    expect(track().style.transform).toBe(`translateY(${-3 * GRID_ROW_PITCH}px)`);
+    expect(track().style.transform).toBe(`translateY(${-3 * gridRowPitch(DEFAULT_GRID, 1)}px)`);
   });
 
   it('asks for the next page when the focus is within three rows of the end, not before', async () => {
@@ -264,7 +265,7 @@ describe('Grid', () => {
     renderWithSilo(<TestGrid items={makeItems(0, 120)} memory={memory} />);
     await act(async () => {});
     expect(getCurrentFocusKey()).toBe(key('g31'));
-    expect(track().style.transform).toBe(`translateY(${-5 * GRID_ROW_PITCH}px)`);
+    expect(track().style.transform).toBe(`translateY(${-5 * gridRowPitch(DEFAULT_GRID, 1)}px)`);
   });
 
   it('writes the focused index into the memory', async () => {
@@ -323,7 +324,7 @@ describe('Grid with a layout of four columns', () => {
     const slots = document.querySelectorAll<HTMLElement>('.grid-slot');
     expect(slots[3]!.style.left).toBe('828px');
     expect(slots[4]!.style.left).toBe('0px');
-    expect(slots[4]!.style.top).toBe(`${layout.rowPitch}px`);
+    expect(slots[4]!.style.top).toBe(`${gridRowPitch(layout, 1)}px`);
     expect(slots[0]!.dataset.navRect).toBe('0,0,236,354');
     expect(track().style.width).toBe('1064px');
     expect(track().style.left).toBe('24px');
@@ -388,7 +389,7 @@ describe('Grid by position', () => {
   it('is as long as the list and shows a skeleton card for every title that is not loaded', async () => {
     renderWithSilo(<PositionGrid items={sparse(60, [0, 12])} />);
     await act(async () => {});
-    expect(track().style.height).toBe(`${10 * GRID_ROW_PITCH}px`);
+    expect(track().style.height).toBe(`${10 * gridRowPitch(DEFAULT_GRID, 1)}px`);
     // Rows 0 to 3 are mounted: two of cards, two of skeletons.
     expect(screen.getAllByTestId('card-skeleton')).toHaveLength(12);
     expect(screen.getAllByRole('button', { name: /Grid 12/ }).length).toBeGreaterThan(0);
@@ -424,7 +425,7 @@ describe('Grid by position', () => {
     fireEvent.click(screen.getByTestId('jump'));
     // Index 31 is in row 5.
     await waitFor(() =>
-      expect(track().style.transform).toBe(`translateY(${-5 * GRID_ROW_PITCH}px)`),
+      expect(track().style.transform).toBe(`translateY(${-5 * gridRowPitch(DEFAULT_GRID, 1)}px)`),
     );
     expect(getCurrentFocusKey()).toBe(key('g2'));
     expect(memory.get('g')).toBe(31);

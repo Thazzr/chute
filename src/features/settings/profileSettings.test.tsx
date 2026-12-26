@@ -203,7 +203,6 @@ describe('keysKnownAt', () => {
     expect(keysKnownAt(1)).toContain('ui.next_up_mode');
     expect(keysKnownAt(1)).toContain('ui.disabled_library_ids');
     expect(keysKnownAt(1)).toContain('ui.library_order');
-    expect(keysKnownAt(40)).toHaveLength(35);
   });
 
   it('gates the player keys by their revisions and swaps the intro key at revision 7', () => {
@@ -262,6 +261,9 @@ describe('keysKnownAt', () => {
       'playback.subtitle_mode',
       'player.subtitle_sync_ms',
       'ui.app_language',
+      'ui.high_contrast',
+      'ui.text_scale',
+      'ui.text_weight',
       'ui.theme_music_enabled',
       'ui.theme_music_loop',
     ]);
@@ -518,10 +520,8 @@ describe('useProfileSetting', () => {
     expect(request.headers.get('X-Profile-Id')).toBe('p1');
     const url = new URL(request.url);
     expect(url.searchParams.getAll('keys')).toEqual(keysKnownAt(40));
-    expect(url.searchParams.getAll('keys')).toHaveLength(35);
     // Repeated, never comma-separated.
     expect(url.search).not.toMatch(/,|%2C/i);
-    expect(url.search.match(/keys=/g)).toHaveLength(35);
   });
 
   it('is not known while the read is in flight, and reports the default meanwhile', async () => {

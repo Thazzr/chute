@@ -291,6 +291,20 @@ describe('the buttons', () => {
   });
 });
 
+it('says on the buttons which tracks play: a pick shows once its plan is there, not at the press', async () => {
+  await mount(withSubtitle());
+  const said = () =>
+    ['audio', 'subtitles'].map((id) => screen.getByTestId(`player-choice-${id}`).textContent);
+  const { release, bodies } = replanSequence(['gated']);
+  await openMenu('audio');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /German/ }));
+  await until(() => bodies.length === 1);
+  expect(said()).toEqual(['English 5.1', 'Forced']);
+  release();
+  // The new plan plays no subtitle.
+  await waitFor(() => expect(said()).toEqual(['German Stereo', 'Off']));
+});
+
 describe('the audio menu', () => {
   it("lists the version's tracks as title, codec and channels, with the playing one checked", async () => {
     await mount();
@@ -703,22 +717,29 @@ describe('the subtitles menu', () => {
       expect(screen.getAllByTestId('subtitle-detail')).toHaveLength(1);
     });
 
-    it('has no forced or SDH badge of its own', async () => {
+    it('marks forced tracks and those for the hearing impaired, before format and source', async () => {
+      const inventory = [
+        ...INVENTORY,
+        subtitle(3, { codec: 'srt', forced: true, hearing_impaired: true }),
+      ];
       await mount({
-        start: [
-          playableDecision({
-            ...plan(1),
-            subtitle: {
-              mode: 'sidecar',
-              inventory: [subtitle(0, { language: 'fr', forced: true, hearing_impaired: true })],
-            },
-          }),
-        ],
+        lang: 'de',
+        watch: withTracks(NO_SUBTITLE),
+        start: [playableDecision({ ...plan(1), subtitle: { mode: 'sidecar', inventory } })],
       });
       await openMenu('subtitles');
-      expect(
-        within(screen.getByTestId('player-menu-subtitles')).queryByText(/forced|SDH/i),
-      ).toBeNull();
+      const badges = inventory.map((_, n) =>
+        Array.from(row(n).querySelectorAll('.player-badge')).map((el) => el.textContent),
+      );
+      expect(badges).toEqual([
+        ['Eingebettet'],
+        ['Erzwungen', 'Eingebettet'],
+        ['SDH', 'Eingebettet'],
+        ['Erzwungen', 'SDH', 'SRT', 'Eingebettet'],
+      ]);
+      // The marks are read out with the row, like the other badges.
+      expect(row(1)).toHaveAccessibleName(/Deutsch.*Erzwungen.*Eingebettet/);
+      expect(row(3)).toHaveAccessibleName(/Englisch.*Erzwungen.*SDH.*SRT.*Eingebettet/);
     });
   });
 

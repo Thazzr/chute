@@ -10,9 +10,10 @@ import {
   nextScrollIndex,
   useMediaUrl,
   WatchStatus,
+  useMeasures,
 } from '../../ui/media';
 import { seasonCountText, seasonLabel, seasonProgress, type Season } from './info';
-import { DETAIL_INSET, SEASON_STEP, SEASON_STRIP_HEIGHT, seasonsVisible } from './layout';
+import { DETAIL_INSET, SEASON_CARDS, SEASON_STEP, seasonsVisible } from './layout';
 import { onPlayKey } from './playKey';
 import { SectionHead } from './SectionHead';
 
@@ -90,10 +91,11 @@ function SeasonCard({
 /** The loading stand-in of the seasons row: the heading bar and poster cards in their slots. */
 export function SeasonRailSkeleton() {
   const cards = seasonsVisible() + 1;
+  const { stripHeight } = useMeasures();
   return (
     <div className="detail-season-skeleton" data-testid="seasons-skeleton" aria-hidden="true">
       <div className="detail-section-head-skeleton" />
-      <div className="detail-season-strip" style={{ height: SEASON_STRIP_HEIGHT }}>
+      <div className="detail-season-strip" style={{ height: stripHeight(SEASON_CARDS) }}>
         <div className="row-track" style={{ left: DETAIL_INSET }}>
           {Array.from({ length: cards }, (_, i) => (
             <div className="row-slot" key={i} style={{ left: i * SEASON_STEP }}>
@@ -131,6 +133,7 @@ export function SeasonRail({
   onFocused: () => void;
 }) {
   const t = useT();
+  const { stripHeight } = useMeasures();
   const count = seasons.length;
   const visible = seasonsVisible();
   const [focused, setFocused] = useState(() =>
@@ -173,7 +176,7 @@ export function SeasonRail({
         // A row that was unmounted and mounted again has forgotten its last focused card.
         preferredChildFocusKey={seasonKey(seasons[Math.min(focused, count - 1)]!.season_number)}
         className="detail-season-strip"
-        style={{ height: SEASON_STRIP_HEIGHT }}
+        style={{ height: stripHeight(SEASON_CARDS) }}
         data-testid="season-rail"
       >
         <div

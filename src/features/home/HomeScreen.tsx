@@ -1,22 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { Button } from '../../app/ui';
-import { FocusGroup, focusFromPointer, stackArrows, useKeyFocusWithin } from '../../app/nav';
+import { FocusGroup, stackArrows, useKeyFocusWithin } from '../../app/nav';
 import { useT } from '../../i18n';
 import { useSectionTitle } from '../../i18n/sectionTitle';
 import {
-  CatalogRow,
   keepAtOrigin,
   RowSkeleton,
   rowFocusKey,
-  rowHeight,
   sectionCardShape,
   type CardShape,
   type CatalogItem,
   type FocusIndexMemory,
-  useActiveRow,
-  useRowWindow,
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_KEY } from './Carousel';
@@ -24,21 +20,13 @@ import { useDedupedSections } from './dedupe';
 import { featuredSlides, firstFeatured } from './featured';
 import { Hero, HeroSkeleton, type Featured } from './Hero';
 import { ROW_ITEM_LIMIT, useFeaturedSection, useHomeSections, type HomeSection } from './queries';
+import { RowStack, useRowStack, type StackRow } from './RowStack';
 import { useItemOpener } from './useItemOpener';
 
 /** With a featured carousel the first rows show under the hero, so they stay mounted. */
 const CAROUSEL_ROWS = 3;
-const LAST_ROW_KEY = 'home:last-row';
 
-interface RowModel {
-  id: string;
-  title: string;
-  shape: CardShape;
-  items: CatalogItem[];
-  hasMore: boolean;
-}
-
-function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): RowModel | null {
+function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): StackRow | null {
   // The server cuts the rows already; the client holds the line when it did not.
   const items = section.items.slice(0, ROW_ITEM_LIMIT);
   // An empty section is not shown at all.
@@ -112,7 +100,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
     [sections, titleOf, featuredId],
   );
 
-  const [activeRow, setFocusedRow] = useActiveRow(rows, () => rowMemory.get(LAST_ROW_KEY) ?? 0);
+  const { activeRow, offset, stack } = useRowStack(rows, rowMemory);
   const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
     null,
   );
@@ -123,8 +111,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   const inRows = focusInRows && rows.length > 0;
   // The stage moves up while the focus is in the rows, so the top bar leaves with it.
   useBarAway(inRows);
-  // The rows that have cards; the others are an empty strip of the same height.
-  const mountedRows = useRowWindow(activeRow, rows.length);
   const card = useMemo(() => {
     if (focusedCard) return focusedCard;
     // Before the first focus: the card the memory points at, else the first one.
@@ -137,34 +123,6 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   const carouselMode = featured !== null && !inRows;
   const heroCard = carouselMode ? null : card;
 
-  const offset = carouselMode
-    ? 0
-    : rows.slice(0, activeRow).reduce((sum, row) => sum + rowHeight(row.shape), 0);
-
-  const openRef = useRef(open);
-  const playRef = useRef(play);
-  const exploreRef = useRef(onExploreSection);
-  useEffect(() => {
-    openRef.current = open;
-    playRef.current = play;
-    exploreRef.current = onExploreSection;
-  });
-  // The rows are skipped while their props are the same, so what they get must not change when
-  // the focus moves: these handlers are stable and read the latest screen state when called.
-  const openCard = useCallback((item: CatalogItem) => openRef.current(item), []);
-  const playCardKey = useCallback((item: CatalogItem) => playRef.current(item), []);
-  const exploreRow = useCallback(
-    (id: string, title: string) => exploreRef.current({ id, title }),
-    [],
-  );
-  const rowFocused = useCallback(
-    (index: number) => {
-      // The page scrolls to the focused row; a hovered card keeps the page where it is.
-      if (!focusFromPointer()) setFocusedRow(index);
-      rowMemory.set(LAST_ROW_KEY, index);
-    },
-    [rowMemory, setFocusedRow],
-  );
   const cardFocused = useCallback(
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
     [],
@@ -206,10 +164,10 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
         saveLastFocusedChild
         className="home-stage"
         data-rows={inRows}
-        // Up and Down go from the hero to the rows and from row to row by index.
+        // Up and Down between the hero and the first row; from there on the rows decide.
         onArrow={stackArrows([
           ...(featured?.kind === 'slides' || featured?.kind === 'error' ? [HERO_KEY] : []),
-          ...rows.map((row) => rowFocusKey(row.id)),
+          ...rows.slice(0, 1).map((row) => rowFocusKey(row.id)),
         ])}
       >
         <Hero
@@ -223,41 +181,20 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
           onScroll={keepAtOrigin}
           data-transform-scrolled="page"
         >
-          <FocusGroup
+          <RowStack
+            stack={stack}
             focusKey="home-rows"
-            // The last row can go while it has the focus: the hero takes it then, not an empty box.
-            enterable={rows.length > 0}
-            saveLastFocusedChild
-            preferredChildFocusKey={rows[activeRow] ? rowFocusKey(rows[activeRow].id) : undefined}
             className="home-rows-inner"
             onFocusWithin={focusWithin}
-            style={{ transform: `translateY(${-offset}px)` }}
-          >
-            {rows.map((row, index) => {
-              // With a carousel the first rows stay mounted too: they show under the hero.
-              const near = mountedRows.has(index) || (featured !== null && index < CAROUSEL_ROWS);
-              return (
-                <CatalogRow
-                  key={row.id}
-                  rowId={row.id}
-                  title={row.title}
-                  shape={row.shape}
-                  items={row.items}
-                  hasMore={row.hasMore}
-                  memory={rowMemory}
-                  mounted={near}
-                  prefetchRow={index === mountedRows.above || index === mountedRows.below}
-                  rowIndex={index}
-                  onOpen={openCard}
-                  onPlay={playCardKey}
-                  onHoldCard={menu}
-                  onExploreAll={exploreRow}
-                  onRowFocused={rowFocused}
-                  onCardFocused={cardFocused}
-                />
-              );
-            })}
-          </FocusGroup>
+            style={{ transform: `translateY(${carouselMode ? 0 : -offset}px)` }}
+            // With a carousel the first rows show under the hero.
+            keepFirst={featured !== null ? CAROUSEL_ROWS : 0}
+            onOpen={open}
+            onPlay={play}
+            onHoldCard={menu}
+            onExploreAll={(id, title) => onExploreSection({ id, title })}
+            onCardFocused={cardFocused}
+          />
         </div>
       </FocusGroup>
     );

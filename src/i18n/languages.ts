@@ -107,20 +107,12 @@ export function isLanguageWord(word: string): boolean {
 
 /**
  * The name of a track's language in the app's language: "Deutsch", "Portugiesisch (Brasilien)".
- * An undetermined (`und`), empty or unknown code gives `title` (the track's own title) when the
- * caller has one, else the code in capitals; null only when there is neither.
+ * Null for an undetermined (`und`), empty or unknown code.
  */
-export function languageName(
-  code: string | null | undefined,
-  lang: Language,
-  title?: string | null,
-): string | null {
-  const fallback = title?.trim() ? title.trim() : null;
-  const raw = code?.trim();
-  if (!raw) return fallback;
-  const [primary = '', ...rest] = raw.toLowerCase().replace(/_/g, '-').split('-');
+export function knownLanguageName(code: string | null | undefined, lang: Language): string | null {
+  const [primary = '', ...rest] = (code ?? '').trim().toLowerCase().replace(/_/g, '-').split('-');
   const base = byCode.get(primary);
-  if (!base) return fallback ?? raw.toUpperCase();
+  if (!base) return null;
   const name = pick(base, lang);
   // The first subtag after the language that is a script or a region says which variant it is.
   let variant: string | null = null;
@@ -132,6 +124,18 @@ export function languageName(
     if (variant) break;
   }
   return variant ? `${name} (${variant})` : name;
+}
+
+/**
+ * The name of a track's language; for a code without a known one, `title` (the track's own title)
+ * when the caller has one, else the code in capitals; null only when there is neither.
+ */
+export function languageName(
+  code: string | null | undefined,
+  lang: Language,
+  title?: string | null,
+): string | null {
+  return knownLanguageName(code, lang) || title?.trim() || code?.trim().toUpperCase() || null;
 }
 
 /**

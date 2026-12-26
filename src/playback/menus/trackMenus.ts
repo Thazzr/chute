@@ -1,7 +1,7 @@
 // What the Audio and Subtitles menus list and what a pick sends, as pure functions over the plan and
 // the played version's track lists. Nothing here reads or returns a path, a file name or a URL.
 import type { Language } from '../../i18n';
-import { languageName } from '../../i18n/languages';
+import { knownLanguageName, languageName } from '../../i18n/languages';
 import { groupThousands } from '../../i18n/numbers';
 import { audioCodecBadge } from '../audioLabel';
 import type { MediaFacts, Plan, S, SelectedTracks } from '../session/types';
@@ -20,6 +20,10 @@ export interface TrackText {
   stereo: string;
   /** "24-bit" / "24 Bit". */
   bitDepth(depth: number): string;
+  /** The word for a forced subtitle. */
+  forced: string;
+  /** The word for a subtitle for the hearing impaired. */
+  sdh: string;
 }
 
 export interface AudioRow {
@@ -104,6 +108,25 @@ export function audioRows(
       ]),
     };
   });
+}
+
+/**
+ * What a track's menu button says: the language of the track that plays, with its channels or
+ * "SDH", or the menu's name when the language is not known. A forced subtitle is only called that,
+ * and "SDH" says enough without a language.
+ */
+export function trackChoice(
+  track: Partial<Pick<InventoryItem, 'language' | 'forced' | 'hearing_impaired'>> | undefined,
+  lang: Language,
+  menuName: string,
+  text: TrackText,
+  channels: string | null = null,
+): string {
+  if (track?.forced) return text.forced;
+  const name = knownLanguageName(track?.language, lang);
+  if (track?.hearing_impaired) return name ? `${name} ${text.sdh}` : text.sdh;
+  if (!name) return menuName;
+  return channels ? `${name} ${channels}` : name;
 }
 
 export type SubtitleSource = 'embedded' | 'external' | 'downloaded';

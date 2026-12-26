@@ -1,11 +1,13 @@
 import './polyfills';
 import { StrictMode } from 'react';
 import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AppRoot } from './app/AppRoot';
+import { recordWindowFailures } from './app/failure/record';
+import { renderApp } from './app/failure/renderApp';
 import { initNavigation } from './app/nav';
 import { createQueryClient } from './app/queryClient';
+import { applyLessMotion } from './features/settings/lessMotion';
 import { getPlatform } from './platform';
 import { I18nProvider } from './i18n';
 import './styles/fonts.css';
@@ -17,8 +19,14 @@ import './styles/library.css';
 import './styles/person.css';
 import './styles/boxset.css';
 import './styles/search.css';
+import './styles/for-you.css';
+import './styles/calendar.css';
+import './styles/watch-tonight.css';
 import './styles/player-menus.css';
 import './styles/subtitle-dialog.css';
+import './styles/subtitle-search.css';
+
+recordWindowFailures();
 
 // Chromium 79 accepts gap for grids. Only a layout measurement distinguishes flex support.
 const probe = document.createElement('div');
@@ -30,6 +38,9 @@ probe.remove();
 
 // Before the first render: focusable elements register with the service as they mount.
 initNavigation();
+
+// Before the first render too: the first screen must not slide or fade in either.
+applyLessMotion();
 
 const queryClient = createQueryClient();
 
@@ -43,7 +54,8 @@ void getPlatform()
     // flushSync: the first screen and its key handlers exist together, as with a render at load,
     // and the boot view's fate is settled in that same commit.
     flushSync(() => {
-      createRoot(document.getElementById('root')!).render(
+      renderApp(
+        document.getElementById('root')!,
         <StrictMode>
           <QueryClientProvider client={queryClient}>
             <I18nProvider>

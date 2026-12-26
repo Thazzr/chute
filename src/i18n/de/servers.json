@@ -1,0 +1,13 @@
+{
+  "servers.title": "Server",
+  "servers.secure": "Sicher",
+  "servers.http": "HTTP",
+  "servers.add": "Server hinzufügen",
+  "servers.remove": "Entfernen",
+  "servers.removeNamed": "{name} entfernen",
+  "servers.remove.title": "Server entfernen?",
+  "servers.remove.text": "{name} wird von diesem Fernseher entfernt und du wirst dort abgemeldet. Dein Konto auf dem Server bleibt bestehen.",
+  "servers.remove.cancel": "Abbrechen",
+  "servers.remove.confirm": "Entfernen",
+  "servers.remove.removing": "Wird entfernt …"
+}

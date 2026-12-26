@@ -8,6 +8,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Shuffle,
   ThumbsDown,
 } from 'lucide-react';
 import { FocusGroup, moveFocusTo, useBackHandler, type ArrowHandler } from '../../app/nav';
@@ -49,6 +50,7 @@ export function ActionRow({
   totalSeconds,
   stateKnown,
   onPlay,
+  onShuffle,
   onFocused,
   onPillsFocused,
   onTranslate,
@@ -65,6 +67,8 @@ export function ActionRow({
   /** Whether the watch state of what plays is known; before that the player asks itself. */
   stateKnown: boolean;
   onPlay: (intent: StartIntent) => void;
+  /** Set when the title can be shuffled; the More menu then offers it. */
+  onShuffle?: () => void;
   onFocused: () => void;
   /** The focus moved onto the pills row (the page may need to scroll to show it). */
   onPillsFocused: () => void;
@@ -125,6 +129,17 @@ export function ActionRow({
       label: t('detail.playFromBeginning'),
       icon: <RotateCcw size={28} aria-hidden="true" />,
       onSelect: () => play({ kind: 'beginning' }),
+    });
+  }
+  if (onShuffle) {
+    menu.push({
+      key: 'detail-menu-shuffle',
+      label: t('player.shuffle.start'),
+      icon: <Shuffle size={28} aria-hidden="true" />,
+      onSelect: () => {
+        closeDialog();
+        onShuffle();
+      },
     });
   }
   if (watched.hasProgress) {

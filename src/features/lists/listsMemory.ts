@@ -66,12 +66,4 @@ export class ListsMemory {
   setType(list: PersonalList, type: ListType): void {
     this.types.set(list, type);
   }
-
-  reset(): void {
-    this.shown = PERSONAL_LISTS[0];
-    this.orders.clear();
-    this.types.clear();
-    this.endVisit();
-    this.indices.clear();
-  }
 }

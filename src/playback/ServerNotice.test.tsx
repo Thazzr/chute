@@ -191,12 +191,11 @@ describe('the card styles', () => {
   const css = readFileSync('src/styles.css', 'utf-8');
   const rule = /\.server-notice \{([^}]*)\}/.exec(css)?.[1] ?? '';
 
-  it('takes no pointer, no blur, and moves by opacity only', () => {
+  it('takes no pointer and no blur', () => {
     expect(rule).toContain('pointer-events: none');
     expect(rule).toContain('max-width: min(900px');
     expect(rule).toContain('will-change: opacity');
     expect(rule).not.toContain('backdrop-filter');
-    expect(rule).toMatch(/transition:\s*opacity 200ms/);
   });
 
   it('is hidden by visibility once it is gone', () => {

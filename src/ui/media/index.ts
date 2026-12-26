@@ -42,6 +42,7 @@ export type { CatalogBoxSet, CatalogItem } from './cardInfo';
 export { Grid, gridCardKey, gridFocusKey, gridWindow, LOAD_AHEAD_CARDS } from './Grid';
 export type { GridCardContext, GridProps, GridWindow } from './Grid';
 export * from './layout';
+export { useMeasures } from './measures';
 export { cardFocusKey, EXPLORE_KEY, Row, rowFocusKey } from './Row';
 export type { CardContext, RowProps } from './Row';
 export { FocusIndexMemory, keepAtOrigin, mountedIndices, nextScrollIndex } from './scroll';

@@ -1,11 +1,12 @@
 // What the Info panel says about the title and the stream, as pure functions. Nothing here reads or
 // returns a path, a file name, a URL or a token.
 import type { Language } from '../../i18n';
-import { isLanguageWord, languageName } from '../../i18n/languages';
+import { isLanguageWord, knownLanguageName, languageName } from '../../i18n/languages';
 import { isHlsStream } from '../engine/PlayerEngine';
 import type { Chapter } from '../osd/previewMath';
 import { isAudioCodecWord } from './infoFormat';
 import type { Heading, MediaFacts, Plan } from '../session/types';
+import type { TrackText } from './trackMenus';
 
 export type Route = 'direct' | 'remux' | 'transcode';
 
@@ -64,26 +65,32 @@ export function informativeTitle(title: string | null | undefined): string | nul
 
 /**
  * The selected subtitle, or null when the plan plays none. `label` is null for a track the plan
- * names but no list describes (the caller words that as plain "on"). A track's own title wins;
- * a bare language code becomes the language's name.
+ * names but no list describes (the caller words that as plain "on"). It says what the Subtitles menu
+ * says: the language with "Forced" or "SDH"; only a track without a known language goes by its title.
  */
 export function subtitleChoice(
   plan: Plan,
   media: MediaFacts,
   lang: Language,
+  text: Pick<TrackText, 'forced' | 'sdh'>,
 ): { label: string | null } | null {
   const selected = plan.selected_tracks.subtitle;
   if (!selected) return null;
   const inventory = plan.subtitle.inventory.find((item) => item.track_id === selected.id);
   const index = trackIndex(selected);
   const listed = media.subtitleTracks.find((track) => track.index === index);
-  const label =
-    inventory?.label ||
-    listed?.title ||
-    listed?.embedded_title ||
-    languageName(inventory?.language || listed?.language, lang) ||
-    null;
-  return { label };
+  const code = inventory?.language || listed?.language;
+  const language = knownLanguageName(code, lang);
+  if (!language) {
+    const title = inventory?.label || listed?.title || listed?.embedded_title;
+    return { label: languageName(code, lang, title) };
+  }
+  const track = inventory ?? listed;
+  return {
+    label: [language, track?.forced && text.forced, track?.hearing_impaired && text.sdh]
+      .filter(Boolean)
+      .join(' · '),
+  };
 }
 
 /** The chapter that plays at `position`: the last one whose start has passed. */
