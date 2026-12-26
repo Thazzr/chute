@@ -396,7 +396,7 @@ A TV with webOS 6, the oldest version the app targets, is at hand for these test
 
 - ⬜ The glass behind the top bar on older engines: it is drawn from Chromium 120 on, because it was measured only on the test TV (Chrome 132: 52 against 57 frames per second while the bar slides). Measure it on each older TV and lower the limit where it holds; the others keep the gradient
 - ⬜ Styles that work on Chromium 79 (webOS 6) and Chromium 87 (webOS 22). The build lowers JavaScript and core-js fills in missing APIs, but CSS it lowers only in part (audit of the built stylesheet, 2026-12-20):
-  - flex `gap` (Chrome 84) stands in 77 rules (57 rows, 12 columns, 8 that wrap) and gets a stand-in where the engine lacks it. The card rows and grids are not among them: their cards are placed by computed positions
+  - ✅ The build generates margin rules for flex `gap`. Before the first screen, Chute measures the space between two flex items once and uses the margins only if the gap is missing. A contributor's LG C1 (webOS 6.5.3) accepted `gap` for Grid but left no space between flex items, so checking the property alone gave the wrong answer.
   - ✅ Search sets all four edges separately so it fills the space below the top bar on webOS 6. The build leaves `inset` intact when it contains a `var()`, and Chromium 79 ignores the whole declaration.
   - the one `:is()` selector (Chrome 88) needs nothing: the build gives it a `:-webkit-any()` twin
   - the gate's bundle check fails on CSS that Chromium 79 does not know and that has no stand-in (flex `gap`, `inset`, `aspect-ratio`, `:where()`, `:focus-visible`, `:has()`, an `:is()` without its twin)

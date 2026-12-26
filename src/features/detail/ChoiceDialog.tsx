@@ -130,7 +130,7 @@ export function ChoiceDialog({
                 {choice.icon}
                 <span className="detail-choice-text">
                   <span className="detail-choice-label">
-                    {choice.label}
+                    <span>{choice.label}</span>
                     {choice.badges?.map((badge) => (
                       <span
                         key={badge.text}

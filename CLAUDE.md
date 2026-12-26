@@ -139,7 +139,8 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
 - **CSS newer than Chromium 79** is lowered by the build only in part (audit of the built stylesheet, 2026-12-20).
   - Vite's CSS step (Lightning CSS, with the same target) writes `inset` out as `top`/`right`/`bottom`/`left` and gives `:is()` a `:-webkit-any()` twin.
   - When an edge depends on `var()`, write out `top`, `right`, `bottom` and `left`, as on the search screen. The build leaves `inset` with a variable intact, and Chromium versions before 87 ignore the entire declaration.
-  - The build also leaves flex `gap` (Chrome 84), `:focus-visible` (86), `aspect-ratio` and `:where()` (88), and `:has()` (105) as written. The flex `gap` stand-in and the gate check wait in `docs/roadmap.md` → *Later – older TVs*. Keep the others out of the styles, because nothing can stand in for them afterwards.
+  - Write flex `gap` as usual. `build/flexGap.ts` generates margins for engines without flex spacing (before Chromium 84). `src/main.tsx` measures a flex layout once before rendering, because Grid support alone makes a property check pass. Check the rendered spacing when adding bare text, absolutely positioned children or `display: contents` to a flex container: the visible items can differ from the direct child elements that receive margins.
+  - Keep `:focus-visible` (86), `aspect-ratio` and `:where()` (88), and `:has()` (105) out of the styles, because the build cannot lower them. The gate check is tracked in `docs/roadmap.md` → *Later – older TVs*.
 - **No ES modules in the shipped HTML.** An installed app runs under `file://`, and there webOS blocks `<script type="module">` and `crossorigin` loads.
   - The build produces one classic script (IIFE, one bundle, no dynamic chunks) loaded with `defer`.
   - The bundle check fails on `type="module"`, `crossorigin`, absolute paths or more than one JS file.
