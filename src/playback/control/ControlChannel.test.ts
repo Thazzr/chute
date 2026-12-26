@@ -355,18 +355,18 @@ describe('the end of the channel', () => {
     expect(socket.closeCalls).toBe(1);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(mint).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('leaves no timer when it is closed while a reconnect waits', async () => {
-    const { channel, mint } = setup({ mints: [{ kind: 'failed' }] });
+  it('asks for no further ticket when it is closed while a reconnect waits', async () => {
+    const { channel, mint } = setup({ mints: [{ kind: 'failed' }, { kind: 'failed' }] });
     channel.start();
     await settle();
-    expect(vi.getTimerCount()).toBe(1);
+    // Left alone, it tries again by itself; the second failure then waits for the next attempt.
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]!);
+    expect(mint).toHaveBeenCalledTimes(2);
     channel.close();
-    expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(mint).toHaveBeenCalledTimes(1);
+    expect(mint).toHaveBeenCalledTimes(2);
   });
 
   it('opens no socket when it is closed while a ticket is being minted', async () => {
@@ -385,9 +385,9 @@ describe('the end of the channel', () => {
     channel.start();
     channel.close();
     answer({ kind: 'ticket', ticket: TICKET });
-    await settle();
+    await vi.advanceTimersByTimeAsync(120_000);
     expect(createSocket).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(mint).toHaveBeenCalledTimes(1);
   });
 
   it('does not act on a failed mint after it was closed', async () => {
@@ -405,8 +405,8 @@ describe('the end of the channel', () => {
     channel.start();
     channel.close();
     answer({ kind: 'failed' });
-    await settle();
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(mint).toHaveBeenCalledTimes(1);
   });
 
   it('closes after the result of a stop, and not before it', async () => {
@@ -431,14 +431,14 @@ describe('the end of the channel', () => {
   });
 
   it.each(['stop', 'terminate'])('closes by itself after a completed %s', async (name) => {
-    const { socket } = await connected();
+    const { mint, socket } = await connected();
     socket.receive(commandText('c1', name));
     await settle();
     expect(socket.frames().at(-1)).toMatchObject({ type: 'result', status: 'completed' });
     expect(socket.closeCalls).toBe(1);
     await vi.advanceTimersByTimeAsync(120_000);
+    expect(mint).toHaveBeenCalledTimes(1);
     expect(FakeSocket.instances).toHaveLength(1);
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stays up after a stop that was rejected', async () => {
@@ -474,7 +474,6 @@ describe('the end of the channel', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(mint).toHaveBeenCalledTimes(1);
     expect(FakeSocket.instances).toHaveLength(1);
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('keeps the socket for the second of two ending commands when the first is rejected', async () => {

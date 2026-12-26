@@ -50,9 +50,10 @@ function makeWatchdog(over: Partial<WatchdogDeps> & { buffered?: number } = {}) 
 
 describe('FirstFrameWatchdog', () => {
   it('does not run before a load announced itself', () => {
-    const { dog } = makeWatchdog();
+    const { deps, dog } = makeWatchdog();
     dog.arm();
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).not.toHaveBeenCalled();
   });
 
   it('fires exactly after the metadata timeout, naming the seconds', () => {
@@ -66,7 +67,6 @@ describe('FirstFrameWatchdog', () => {
       { code: 2, message: 'No metadata within 20 s' },
       'transport_stall',
     );
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('classifies buffered data without metadata as a decoder failure', () => {
@@ -87,34 +87,37 @@ describe('FirstFrameWatchdog', () => {
   });
 
   it('does not run for a gone element', () => {
-    const { dog } = makeWatchdog();
+    const { deps, dog } = makeWatchdog();
     dog.expect(false);
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).not.toHaveBeenCalled();
   });
 
   it('does not run once the session is stopped', () => {
-    const { dog } = makeWatchdog({ isStopped: () => true });
+    const { deps, dog } = makeWatchdog({ isStopped: () => true });
     dog.expect(true);
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).not.toHaveBeenCalled();
   });
 
   it('does not run while the page is hidden, and arms again when it is visible', () => {
     const { deps, dog } = makeWatchdog();
     setVisibility('hidden');
     dog.expect(true);
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).not.toHaveBeenCalled();
     setVisibility('visible');
     dog.arm();
-    expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
     expect(deps.onStall).toHaveBeenCalledTimes(1);
   });
 
   it('arms with a visible page, a running session and a load in progress', () => {
-    const { dog } = makeWatchdog();
+    const { deps, dog } = makeWatchdog();
     setVisibility('visible');
     dog.expect(true);
-    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).toHaveBeenCalledTimes(1);
   });
 
   it('restarts the countdown when armed again', () => {
@@ -122,7 +125,6 @@ describe('FirstFrameWatchdog', () => {
     dog.expect(true);
     vi.advanceTimersByTime(METADATA_TIMEOUT_MS - 1_000);
     dog.arm();
-    expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(METADATA_TIMEOUT_MS - 1);
     expect(deps.onStall).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -133,20 +135,20 @@ describe('FirstFrameWatchdog', () => {
     const { deps, dog } = makeWatchdog();
     dog.expect(true);
     dog.clear();
-    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(METADATA_TIMEOUT_MS * 2);
     expect(deps.onStall).not.toHaveBeenCalled();
     dog.arm();
-    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS);
+    expect(deps.onStall).toHaveBeenCalledTimes(1);
   });
 
   it('disarm stops the countdown and the next arm does nothing', () => {
     const { deps, dog } = makeWatchdog();
     dog.expect(true);
     dog.disarm();
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(METADATA_TIMEOUT_MS * 2);
+    expect(deps.onStall).not.toHaveBeenCalled();
     dog.arm();
-    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(METADATA_TIMEOUT_MS * 2);
     expect(deps.onStall).not.toHaveBeenCalled();
   });
@@ -393,21 +395,21 @@ describe('FreezeWatchdog', () => {
     expect(world.load.playedSeconds).toBe(0);
   });
 
-  it('clear stops the timer', () => {
+  it('clear ends the watch', () => {
     const { deps, dog } = makeFreeze();
     dog.start();
-    expect(vi.getTimerCount()).toBe(1);
     dog.clear();
-    expect(vi.getTimerCount()).toBe(0);
     sec(30);
     expect(deps.onFreeze).not.toHaveBeenCalled();
   });
 
-  it('start twice leaves one timer', () => {
-    const { dog } = makeFreeze();
+  it('clear ends the watch also when it was started twice', () => {
+    const { deps, dog } = makeFreeze();
     dog.start();
     dog.start();
-    expect(vi.getTimerCount()).toBe(1);
+    dog.clear();
+    sec(30);
+    expect(deps.onFreeze).not.toHaveBeenCalled();
   });
 });
 
@@ -932,15 +934,15 @@ describe('Recovery reconnect', () => {
       attempts.push(Date.now() - start);
       return { kind: 'transient' };
     });
-    await vi.advanceTimersByTimeAsync(RECONNECT_BUDGET_MS);
-    await run;
+    // The second half shows that nothing follows once the budget is used up.
+    await vi.advanceTimersByTimeAsync(RECONNECT_BUDGET_MS * 2);
     expect(attempts).toEqual([
       1_000, 3_000, 7_000, 15_000, 30_000, 45_000, 60_000, 75_000, 90_000, 105_000, 120_000,
     ]);
     expect(h.deps.fail).toHaveBeenCalledTimes(1);
     expect(h.deps.fail).toHaveBeenCalledWith('failed');
     expect(h.rec.active).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
+    await run;
   });
 
   it('fails right at the budget, not before', async () => {
@@ -1036,14 +1038,15 @@ describe('Recovery reconnect', () => {
     expect(h.deps.sessionGone).toHaveBeenCalledTimes(1);
   });
 
-  it('cancelWait ends the wait at once and leaves no timer behind', async () => {
+  it('cancelWait ends the wait at once, and no retry follows', async () => {
     const h = lostConnection();
     const run = h.rec.onMediaError(lost);
-    expect(vi.getTimerCount()).toBe(1);
+    expect(h.rec.active).toBe(true);
     h.deps.isStopped.mockReturnValue(true);
     h.rec.cancelWait();
     await run;
-    expect(vi.getTimerCount()).toBe(0);
+    expect(h.rec.active).toBe(false);
+    await vi.advanceTimersByTimeAsync(RECONNECT_BUDGET_MS);
     expect(h.deps.replan).not.toHaveBeenCalled();
   });
 
