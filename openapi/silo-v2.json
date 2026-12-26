@@ -809,6 +809,165 @@
         ],
         "type": "object"
       },
+      "Calendar": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDay"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "CalendarDay": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "YYYY-MM-DD in the viewer's zone",
+            "examples": [
+              "2026-01-10"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "items": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "items"
+        ],
+        "type": "object"
+      },
+      "CalendarEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "air_at": {
+            "description": "The airing as an instant, when the network's time and zone are known",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "air_date": {
+            "description": "The source air date, YYYY-MM-DD",
+            "examples": [
+              "2026-01-09"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "air_time": {
+            "description": "Wall-clock time in the network's zone, HH:MM",
+            "examples": [
+              "21:00"
+            ],
+            "type": "string"
+          },
+          "air_timezone": {
+            "description": "The network's IANA zone",
+            "examples": [
+              "America/New_York"
+            ],
+            "type": "string"
+          },
+          "badges": {
+            "description": "series_premiere, season_premiere, finale; on a movie, digital or physical: the home release it is listed on. Empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "content_id": {
+            "examples": [
+              "episode:severance-s02e01"
+            ],
+            "type": "string"
+          },
+          "episode_number": {
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "episode_title": {
+            "type": "string"
+          },
+          "local_air_date": {
+            "description": "The air date in the viewer's zone, YYYY-MM-DD; the day this event is listed under",
+            "examples": [
+              "2026-01-10"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "examples": [
+              "https://s3.example.test/poster.jpg"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "season_number": {
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_id": {
+            "examples": [
+              "series:severance"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The movie or series title",
+            "examples": [
+              "Severance"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "movie, episode, or season_premiere",
+            "examples": [
+              "episode"
+            ],
+            "type": "string"
+          },
+          "watched": {
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "content_id",
+          "type",
+          "title",
+          "air_date",
+          "local_air_date",
+          "watched",
+          "badges"
+        ],
+        "type": "object"
+      },
       "CancelDeviceLoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2720,7 +2879,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
             "type": "string"
           },
           "order": {
@@ -7266,7 +7425,7 @@
         "additionalProperties": false,
         "properties": {
           "allow_alternate_versions": {
-            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions.",
+            "description": "False keeps the requested source file for this attempt, including quality changes and failure recovery. A multipart resume can open another part of the same version. Omitted or true allows alternate versions.",
             "type": "boolean"
           },
           "audio_track_id": {
@@ -7348,6 +7507,14 @@
             "maximum": 1000000,
             "minimum": 100,
             "type": "integer"
+          },
+          "origin": {
+            "description": "What the play came from: library, or tv for a play started from a TV channel after tuneTVChannel. Omitted means library. It labels the play in the admin session and history views and changes nothing about what the caller may play or how. tv requires progress_persistence client, so the play writes no resume point.",
+            "enum": [
+              "library",
+              "tv"
+            ],
+            "type": "string"
           },
           "playback_attempt_id": {
             "type": "string"
@@ -7721,7 +7888,7 @@
           "avatar_url": {
             "description": "Where to fetch the avatar; absent when there is none to fetch",
             "examples": [
-              "/profile-avatars/farm-cow.png"
+              "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc"
             ],
             "format": "uri-reference",
             "type": "string"
@@ -8552,6 +8719,91 @@
           "description_short",
           "description_long",
           "default_params"
+        ],
+        "type": "object"
+      },
+      "RecommendationRow": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "Section key paired with kind (cluster index or genre name)",
+            "examples": [
+              "0"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "description": "Section kind for getRecommendationSection; absent when the row has no dedicated page",
+            "examples": [
+              "cluster"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Display label",
+            "examples": [
+              "Because you enjoy Crime"
+            ],
+            "type": "string"
+          },
+          "title_args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none",
+            "examples": [
+              {
+                "library": "Movies"
+              }
+            ],
+            "type": "object"
+          },
+          "title_key": {
+            "description": "Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present",
+            "examples": [
+              "home.section.recentlyAddedIn"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "Row type: cluster, similar_users_liked, popular, recently_added, top_rated, genre_sampler",
+            "examples": [
+              "cluster"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "items"
+        ],
+        "type": "object"
+      },
+      "RecommendationRowCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationRow"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -10535,6 +10787,46 @@
         ],
         "type": "object"
       },
+      "TasteProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "favorite_directors": {
+            "description": "Empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signal_counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "How many signals of each kind (rated, favorited, watched, …) fed the profile; empty, never null",
+            "type": "object"
+          },
+          "top_genres": {
+            "description": "Strongest genres, best first; empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "description": "When the profile was last computed; absent until it has been",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "top_genres",
+          "favorite_directors",
+          "signal_counts"
+        ],
+        "type": "object"
+      },
       "TerminalV3": {
         "additionalProperties": false,
         "properties": {
@@ -12017,6 +12309,459 @@
           "default",
           "hearing_impaired",
           "external"
+        ],
+        "type": "object"
+      },
+      "WatchTonightCard": {
+        "additionalProperties": false,
+        "properties": {
+          "added_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "advisory_age": {
+            "description": "Recommended minimum viewer age from an advisory service. A profile with max_advisory_age hides titles whose advisory age is above it; the age never changes the content-rating ceiling",
+            "examples": [
+              13
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "advisory_source": {
+            "description": "Who recommended advisory_age",
+            "enum": [
+              "commonsense",
+              "mdblist"
+            ],
+            "examples": [
+              "commonsense"
+            ],
+            "type": "string"
+          },
+          "air_date": {
+            "description": "An episode's air date, YYYY-MM-DD. An episode card carries it when episode_labels is air_date",
+            "format": "date",
+            "type": "string"
+          },
+          "authors": {
+            "description": "On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book's detail page lists under authors. Absent for other types, on other listings, and when the book credits no author",
+            "examples": [
+              [
+                "Frank Herbert"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/CatalogAvailability",
+            "description": "On a series, complete seasons out of seasons that have aired. On a season, episodes in the library out of the episodes the season lists. Sent only while the acting profile's poster badges are on and include the availability badge. Absent for other types, for specials, and when episode metadata is incomplete."
+          },
+          "backdrop_is_episode_still": {
+            "description": "Whether backdrop_url is an episode still. False for series artwork; absent when provenance is unavailable.",
+            "type": "boolean"
+          },
+          "backdrop_thumbhash": {
+            "type": "string"
+          },
+          "backdrop_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "badges": {
+            "description": "Section-specific badges (new, returning, …)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cast": {
+            "description": "Up to four cast members; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/WatchTonightCastMember"
+            },
+            "type": "array"
+          },
+          "content_id": {
+            "description": "Deterministic catalog identifier",
+            "examples": [
+              "movie:heat-1995"
+            ],
+            "type": "string"
+          },
+          "content_rating": {
+            "examples": [
+              "R"
+            ],
+            "type": "string"
+          },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
+          },
+          "duration_seconds": {
+            "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
+            "format": "double",
+            "type": "number"
+          },
+          "episode_labels": {
+            "description": "How to label the episodes of this series, or of the series an episode belongs to; a season's detail carries its series' value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode's air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers",
+            "enum": [
+              "air_date"
+            ],
+            "examples": [
+              "air_date"
+            ],
+            "type": "string"
+          },
+          "episode_number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "genres": {
+            "description": "Empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "imdb_id": {
+            "description": "The item's IMDb ID, the one item detail shows. On movie and series cards in catalog browse, collection, favorites, and history listings, and on item detail, when the item has one; Home and library section cards and episode cards leave it absent",
+            "examples": [
+              "tt0113277"
+            ],
+            "type": "string"
+          },
+          "item_source": {
+            "description": "On a continue-watching card: in_progress or next_up",
+            "type": "string"
+          },
+          "last_air_date": {
+            "description": "Calendar date, YYYY-MM-DD",
+            "format": "date",
+            "type": "string"
+          },
+          "logo_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "machine_translated_fields": {
+            "description": "Localized fields whose text was machine-translated by AI rather than supplied by a metadata provider or a person; absent when none were. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards. A card shows no tagline, so a card's overview label depends on overview alone.",
+            "items": {
+              "enum": [
+                "overview",
+                "tagline"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "manga_chapter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "manga_volume_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "networks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "original_language": {
+            "description": "Original language, normally an ISO 639-1 code (ISO 639-3 when none exists, such as fil); provider codes such as TMDB's xx pass through, and audiobook and ebook items can carry the file's raw tag",
+            "examples": [
+              "en"
+            ],
+            "type": "string"
+          },
+          "overlay_summary": {
+            "$ref": "#/components/schemas/CatalogItemOverlay",
+            "description": "Technical badges of the best file"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "pending_translation_language": {
+            "description": "The language (BCP 47 tag, such as en or pt-BR) this profile reads here when the descriptions this item's page shows are not available in it yet. That is the profile's metadata language after its per-language exceptions, or, when it sets none, the library's for a library's rows or a detail opened in that library. It is pending for the item's own overview, or for a season its overview or any of its episodes' overviews. Echo it to translateCatalogItemDescription to translate on view. Set only on item details, the cards built from them (shuffles, the Watch Together picker), and Home and library section cards; other listings never carry it, so its absence there says nothing about the language.",
+            "type": "string"
+          },
+          "play_content_id": {
+            "description": "The item to play when the card is a series or season; absent when the item plays itself",
+            "type": "string"
+          },
+          "position_seconds": {
+            "description": "The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card",
+            "format": "double",
+            "type": "number"
+          },
+          "poster_is_episode_still": {
+            "description": "Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable.",
+            "type": "boolean"
+          },
+          "poster_thumbhash": {
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "progress_updated_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "rating_imdb": {
+            "format": "double",
+            "type": "number"
+          },
+          "rating_rt_audience": {
+            "description": "Rotten Tomatoes audience score, 0-100. Absent unless an administrator shows rt_audience (see getRatingsCapability); a viewer who curates the item's metadata gets it on item detail regardless",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rating_rt_critic": {
+            "description": "Rotten Tomatoes critic score, 0-100. Absent unless an administrator shows rt_critic (see getRatingsCapability); a viewer who curates the item's metadata gets it on item detail regardless",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rating_tmdb": {
+            "format": "double",
+            "type": "number"
+          },
+          "release_date": {
+            "description": "Calendar date, YYYY-MM-DD",
+            "examples": [
+              "1995-12-15"
+            ],
+            "format": "date",
+            "type": "string"
+          },
+          "runtime": {
+            "description": "Minutes",
+            "examples": [
+              170
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "season_number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "season_poster_thumbhash": {
+            "description": "On an episode card: the season poster's ThumbHash",
+            "type": "string"
+          },
+          "season_poster_url": {
+            "description": "On an episode card: the season poster, at poster_url's size. Presigned, short-lived; absent when the season has none or the surface does not load it",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "series_backdrop_thumbhash": {
+            "description": "On an episode card: the series backdrop's ThumbHash",
+            "type": "string"
+          },
+          "series_backdrop_url": {
+            "description": "On an episode card: the series backdrop, at backdrop_url's size. Unlike backdrop_url it is never the episode still. Presigned, short-lived; absent when the series has none or the surface does not load it",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "series_id": {
+            "description": "Owning series of an episode or season",
+            "type": "string"
+          },
+          "series_poster_thumbhash": {
+            "description": "On an episode card: the series poster's ThumbHash",
+            "type": "string"
+          },
+          "series_poster_url": {
+            "description": "On an episode card: the series poster, at poster_url's size. Presigned, short-lived; absent when the series has none or the surface does not load it",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "series_title": {
+            "type": "string"
+          },
+          "show_status": {
+            "description": "Airing state of a series",
+            "type": "string"
+          },
+          "sort_metrics": {
+            "$ref": "#/components/schemas/CatalogItemSortMetrics",
+            "description": "The values the listing was sorted by"
+          },
+          "status": {
+            "description": "Metadata match state of the item",
+            "examples": [
+              "matched"
+            ],
+            "type": "string"
+          },
+          "studios": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "examples": [
+              "Heat"
+            ],
+            "type": "string"
+          },
+          "tmdb_id": {
+            "description": "The item's TMDB ID, the one item detail shows. Present where imdb_id is",
+            "examples": [
+              "949"
+            ],
+            "type": "string"
+          },
+          "tvdb_id": {
+            "description": "The item's TVDB ID, the one item detail shows. Present where imdb_id is",
+            "examples": [
+              "81189"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "movie, series, season, episode, audiobook, ebook, podcast, podcast_episode",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
+          "upcoming_event": {
+            "$ref": "#/components/schemas/CatalogItemUpcomingEvent"
+          },
+          "user_state": {
+            "$ref": "#/components/schemas/CatalogItemUserState",
+            "description": "The viewer's flags; absent without a profile"
+          },
+          "watch_tonight_source": {
+            "description": "Which pool the card came from",
+            "enum": [
+              "continue_watching",
+              "next_up",
+              "recommendation"
+            ],
+            "examples": [
+              "recommendation"
+            ],
+            "type": "string"
+          },
+          "work_formats": {
+            "description": "Sibling editions of the same work",
+            "items": {
+              "$ref": "#/components/schemas/CatalogWorkFormat"
+            },
+            "type": "array"
+          },
+          "work_id": {
+            "description": "The work (book) an audiobook or ebook edition belongs to",
+            "type": "string"
+          },
+          "work_title": {
+            "type": "string"
+          },
+          "year": {
+            "examples": [
+              1995
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "watch_tonight_source",
+          "cast",
+          "content_id",
+          "type",
+          "title",
+          "genres",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WatchTonightCardPage": {
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "description": "Whether eligible cards remain beyond this page; paging_limited may require restarting the swipe session",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "is_cold": {
+            "description": "True when the cards are a generic fallback rather than taste-driven",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/WatchTonightCard"
+            },
+            "type": "array"
+          },
+          "paging_limited": {
+            "description": "True when eligible cards remain but the 200-card exclusion budget is full; restart with no exclusions",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "paging_limited",
+          "is_cold"
+        ],
+        "type": "object"
+      },
+      "WatchTonightCastMember": {
+        "additionalProperties": false,
+        "properties": {
+          "character": {
+            "examples": [
+              "Lt. Vincent Hanna"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Al Pacino"
+            ],
+            "type": "string"
+          },
+          "photo_url": {
+            "description": "Presigned, short-lived",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -13936,6 +14681,211 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/calendar": {
+      "get": {
+        "operationId": "getCalendar",
+        "parameters": [
+          {
+            "description": "First local day of the window, YYYY-MM-DD",
+            "explode": false,
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "description": "First local day of the window, YYYY-MM-DD",
+              "examples": [
+                "2026-01-05"
+              ],
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last local day of the window, YYYY-MM-DD; at most 30 days after start",
+            "explode": false,
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "description": "Last local day of the window, YYYY-MM-DD; at most 30 days after start",
+              "examples": [
+                "2026-01-11"
+              ],
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which items to include; absent is all",
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Which items to include; absent is all",
+              "enum": [
+                "all",
+                "everything",
+                "following",
+                "favorites",
+                "watchlist",
+                "popular",
+                "trending"
+              ],
+              "examples": [
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "IANA zone the days are reckoned in; absent is UTC",
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "description": "IANA zone the days are reckoned in; absent is UTC",
+              "examples": [
+                "America/New_York"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to one library",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "Restrict to one library",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Upcoming and recent airings and releases in a window of the viewer's local days, grouped by day.",
+        "tags": [
+          "home"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading home",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/capabilities/metadata-ai": {
       "get": {
         "operationId": "getMetadataAICapability",
@@ -14413,12 +15363,12 @@
             }
           },
           {
-            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
+            "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix.",
+              "description": "Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. With q, the search finds the same titles as without name_prefix and keeps only prefix matches before query_limit and group=work apply. Results can include titles a capped unprefixed search omits or a different edition of a work.",
               "type": "string"
             }
           },
@@ -25303,6 +26253,540 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/recommendations/discover": {
+      "get": {
+        "operationId": "getDiscover",
+        "parameters": [
+          {
+            "description": "Artwork size for every image in the response; absent picks each surface's default",
+            "explode": false,
+            "in": "query",
+            "name": "image_size",
+            "schema": {
+              "description": "Artwork size for every image in the response; absent picks each surface's default",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "original"
+              ],
+              "examples": [
+                "medium"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "explode": false,
+            "in": "query",
+            "name": "poster_width",
+            "schema": {
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "examples": [
+                352
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+            "explode": false,
+            "in": "query",
+            "name": "backdrop_width",
+            "schema": {
+              "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+              "examples": [
+                2688
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+            "explode": false,
+            "in": "query",
+            "name": "logo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+              "examples": [
+                1760
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+            "explode": false,
+            "in": "query",
+            "name": "still_width",
+            "schema": {
+              "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+              "examples": [
+                720
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+            "explode": false,
+            "in": "query",
+            "name": "photo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+              "examples": [
+                400
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationRowCollection"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "schema": {
+                  "description": "Opaque viewer policy marker. Only a matching nonempty marker on a transient error permits keeping previously displayed rows.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "X-Silo-Discover-Scope": {
+                "description": "Present only after resolving the viewer policy. Compare with the last successful Discover response.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings.",
+        "tags": [
+          "recommendations"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading recommendations",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/recommendations/section/{kind}": {
+      "get": {
+        "operationId": "getRecommendationSection",
+        "parameters": [
+          {
+            "description": "Section kind, as a discover row's kind names it",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "Section kind, as a discover row's kind names it",
+              "enum": [
+                "for-you-main",
+                "cluster",
+                "similar-users",
+                "popular",
+                "recently-added",
+                "top-rated",
+                "genre"
+              ],
+              "examples": [
+                "genre"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Section key: the cluster index of a cluster section or the genre name of a genre section",
+            "explode": false,
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "description": "Section key: the cluster index of a cluster section or the genre name of a genre section",
+              "examples": [
+                "Crime"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cards to answer; default and maximum 60",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 60,
+              "description": "Cards to answer; default and maximum 60",
+              "examples": [
+                60
+              ],
+              "format": "int64",
+              "maximum": 60,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Artwork size for every image in the response; absent picks each surface's default",
+            "explode": false,
+            "in": "query",
+            "name": "image_size",
+            "schema": {
+              "description": "Artwork size for every image in the response; absent picks each surface's default",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "original"
+              ],
+              "examples": [
+                "medium"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "explode": false,
+            "in": "query",
+            "name": "poster_width",
+            "schema": {
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "examples": [
+                352
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+            "explode": false,
+            "in": "query",
+            "name": "backdrop_width",
+            "schema": {
+              "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+              "examples": [
+                2688
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+            "explode": false,
+            "in": "query",
+            "name": "logo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+              "examples": [
+                1760
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+            "explode": false,
+            "in": "query",
+            "name": "still_width",
+            "schema": {
+              "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+              "examples": [
+                720
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+            "explode": false,
+            "in": "query",
+            "name": "photo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+              "examples": [
+                400
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One recommendation row in full, for a dedicated see-all page; empty when the profile has no such row.",
+        "tags": [
+          "recommendations"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading recommendations",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/recommendations/similar/{item_id}": {
       "get": {
         "operationId": "listSimilar",
@@ -25546,6 +27030,428 @@
           }
         ],
         "summary": "Cards similar to the item by content; personalised only by the acting profile's access and by leaving out the titles it marked Not interested.",
+        "tags": [
+          "recommendations"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading recommendations",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/recommendations/taste-profile": {
+      "get": {
+        "operationId": "getTasteProfile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The acting profile's taste summary; empty members until the engine has computed one.",
+        "tags": [
+          "recommendations"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading recommendations",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/recommendations/watch-tonight/cards": {
+      "get": {
+        "operationId": "listWatchTonightCards",
+        "parameters": [
+          {
+            "description": "continue answers in-progress and next-up cards; discover answers taste candidates",
+            "explode": false,
+            "in": "query",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "description": "continue answers in-progress and next-up cards; discover answers taste candidates",
+              "enum": [
+                "continue",
+                "discover"
+              ],
+              "examples": [
+                "discover"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Discover-mode genre filter, repeated (genres=Crime&genres=Thriller); each must be a known genre",
+            "explode": true,
+            "in": "query",
+            "name": "genres",
+            "schema": {
+              "description": "Discover-mode genre filter, repeated (genres=Crime&genres=Thriller); each must be a known genre",
+              "examples": [
+                [
+                  "Crime"
+                ]
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 18,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Catalog identifiers already swiped, repeated (exclude_ids=a&exclude_ids=b)",
+            "explode": true,
+            "in": "query",
+            "name": "exclude_ids",
+            "schema": {
+              "description": "Catalog identifiers already swiped, repeated (exclude_ids=a&exclude_ids=b)",
+              "examples": [
+                [
+                  "movie:heat-1995"
+                ]
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Cards per page; default 12, maximum 20",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 12,
+              "description": "Cards per page; default 12, maximum 20",
+              "examples": [
+                12
+              ],
+              "format": "int64",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Artwork size for every image in the response; absent picks each surface's default",
+            "explode": false,
+            "in": "query",
+            "name": "image_size",
+            "schema": {
+              "description": "Artwork size for every image in the response; absent picks each surface's default",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "original"
+              ],
+              "examples": [
+                "medium"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "explode": false,
+            "in": "query",
+            "name": "poster_width",
+            "schema": {
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "examples": [
+                352
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+            "explode": false,
+            "in": "query",
+            "name": "backdrop_width",
+            "schema": {
+              "description": "Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops",
+              "examples": [
+                2688
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+            "explode": false,
+            "in": "query",
+            "name": "logo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws logo_url at. Overrides image_size for logos",
+              "examples": [
+                1760
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+            "explode": false,
+            "in": "query",
+            "name": "still_width",
+            "schema": {
+              "description": "Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills",
+              "examples": [
+                720
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+            "explode": false,
+            "in": "query",
+            "name": "photo_width",
+            "schema": {
+              "description": "Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots",
+              "examples": [
+                400
+              ],
+              "format": "int64",
+              "maximum": 7680,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchTonightCardPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "A page of Watch Tonight swipe cards with cast, in continue or discover mode, minus the identifiers already swiped.",
         "tags": [
           "recommendations"
         ],
