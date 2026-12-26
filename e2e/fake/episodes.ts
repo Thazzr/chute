@@ -1,0 +1,233 @@
+import type { Area } from './area.ts';
+import { BASE_ITEM, HALF_WATCHED, trackedFiles } from './titles.ts';
+
+/** The seasons and the episodes of the series, in its lists and on their own pages. */
+export interface EpisodeOptions {
+  /** How many seasons the series has (2 when omitted). */
+  seasons?: number;
+  /** How many episodes each season lists (2 when omitted). */
+  episodeCount?: number;
+  /** The second episode of the series' first season is half way through (1350 s of 2700 s). */
+  episodeInProgress?: boolean;
+  /** The season pages carry a cast of two and a crew (director, writer, producer, screenplay). */
+  seasonCredits?: boolean;
+  /** The episode pages carry the same crew as the season pages (the same people in both rows). */
+  episodeCredits?: boolean;
+  /**
+   * The series' seasons carry posters, the first one is watched and the second one is in progress
+   * (one of its two episodes watched), and every episode has a still.
+   */
+  posters?: boolean;
+}
+
+/** A small portrait ThumbHash for the stills of the spoiler flow. */
+const STILL_THUMBHASH = 'KAhS8zzDGU8oXWtw6pMcVZjSZHc7jOEppvRQfTg=';
+
+const SEASON_CREW = [
+  { person_id: 'c1', name: 'Dana Director', job: 'Director' },
+  { person_id: 'c2', name: 'Wen Writer', job: 'Writer' },
+  { person_id: 'c5', name: 'Sam Screen', job: 'Screenplay' },
+  { person_id: 'c4', name: 'Pia Producer', job: 'Producer' },
+  { person_id: 'c6', name: 'Pat Producer', job: 'Producer' },
+];
+
+export const episodesArea: Area = (options, { watched }) => ({
+  answer({ method, path, send }) {
+    if (method !== 'GET') return false;
+    if (path === '/api/v2/catalog/series/s1/seasons') {
+      return send(200, {
+        items: Array.from({ length: options.seasons ?? 2 }, (_, i) => i + 1).map((n) => ({
+          content_id: `season-${n}`,
+          season_number: n,
+          title: `Season ${n}`,
+          episode_count: 2,
+          play_content_id: `e${n}1`,
+          ...(options.posters
+            ? {
+                poster_url: `/img/poster-season${n}.png`,
+                user_data:
+                  n === 1
+                    ? { played: true, in_progress_count: 0, unplayed_count: 0, watched_count: 2 }
+                    : n === 2
+                      ? {
+                          played: false,
+                          in_progress_count: 0,
+                          unplayed_count: 1,
+                          watched_count: 1,
+                        }
+                      : undefined,
+              }
+            : {}),
+        })),
+      });
+    }
+    // A season's own page and an episode's own page, which the cards of the series open.
+    const seasonPage = /^\/api\/v2\/catalog\/items\/season-(\d+)$/.exec(path);
+    if (seasonPage) {
+      const n = Number(seasonPage[1]);
+      return send(200, {
+        ...BASE_ITEM,
+        content_id: `season-${n}`,
+        type: 'season',
+        title: `Season ${n}`,
+        series_id: 's1',
+        series_title: 'A Show',
+        season_number: n,
+        air_date: '2008-01-20',
+        episode_count: options.episodeCount ?? 2,
+        overview: options.tall
+          ? `What happens in season ${n}. ${'It goes on and on, over many lines. '.repeat(20)}`
+          : `What happens in season ${n}.`,
+        ...(options.posters ? { poster_url: `/img/poster-season${n}.png` } : {}),
+        ...(options.seasonCredits
+          ? {
+              cast: ['Ann Actor', 'Bo Actor'].map((name, order) => ({
+                person_id: `p${order}`,
+                name,
+                character: `Role ${order}`,
+                order,
+              })),
+              crew: SEASON_CREW,
+            }
+          : {}),
+      });
+    }
+    // The episode of the Continue Watching rewatch: one file, 600 s of 2700 s saved.
+    if (options.rewatch && path === '/api/v2/catalog/items/e9') {
+      return send(200, {
+        ...BASE_ITEM,
+        content_id: 'e9',
+        type: 'episode',
+        title: 'Episode 1.9',
+        series_id: 's1',
+        series_title: 'A Show',
+        season_number: 1,
+        episode_number: 9,
+        runtime: 45,
+        overview: 'Synopsis of 1.9.',
+        versions: [
+          {
+            file_id: 'file-e9',
+            resolution: '1080p',
+            codec_audio: 'eac3',
+            duration: 2700,
+          },
+        ],
+        user_data: {
+          played: true,
+          position_seconds: 600,
+          duration_seconds: 2700,
+          watched_count: 1,
+          unplayed_count: 0,
+          in_progress_count: 1,
+        },
+      });
+    }
+    const other = /^\/api\/v2\/catalog\/items\/o(\d)$/.exec(path);
+    if (options.upNext?.rich && other) {
+      return send(200, {
+        ...BASE_ITEM,
+        content_id: `o${other[1]}`,
+        type: 'episode',
+        title: 'A Pilot With a Rather Long Title',
+        series_id: 's2',
+        series_title: 'Another Show With a Long Name',
+        season_number: 1,
+        episode_number: 4,
+        backdrop_url: '/img/still-11.png',
+      });
+    }
+    const episodePage = /^\/api\/v2\/catalog\/items\/e(\d+)(\d)$/.exec(path);
+    if (episodePage) {
+      return send(200, {
+        ...BASE_ITEM,
+        content_id: `e${episodePage[1]}${episodePage[2]}`,
+        type: 'episode',
+        title: `Episode ${episodePage[1]}.${episodePage[2]}`,
+        series_id: 's1',
+        series_title: 'A Show',
+        season_number: Number(episodePage[1]),
+        episode_number: Number(episodePage[2]),
+        runtime: 45,
+        air_date: `2008-0${episodePage[1]}-${episodePage[2] === '1' ? '20' : '27'}`,
+        overview: `Synopsis of ${episodePage[1]}.${episodePage[2]}.`,
+        backdrop_url: `/img/still-${episodePage[1]}${episodePage[2]}.png`,
+        backdrop_is_episode_still: true,
+        ...(options.episodeCredits ? { crew: SEASON_CREW } : {}),
+        // An episode with a file: its Play button is enabled.
+        versions: options.pills
+          ? trackedFiles(`e${episodePage[1]}${episodePage[2]}`)
+          : [
+              {
+                file_id: `file-e${episodePage[1]}${episodePage[2]}`,
+                resolution: '1080p',
+                codec_audio: 'eac3',
+                duration: 2700,
+              },
+            ],
+      });
+    }
+    const episodes = /^\/api\/v2\/catalog\/series\/s1\/seasons\/(\d+)\/episodes$/.exec(path);
+    if (episodes) {
+      const season = Number(episodes[1]);
+      return send(200, {
+        items: Array.from({ length: options.episodeCount ?? 2 }, (_, i) => i + 1).map((n) => ({
+          content_id: `e${season}${n}`,
+          season_number: season,
+          episode_number: n,
+          title: `Episode ${season}.${n}`,
+          runtime: 45,
+          overview: `Synopsis of ${season}.${n}.`,
+          ...(options.upNext?.rich && season === 1 && n === 2
+            ? {
+                title:
+                  'The Long Night of the Patrol Car and the One Call That Did Not End Where the Radio Said It Would',
+                runtime: 128,
+                air_date: '2026-01-01',
+                still_url: '/img/still-12.png',
+                overview:
+                  'A long evening in a quiet town, a patrol car with two tired officers and one call that does not end where the radio said it would. Nobody who was there remembers the night the same way, and the last line says THE END.',
+              }
+            : {}),
+          ...(options.posters
+            ? {
+                still_url: `/img/still-${season}${n}.png`,
+                air_date: `2008-0${season}-${n === 1 ? '20' : '27'}`,
+              }
+            : {}),
+          ...(options.episodeInProgress && season === 1 && n === 2
+            ? { user_data: HALF_WATCHED }
+            : {}),
+          ...(watched.has(`e${season}${n}`)
+            ? {
+                user_data: {
+                  played: true,
+                  in_progress_count: 0,
+                  unplayed_count: 0,
+                  watched_count: 1,
+                },
+              }
+            : {}),
+          ...(options.spoilers === undefined
+            ? {}
+            : {
+                still_url: `/img/still-${season}${n}.png`,
+                still_thumbhash: STILL_THUMBHASH,
+                still_is_episode_still: true,
+                ...(n === 2
+                  ? {
+                      user_data: {
+                        played: true,
+                        in_progress_count: 0,
+                        unplayed_count: 0,
+                        watched_count: 1,
+                      },
+                    }
+                  : {}),
+              }),
+        })),
+      });
+    }
+    return false;
+  },
+});
