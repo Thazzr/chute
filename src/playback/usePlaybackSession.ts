@@ -51,6 +51,8 @@ export interface PlaybackSession {
   attachEngine(engine: PlayerEngine | null): void;
   /** The position on the source's timeline, for the screen's own display. */
   reading(): PlayerReading | null;
+  /** See `PlaybackController.takeStart`. */
+  takeStart(): number;
   onLoadedMetadata(): void;
   onPlaying(): void;
   onPause(): void;
@@ -170,6 +172,7 @@ export function usePlaybackSession(
     [],
   );
   const reading = useCallback(() => controller.current?.reading() ?? null, []);
+  const takeStart = useCallback(() => controller.current?.takeStart() ?? 0, []);
   const onLoadedMetadata = useCallback(() => controller.current?.onLoadedMetadata(), []);
   const onPlaying = useCallback(() => controller.current?.onPlaying(), []);
   const onPause = useCallback(() => controller.current?.onPause(), []);
@@ -213,6 +216,7 @@ export function usePlaybackSession(
       bindPlayer,
       attachEngine,
       reading,
+      takeStart,
       onLoadedMetadata,
       onPlaying,
       onPause,
@@ -238,6 +242,7 @@ export function usePlaybackSession(
       bindPlayer,
       attachEngine,
       reading,
+      takeStart,
       onLoadedMetadata,
       onPlaying,
       onPause,

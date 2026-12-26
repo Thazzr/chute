@@ -247,6 +247,11 @@ export interface FakeOptions {
   playerTracks?: boolean;
   /** With `playerTracks`: the playing plan has its subtitle track on, so the subtitle menu offers the delay row. */
   subtitleOn?: boolean;
+  /**
+   * The start's plan is an HLS transcode of 4 s segments that begins at this many seconds. The
+   * playlist lists the whole title, but no segment exists: the requests for them are the test.
+   */
+  hlsStart?: number;
 }
 
 export interface FakeProfile {
@@ -1587,6 +1592,16 @@ export async function startFakeSilo(
               source: { duration_seconds: options.upNext ? 2700 : 5400 },
               stream: { container: 'mp4', url: '/api/v2/stream/e2e-session?st=x' },
               timeline: { player_start_seconds: 0, timeline_offset_seconds: 0 },
+              ...(options.hlsStart === undefined
+                ? {}
+                : {
+                    stream: { protocol: 'hls', url: '/api/v2/stream/e2e-session/index.m3u8?st=x' },
+                    timeline: {
+                      can_seek_anywhere: true,
+                      player_start_seconds: options.hlsStart,
+                      timeline_offset_seconds: 0,
+                    },
+                  }),
             },
           });
         case 'POST /api/v2/playback/e2e-session/replan':
@@ -1621,6 +1636,18 @@ export async function startFakeSilo(
             expires_in: 30,
             max_connection_seconds: 3600,
           });
+        case 'GET /api/v2/stream/e2e-session/index.m3u8':
+          res.writeHead(200, { ...cors, 'Content-Type': 'application/vnd.apple.mpegurl' });
+          return res.end(
+            [
+              '#EXTM3U',
+              '#EXT-X-VERSION:3',
+              '#EXT-X-TARGETDURATION:4',
+              '#EXT-X-PLAYLIST-TYPE:VOD',
+              ...Array.from({ length: 5400 / 4 }, (_, n) => `#EXTINF:4.0,\nseg_${n}.ts`),
+              '#EXT-X-ENDLIST',
+            ].join('\n'),
+          );
         case 'GET /api/v2/stream/e2e-session':
           // The media never answers: the player keeps its loading cue.
           return;

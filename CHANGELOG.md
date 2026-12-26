@@ -7,11 +7,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.9.2] - 2026-12-25
+
+### Changed
+
+- **roadmap**: The transport marker is built, the store round is on hold
+- **roadmap**: 0.9.2 holds hardening only
+- **claude**: Code stays compact and readable, and a fix replaces before it adds
+- **player**: One owner of a load in the recovery, in place of three flags
+- **player**: One record per load, and what ran for a replaced load or session ends with it
+- **player**: One place holds a waiting seek and a Restore, and one rule says when they are due
+- **player**: One session epoch says whether a late answer is still wanted, and the freeze count lives in the load
+- **roadmap**: The player hardening for 0.9.2, and where a reconnect differs from the web player
+
+### Fixed
+
+- **player**: A player that a quality or track change replaced can no longer restart the new transcode
+- **player**: A player that fails while a change is under way is recovered when the change brought no new stream
+- **player**: A seek or a Restore asked while a failed stream is recovered waits for the stream the recovery brings
+- **player**: A seek that waits for a stream survives that stream's failure, and counts as the position at once
+- **player**: Before the first frame, the position follows every seek the player takes, and a reconnect ends when a picked stream plays
+- **player**: A late answer no longer acts on a playback that was stopped, restarted or is being recovered
+- **player**: A seek during a reconnect, or one the server did not take before the stream died, is where the stream comes back
+- **player**: A seek that waits is where the next request for the playback goes
+- **player**: The position the app reports is the player's own, as Silo's web player reports it
+- **playback**: Preserve HDR fallback and measure Dolby Vision levels on webOS (#5)
+- **player**: A reconnect keeps a seek made since it began, and a lost session starts anew where the viewer is by now
+
 ## [0.9.1] - 2026-12-25
 
 ### Changed
 
 - **roadmap**: What issue #1 fixed, what is unknown and what is still to build
+- **ci**: The CI run sets a release's version tag itself
 
 ### Fixed
 

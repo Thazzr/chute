@@ -97,6 +97,13 @@ describe('HtmlVideoEngine source path', () => {
     );
   });
 
+  it('hands hls.js the query byte for byte, the transport marker included', () => {
+    const { engine } = setup();
+    const marked = `${URL}&silo_transport=v1.a%2Fb%2fc+d=e~f%7Eg%20h`;
+    engine.setSource(marked, { hls: true, headers: () => ({}) });
+    expect(FakeHls.instances[0]!.loadSource.mock.calls).toEqual([[marked]]);
+  });
+
   it('uses the native source for HLS when hls.js is not supported', () => {
     FakeHls.supported = false;
     const { el, engine } = setup();
@@ -118,6 +125,94 @@ describe('HtmlVideoEngine source path', () => {
     engine.setSource('https://media.example/file.mp4', { hls: false });
     expect(FakeHls.instances[0]!.destroy).toHaveBeenCalledTimes(1);
     expect(el.src).toBe('https://media.example/file.mp4');
+  });
+});
+
+describe('HtmlVideoEngine start position', () => {
+  const startOf = (hls: InstanceType<typeof FakeHls>) =>
+    (hls.config as { startPosition: number }).startPosition;
+
+  it('creates hls.js with the start position, asked once per source', () => {
+    const { engine } = setup();
+    const startAt = vi.fn(() => 52.5);
+    engine.setSource(URL, { hls: true, startAt });
+    expect(startOf(FakeHls.instances[0]!)).toBe(52.5);
+    expect(startAt).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts at 0 when that is the position, or when none is named', () => {
+    const { engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 0 });
+    engine.setSource(URL, { hls: true });
+    expect(FakeHls.instances.map(startOf)).toEqual([0, 0]);
+    expect(engine.currentTime).toBe(0);
+  });
+
+  it('does not ask for it on the native fallback, nor for a progressive file', () => {
+    FakeHls.supported = false;
+    const { engine } = setup();
+    const startAt = vi.fn(() => 52.5);
+    engine.setSource(URL, { hls: true, startAt });
+    engine.setSource('https://media.example/file.mkv', { hls: false, startAt });
+    expect(startAt).not.toHaveBeenCalled();
+  });
+
+  it('reads the start position until hls.js moves the element there', () => {
+    const { el, engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    expect(engine.currentTime).toBe(52.5);
+    // hls.js may adjust the start to where the buffer begins; the seek ends before `loadeddata`.
+    el.currentTime = 52.6;
+    el.dispatchEvent(new Event('seeking'));
+    expect(engine.currentTime).toBe(52.6);
+  });
+
+  it('reads a seek to 0 made before the first data, not the start position', () => {
+    const { el, engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    engine.seek(0);
+    el.dispatchEvent(new Event('seeking'));
+    expect(engine.currentTime).toBe(0);
+  });
+
+  it('forgets the start position when a progressive file follows', () => {
+    const { engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    engine.setSource('https://media.example/file.mp4', { hls: false });
+    expect(engine.currentTime).toBe(0);
+  });
+
+  it('returns a rebuild from before the first data to the start, not to 0', () => {
+    const { engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    const hls = FakeHls.instances[0]!;
+    hls.fail(mediaFailure);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+    expect(startOf(hls)).toBe(52.5);
+    expect(engine.currentTime).toBe(52.5);
+  });
+
+  it('returns a rebuild to where the viewer is, also twice in a row and at 0', () => {
+    const { el, engine } = setup();
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    const hls = FakeHls.instances[0]!;
+    // hls.js reads the configured start while it rebuilds, so it has to be there by then.
+    const starts: number[] = [];
+    hls.recoverMediaError.mockImplementation(() => {
+      starts.push(startOf(hls));
+      el.currentTime = 0;
+    });
+    el.dispatchEvent(new Event('loadeddata'));
+    el.currentTime = 70;
+    hls.fail(mediaFailure);
+    hls.fail(mediaFailure);
+    expect(starts).toEqual([70, 70]);
+
+    engine.setSource(URL, { hls: true, startAt: () => 52.5 });
+    el.dispatchEvent(new Event('loadeddata'));
+    engine.seek(0);
+    FakeHls.instances[1]!.fail(mediaFailure);
+    expect(startOf(FakeHls.instances[1]!)).toBe(0);
   });
 });
 
@@ -305,6 +400,7 @@ describe('HtmlVideoEngine media error recovery', () => {
     const seen = vi.fn();
     engine.on('error', seen);
     engine.setSource(URL, { hls: true });
+    el.dispatchEvent(new Event('loadeddata'));
     return { el, engine, seen, hls: FakeHls.instances[0]! };
   }
 
