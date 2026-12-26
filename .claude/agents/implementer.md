@@ -27,10 +27,10 @@ If a product decision is missing - wording the user has to choose, a behaviour t
   - Every Silo API call goes through the generated client (`src/api/generated/`) and the transport layer, never a raw `fetch`.
   - Regenerate the client only when the package says so: fetch `/api/v2/openapi.json` from the test server named in `CLAUDE.local.md` into `openapi/silo-v2.json`, then `npm run generate:api`.
   - Media URLs from the server are opaque: never build or edit one.
-- **Language.** Everything in the repository is English: code, comments, test names, script output, docs. The only German is the app's translation file `src/i18n/de.json`.
+- **Language.** Everything in the repository is English: code, comments, test names, script output, docs. The only German is the app's translation, the files in `src/i18n/de/`.
 - **UI.**
   - German UI text uses "du".
-  - Every key goes into both `src/i18n/de.json` and `src/i18n/en.json`.
+  - Every key goes into both languages, in the file of its group (the first part of the key): `src/i18n/de/<group>.json` and `src/i18n/en/<group>.json`. A feature's texts get a group of their own, which joins the import list in `src/i18n/messages.ts`.
   - Every interactive element is reachable and operable with arrow keys, Enter and Back.
   - Data goes through React Query, and a queryFn throws on error.
   - A loading skeleton mirrors the layout it replaces.
