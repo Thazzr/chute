@@ -4,6 +4,7 @@ import deCommon from './de/common.json';
 import deDetail from './de/detail.json';
 import deExit from './de/exit.json';
 import deExtras from './de/extras.json';
+import deFailure from './de/failure.json';
 import deForYou from './de/forYou.json';
 import deHero from './de/hero.json';
 import deHistory from './de/history.json';
@@ -32,6 +33,7 @@ import enCommon from './en/common.json';
 import enDetail from './en/detail.json';
 import enExit from './en/exit.json';
 import enExtras from './en/extras.json';
+import enFailure from './en/failure.json';
 import enForYou from './en/forYou.json';
 import enHero from './en/hero.json';
 import enHistory from './en/history.json';
@@ -68,6 +70,7 @@ export const de = {
   ...deDetail,
   ...deExit,
   ...deExtras,
+  ...deFailure,
   ...deForYou,
   ...deHero,
   ...deHistory,
@@ -99,6 +102,7 @@ export const en = {
   ...enDetail,
   ...enExit,
   ...enExtras,
+  ...enFailure,
   ...enForYou,
   ...enHero,
   ...enHistory,

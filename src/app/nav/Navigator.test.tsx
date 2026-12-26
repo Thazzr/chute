@@ -614,3 +614,88 @@ describe('Navigator Back', () => {
     expect(screen.getByTestId('exit-dialog')).toBeInTheDocument();
   });
 });
+
+describe('a screen that throws while drawing', () => {
+  type Name = 'home' | 'page';
+  const broken: { current: Name | null } = { current: null };
+  function Fragile({ name, onOpen }: { name: Name; onOpen: () => void }) {
+    if (broken.current === name) throw new Error('no');
+    return [0, 1].map((i) => (
+      <Focusable key={i} focusKey={`${name}-${i}`} onClick={onOpen}>
+        {`${name} ${i}`}
+      </Focusable>
+    ));
+  }
+
+  /** Every button of a screen opens the page over it. */
+  function open() {
+    const app = () => (
+      <I18nProvider lang="en">
+        <Navigator<Name>
+          initial="home"
+          renderScreen={(name, { push }) => <Fragile name={name} onOpen={() => push('page')} />}
+        />
+      </I18nProvider>
+    );
+    const { rerender } = render(app(), { onCaughtError: () => undefined });
+    return { drawAgain: () => rerender(app()) };
+  }
+
+  const focused = (name: string) =>
+    waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
+
+  it('leaves the screen below alone: Back, as a button and as a key, returns to its card', async () => {
+    broken.current = 'page';
+    open();
+    await focused('home 0');
+    await pressKey(KEY.down);
+
+    await pressKey(KEY.enter);
+    expect(screen.getByRole('heading')).toHaveTextContent('Something went wrong');
+    expect(screen.getByRole('alert')).toHaveTextContent('This screen could not be shown.');
+    await focused('Try again');
+    await pressKey(KEY.down);
+    await focused('Back');
+    await pressKey(KEY.enter);
+    await focused('home 1');
+
+    await pressKey(KEY.enter);
+    await focused('Try again');
+    await pressKey(KEY.back);
+    await focused('home 1');
+  });
+
+  it('is drawn anew by "Try again" once the cause is gone, with the focus where it belongs', async () => {
+    broken.current = 'page';
+    open();
+    await focused('home 0');
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    await focused('Try again');
+    await pressKey(KEY.enter);
+    await focused('Try again');
+    broken.current = null;
+    await pressKey(KEY.enter);
+    await focused('page 0');
+
+    // The screen below fails on the way back: drawn anew, it still knows the card it was left from.
+    broken.current = 'home';
+    await pressKey(KEY.back);
+    await focused('Try again');
+    broken.current = null;
+    await pressKey(KEY.enter);
+    await focused('home 1');
+  });
+
+  it('may have been in use: at the bottom of the stack no "Back" is offered, the key asks to exit', async () => {
+    broken.current = null;
+    const { drawAgain } = open();
+    await focused('home 0');
+    broken.current = 'home';
+    drawAgain();
+    await focused('Try again');
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+    await pressKey(KEY.back);
+    expect(screen.getByTestId('exit-dialog')).toBeInTheDocument();
+  });
+});

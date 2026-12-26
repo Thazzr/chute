@@ -1,9 +1,10 @@
 import './polyfills';
 import { StrictMode } from 'react';
 import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AppRoot } from './app/AppRoot';
+import { recordWindowFailures } from './app/failure/record';
+import { renderApp } from './app/failure/renderApp';
 import { initNavigation } from './app/nav';
 import { createQueryClient } from './app/queryClient';
 import { getPlatform } from './platform';
@@ -21,6 +22,8 @@ import './styles/for-you.css';
 import './styles/player-menus.css';
 import './styles/subtitle-dialog.css';
 
+recordWindowFailures();
+
 // Before the first render: focusable elements register with the service as they mount.
 initNavigation();
 
@@ -36,7 +39,8 @@ void getPlatform()
     // flushSync: the first screen and its key handlers exist together, as with a render at load,
     // and the boot view's fate is settled in that same commit.
     flushSync(() => {
-      createRoot(document.getElementById('root')!).render(
+      renderApp(
+        document.getElementById('root')!,
         <StrictMode>
           <QueryClientProvider client={queryClient}>
             <I18nProvider>

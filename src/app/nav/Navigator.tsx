@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { getPlatform } from '../../platform';
+import { FailureBoundary } from '../failure/FailureBoundary';
+import { FailedScreen } from '../failure/messages';
 import { ExitDialog } from './ExitDialog';
 import { ScreenFrame } from './ScreenFrame';
 import { getCurrentFocusKey, isInside, isTextField } from './init';
@@ -99,7 +101,8 @@ export interface NavigatorProps<S> {
 /**
  * The screen stack. Only the top screen is mounted; when a screen is left through `push`, the
  * focused element's key is stored with it, and when it becomes the top again that element gets
- * the focus back (Back lands on the card you came from).
+ * the focus back (Back lands on the card you came from). A screen that throws while drawing takes
+ * down only itself: a message with a way on stands in its place.
  */
 export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps<S>) {
   const nextId = useRef(1);
@@ -155,6 +158,8 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
   }, []);
 
   const top = stack[stack.length - 1]!;
+  /** Mounts the top screen anew: as an entry of a new id, it gets the focus as on any visit. */
+  const redraw = () => commit([...stackRef.current.slice(0, -1), { ...top, id: nextId.current++ }]);
   const api = useMemo<NavApi<S>>(
     () => ({
       push,
@@ -198,9 +203,18 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
   return (
     <NavApiContext.Provider value={api as unknown as NavApi<never>}>
       <NavInternalsContext.Provider value={internals}>
-        <ScreenFrame key={top.id} entryId={top.id} restoreKey={top.lastFocus} blocked={exitOpen}>
-          <ScreenHost screen={top.screen} api={api} render={renderScreen} />
-        </ScreenFrame>
+        <FailureBoundary
+          key={top.id}
+          fallback={
+            <ScreenFrame entryId={top.id} restoreKey={null} blocked={exitOpen}>
+              <FailedScreen onRetry={redraw} onBack={stack.length > 1 ? pop : undefined} />
+            </ScreenFrame>
+          }
+        >
+          <ScreenFrame entryId={top.id} restoreKey={top.lastFocus} blocked={exitOpen}>
+            <ScreenHost screen={top.screen} api={api} render={renderScreen} />
+          </ScreenFrame>
+        </FailureBoundary>
         {children}
         {exitOpen ? <ExitDialog onClose={() => setExit(false)} /> : null}
       </NavInternalsContext.Provider>
