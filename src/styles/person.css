@@ -53,7 +53,7 @@
 }
 
 .person-portrait .art-tile {
-  font-size: 84px;
+  font-size: var(--fs-detail-title);
   font-weight: 600;
   color: rgba(237, 237, 237, 0.6);
   background: var(--surface-raised);
@@ -72,7 +72,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font-size: 72px;
+  font-size: var(--fs-hero-title);
   font-weight: 700;
   line-height: 1.05;
   -webkit-line-clamp: 2;
@@ -102,7 +102,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   line-height: 34px;
   color: rgba(237, 237, 237, 0.85);
   -webkit-line-clamp: 7;
@@ -135,7 +135,7 @@
 }
 
 .person-films-count {
-  font-size: 22px;
+  font-size: var(--fs-meta);
   color: var(--text-secondary);
 }
 

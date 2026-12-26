@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../api/session';
 import type { components } from '../api/generated/schema';
 import { account } from '../test/apiFixtures';
+import { fontSizesPx } from '../test/cssFontSize';
 import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import { KEY, pressKey } from '../test/keys';
@@ -323,8 +324,7 @@ describe('the hint style', () => {
   it('is flat, with no blur or shadow, and its text is at least 20 px', () => {
     expect(start).toBeGreaterThan(-1);
     expect(rule).not.toMatch(/backdrop-filter|box-shadow|text-shadow|filter:/);
-    const size = Number(/font-size: (\d+)px/.exec(rule)?.[1]);
-    expect(size).toBeGreaterThanOrEqual(20);
+    expect(fontSizesPx(rule)[0]).toBeGreaterThanOrEqual(20);
   });
 
   it('lets pointer and keys through, stays inside the safe area and above the bar', () => {

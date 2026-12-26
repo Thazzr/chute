@@ -167,7 +167,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font-size: 84px;
+  font-size: var(--fs-detail-title);
   font-weight: 700;
   line-height: 1.05;
   -webkit-line-clamp: 2;
@@ -184,7 +184,7 @@
 
 .detail-meta {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   font-weight: 500;
   line-height: 34px;
   color: rgba(237, 237, 237, 0.88);
@@ -195,7 +195,7 @@
   display: flex;
   align-items: center;
   margin: 0;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   line-height: 30px;
   color: var(--text-secondary);
@@ -218,7 +218,7 @@
 
 .detail-tagline {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   font-style: italic;
   line-height: 34px;
   color: rgba(237, 237, 237, 0.72);
@@ -227,7 +227,7 @@
 /* The line under a season page's series title: the season's own name, upright. */
 .detail-subtitle {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   font-weight: 500;
   line-height: 36px;
   color: rgba(237, 237, 237, 0.72);
@@ -267,7 +267,7 @@
 .detail-chip,
 .detail-badge {
   padding: 4px 16px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   line-height: 30px;
   background: rgba(237, 237, 237, 0.08);
@@ -298,13 +298,13 @@
 }
 
 .detail-rating-name {
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   color: rgba(237, 237, 237, 0.75);
 }
 
 .detail-rating-value {
-  font-size: 26px;
+  font-size: var(--fs-tab);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -314,7 +314,7 @@
   max-width: 1300px;
   margin: 0;
   overflow: hidden;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   line-height: 36px;
   color: rgba(237, 237, 237, 0.92);
   -webkit-line-clamp: 4;
@@ -328,7 +328,7 @@
 
 .detail-translation {
   margin: 6px 0 0;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 400;
   line-height: 30px;
   color: rgba(237, 237, 237, 0.7);
@@ -337,7 +337,7 @@
 .detail-credits {
   max-width: 1300px;
   margin: 0;
-  font-size: 23px;
+  font-size: calc(23px * var(--text-scale));
   line-height: 31px;
   color: var(--text-secondary);
 }
@@ -380,7 +380,7 @@
 
 .detail-actions .detail-pill {
   padding: 0 32px;
-  font-size: 26px;
+  font-size: var(--fs-tab);
 }
 
 .detail-actions .detail-round {
@@ -400,7 +400,7 @@
 .detail-pills .detail-track {
   gap: 12px;
   padding: 0 28px;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   font-weight: 600;
 }
 
@@ -424,7 +424,7 @@
   box-sizing: border-box;
   height: 76px;
   padding: 0 40px;
-  font-size: 29px;
+  font-size: calc(29px * var(--text-scale));
   font-weight: 600;
   white-space: nowrap;
   border-radius: 38px;
@@ -893,7 +893,7 @@
 
 /* "Extras": the kind's heading over each row is a subheading of the section's. */
 .detail-extras .row-title {
-  font-size: 26px;
+  font-size: var(--fs-tab);
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -976,7 +976,7 @@
 
 .synopsis-full {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   line-height: 36px;
   white-space: pre-line;
   transition: transform 150ms ease-out;

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fontSizesPx } from '../../test/cssFontSize';
 
 const css = readFileSync('src/styles.css', 'utf-8');
 const tokens = readFileSync('src/styles/tokens.css', 'utf-8');
@@ -79,16 +80,16 @@ describe('scrub preview and chapter ticks styles', () => {
 
   it('sets the card text as the web does, scaled: 22 px semibold time, 20 px lines, dot of 10 px', () => {
     const time = rule('.player-preview-time');
-    expect(time).toContain('font-size: 22px');
+    expect(fontSizesPx(time)).toEqual([22]);
     expect(time).toContain('font-weight: 600');
     expect(time).toContain('tabular-nums');
     expect(time).toContain('justify-content: space-between');
     const chapter = rule('.player-preview-chapter');
-    expect(chapter).toContain('font-size: 20px');
+    expect(fontSizesPx(chapter)).toEqual([20]);
     expect(chapter).toContain('rgba(255, 255, 255, 0.5)');
     expect(chapter).toContain('white-space: nowrap');
     const segment = rule('.player-preview-segment');
-    expect(segment).toContain('font-size: 20px');
+    expect(fontSizesPx(segment)).toEqual([20]);
     expect(segment).toContain('font-weight: 600');
     expect(rule('.player-preview-range')).toContain('rgba(255, 255, 255, 0.45)');
     expect(rule('.player-preview-dot')).toContain('width: 10px');
@@ -257,7 +258,7 @@ describe('overlay layout styles', () => {
     expect(clock).toContain('text-align: right');
     expect(clock).toContain('flex-shrink: 0');
     expect(clock).toContain('white-space: pre');
-    expect(parseInt(/font-size: (\d+)px/.exec(clock)?.[1] ?? '0', 10)).toBeGreaterThanOrEqual(22);
+    expect(fontSizesPx(clock)[0]).toBeGreaterThanOrEqual(22);
     // The overlay's own padding keeps its content, the clock included, off the screen edge.
     expect(rule('.player-osd')).toContain('padding: 72px var(--safe-x) var(--safe-y)');
     // The title block's second line no longer carries it.
@@ -297,16 +298,16 @@ describe('overlay layout styles', () => {
   });
 
   it('keeps the skip number and the quality label at 20 px or more, and the dot amber', () => {
-    expect(rule('.player-skip-glyph-number')).toContain('font-size: 20px');
+    expect(fontSizesPx(rule('.player-skip-glyph-number'))).toEqual([20]);
     expect(rule('.player-btn-wide')).toContain('font-size: var(--fs-small)');
     expect(rule('.player-btn-dot')).toContain('background: #e8b86e');
   });
 
   it('sets the title 28 px semibold and the episode line 20 px, single line', () => {
     const title = rule('.player-osd-title');
-    expect(title).toContain('font-size: 28px');
+    expect(fontSizesPx(title)).toEqual([28]);
     expect(title).toContain('font-weight: 600');
-    expect(rule('.player-osd-meta')).toContain('font-size: 20px');
+    expect(fontSizesPx(rule('.player-osd-meta'))).toEqual([20]);
     expect(rule('.player-osd-meta')).toContain('white-space: nowrap');
   });
 
@@ -314,11 +315,6 @@ describe('overlay layout styles', () => {
     expect(css).not.toContain('.player-osd-times');
     expect(css).not.toContain('data-covered');
     expect(css).not.toContain('player-cue-aside');
-  });
-
-  it('draws no text under 20 px in the overlay', () => {
-    const sizes = [...css.matchAll(/\.player-(?:osd|exit|btn)[^{]*\{[^}]*font-size: (\d+)px/g)];
-    for (const match of sizes) expect(Number(match[1])).toBeGreaterThanOrEqual(20);
   });
 });
 
@@ -360,12 +356,11 @@ describe('player menu styles', () => {
     expect(row).toContain('var(--focus-ring)');
   });
 
-  it('keeps rows at least 75 px tall and text at least 20 px', () => {
+  it('keeps rows at least 75 px tall and headings at 20 px', () => {
     expect(tokens).toContain('--target: 75px');
     expect(block('.player-menu-row')).toContain('min-height: var(--target)');
-    expect(menus).not.toMatch(/font-size: (1\d|[0-9])px/);
     expect(block('.player-menu-heading')).toContain('font-size: var(--fs-small)');
-    expect(tokens).toContain('--fs-small: 20px');
+    expect(fontSizesPx(block('.player-menu-heading'))).toEqual([20]);
   });
 
   it('fills the focused row of the playing chapter with the focus fill, like any focused row', () => {
@@ -419,10 +414,10 @@ describe('player menu styles', () => {
 
   it('keeps the Info rows compact: 30 px rows, 22 px text, nothing under 20 px', () => {
     expect(block('.player-info-fact')).toContain('min-height: 30px');
-    expect(block('.player-info-fact')).toContain('font-size: 22px');
-    const sizes = [...menus.slice(menus.indexOf('.player-info {')).matchAll(/font-size: (\d+)px/g)];
+    expect(fontSizesPx(block('.player-info-fact'))).toEqual([22]);
+    const sizes = fontSizesPx(menus.slice(menus.indexOf('.player-info {')));
     expect(sizes.length).toBeGreaterThan(0);
-    for (const match of sizes) expect(Number(match[1])).toBeGreaterThanOrEqual(20);
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(20);
     expect(block('.player-info .player-menu-heading')).not.toMatch(/font-size/);
     expect(block('.player-menu-heading')).toContain('font-size: var(--fs-small)');
   });

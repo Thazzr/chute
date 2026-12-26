@@ -34,14 +34,23 @@
   --radius-control: 12px;
 
   --font: 'Inter', system-ui, sans-serif;
+  /* Every font size is a multiple of this one factor. Set it on the root element only: the --fs-*
+     tokens are resolved there, and the rest of the page inherits their results. */
+  --text-scale: 1;
   /* Type scale (design.md); nothing below 20 px (LG checklist). */
-  --fs-body: 28px;
-  --fs-small: 20px;
-  --fs-card-title: 24px;
-  --fs-tab: 26px;
-  --fs-row-title: 36px;
-  --fs-profile-title: 64px;
-  --fs-first-run: 88px;
+  --fs-body: calc(28px * var(--text-scale));
+  --fs-small: calc(20px * var(--text-scale));
+  --fs-card-title: calc(24px * var(--text-scale));
+  --fs-tab: calc(26px * var(--text-scale));
+  --fs-row-title: calc(36px * var(--text-scale));
+  --fs-profile-title: calc(64px * var(--text-scale));
+  --fs-meta: calc(22px * var(--text-scale));
+  --fs-key: calc(30px * var(--text-scale));
+  --fs-dialog-title: calc(34px * var(--text-scale));
+  --fs-section-title: calc(48px * var(--text-scale));
+  --fs-hero-title: calc(72px * var(--text-scale));
+  --fs-detail-title: calc(84px * var(--text-scale));
+  --fs-code: calc(96px * var(--text-scale));
 
   /* Layout */
   --safe-x: 96px;

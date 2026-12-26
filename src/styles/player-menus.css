@@ -353,7 +353,7 @@
 
 .player-delay-value {
   min-width: 130px;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.8);
   text-align: center;
@@ -441,7 +441,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 30px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   line-height: 30px;
 }
 

@@ -90,7 +90,7 @@
   margin: 0;
   padding: 0;
   font: inherit;
-  font-size: 30px;
+  font-size: var(--fs-key);
   font-weight: 500;
   color: var(--text);
   cursor: pointer;
@@ -103,7 +103,7 @@
 .osk-key-space,
 .osk-key-delete,
 .osk-key-clear {
-  font-size: 24px;
+  font-size: var(--fs-card-title);
 }
 
 .osk-key:hover {
@@ -157,7 +157,7 @@
   height: 48px;
   margin: 0;
   padding: 0 24px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   line-height: 48px;
   color: var(--text-secondary);
 }
@@ -194,7 +194,7 @@
 
 .search-hint-title {
   margin: 0 0 12px;
-  font-size: 48px;
+  font-size: var(--fs-section-title);
   font-weight: 700;
 }
 

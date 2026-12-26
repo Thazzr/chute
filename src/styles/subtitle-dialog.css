@@ -32,7 +32,7 @@
 
 .subtitle-dialog-title {
   margin: 4px 0 0;
-  font-size: 34px;
+  font-size: var(--fs-dialog-title);
   font-weight: 600;
 }
 
@@ -98,7 +98,7 @@
   margin: 0 0 4px;
   padding: 6px 16px;
   font: inherit;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   color: rgba(255, 255, 255, 0.85);
   text-align: left;
   cursor: pointer;
@@ -133,7 +133,7 @@
 
 .subtitle-chip {
   padding: 8px 22px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.75);
   background: rgba(255, 255, 255, 0.06);
@@ -177,7 +177,7 @@
 
 .subtitle-percent {
   min-width: 110px;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -234,7 +234,7 @@
   min-height: var(--target);
   padding: 0 32px;
   font: inherit;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   color: rgba(255, 255, 255, 0.8);
   cursor: pointer;
   background: rgba(255, 255, 255, 0.06);

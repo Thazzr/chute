@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Session } from '../../api/session';
 import type { components } from '../../api/generated/schema';
 import { account } from '../../test/apiFixtures';
+import { fontSizesPx } from '../../test/cssFontSize';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import {
   ACCESS_TOKEN,
@@ -794,7 +795,7 @@ describe('skip pill styles', () => {
   it('is at least 75 px high with 20 px text, and white with dark text when focused', () => {
     const base = /\.player-skip \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(Number(/height: (\d+)px/.exec(base)?.[1])).toBeGreaterThanOrEqual(75);
-    expect(Number(/font-size: (\d+)px/.exec(base)?.[1])).toBeGreaterThanOrEqual(20);
+    expect(fontSizesPx(base)[0]).toBeGreaterThanOrEqual(20);
     const focused = /\.player-skip\[data-focused='true'\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(focused).toContain('background: var(--focus-fill)');
     expect(focused).toContain('color: var(--focus-content)');
@@ -811,7 +812,7 @@ describe('skip pill styles', () => {
 
   it('draws the provenance label at 20 px, muted, on a dark ground, without a pointer or a filter', () => {
     const rule = /\.player-skip-provenance \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(Number(/font-size: (\d+)px/.exec(rule)?.[1])).toBeGreaterThanOrEqual(20);
+    expect(fontSizesPx(rule)[0]).toBeGreaterThanOrEqual(20);
     expect(rule).toContain('color: var(--text-secondary)');
     expect(rule).toMatch(/background: rgba\(21, 23, 28, 0\.\d+\)/);
     expect(rule).toContain('pointer-events: none');

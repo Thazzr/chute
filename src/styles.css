@@ -14,13 +14,13 @@ body {
 }
 
 h1 {
-  font-size: 56px;
+  font-size: calc(56px * var(--text-scale));
   font-weight: 700;
   margin: 0 0 32px;
 }
 
 h2 {
-  font-size: 40px;
+  font-size: calc(40px * var(--text-scale));
   margin: 40px 0 16px;
 }
 
@@ -51,7 +51,7 @@ h2 {
 }
 
 h3 {
-  font-size: 30px;
+  font-size: var(--fs-key);
   margin: 16px 0 8px;
 }
 
@@ -81,7 +81,7 @@ h3 {
 
 .grid {
   border-collapse: collapse;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
 }
 
 .grid th,
@@ -96,7 +96,7 @@ h3 {
 }
 
 .grid.compact {
-  font-size: 22px;
+  font-size: var(--fs-meta);
 }
 
 .grid.compact td {
@@ -131,7 +131,7 @@ h3 {
 .raw {
   margin: 0;
   padding: 12px;
-  font-size: 20px;
+  font-size: var(--fs-small);
   background: #1a1f28;
   white-space: pre-wrap;
   word-break: break-all;
@@ -306,7 +306,7 @@ h3 {
 
 .user-code {
   margin: 8px 0 24px;
-  font-size: 96px;
+  font-size: var(--fs-code);
   font-weight: 700;
   letter-spacing: 8px;
   font-variant-numeric: tabular-nums;
@@ -321,7 +321,7 @@ h3 {
 
 .pin-dots {
   min-height: 56px;
-  font-size: 48px;
+  font-size: var(--fs-section-title);
   letter-spacing: 12px;
 }
 
@@ -578,7 +578,7 @@ h3 {
 .player-osd-title {
   margin: 0;
   overflow: hidden;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.2;
   color: var(--text);
@@ -589,7 +589,7 @@ h3 {
 .player-osd-meta {
   display: flex;
   margin: 4px 0 0;
-  font-size: 20px;
+  font-size: var(--fs-small);
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
@@ -614,7 +614,7 @@ h3 {
 .player-osd-clock {
   flex-shrink: 0;
   margin: 0 0 2px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 500;
   letter-spacing: 0.08em;
   color: rgba(237, 237, 237, 0.85);
@@ -667,7 +667,7 @@ h3 {
   align-items: center;
   gap: 10px;
   margin: 0 0 6px;
-  font-size: 20px;
+  font-size: var(--fs-small);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -716,7 +716,7 @@ h3 {
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -732,7 +732,7 @@ h3 {
 .player-preview-chapter {
   margin: 3px 0 0;
   overflow: hidden;
-  font-size: 20px;
+  font-size: var(--fs-small);
   line-height: 1.2;
   color: rgba(255, 255, 255, 0.5);
   text-overflow: ellipsis;
@@ -1005,7 +1005,7 @@ h3 {
 /* The skip length over the arrow, 20 px at least; the ring of the arrow leaves room for it. */
 .player-skip-glyph-number {
   position: absolute;
-  font-size: 20px;
+  font-size: var(--fs-small);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1102,7 +1102,7 @@ h3 {
   max-width: calc(100% - 2 * var(--safe-x));
   margin: 0;
   padding: 16px 40px;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--text);
   text-align: center;
@@ -1169,7 +1169,7 @@ h3 {
 }
 
 .server-notice-title {
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.25;
   color: var(--text);
@@ -1178,7 +1178,7 @@ h3 {
 
 .server-notice-message {
   margin-top: 8px;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   line-height: 1.3;
   color: var(--text);
   -webkit-line-clamp: 6;
@@ -1209,7 +1209,7 @@ h3 {
   max-width: 100%;
   padding: 6px 16px;
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-small);
   color: var(--text-secondary);
   pointer-events: none;
   background: rgba(21, 23, 28, 0.85);
@@ -1229,7 +1229,7 @@ h3 {
   padding: 0 32px 0 40px;
   overflow: hidden;
   font: inherit;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
@@ -1294,7 +1294,7 @@ h3 {
 
 .player-buffering-title {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   font-weight: 600;
 }
 
@@ -1309,7 +1309,7 @@ h3 {
   height: 80px;
   padding: 0 32px;
   font: inherit;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
@@ -1502,7 +1502,7 @@ h3 {
 
 .player-end-series {
   margin: 0;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 36px;
 }
@@ -1598,7 +1598,7 @@ h3 {
   height: 80px;
   padding: 0 40px;
   font: inherit;
-  font-size: 28px;
+  font-size: var(--fs-body);
   font-weight: 600;
   color: #0e0e11;
   cursor: pointer;
@@ -2154,7 +2154,7 @@ html {
   min-height: var(--target);
   padding: 0 16px;
   font: inherit;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   font-weight: 600;
   color: var(--text);
   text-align: left;
@@ -2202,7 +2202,7 @@ html {
 
 .brand-name {
   margin: 0;
-  font-size: 34px;
+  font-size: var(--fs-dialog-title);
   font-weight: 700;
 }
 
@@ -2362,7 +2362,7 @@ html {
   justify-content: center;
   width: 100%;
   height: 100%;
-  font-size: 84px;
+  font-size: var(--fs-detail-title);
   font-weight: 700;
   color: #fff;
   object-fit: cover;
@@ -2439,7 +2439,7 @@ html {
 }
 
 .tile-plus {
-  font-size: 96px;
+  font-size: var(--fs-code);
   font-weight: 300;
   line-height: 1;
   color: rgba(255, 255, 255, 0.4);

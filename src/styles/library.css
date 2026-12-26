@@ -112,7 +112,7 @@
   height: 75px;
   margin: 0;
   padding: 0 36px;
-  font-size: 26px;
+  font-size: var(--fs-tab);
   font-weight: 600;
   white-space: nowrap;
   border-radius: 38px;
@@ -277,7 +277,7 @@
 /* Quieter than the buttons: the size of the list the sort and filters give. */
 .browse-count {
   margin-right: 28px;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 500;
   white-space: nowrap;
   color: var(--text-secondary);
@@ -289,7 +289,7 @@
   height: 75px;
   margin: 0;
   padding: 0 28px;
-  font-size: 24px;
+  font-size: var(--fs-card-title);
   font-weight: 600;
   white-space: nowrap;
   border-radius: 38px;
@@ -342,7 +342,7 @@
   margin-left: 12px;
   padding: 0 8px;
   box-sizing: border-box;
-  font-size: 20px;
+  font-size: var(--fs-small);
   font-weight: 700;
   line-height: 34px;
   text-align: center;
@@ -389,7 +389,7 @@
   min-height: 0;
   padding: 0;
   font: inherit;
-  font-size: 22px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   line-height: 1;
   color: var(--text);
