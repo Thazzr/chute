@@ -14,7 +14,8 @@ Thank you for helping. Reports from TVs and webOS versions other than the test T
 
 ## Before you write code
 
-- For anything larger than a small fix, open an issue first, so we can agree on the behaviour before you build it.
+- Looking for something to build? The issues labelled [`help wanted`](https://github.com/Thazzr/chute/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) are open for anyone, and [`good first issue`](https://github.com/Thazzr/chute/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) marks the smallest. Each says what is already decided and what counts as done. Comment on the issue before you start, so that two people do not build the same thing.
+- For anything else larger than a small fix, open an issue first, so we can agree on the behaviour before you build it. [`docs/roadmap.md`](docs/roadmap.md) shows what is planned and what is deliberately left out.
 - Setup, commands, running in the browser and installing on a TV are in [`docs/development.md`](docs/development.md).
 - The full house rules are in [`CLAUDE.md`](CLAUDE.md). The ones that matter most:
   - **Everything in the repository is English**, except the German UI texts in `src/i18n/de/`. Every UI text exists in German (informal "du") and English.
