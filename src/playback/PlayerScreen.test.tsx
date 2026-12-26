@@ -431,7 +431,7 @@ describe('native audio selection on webOS', () => {
 
   async function playingSwitch(
     route: 'refused' | 'same' | 'slow' | 'replacement',
-    failure: 'network' | 'held' | null = 'network',
+    failure: 'network' | 'network with seek' | 'held' | null = 'network',
   ) {
     const { metadata } = native(route === 'refused' ? 'ignores enable' : 'writable');
     server.use(
@@ -459,8 +459,7 @@ describe('native audio selection on webOS', () => {
     fireEvent.playing(video);
     state.currentTime = 73;
     key(UP);
-    fireEvent.click(await screen.findByRole('button', { name: 'Audio' }));
-    const rows = await screen.findAllByRole('menuitemradio');
+    const audioButton = await screen.findByRole('button', { name: 'Audio' });
     const attached = sourceAtReplan(video);
     if (route === 'slow') {
       // Hold only the first request before the normal fixture answers it.
@@ -477,11 +476,19 @@ describe('native audio selection on webOS', () => {
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      if (failure === 'network') {
+      if (failure === 'network' || failure === 'network with seek') {
         state.error = { code: 2, message: 'network' };
         fireEvent.error(video);
       }
-      fireEvent.click(rows[2]!);
+      if (failure === 'network with seek') {
+        tap(RIGHT);
+        await act(async () => vi.advanceTimersByTimeAsync(260));
+        expect(state.seeks).toEqual([]);
+      }
+      fireEvent.click(audioButton);
+      // The menu accepts a pick on the next task, after it takes focus.
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      fireEvent.click(screen.getAllByRole('menuitemradio')[2]!);
       if (failure === 'held') {
         // The old decoder fails while the pick is in flight, before the switch itself fails.
         state.error = { code: 3, message: 'decode' };
@@ -500,13 +507,13 @@ describe('native audio selection on webOS', () => {
       expect(calls.replan[0]?.body).toMatchObject({
         operation: 'track_change',
         selected_tracks: { audio: audio(2) },
-        position_seconds: 73,
+        position_seconds: failure === 'network with seek' ? 103 : 73,
       });
       if (route === 'same' || route === 'slow') {
         expect(afterPick).toBe(video);
         expect(enabled()).toEqual([false, false, true, false]);
       } else {
-        expect(video).not.toHaveAttribute('src');
+        expect.soft(video.hasAttribute('src')).toBe(false);
       }
       if (route === 'replacement') {
         expect(afterPick.src).toContain('/remux/index.m3u8');
@@ -547,6 +554,7 @@ describe('native audio selection on webOS', () => {
       failure: 'network',
       position: 73,
     },
+    { scenario: 'at a seek queued during reconnect', failure: 'network with seek', position: 103 },
     { scenario: 'once instead of a held decoder failure', failure: 'held', position: 73 },
     { scenario: 'at the latest playing position', failure: null, position: 81 },
   ] as const)('recovers a refused audio switch $scenario', async ({ failure, position }) => {

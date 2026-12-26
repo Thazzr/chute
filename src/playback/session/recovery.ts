@@ -2,6 +2,7 @@
 // reconnect after a lost connection and the restart of a session the server no longer knows.
 import type { PlayerEngine } from '../engine/PlayerEngine';
 import type {
+  Load,
   MediaFailure,
   Plan,
   PlayerReading,
@@ -10,7 +11,6 @@ import type {
   ReplanResult,
 } from './types';
 import { plausible } from './facts';
-import type { QualityLoad } from './replan';
 
 /** Lost connection (§6.2): retry after 1 s, doubling to a 15 s cap, for about two minutes. */
 export const RECONNECT_FIRST_DELAY_MS = 1_000;
@@ -25,6 +25,7 @@ const MAX_RESTARTS = 3;
 export const METADATA_TIMEOUT_MS = 20_000;
 /** A MediaError code: the media element could not reach its source. */
 const MEDIA_ERR_NETWORK = 2;
+export const AUDIO_TRACK_MISMATCH = 'audio_track_mismatch';
 /**
  * After the viewer left the app and came back, webOS restores the media pipeline of a direct
  * play by itself and that restore fails: the element errors (code 4, "Format error") 250 ms after
@@ -111,9 +112,8 @@ export class FirstFrameWatchdog {
 
 export interface FreezeDeps {
   isReplanning(): boolean;
-  loadId(): number;
-  /** The load showed a frame: before that the first-frame watchdog owns it. */
-  hasPlayed(): boolean;
+  /** The current load. */
+  load(): Load;
   engine(): Pick<PlayerEngine, 'currentTime' | 'paused' | 'ended' | 'waiting'> | null;
   /** The position stood although the player should be advancing. */
   onFreeze(): void;
@@ -126,19 +126,11 @@ export interface FreezeDeps {
  */
 export class FreezeWatchdog {
   private timer: ReturnType<typeof setInterval> | undefined;
-  private load = -1;
-  private fired = false;
   /** The position at the last check; null until a check has seen the current stretch of play. */
   private last: number | null = null;
   private stoodMs = 0;
-  private played = 0;
 
   constructor(private readonly deps: FreezeDeps) {}
-
-  /** Seconds of media this load advanced by itself; a seek is no advance. */
-  get playedSeconds(): number {
-    return this.played;
-  }
 
   /** A new engine is attached: checks every second from now. */
   start(): void {
@@ -159,13 +151,7 @@ export class FreezeWatchdog {
 
   private readonly check = (): void => {
     const deps = this.deps;
-    const loadId = deps.loadId();
-    if (loadId !== this.load) {
-      this.load = loadId;
-      this.fired = false;
-      this.played = 0;
-      this.reset();
-    }
+    const load = deps.load();
     const engine = deps.engine();
     if (
       !engine ||
@@ -176,7 +162,8 @@ export class FreezeWatchdog {
       // A freeze counted during a replan would be dropped by the recovery and burn the load's one
       // firing; the replan may end without a new load.
       deps.isReplanning() ||
-      !deps.hasPlayed() ||
+      // Before its first frame the first-frame watchdog owns the load.
+      !load.hasPlayed ||
       // An unknown time (webOS reports INT64_MAX) says nothing about whether the player moves.
       !plausible(engine.currentTime)
     ) {
@@ -186,12 +173,12 @@ export class FreezeWatchdog {
     const time = engine.currentTime;
     if (this.last !== null) {
       const step = time - this.last;
-      if (step > 0 && step <= FREEZE_MAX_STEP_S) this.played += step;
+      if (step > 0 && step <= FREEZE_MAX_STEP_S) load.playedSeconds += step;
     }
     this.stoodMs = time === this.last ? this.stoodMs + FREEZE_CHECK_MS : 0;
     this.last = time;
-    if (this.stoodMs >= FREEZE_AFTER_MS && !this.fired) {
-      this.fired = true;
+    if (this.stoodMs >= FREEZE_AFTER_MS && !load.freezeReported) {
+      load.freezeReported = true;
       deps.onFreeze();
     }
   };
@@ -204,10 +191,8 @@ export interface RecoveryDeps {
   isReplanning(): boolean;
   /** A plan and a device profile exist: there is something to recover. */
   ready(): boolean;
-  loadId(): number;
-  hasPlayed(): boolean;
-  /** Seconds this load advanced by itself (the freeze watchdog counts them). */
-  playedSeconds(): number;
+  /** The current load. */
+  load(): Load;
   /** What the viewer wants: a reload after a lost connection follows it. */
   viewerPaused(): boolean;
   /** When the page last became visible again after being hidden (epoch ms); null if never hidden. */
@@ -217,10 +202,10 @@ export interface RecoveryDeps {
   plan(): Plan | null;
   /** Tells the screen that the media element failed. */
   reportFailure(failure: MediaFailure): void;
-  markNotPlaying(): void;
   disarmWatchdog(): void;
-  takeQualityLoad(): QualityLoad | null;
   replan(operation: ReplanOperation, options?: ReplanOptions): Promise<ReplanResult>;
+  /** The position of the next request when a seek is pending, else null. */
+  seekTarget(): number | null;
   /** A paused report is the longest grace the server gives a quiet session (§2.5). */
   sendPausedProgress(): void;
   fail(reason: 'terminal' | 'failed', message?: string, code?: string): void;
@@ -230,29 +215,27 @@ export interface RecoveryDeps {
   start(position: number): Promise<void>;
 }
 
+/** What decides about a load, and the load it began with. The object is its own token. */
+interface Owner {
+  /** `recovering`: an accepted failure is handled, and may turn into one of the other two. */
+  kind: 'recovering' | 'reconnecting' | 'restarting';
+  load: Load;
+}
+
 export class Recovery {
-  private reconnecting: symbol | null = null;
-  private restarting = false;
-  /** A superseded reconnect can still be unwinding when the audio recovery starts. */
-  private recovering = 0;
+  private owner: Owner | null = null;
   private restarts = 0;
+  /** Where the running reconnect goes, in source seconds; the viewer's seek replaces it. */
+  private reconnectTo = 0;
   private wake: (() => void) | null = null;
-  /** The load whose failure was handled already: one failure is recovered once. */
-  private failedLoad = -1;
   /** The return (`shownAt`) whose failed restore was reloaded already: once per return. */
   private reloadedReturn: number | null = null;
-  /** The latest failure that arrived while a replan ran, with the load it was for. */
-  private heldFailure: {
-    loadId: number;
-    failure: MediaFailure;
-    classification: string | undefined;
-  } | null = null;
 
   constructor(private readonly deps: RecoveryDeps) {}
 
   /** A reconnect or a restart is running. */
   get active(): boolean {
-    return this.reconnecting !== null || this.restarting;
+    return this.owner !== null && this.owner.kind !== 'recovering';
   }
 
   /**
@@ -261,7 +244,40 @@ export class Recovery {
    * that may follow it.
    */
   get ownsLoad(): boolean {
-    return this.recovering > 0 || this.active;
+    return this.owner !== null;
+  }
+
+  /** Takes the load over from whatever owned it, which can then no longer release it. */
+  private own(kind: Owner['kind']): Owner {
+    return (this.owner = { kind, load: this.deps.load() });
+  }
+
+  /**
+   * The current load has shown its metadata. What still runs for the load before it has no business
+   * with this one: a change the viewer asked for between two retries of a reconnect brought it, or
+   * the viewer continued after a paused timeout while a recovery waited for its answer.
+   */
+  loadShown(): void {
+    if (this.owner?.load !== this.deps.load()) this.release();
+  }
+
+  /** The playback failed for good or goes on with another load: nothing owns it any more. */
+  release(): void {
+    this.owner = null;
+  }
+
+  /**
+   * The viewer asked for a seek no player can take yet. A reconnect goes there from now on, also
+   * after a load that did not end it has started at the seek.
+   */
+  seekAsked(position: number): void {
+    this.reconnectTo = position;
+  }
+
+  /** Where the viewer is: at a seek that waits, else where the player is by now. */
+  private position(): number {
+    const deps = this.deps;
+    return deps.seekTarget() ?? deps.reading()?.position ?? deps.startPosition();
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -269,48 +285,52 @@ export class Recovery {
     const deps = this.deps;
     // Whatever the error is, the load has an answer now and the watchdog has nothing to add.
     deps.disarmWatchdog();
-    const mismatch = classification === 'audio_track_mismatch';
-    if (deps.isStopped() || this.restarting || (this.reconnecting && !mismatch)) return;
+    if (deps.isStopped() || this.owner?.kind === 'restarting') return;
+    const mismatch = classification === AUDIO_TRACK_MISMATCH;
+    if (this.owner?.kind === 'reconnecting' && !mismatch) return;
+    const load = deps.load();
     if (deps.isReplanning()) {
       // The server switches transports before it answers, so the player being replaced can fail
       // first. Only the answer tells whether this load is still wanted (see `replanEnded`).
-      this.heldFailure = { loadId: deps.loadId(), failure, classification };
+      // A refused switch explains the failure even if a generic decoder error follows it.
+      if (load.heldFailure?.classification !== AUDIO_TRACK_MISMATCH) {
+        load.heldFailure = { failure, classification };
+      }
       return;
     }
     if (!deps.ready()) return;
     if (mismatch) {
-      // The controller reports a refused switch once, superseding any error on the old tracks.
-      this.heldFailure = null;
-      this.reconnecting = null;
+      // A new pick can fail on a load already reconnecting. Its audio route failed, not its quality.
       this.cancelWait();
-    } else if (this.failedLoad === deps.loadId()) {
+      load.qualityBefore = null;
+    } else if (load.failureHandled) {
       return;
     }
-    this.failedLoad = deps.loadId();
-    this.recovering += 1;
+    load.failureHandled = true;
+    const owner = this.own('recovering');
     try {
       await this.recover(failure, classification);
     } finally {
-      this.recovering -= 1;
+      if (this.owner === owner) this.owner = null;
     }
   }
 
   /** What an accepted failure of the current load leads to. */
   private async recover(failure: MediaFailure, classification?: string): Promise<void> {
     const deps = this.deps;
+    const load = deps.load();
     deps.reportFailure(failure);
-    deps.markNotPlaying();
+    load.playing = false;
     // A quality the viewer picked that does not play before its first frame goes back to the
     // quality before it, at the same position. If that is not possible, the failure path below runs.
-    const pick = deps.takeQualityLoad();
-    if (pick && pick.loadId === deps.loadId() && !deps.hasPlayed()) {
+    if (load.qualityBefore !== null && !load.hasPlayed) {
       const back = await deps.replan('quality_change', {
-        quality: pick.previous,
-        position: deps.reading()?.position ?? deps.startPosition(),
+        quality: load.qualityBefore,
         forceReload: true,
         fallback: true,
       });
-      if (back.kind === 'applied' || deps.isStopped()) return;
+      // Busy: the session was stopped or replaced meanwhile, and nothing was decided for this one.
+      if (back.kind === 'applied' || back.kind === 'busy') return;
     }
     // The TV's restore after the viewer came back failed, the route did not: load the same
     // route again at the saved position, at once (there is no network to wait for). A second
@@ -320,7 +340,7 @@ export class Recovery {
       shown !== null &&
       Date.now() - shown <= RETURN_WINDOW_MS &&
       shown !== this.reloadedReturn &&
-      deps.hasPlayed() &&
+      load.hasPlayed &&
       !classification
     ) {
       this.reloadedReturn = shown;
@@ -329,7 +349,7 @@ export class Recovery {
     }
     // A network error after the first frame is a lost connection, not a failed route (§6.2).
     // A caller that names the classification (the watchdog) has decided it is a route failure.
-    if (failure.code === MEDIA_ERR_NETWORK && deps.hasPlayed() && !classification) {
+    if (failure.code === MEDIA_ERR_NETWORK && load.hasPlayed && !classification) {
       await this.reconnect();
       return;
     }
@@ -343,37 +363,31 @@ export class Recovery {
         message: failure.message.slice(0, 512),
       },
     });
-    switch (result.kind) {
-      case 'applied':
-      case 'busy':
-        return;
-      case 'terminal':
-        deps.fail('terminal', result.message, result.reason);
-        return;
-      case 'ended':
-        deps.sessionGone(result.pausedTimeout);
-        return;
-      case 'gone':
-        await this.restartAt(deps.reading()?.position ?? deps.startPosition());
-        return;
-      case 'transient':
-        // The recovery could not reach the server: it joins the reconnect.
-        await this.reconnect();
-        return;
-      default:
-        deps.fail('failed');
-    }
+    if (this.settled(result)) return;
+    // A recovery that could not reach the server joins the reconnect.
+    if (result.kind === 'transient') await this.reconnect();
+    else if (result.kind === 'gone') await this.restart();
+    else deps.fail('failed');
+  }
+
+  /** Whether an answer needs no further attempt; one that ends the playback is shown here. */
+  private settled(result: ReplanResult): boolean {
+    if (result.kind === 'terminal') this.deps.fail('terminal', result.message, result.reason);
+    else if (result.kind === 'ended') this.deps.sessionGone(result.pausedTimeout);
+    else return result.kind === 'applied' || result.kind === 'busy';
+    return true;
   }
 
   /**
    * A replan ended and the session goes on: a failure that arrived meanwhile is handled now, as if
-   * it had just happened, unless the replan started a new load. `onMediaError` recovers a load only
-   * once, so a later replan's end changes nothing, and it holds the failure on while another
-   * replan runs.
+   * it had just happened, unless the replan started a new load. Consume it before its own recovery
+   * can end another replan.
    */
   replanEnded(): void {
-    const held = this.heldFailure;
-    if (held?.loadId !== this.deps.loadId()) return;
+    const load = this.deps.load();
+    const held = load.heldFailure;
+    if (!held) return;
+    load.heldFailure = null;
     void this.onMediaError(held.failure, held.classification);
   }
 
@@ -384,10 +398,10 @@ export class Recovery {
    */
   async onFreeze(): Promise<void> {
     const deps = this.deps;
-    if (deps.isStopped() || deps.isReplanning() || this.reconnecting || this.restarting) return;
+    if (deps.isStopped() || deps.isReplanning() || this.active) return;
     if (!deps.ready()) return;
-    if (deps.playedSeconds() >= FREEZE_PLAYED_S) {
-      deps.markNotPlaying();
+    if (deps.load().playedSeconds >= FREEZE_PLAYED_S) {
+      deps.load().playing = false;
       await this.reconnect(true);
       return;
     }
@@ -398,20 +412,21 @@ export class Recovery {
   }
 
   /**
-   * The route did not fail, the connection did: retry an unchanged track_change at the saved
-   * position, 1 s doubling to 15 s, for about two minutes. A session the server no longer knows
-   * starts anew at that position. The budget running out is a failure as before. `immediate`
-   * skips the first wait (the failure was not a lost connection).
+   * The route did not fail, the connection did: retry an unchanged track_change where the viewer
+   * was when it began, or at the newest seek asked since, 1 s doubling to 15 s, for about two
+   * minutes. A session the server no longer knows starts anew. The budget running out is a failure
+   * as before.
+   * `immediate` skips the first wait (the failure was not a lost connection). A load that came by
+   * another way ends it (see `loadShown`), and so does a change of the viewer's that ends the
+   * session.
    */
   private async reconnect(immediate = false): Promise<void> {
     const deps = this.deps;
-    if (this.reconnecting || !deps.plan()) return;
-    const attempt = Symbol();
-    this.reconnecting = attempt;
-    const saved = deps.reading()?.position ?? deps.startPosition();
+    if (!deps.plan()) return;
+    const owner = this.own('reconnecting');
+    this.reconnectTo = this.position();
     const play = !deps.viewerPaused();
     deps.sendPausedProgress();
-    let restart = false;
     try {
       let delay = RECONNECT_FIRST_DELAY_MS;
       let waited = 0;
@@ -419,39 +434,28 @@ export class Recovery {
       for (;;) {
         if (!skipWait) {
           await this.wait(delay);
-          if (this.reconnecting !== attempt) return;
-          this.wake = null;
           waited += delay;
           delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
         }
         skipWait = false;
-        if (deps.isStopped()) return;
-        // A same-stream pick during the wait changed the tracks, but the transport is still dead.
-        const plan = deps.plan();
-        if (!plan) return;
-        // A pick still in flight may keep the dead stream. Give it the next backoff interval.
-        const result: ReplanResult = deps.isReplanning()
-          ? { kind: 'transient' }
-          : await deps.replan('track_change', {
-              position: saved,
-              tracks: plan.selected_tracks,
-              forceReload: true,
-              autoplay: play,
-              reconnect: true,
-            });
-        if (deps.isStopped() || this.reconnecting !== attempt) return;
-        if (result.kind === 'applied' || result.kind === 'busy') return;
-        if (result.kind === 'terminal') {
-          deps.fail('terminal', result.message, result.reason);
-          return;
-        }
-        if (result.kind === 'ended') {
-          deps.sessionGone(result.pausedTimeout);
-          return;
-        }
+        if (deps.isStopped() || this.owner !== owner) return;
+        // A change the viewer asked for is still out, and its answer decides what is to be loaded:
+        // this retry is left out. Whatever the answer leaves dead is the next one's.
+        if (deps.isReplanning()) continue;
+        const result = await deps.replan('track_change', {
+          position: this.reconnectTo,
+          // Read anew: the viewer may have changed the tracks since the last retry.
+          tracks: deps.plan()?.selected_tracks,
+          forceReload: true,
+          autoplay: play,
+          reconnect: true,
+        });
+        if (deps.isStopped() || this.settled(result)) return;
+        // The load that ended this reconnect plays on, unless the server has lost the session.
+        if (this.owner !== owner && result.kind !== 'gone') return;
         if (result.kind !== 'transient') {
           // Anything but a retryable answer means the session did not survive.
-          restart = true;
+          await this.restart();
           return;
         }
         if (waited >= RECONNECT_BUDGET_MS) {
@@ -460,25 +464,28 @@ export class Recovery {
         }
       }
     } finally {
-      if (this.reconnecting === attempt) this.reconnecting = null;
-      if (restart) await this.restartAt(saved);
+      if (this.owner === owner) this.owner = null;
     }
   }
 
-  /** The session is gone on the server: a new attempt at `position`, with the tracks playing now. */
-  async restartAt(position: number): Promise<void> {
-    if (this.deps.isStopped() || this.restarting) return;
+  /**
+   * The session is gone on the server: a new attempt where the viewer is by now, with the tracks
+   * playing now.
+   */
+  async restart(): Promise<void> {
+    if (this.deps.isStopped() || this.owner?.kind === 'restarting') return;
     if (this.restarts >= MAX_RESTARTS) {
       this.deps.sessionGone(false);
       return;
     }
+    const position = this.position();
     this.restarts += 1;
-    this.restarting = true;
+    this.own('restarting');
     try {
       this.deps.prepareRestart();
       await this.deps.start(position);
     } finally {
-      this.restarting = false;
+      this.owner = null;
     }
   }
 
@@ -494,11 +501,9 @@ export class Recovery {
     });
   }
 
-  /** A reconnect adopting its own load still owns it until the replan settles. */
+  /** Ends the wait when the session stops or another recovery takes over. */
   cancelWait(): void {
-    if (!this.wake) return;
-    this.reconnecting = null;
-    this.wake();
+    this.wake?.();
     this.wake = null;
   }
 }

@@ -41,7 +41,7 @@ import type { BufferingMode } from './bufferingQuality';
 import { BufferingManager, type BufferingAnswer, type BufferingView } from './BufferingManager';
 import { mediaFacts, plausible, previewFacts, type Item, type Tracks, type Version } from './facts';
 import { ProgressReporter } from './ProgressReporter';
-import { FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
+import { AUDIO_TRACK_MISMATCH, FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
 import { Replanner } from './replan';
 import { StopSequence } from './StopSequence';
 import {
@@ -51,9 +51,11 @@ import {
   loadWatch,
   readDeviceProfile,
   requestStart,
+  startedSession,
   type Installation,
 } from './startSession';
 import {
+  Load,
   SessionError,
   type Heading,
   type MediaFailure,
@@ -106,6 +108,8 @@ export interface ControllerDeps {
 export class PlaybackController {
   private disposed = false;
   private stopped = false;
+  /** Counts the starts, whatever asked for them: an answer from before the newest is not wanted. */
+  private epoch = 0;
   private profileId = '';
   /** What the server's capabilities say; empty until the first begin. */
   private server: Installation = {
@@ -127,7 +131,7 @@ export class PlaybackController {
   private startPosition = 0;
   private resumeAt: number | null = null;
   private heading: Heading | null = null;
-  private loadId = 0;
+  private load = new Load(0);
   /** The quality preference; null until a start decides it (the intent's, else the profile's). */
   private quality: string | null;
   private readonly pinnedFile: boolean;
@@ -138,17 +142,10 @@ export class PlaybackController {
    * The load the attached engine plays. A plan with a new load is adopted before the screen has
    * replaced the element, and until then the old one still reports.
    */
-  private engineLoad = 0;
-  /** The container's own first timestamp: Chromium keeps it for Matroska. Set at loadedmetadata. */
-  private origin = 0;
-  /** The current load has shown its metadata. */
-  private metadataShown = false;
-  /** A mismatch revokes the claim for this attempt. Only the failed load can request recovery. */
-  private audioMismatch: number | 'reported' | null = null;
+  private engineLoad = this.load;
+  /** A mismatch revokes the claim for the rest of this playback attempt. */
+  private audioMismatch = false;
   private lastReading: PlayerReading | null = null;
-  private playing = false;
-  private wasPaused = false;
-  private hasPlayed = false;
   /** What the viewer wants: a reload after a lost connection or session follows it. */
   private viewerPaused = false;
   /** When the page became visible again after being hidden; the recovery reads the return from it. */
@@ -188,10 +185,10 @@ export class PlaybackController {
       sessionId: () => this.sessionId,
       isStopped: () => this.stopped,
       reading: () => this.reading(),
-      hasPlayed: () => this.hasPlayed,
-      isPlaying: () => this.playing,
+      hasPlayed: () => this.load.hasPlayed,
+      isPlaying: () => this.load.playing,
       onEnded: (pausedTimeout) => this.sessionGone(pausedTimeout),
-      onExpired: (position) => void this.recovery.restartAt(position),
+      onExpired: () => void this.recovery.restart(),
     });
     this.stopSequence = new StopSequence({
       client: deps.client,
@@ -206,14 +203,14 @@ export class PlaybackController {
     });
     this.freeze = new FreezeWatchdog({
       isReplanning: () => this.replanner.isReplanning,
-      loadId: () => this.loadId,
-      hasPlayed: () => this.hasPlayed,
+      load: () => this.load,
       engine: () => this.engine,
       onFreeze: () => void this.recovery.onFreeze(),
     });
     this.replanner = new Replanner({
       client: deps.client,
       isStopped: () => this.stopped,
+      epoch: () => this.epoch,
       plan: () => this.plan,
       capabilities: () => this.capabilities,
       context: () => this.context,
@@ -224,9 +221,8 @@ export class PlaybackController {
         planAttemptId: this.planAttemptId,
         quality: this.quality,
         startPosition: this.startPosition,
-        hasPlayed: this.hasPlayed,
-        loadId: this.loadId,
       }),
+      load: () => this.load,
       reading: () => this.reading(),
       bandwidthCap: () => this.deps.bandwidthCap?.() ?? null,
       buffering: () => ({ ...this.bufferingSettings(), keptKbps: this.buffering.keptKbps }),
@@ -235,7 +231,7 @@ export class PlaybackController {
         const profile = await readDeviceProfile();
         this.capabilities = profile.capabilities;
         this.context = profile.context;
-        if (this.audioMismatch !== null) this.withdrawAudioClaim();
+        if (this.audioMismatch) this.withdrawAudioClaim();
         return profile;
       },
       setStartPosition: (position) => {
@@ -246,38 +242,24 @@ export class PlaybackController {
       },
       adopt: (plan, sessionId, options) => this.adopt(plan, sessionId, options),
       engine: () => this.engine,
-      origin: () => this.origin,
-      metadataShown: () => this.metadataShown,
-      recoveryActive: () => this.recovery.active,
-      recoveryOwnsLoad: () => this.recovery.ownsLoad,
-      replanEnded: () => {
-        // The switch can explain a decoder failure held for this same load.
-        this.recoverAudioMismatch();
-        this.recovery.replanEnded();
-      },
+      recovery: () => this.recovery,
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
-      restartAt: (position) => this.recovery.restartAt(position),
     });
     this.recovery = new Recovery({
       isStopped: () => this.stopped,
       isReplanning: () => this.replanner.isReplanning,
       ready: () => Boolean(this.plan && this.capabilities && this.context),
-      loadId: () => this.loadId,
-      hasPlayed: () => this.hasPlayed,
-      playedSeconds: () => this.freeze.playedSeconds,
+      load: () => this.load,
       viewerPaused: () => this.viewerPaused,
       shownAt: () => this.shownAt,
       startPosition: () => this.startPosition,
       reading: () => this.reading(),
       plan: () => this.plan,
       reportFailure: (failure) => this.deps.onMediaError(failure),
-      markNotPlaying: () => {
-        this.playing = false;
-      },
       disarmWatchdog: () => this.watchdog.disarm(),
-      takeQualityLoad: () => this.replanner.takeQualityLoad(),
       replan: (operation, options) => this.replanner.replan(operation, options),
+      seekTarget: () => this.replanner.seekTarget(),
       sendPausedProgress: () => this.progress.send(true),
       fail: (reason, message, code) => this.fail(reason, message, code),
       sessionGone: (pausedTimeout) => this.sessionGone(pausedTimeout),
@@ -314,8 +296,9 @@ export class PlaybackController {
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
+    this.recovery.release();
     // What waited for the load of a recovery that failed must not bring the playback back.
-    this.replanner.dropQueuedSeek();
+    this.replanner.dropPending();
     this.set({
       kind: 'error',
       reason,
@@ -381,7 +364,7 @@ export class PlaybackController {
         loadInstallation(this.deps.client, this.deps.baseUrl),
         loadWatch(this.deps.client, this.deps.contentId, this.deps.intent?.fileId),
       ]);
-      if (this.disposed) return;
+      if (this.stopped) return;
       this.server = server;
       this.versions = watch.versions;
       this.item = watch.item;
@@ -400,6 +383,7 @@ export class PlaybackController {
         await this.start(0);
       }
     } catch (error) {
+      if (this.stopped) return;
       this.fail(error instanceof SessionError ? error.reason : 'failed');
     }
   }
@@ -416,25 +400,27 @@ export class PlaybackController {
 
   /** Starts the playback at `position` seconds (0 means from the beginning). */
   async start(position: number, retryInstallation = true): Promise<void> {
+    const epoch = ++this.epoch;
+    /** The session was stopped, or started again, while this start waited. */
+    const unwanted = () => this.stopped || this.epoch !== epoch;
     this.set({ kind: 'starting' });
-    this.replanner.dropQueuedSeek();
+    this.replanner.dropPending();
     this.buffering.started();
     this.startPosition = position;
     try {
       // The first start decides the quality: the intent's, else what the profile prefers (the
       // server does not apply that setting itself). Later starts keep what the viewer picked.
       this.quality ??= (await this.deps.profileQuality?.()) ?? 'auto';
-      if (this.disposed) return;
       // Read before the start, not after it: a start that is left in flight must not wait on this.
       if (this.subtitleAuto === 'pending') {
         this.subtitle = subtitleSettings(this.subtitleWatch, await this.deps.subtitleDefaults?.());
-        if (this.disposed) return;
       }
       const profile = await readDeviceProfile();
+      if (unwanted()) return;
       this.capabilities = profile.capabilities;
       this.context = profile.context;
       this.attemptId = uuidV4();
-      this.audioMismatch = null;
+      this.audioMismatch = false;
       const answer = await requestStart(this.deps.client, {
         installationId: this.server.id,
         fileId: this.fileId,
@@ -449,10 +435,10 @@ export class PlaybackController {
         capabilities: this.capabilities,
         context: this.context,
       });
-      if (this.disposed) {
-        // Left while the start was in flight: end the session the server just created.
-        this.unload();
-        if (answer.data?.session_id) await this.stopSequence.send(answer.data.session_id);
+      if (unwanted()) {
+        // End the session the server just created.
+        const sessionId = startedSession(answer);
+        if (sessionId) await this.stopSequence.send(sessionId);
         return;
       }
       const outcome = interpretStart(answer, retryInstallation);
@@ -460,7 +446,8 @@ export class PlaybackController {
         // The server was replaced or restored: read its capabilities again, new attempt.
         forgetInstallation(this.deps.baseUrl);
         this.server = await loadInstallation(this.deps.client, this.deps.baseUrl);
-        await this.start(position, false);
+        if (unwanted()) return;
+        await this.start(this.replanner.seekTarget() ?? position, false);
       } else if (outcome.kind === 'failed') {
         this.fail(outcome.reason);
       } else if (outcome.kind === 'playable') {
@@ -469,6 +456,7 @@ export class PlaybackController {
         this.fail('terminal', outcome.message, outcome.reason);
       }
     } catch (error) {
+      if (unwanted()) return;
       this.fail(error instanceof SessionError ? error.reason : 'failed');
     }
   }
@@ -476,12 +464,13 @@ export class PlaybackController {
   /**
    * Takes a plan as the current one. The video loads again only when the stream is another one
    * (a new URL or timeline) or the old transport is dead; a plan on the same stream plays on.
+   * Returns whether it loads again.
    */
   private adopt(
     plan: Plan,
     sessionId: string,
     options: { forceReload?: boolean; autoplay?: boolean; hold?: boolean } = {},
-  ): void {
+  ): boolean {
     const previous = this.plan;
     // A replan that moved the subtitle by itself (not to the one just asked for) made the server's
     // choice: it stays, and the settings no longer decide.
@@ -502,7 +491,6 @@ export class PlaybackController {
     const reload =
       !previous ||
       Boolean(options.forceReload) ||
-      this.audioMismatch === this.loadId ||
       sessionId !== this.sessionId ||
       url !== this.mediaUrl ||
       previous.timeline.timeline_offset_seconds !== plan.timeline.timeline_offset_seconds ||
@@ -514,21 +502,15 @@ export class PlaybackController {
     this.mediaUrl = url;
     this.buffering.adopted(reload);
     if (reload) {
-      this.recovery.cancelWait();
-      this.loadId += 1;
-      this.playing = false;
-      this.wasPaused = false;
-      // A new load must prove itself again before progress counts, and finds its own origin.
-      this.hasPlayed = false;
-      this.origin = 0;
-      this.metadataShown = false;
+      this.load = new Load(this.load.id + 1);
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
-    } else if (this.metadataShown && this.engine && !this.applyAudio(plan, this.engine)) {
-      return;
+    } else if (this.load.metadataShown && this.engine && !this.applyAudio(plan, this.engine)) {
+      return false;
     }
     // `hold`: the plan is the current one, but the screen waits for the replan that follows.
     if (!options.hold) this.publishReady(plan, options.autoplay);
+    return reload;
   }
 
   private publishReady(plan: Plan, autoplay?: boolean): void {
@@ -537,7 +519,7 @@ export class PlaybackController {
       plan,
       sessionId: this.sessionId,
       mediaUrl: this.mediaUrl,
-      loadId: this.loadId,
+      loadId: this.load.id,
       autoplay: autoplay ?? !this.viewerPaused,
       heading: this.heading,
       previews: previewFacts(plan, this.versions, this.server),
@@ -625,7 +607,7 @@ export class PlaybackController {
     this.progress.reset();
     this.replanner.resetFailures();
     this.plan = null;
-    this.hasPlayed = false;
+    this.load.hasPlayed = false;
   }
 
   // --- Player ---------------------------------------------------------------------------------
@@ -640,7 +622,7 @@ export class PlaybackController {
     // The last position must be taken while the engine can still tell it.
     if (!engine) this.reading();
     this.engine = engine;
-    this.engineLoad = this.loadId;
+    this.engineLoad = this.load;
     this.buffering.attach(engine);
     this.watchdog.expect(engine !== null && !this.stopped);
     if (engine && !this.stopped) this.freeze.start();
@@ -649,7 +631,7 @@ export class PlaybackController {
 
   /** What the attached engine reports is about a load that another one has replaced. */
   private get outdated(): boolean {
-    return this.engineLoad !== this.loadId;
+    return this.engineLoad !== this.load;
   }
 
   /** Unloads the video: the decoder is freed and the element has no source. Safe to repeat. */
@@ -667,7 +649,7 @@ export class PlaybackController {
       return this.lastReading ?? { position: this.startPosition, paused: raw.paused };
     }
     // Until a frame has played the element is at its own 0: the plan's start is the position.
-    const live = raw && !this.hasPlayed ? { ...raw, position: this.startPosition } : raw;
+    const live = raw && !this.load.hasPlayed ? { ...raw, position: this.startPosition } : raw;
     if (live) this.lastReading = live;
     return live ?? this.lastReading;
   }
@@ -679,7 +661,7 @@ export class PlaybackController {
     return {
       // NaN for a time that cannot be one, which reading() turns into the last good position.
       position: plausible(engine.currentTime)
-        ? Math.max(0, engine.currentTime - this.origin) + offset
+        ? Math.max(0, engine.currentTime - this.load.origin) + offset
         : Number.NaN,
       paused: engine.paused,
     };
@@ -696,7 +678,7 @@ export class PlaybackController {
     const audio = plan.selected_tracks.audio;
     if (!audio || plan.delivery !== 'original_http' || isHlsStream(plan.stream)) return true;
     const direct = this.context?.deliveries.original_http;
-    if (this.audioMismatch === null && !direct?.validated_claims.includes(NATIVE_AUDIO_SELECTION))
+    if (!this.audioMismatch && !direct?.validated_claims.includes(NATIVE_AUDIO_SELECTION))
       return true;
 
     const inventory = this.versions.find(
@@ -714,26 +696,17 @@ export class PlaybackController {
     // Capture the position before detaching. Pausing instead would change the viewer's intent.
     this.reading();
     this.unload();
-    if (this.audioMismatch === 'reported') {
+    if (this.audioMismatch) {
       this.fail('failed');
       return false;
     }
+    this.audioMismatch = true;
     this.withdrawAudioClaim();
-    this.audioMismatch = this.loadId;
-    this.recoverAudioMismatch();
-    return false;
-  }
-
-  private recoverAudioMismatch(): void {
-    // Same-stream adoption runs inside a replan. Its busy guard must clear before recovery.
-    if (this.audioMismatch !== this.loadId || this.replanner.isReplanning || this.stopped) return;
-    this.audioMismatch = 'reported';
-    // The audio route failed, not the viewer's quality pick.
-    this.replanner.takeQualityLoad();
     void this.onMediaError(
       { code: 3, message: 'Native audio selection failed' },
-      'audio_track_mismatch',
+      AUDIO_TRACK_MISMATCH,
     );
+    return false;
   }
 
   /** The container's first timestamp is the origin; then the player moves to the plan's start. */
@@ -743,28 +716,30 @@ export class PlaybackController {
     const plan = this.plan;
     this.watchdog.disarm();
     if (!engine || !plan) return;
-    this.metadataShown = true;
-    this.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
+    this.load.metadataShown = true;
+    this.load.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
+    // First: what still runs for the load before would keep the seek and the Restore from it.
+    this.recovery.loadShown();
     if (!this.applyAudio(plan, engine)) return;
     // A seek the viewer asked for before this, on this load or during the replan that started it,
-    // replaces the plan's start seek: one seek, from the new origin.
-    const owed = this.replanner.takeLoadSeek(this.loadId);
-    if (owed !== null) void this.replanner.seekTo(owed);
-    // A Restore that waited for this seek goes out now (after it, if the seek started a replan).
-    this.replanner.releaseRestore(owed ?? undefined);
-    if (owed !== null) return;
+    // replaces the plan's start seek: one seek, from the new origin. One that only the server can
+    // do leaves the player at the plan's start until the server has answered.
+    const owed = this.replanner.dueSeek();
     const start = plan.timeline.player_start_seconds;
-    if (start > 0) engine.seek(this.origin + start);
+    if (start > 0 && (owed === null || this.replanner.playerTarget(plan, engine, owed) === null)) {
+      engine.seek(this.load.origin + start);
+    }
+    this.replanner.settlePending();
   }
 
   onPlaying(): void {
     if (this.stopped || this.outdated) return;
-    this.hasPlayed = true;
-    this.playing = true;
+    this.load.hasPlayed = true;
+    this.load.playing = true;
     this.buffering.playing();
     this.viewerPaused = false;
-    if (this.wasPaused) {
-      this.wasPaused = false;
+    if (this.load.wasPaused) {
+      this.load.wasPaused = false;
       this.progress.send(false);
     }
     this.progress.startHeartbeat();
@@ -783,10 +758,10 @@ export class PlaybackController {
 
   onPause(): void {
     // The element's own pause event follows a pause made here: report once.
-    if (this.stopped || this.outdated || this.wasPaused) return;
+    if (this.stopped || this.outdated || this.load.wasPaused) return;
     this.buffering.paused();
-    this.playing = false;
-    this.wasPaused = true;
+    this.load.playing = false;
+    this.load.wasPaused = true;
     this.viewerPaused = true;
     this.progress.send(true);
   }
@@ -796,7 +771,7 @@ export class PlaybackController {
     if (this.stopped || this.outdated) return;
     this.buffering.interrupted();
     void this.stop();
-    if (!this.disposed) this.deps.onEnded();
+    this.deps.onEnded();
   }
 
   /** A MediaError: a lost connection reconnects; any other failure replans for another route. */
@@ -887,7 +862,6 @@ export class PlaybackController {
   private endSession(): Promise<void> {
     this.stopped = true;
     this.clearTimers();
-    this.replanner.dropQueuedSeek();
     this.progress.dropPending();
     // The final reading first, then the unload, then (later) the stop: see STOP_AFTER_UNLOAD_MS.
     const reading = this.sessionId ? this.reading() : null;
