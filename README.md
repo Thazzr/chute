@@ -37,7 +37,7 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 | **Search** | results while you type: box sets, people, movies, series and episodes; the keyboard has ä, ö, ü and ß |
 | **Your Stuff** | your favourites, your watchlist and your history as three views of one tab, with the web app's sorts and its type filter; the sort of the favourites and of the watchlist is saved for your profile, as in the web app |
 | **Card actions** | hold OK on a title's card for its menu: play or resume at once, play from the beginning, mark watched, favourite, watchlist, not interested, and take a title out of Continue Watching, Next Up or a list, with Undo where the web app has it; under the Magic Remote's pointer a card shows a play disc |
-| **Playback** | Silo's playback protocol v3: direct play, and HLS remux and transcode through hls.js; resume and start over, with an optional rewind on resume |
+| **Playback** | Silo's playback protocol v3: direct play, HLS remux and transcode, and native HLS for compatible Dolby Vision 8.1 MKVs; resume and start over, with an optional rewind on resume |
 | **The player** | the layout of Silo's web player: a scrubber with buffer, trickplay previews, chapters and coloured intro, recap and credits; skips by your profile's steps; skip intro, recap and credits; previous and next episode; audio and subtitle menus that remember your pick per series or movie, with a subtitle delay; a quality menu that respects your bitrate limit; an Info panel; subtitles in your profile's appearance, set in the web app's dialog with a live preview |
 | **Up Next** | an end screen with the episode still playing in a mini player, the next episode and what you are watching elsewhere; your profile's "Show Next Up" decides when it comes, and auto-play whether the next episode starts by itself |
 | **Extras** | Trailers & More (a YouTube trailer shows its still from YouTube, the one picture the app loads from outside your server, and opens in the TV's YouTube app), theme music, spoiler protection for unwatched episodes, AI translation of descriptions, each when your profile and server turn it on |
@@ -46,7 +46,7 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 | **Made for the remote** | arrows, OK and Back everywhere, the Magic Remote pointer and wheel, and focus that comes back to where you were; a top bar with the time of day that steps aside while you browse; a start screen from the first moment, and pages you have seen open again at once |
 | **Your server's look** | its name, logo, sign-in background and accent colour |
 | **German and English** | following the TV's language, or the language set for the profile |
-| **Careful with your sign-in** | the access token stays in memory, the sign-in is stored encrypted on the TV, and HLS and subtitles send the token in a header instead of the URL |
+| **Careful with your sign-in** | the access token stays in memory, the sign-in is stored encrypted on the TV, and hls.js and subtitles send the token in a header instead of the URL |
 
 ## Screenshots
 
@@ -106,7 +106,7 @@ It is not in the LG Content Store yet. It is developed and tested on a 2024 LG T
 - It talks only to Silo's native `/api/v2`, through a client generated from Silo's OpenAPI specification.
 - It is written from scratch against Silo's documentation. No code is taken from Silo's repositories.
 - It is built for the TV's old browser engine: React and TypeScript, compiled for Chromium 79 (webOS 6) into one classic script.
-- Direct play uses the TV's own video element; HLS plays through [hls.js](https://github.com/video-dev/hls.js).
+- Direct play uses the TV's own video element. HLS normally plays through [hls.js](https://github.com/video-dev/hls.js). For compatible Dolby Vision 8.1 MKVs, Chute asks Silo for a playlist the TV can play natively to preserve Dolby Vision.
 - Everything webOS-specific sits behind one platform adapter, so a Samsung Tizen port adds an adapter instead of touching the app.
 - It is written with heavy AI assistance (Claude Code): one session plans and reviews, a subagent implements each package, and every change passes the full gate.
 

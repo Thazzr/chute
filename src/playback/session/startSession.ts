@@ -7,6 +7,8 @@ import {
   buildClientCapabilities,
   buildPlaybackContext,
   CLIENT_FEATURES,
+  HLS_VARIABLE_SUBSTITUTION,
+  nativeDolbyVisionProbe,
   type ClientCapabilities,
   type PlaybackContext,
 } from '../deviceProfile';
@@ -14,7 +16,7 @@ import { collectProfileProbe } from '../probe';
 import { resumePoint } from '../resume';
 import type { SubtitleWatchFields } from '../subtitleAuto';
 import { trackFields, type Item, type Tracks, type Version } from './facts';
-import { SessionError, type Heading, type Plan } from './types';
+import { SessionError, type Heading, type Plan, type S } from './types';
 
 /** What the capabilities document tells about the server. */
 export interface Installation {
@@ -24,6 +26,8 @@ export interface Installation {
   markerList: boolean;
   /** `plan_active_quality_v1`: plans name the quality entry they deliver. */
   activeQuality: boolean;
+  /** The server can remux to HLS and negotiate literal playlist URLs. */
+  literalRemux?: boolean;
 }
 
 // The server's installation id, per server, for the whole app run. Every mutation carries it.
@@ -51,11 +55,15 @@ export async function loadInstallation(client: SiloClient, baseUrl: string): Pro
     data.features.includes('sequenced_progress_v1') &&
     Boolean(data.installation_id);
   if (!supported || !data.installation_id) throw new SessionError('unsupported');
+  const literalRemux =
+    data.features.includes(HLS_VARIABLE_SUBSTITUTION) &&
+    data.deliveries.includes('server_remux_hls');
   const known = {
     id: data.installation_id,
     trickplay: data.features.includes('trickplay_v1'),
     markerList: data.features.includes('marker_segments_v1'),
     activeQuality: data.features.includes('plan_active_quality_v1'),
+    ...(literalRemux && { literalRemux }),
   };
   installations.set(baseUrl, known);
   return known;
@@ -63,12 +71,33 @@ export async function loadInstallation(client: SiloClient, baseUrl: string): Pro
 
 export interface WatchData {
   fileId: string;
+  dolbyVisionMkv: boolean;
   resume: number | null;
   heading: Heading;
   versions: Version[];
   item: Item;
   /** The title's merged subtitle settings, for choosing the subtitle to start with. */
   subtitles: SubtitleWatchFields;
+}
+
+/** The native dvh1.08.06 probe covers single-layer profile 8.1 up to level 6. */
+function dolbyVisionMkv(file: S['WatchFileVersion']): boolean {
+  const track = file.video_tracks?.[0];
+  return (
+    file.container === 'mkv' &&
+    file.codec_video === 'hevc' &&
+    track?.codec === 'hevc' &&
+    track.dv_config_present &&
+    track.dv_rpu_present === true &&
+    track.dv_bl_compat_id_present &&
+    track.dv_bl_compat_id === 1 &&
+    track.dv_enhancement_layer === 'none' &&
+    !track.dv_el_present &&
+    track.dv_profile === 8 &&
+    track.dv_level !== undefined &&
+    track.dv_level >= 1 &&
+    track.dv_level <= 6
+  );
 }
 
 export async function loadWatch(
@@ -128,16 +157,32 @@ export async function loadWatch(
     effective_show_forced_subtitles: data.effective_show_forced_subtitles,
     effective_subtitle_track_signature: data.effective_subtitle_track_signature,
   };
-  return { fileId: version.file_id, resume, heading, versions, item, subtitles };
+  return {
+    fileId: version.file_id,
+    dolbyVisionMkv: dolbyVisionMkv(version),
+    resume,
+    heading,
+    versions,
+    item,
+    subtitles,
+  };
+}
+
+export interface DeviceProfile {
+  capabilities: ClientCapabilities;
+  context: PlaybackContext;
+  nativeHls: boolean;
 }
 
 /** What the device can play and the context it plays in, read from the TV. */
-export async function readDeviceProfile(): Promise<{
-  capabilities: ClientCapabilities;
-  context: PlaybackContext;
-}> {
-  const probe = await collectProfileProbe();
-  return { capabilities: buildClientCapabilities(probe), context: buildPlaybackContext(probe) };
+export async function readDeviceProfile(tryNativeHls: boolean): Promise<DeviceProfile> {
+  const device = await collectProfileProbe();
+  const native = tryNativeHls ? nativeDolbyVisionProbe(device) : null;
+  const probe = native ?? device;
+  const capabilities = buildClientCapabilities(probe);
+  if (native) capabilities.containers = capabilities.containers.filter((c) => c !== 'mkv');
+  const context = buildPlaybackContext(probe, capabilities);
+  return { capabilities, context, nativeHls: native !== null };
 }
 
 export interface StartRequest {

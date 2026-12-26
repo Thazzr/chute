@@ -30,6 +30,8 @@ export type EngineEvent =
 export interface SourceOptions {
   /** The plan says the stream is HLS (protocol or MIME type), so an engine can pick its HLS path. */
   hls: boolean;
+  /** The playlist was negotiated for the native player even when hls.js is available. */
+  nativeHls?: boolean;
   /**
    * Headers for a request the engine makes itself (hls.js playlists, keys and segments), computed
    * per request URL and read at request time, so a refreshed token applies to the next request.

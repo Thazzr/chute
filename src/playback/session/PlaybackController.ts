@@ -7,7 +7,6 @@
 // plays), ProgressReporter, Replanner, Recovery with the first-frame watchdog, StopSequence.
 import { CLIENT_NAME, type SiloClient } from '../../api/client';
 import type { Session } from '../../api/session';
-import type { ClientCapabilities, PlaybackContext } from '../deviceProfile';
 import { ControlChannel, type ControlSocket } from '../control/ControlChannel';
 import {
   CommandRejected,
@@ -47,6 +46,7 @@ import {
   readDeviceProfile,
   requestStart,
   startedSession,
+  type DeviceProfile,
   type Installation,
 } from './startSession';
 import {
@@ -121,8 +121,8 @@ export class PlaybackController {
   private plan: Plan | null = null;
   private planAttemptId = '';
   private mediaUrl = '';
-  private capabilities: ClientCapabilities | null = null;
-  private context: PlaybackContext | null = null;
+  private profile: DeviceProfile | null = null;
+  private tryNativeHls = false;
   private startPosition = 0;
   private resumeAt: number | null = null;
   private heading: Heading | null = null;
@@ -205,8 +205,8 @@ export class PlaybackController {
       isStopped: () => this.stopped,
       epoch: () => this.epoch,
       plan: () => this.plan,
-      capabilities: () => this.capabilities,
-      context: () => this.context,
+      capabilities: () => this.profile?.capabilities ?? null,
+      context: () => this.profile?.context ?? null,
       state: () => ({
         sessionId: this.sessionId,
         installationId: this.server.id,
@@ -220,10 +220,12 @@ export class PlaybackController {
       bandwidthCap: () => this.deps.bandwidthCap?.() ?? null,
       buffering: () => ({ ...this.bufferingSettings(), keptKbps: this.buffering.keptKbps }),
       onQualityFallback: () => this.buffering.qualityFellBack(),
-      refreshProfile: async () => {
-        const profile = await readDeviceProfile();
-        this.capabilities = profile.capabilities;
-        this.context = profile.context;
+      refreshProfile: async (nativeHlsFailed, unwanted) => {
+        const profile = await this.readProfile(nativeHlsFailed);
+        if (!unwanted()) {
+          if (nativeHlsFailed) this.tryNativeHls = false;
+          this.profile = profile;
+        }
         return profile;
       },
       setStartPosition: (position) => {
@@ -241,7 +243,7 @@ export class PlaybackController {
     this.recovery = new Recovery({
       isStopped: () => this.stopped,
       isReplanning: () => this.replanner.isReplanning,
-      ready: () => Boolean(this.plan && this.capabilities && this.context),
+      ready: () => Boolean(this.plan && this.profile),
       load: () => this.load,
       viewerPaused: () => this.viewerPaused,
       shownAt: () => this.shownAt,
@@ -361,6 +363,7 @@ export class PlaybackController {
       this.versions = watch.versions;
       this.item = watch.item;
       this.fileId = watch.fileId;
+      this.tryNativeHls = watch.dolbyVisionMkv;
       this.resumeAt = watch.resume;
       this.heading = watch.heading;
       this.subtitleWatch = watch.subtitles;
@@ -382,6 +385,12 @@ export class PlaybackController {
 
   // --- Start ---------------------------------------------------------------------------------
 
+  private readProfile(nativeHlsFailed = false): Promise<DeviceProfile> {
+    return readDeviceProfile(
+      !nativeHlsFailed && this.tryNativeHls && this.server.literalRemux === true,
+    );
+  }
+
   /**
    * Starts at the resume point, moved back by the "Rewind on resume" setting (read now, so a
    * change applies to the next start); from the beginning when there is no resume point.
@@ -402,15 +411,17 @@ export class PlaybackController {
     try {
       // The first start decides the quality: the intent's, else what the profile prefers (the
       // server does not apply that setting itself). Later starts keep what the viewer picked.
-      this.quality ??= (await this.deps.profileQuality?.()) ?? 'auto';
+      const quality = this.quality ?? (await this.deps.profileQuality?.()) ?? 'auto';
       // Read before the start, not after it: a start that is left in flight must not wait on this.
-      if (this.subtitleAuto === 'pending') {
-        this.subtitle = subtitleSettings(this.subtitleWatch, await this.deps.subtitleDefaults?.());
-      }
-      const profile = await readDeviceProfile();
+      const subtitle =
+        this.subtitleAuto === 'pending'
+          ? subtitleSettings(this.subtitleWatch, await this.deps.subtitleDefaults?.())
+          : this.subtitle;
+      const profile = await this.readProfile();
       if (unwanted()) return;
-      this.capabilities = profile.capabilities;
-      this.context = profile.context;
+      this.quality = quality;
+      this.subtitle = subtitle;
+      this.profile = profile;
       this.attemptId = uuidV4();
       const answer = await requestStart(this.deps.client, {
         installationId: this.server.id,
@@ -423,8 +434,8 @@ export class PlaybackController {
         buffering: this.bufferingSettings(),
         position,
         tracks: this.tracks,
-        capabilities: this.capabilities,
-        context: this.context,
+        capabilities: profile.capabilities,
+        context: profile.context,
       });
       if (unwanted()) {
         // End the session the server just created.
@@ -436,8 +447,9 @@ export class PlaybackController {
       if (outcome.kind === 'installationChanged') {
         // The server was replaced or restored: read its capabilities again, new attempt.
         forgetInstallation(this.deps.baseUrl);
-        this.server = await loadInstallation(this.deps.client, this.deps.baseUrl);
+        const server = await loadInstallation(this.deps.client, this.deps.baseUrl);
         if (unwanted()) return;
+        this.server = server;
         await this.start(this.replanner.seekTarget() ?? position, false);
       } else if (outcome.kind === 'failed') {
         this.fail(outcome.reason);
@@ -471,19 +483,20 @@ export class PlaybackController {
         : previous.selected_tracks.subtitle?.id;
       if (plan.selected_tracks.subtitle?.id !== expected) this.subtitleAuto = 'manual';
     }
-    // HLS plays through hls.js, which authenticates with headers: its URL carries no token, so a
-    // token refresh never changes it and never reloads the stream. (The screen builds the token
-    // URL itself on the native fallback.) Direct play needs the token in the URL.
+    // HLS keeps a stable URL across token refreshes. The screen authenticates at load time.
+    const hls = isHlsStream(plan.stream);
+    const nativeHls = hls && this.profile!.nativeHls;
     const url = mediaUrlWithToken(
       plan.stream.url,
       this.deps.baseUrl,
-      isHlsStream(plan.stream) ? undefined : this.deps.session.get()?.accessToken,
+      hls ? undefined : this.deps.session.get()?.accessToken,
     );
     const reload =
       !previous ||
       Boolean(options.forceReload) ||
       sessionId !== this.sessionId ||
       url !== this.mediaUrl ||
+      nativeHls !== this.load.nativeHls ||
       previous.timeline.timeline_offset_seconds !== plan.timeline.timeline_offset_seconds ||
       previous.timeline.stream_origin_seconds !== plan.timeline.stream_origin_seconds;
     this.plan = plan;
@@ -493,7 +506,7 @@ export class PlaybackController {
     this.mediaUrl = url;
     this.buffering.adopted(reload);
     if (reload) {
-      this.load = new Load(this.load.id + 1);
+      this.load = new Load(this.load.id + 1, nativeHls);
       // The old element is replaced; the new one arms the watchdog when it is attached.
       this.watchdog.disarm();
     }
@@ -508,6 +521,7 @@ export class PlaybackController {
       plan,
       sessionId: this.sessionId,
       mediaUrl: this.mediaUrl,
+      nativeHls: this.load.nativeHls,
       loadId: this.load.id,
       autoplay: autoplay ?? !this.viewerPaused,
       heading: this.heading,

@@ -374,6 +374,14 @@ describe('Replanner.replan', () => {
     expect(t.replanner.isReplanning).toBe(false);
   });
 
+  it('sends no replan if the session stops during a profile refresh', async () => {
+    const t = setup();
+    const pending = t.replanner.replan('output_change');
+    t.world.stopped = true;
+    expect(await pending).toEqual({ kind: 'busy' });
+    expect(t.post).not.toHaveBeenCalled();
+  });
+
   it('answers busy, not transient, when the session stopped while the request was out', async () => {
     const t = setup(['throw']);
     const pending = t.replanner.replan('track_change');

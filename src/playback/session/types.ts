@@ -28,6 +28,7 @@ export type SessionState =
       plan: Plan;
       sessionId: string;
       mediaUrl: string;
+      nativeHls: boolean;
       /** Changes when the video has to load again; a new plan on the same stream keeps it. */
       loadId: number;
       /** False when the viewer had paused before a reload that should not start by itself. */
@@ -140,7 +141,10 @@ export class Load {
   /** The preference from before the viewer's quality change that started it: the way back. */
   qualityBefore: string | null = null;
 
-  constructor(readonly id: number) {}
+  constructor(
+    readonly id: number,
+    readonly nativeHls = false,
+  ) {}
 }
 
 /** What a replan call may change besides the operation itself. */
