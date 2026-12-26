@@ -1301,6 +1301,268 @@ describe('a seek on a load that has not shown its metadata', () => {
   });
 });
 
+describe('a load whose engine starts at the position by itself (hls.js)', () => {
+  const hlsPlan = (n: number, overrides: Partial<S['TimelineV3']> = {}) =>
+    playbackPlan({
+      plan_id: `plan:${n}`,
+      plan_attempt_key: `v3:key-${n}`,
+      stream: {
+        header_refresh: 'none',
+        headers: {},
+        protocol: 'hls',
+        url: `/api/v2/stream/${SESSION_ID}/index.m3u8?st=${n}`,
+      },
+      timeline: timeline({ player_start_seconds: 120, ...overrides }),
+    });
+  const refused = () => HttpResponse.json(problem('bad_request', 400), { status: 400 });
+
+  /** What the screen does for a new load: a new element, and an engine that asks where to begin. */
+  function mountHls(controller: PlaybackController) {
+    const next = new FakeEngine();
+    controller.attachEngine(null);
+    controller.attachEngine(next);
+    const start = controller.takeStart();
+    next.currentTime = start;
+    return { next, start };
+  }
+
+  /** Playing, then the quality changes at 120 s; `during` runs before the new load has its element. */
+  async function changed(
+    overrides: Partial<S['TimelineV3']> = {},
+    during: (controller: PlaybackController) => Promise<void> = () => Promise.resolve(),
+  ) {
+    const ctx = await playing({ serve: { replan: [playableDecision(hlsPlan(2, overrides))] } });
+    ctx.engine.currentTime = 120;
+    expect(await ctx.controller.qualityChange('720p')).toEqual({ kind: 'applied' });
+    await during(ctx.controller);
+    return { ...ctx, ...mountHls(ctx.controller) };
+  }
+
+  it('begins at the plan start after a quality change, with no seek at the metadata', async () => {
+    const { controller, next, start } = await changed();
+    expect(start).toBe(120);
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([]);
+  });
+
+  it('does not take the start position at the metadata for the container origin', async () => {
+    // The transport begins at 60 s of the source: 120 s are 60 s on the player's timeline.
+    const { controller, next, start } = await changed({
+      player_start_seconds: 60,
+      timeline_offset_seconds: 60,
+    });
+    expect(start).toBe(60);
+    controller.onLoadedMetadata();
+    expect(controller.reading()?.position).toBe(120);
+    controller.onPlaying();
+    expect(controller.reading()?.position).toBe(120);
+    await controller.seekTo(200);
+    expect(next.seeks).toEqual([140]);
+  });
+
+  it('begins at a seek made during the change, and seeks no second time', async () => {
+    const { controller, next, start } = await changed({ timeline_offset_seconds: 10 }, (c) =>
+      c.seekTo(300),
+    );
+    expect(start).toBe(290);
+    expect(controller.reading()?.position).toBe(300);
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([]);
+    controller.onPlaying();
+    expect(controller.reading()?.position).toBe(300);
+  });
+
+  it('asks for the seek it began at when it fails before its metadata', async () => {
+    const { controller, calls } = await changed({}, (c) => c.seekTo(300));
+    await controller.onMediaError({ code: 4, message: 'unsupported' });
+    expect(calls.replan).toHaveLength(2);
+    expect(calls.replan[1]?.body).toMatchObject({ position_seconds: 300 });
+  });
+
+  it('still takes a seek made between its start and its metadata', async () => {
+    const { controller, next, start } = await changed();
+    expect(start).toBe(120);
+    await controller.seekTo(300);
+    expect(next.seeks).toEqual([]);
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([300]);
+  });
+
+  it('begins at the plan start when only the server can go to the seek, and asks it then', async () => {
+    const { controller, next, start, calls } = await changed({ can_seek_anywhere: false }, (c) =>
+      c.seekTo(300),
+    );
+    expect(start).toBe(120);
+    controller.onLoadedMetadata();
+    await until(() => calls.replan.length === 2);
+    expect(calls.replan[1]?.body).toMatchObject({
+      operation: 'seek_reanchor',
+      position_seconds: 300,
+    });
+    expect(next.seeks).toEqual([]);
+  });
+
+  it('leaves a seek to the replan that runs meanwhile, and takes it when that changed nothing', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let change: Promise<unknown> = Promise.resolve();
+    const { controller, next, start } = await changed({}, async (c) => {
+      server.use(
+        http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, async () => {
+          await gate;
+          return refused();
+        }),
+      );
+      change = c.qualityChange('480p');
+      await c.seekTo(300);
+    });
+    expect(start).toBe(120);
+    controller.onLoadedMetadata();
+    expect(next.seeks).toEqual([]);
+    release();
+    await change;
+    expect(next.seeks).toEqual([300]);
+  });
+
+  describe('while a recovery still runs for the load before', () => {
+    const unavailable = () => HttpResponse.json(problem('unavailable', 503), { status: 503 });
+
+    /** The connection is lost at 120 s; the reconnect waits 1 s for its first retry. */
+    async function lost(...replan: S['PlaybackPlan'][]) {
+      const ctx = await playing({
+        serve: { replan: replan.map((plan) => playableDecision(plan)) },
+      });
+      ctx.engine.currentTime = 120;
+      void ctx.controller.onMediaError({ code: 2, message: 'network' });
+      return ctx;
+    }
+
+    /** The viewer's pick is answered between two retries, then the viewer seeks to 300 s. */
+    async function picked(...replan: S['PlaybackPlan'][]) {
+      const ctx = await lost(...replan);
+      expect(await ctx.controller.qualityChange('720p')).toEqual({ kind: 'applied' });
+      await ctx.controller.seekTo(300);
+      return ctx;
+    }
+
+    it('begins at a seek made after a pick between two retries was answered', async () => {
+      const { controller, calls } = await picked(hlsPlan(2));
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(300);
+      expect(controller.reading()?.position).toBe(300);
+      controller.onLoadedMetadata();
+      expect(next.seeks).toEqual([]);
+      controller.onPlaying();
+      expect(controller.reading()?.position).toBe(300);
+      expect(calls.replan).toHaveLength(1);
+    });
+
+    it('sends a retry that comes before the metadata to the seek the load began at', async () => {
+      const { controller, calls, ready } = await picked(
+        hlsPlan(2),
+        hlsPlan(3, { player_start_seconds: 300 }),
+      );
+      expect(mountHls(controller).start).toBe(300);
+      await until(() => ready().plan.plan_id === 'plan:3');
+      expect(calls.replan[1]?.body).toMatchObject({
+        operation: 'track_change',
+        position_seconds: 300,
+      });
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(300);
+      controller.onLoadedMetadata();
+      expect(next.seeks).toEqual([]);
+    });
+
+    it('leaves a seek to a retry that is out when the load mounts', async () => {
+      const { controller } = await picked(hlsPlan(2));
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let retries = 0;
+      server.use(
+        http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, async () => {
+          retries += 1;
+          await gate;
+          return unavailable();
+        }),
+      );
+      await until(() => retries === 1);
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(120);
+      controller.onLoadedMetadata();
+      expect(next.seeks).toEqual([]);
+      release();
+      await until(() => next.seeks.length > 0);
+      expect(next.seeks).toEqual([300]);
+    });
+
+    it("begins the retry's own load, on the same plan, at the seek it asked for", async () => {
+      const { controller, calls, ready } = await lost(hlsPlan(2));
+      expect(await controller.qualityChange('720p')).toEqual({ kind: 'applied' });
+      const before = ready().loadId;
+      await controller.seekTo(300);
+      await until(() => ready().loadId > before);
+      expect(calls.replan[1]?.body).toMatchObject({ position_seconds: 300 });
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(300);
+      controller.onLoadedMetadata();
+      expect(next.seeks).toEqual([]);
+      expect(controller.reading()?.position).toBe(300);
+    });
+
+    it('begins the load of a restarted session at a seek made while it started', async () => {
+      const { controller, engine, calls, ready } = await playing({
+        serve: { start: [playableDecision(), playableDecision(hlsPlan(2))], startDelayMs: 30 },
+      });
+      engine.currentTime = 120;
+      server.use(
+        http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, () =>
+          HttpResponse.json(problem('playback_session_not_found', 404), { status: 404 }),
+        ),
+      );
+      const change = controller.qualityChange('720p');
+      await until(() => calls.start.length === 2);
+      await controller.seekTo(300);
+      await change;
+      expect(ready().plan.plan_id).toBe('plan:2');
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(300);
+      controller.onLoadedMetadata();
+      expect(next.seeks).toEqual([]);
+      expect(controller.reading()?.position).toBe(300);
+    });
+
+    it('begins the session after a paused timeout at a seek, with the old recovery still out', async () => {
+      const { controller, engine, states } = await playing({
+        serve: { start: [playableDecision(), playableDecision(hlsPlan(2))] },
+      });
+      engine.currentTime = 120;
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      server.use(
+        http.post(`${BASE_URL}/api/v2/playback/:sessionId/replan`, async () => {
+          await gate;
+          return refused();
+        }),
+        http.post(`${BASE_URL}/api/v2/playback/:sessionId/progress`, () =>
+          HttpResponse.json(problem('playback_session_paused_timeout', 410), { status: 410 }),
+        ),
+      );
+      const recovery = controller.onMediaError({ code: 3, message: 'decode' });
+      controller.onPause();
+      await until(() => states.at(-1)?.kind === 'pausedTimeout');
+      await controller.continueAt(120);
+      await controller.seekTo(300);
+      const { next, start } = mountHls(controller);
+      expect(start).toBe(300);
+      controller.onLoadedMetadata();
+      release();
+      await recovery;
+      expect(next.seeks).toEqual([]);
+    });
+  });
+});
+
 describe('a seek that waits for a replan, then the session starts over or stops', () => {
   /** The replan answer waits for `release()`; it answers applied (same stream) or refused. */
   function gated(kind: 'applied' | 'refused') {

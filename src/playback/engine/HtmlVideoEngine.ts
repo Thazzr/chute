@@ -26,7 +26,7 @@ export class HtmlVideoEngine implements PlayerEngine {
   private hlsError: EngineError | null = null;
   /** Counts the sources, to tell a new one's metadata from that of a rebuilt MediaSource. */
   private loads = 0;
-  /** Where a rebuild interrupted the source; the element itself is at 0 until it has data again. */
+  /** Where hls.js starts, or a rebuild interrupted it; the element is at 0 until it gets there. */
   private heldTime: number | null = null;
   /** Paused on purpose, unlike an element that a load has only just reset. */
   private halted = false;
@@ -39,6 +39,7 @@ export class HtmlVideoEngine implements PlayerEngine {
     this.subscribe('playing', () => (this.stalled = false));
     this.subscribe('emptied', () => (this.stalled = false));
     this.subscribe('loadeddata', () => (this.heldTime = null));
+    this.subscribe('seeking', () => (this.heldTime = null));
     this.subscribe('pause', () => (this.halted = true));
     this.subscribe('play', () => (this.halted = false));
   }
@@ -64,7 +65,12 @@ export class HtmlVideoEngine implements PlayerEngine {
     // headers, so the URL carries no token.
     if (options.hls && Hls.isSupported()) {
       const headersFor = options.headers;
+      const startPosition = options.startAt?.() ?? 0;
+      this.heldTime = startPosition;
       const hls = new Hls({
+        // The first segment requested is the one that plays: a server that transcodes on demand
+        // moves its transcode to whatever segment is asked for.
+        startPosition,
         enableWorker: true, // hls.js falls back to the main thread when a worker cannot start
         lowLatencyMode: false,
         maxBufferLength: 30,
@@ -116,6 +122,8 @@ export class HtmlVideoEngine implements PlayerEngine {
   /** Rebuilds the MediaSource; hls.js returns to the position, the rest is kept here. */
   private rebuild(hls: Hls): void {
     this.heldTime = this.currentTime;
+    // hls.js returns to the element's time, but to its configured start when that time is 0.
+    hls.config.startPosition = this.heldTime;
     hls.recoverMediaError();
     // The rebuild reloads the element, whose autoplay would start a paused playback.
     if (this.halted) this.el.pause();

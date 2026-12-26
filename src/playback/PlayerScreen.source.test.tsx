@@ -113,6 +113,41 @@ describe('PlayerScreen tells the engine whether the source is HLS', () => {
   });
 });
 
+describe('PlayerScreen tells the engine where an HLS source starts', () => {
+  const hlsPlan = (n: number, start: number) => {
+    const base = playbackPlan();
+    return playbackPlan({
+      plan_id: `plan:${n}`,
+      plan_attempt_key: `v3:key-${n}`,
+      stream: { ...base.stream, protocol: 'hls', url: `/api/v2/stream/x/index.m3u8?st=${n}` },
+      timeline: { ...base.timeline, player_start_seconds: start },
+    });
+  };
+
+  it('starts at the position of a quality change and seeks no more', async () => {
+    const attach = vi.spyOn(PlaybackController.prototype, 'attachEngine');
+    // The engine's part: hls.js asks for the start and has the element there at the metadata.
+    const starts: (number | undefined)[] = [];
+    const setSource = await sourceFor({ protocol: 'hls', url: '/api/v2/stream/x?st=1' }).then(() =>
+      vi.mocked(HtmlVideoEngine.prototype.setSource),
+    );
+    setSource.mockImplementation((_url, options) => void starts.push(options.startAt?.()));
+    servePlayback(server, { replan: [playableDecision(hlsPlan(2, 53))] });
+    const controller = attach.mock.contexts[0] as PlaybackController;
+    await act(async () => {
+      expect(await controller.qualityChange('720p')).toEqual({ kind: 'applied' });
+    });
+    expect(starts).toEqual([53]);
+    const video = screen.getByTestId('player').querySelector('video')!;
+    const state = fakeVideo(video);
+    state.currentTime = 53;
+    fireEvent.loadedMetadata(video);
+    fireEvent.playing(video);
+    expect(state.seeks).toEqual([]);
+    expect(controller.reading()?.position).toBe(53);
+  });
+});
+
 describe('PlayerScreen sets the source once per load', () => {
   const PLAY = 415;
   const PAUSE = 19;

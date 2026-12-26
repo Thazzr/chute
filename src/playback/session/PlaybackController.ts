@@ -656,7 +656,18 @@ export class PlaybackController {
     };
   }
 
-  /** The container's first timestamp is the origin; then the player moves to the plan's start. */
+  /**
+   * The start position for an engine that begins there by itself. hls.js places the segments by
+   * playlist time, so the load's origin stays 0, whatever the element's time is at the metadata.
+   */
+  takeStart(): number {
+    const { engine, plan } = this;
+    if (!engine || !plan) return 0;
+    this.load.startsItself = true;
+    return this.replanner.takeStart(plan, engine);
+  }
+
+  /** The load can seek now: what waited for that is done. */
   onLoadedMetadata(): void {
     if (this.outdated) return;
     const engine = this.engine;
@@ -664,9 +675,15 @@ export class PlaybackController {
     this.watchdog.disarm();
     if (!engine || !plan) return;
     this.load.metadataShown = true;
-    this.load.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
     // First: what still runs for the load before would keep the seek and the Restore from it.
     this.recovery.loadShown();
+    if (!this.load.startsItself) this.seekToStart(engine, plan);
+    this.replanner.settlePending();
+  }
+
+  /** The container's first timestamp is the origin; then the player moves to the plan's start. */
+  private seekToStart(engine: PlayerEngine, plan: Plan): void {
+    this.load.origin = plausible(engine.currentTime) ? engine.currentTime : 0;
     // A seek the viewer asked for before this, on this load or during the replan that started it,
     // replaces the plan's start seek: one seek, from the new origin. One that only the server can
     // do leaves the player at the plan's start until the server has answered.
@@ -675,7 +692,6 @@ export class PlaybackController {
     if (start > 0 && (owed === null || this.replanner.playerTarget(plan, engine, owed) === null)) {
       engine.seek(this.load.origin + start);
     }
-    this.replanner.settlePending();
   }
 
   onPlaying(): void {
