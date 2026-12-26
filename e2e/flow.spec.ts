@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from './paths.ts';
 import {
@@ -6433,6 +6434,38 @@ test('library header on Series, Collections: it leaves with the top bar when the
   await expect(head).toHaveCSS('opacity', '1');
   await page.keyboard.press('ArrowUp');
   await expect(segment).toBeFocused();
+});
+
+test('search: without CSS inset the screen fills the space below the top bar, keyboard only', async ({
+  page,
+}) => {
+  // Drop the shorthand before Chromium parses it, so any fallback longhands still apply.
+  let servedStylesheet = false;
+  await page.route('**/*.css', async (route) => {
+    const css = readFileSync(new URL(route.request().url()), 'utf-8');
+    const body = css.replace(/([;{])\s*inset\s*:[^;}]*/gi, '$1');
+    await route.fulfill({ contentType: 'text/css', body });
+    servedStylesheet = true;
+  });
+  await openHome(page, {});
+  expect(servedStylesheet).toBe(true);
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('search-field')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('osk-a')).toBeFocused();
+
+  const { width, height } = page.viewportSize()!;
+  const bar = (await page.getByTestId('topbar').boundingBox())!;
+  const top = bar.y + bar.height;
+  expect(await page.getByTestId('search').boundingBox()).toEqual({
+    x: 0,
+    y: top,
+    width,
+    height: height - top,
+  });
+  expect((await page.getByTestId('search-field').boundingBox())!.y).toBeGreaterThanOrEqual(top);
+  await expect(page.getByTestId('search-hint')).toBeInViewport({ ratio: 1 });
 });
 
 test('floating top bar on Search: nothing of the page lies under the tabs at rest, and the bar leaves when the results scroll', async ({

@@ -5,7 +5,10 @@
 
 .search {
   position: absolute;
-  inset: var(--bar-h) 0 0;
+  top: var(--bar-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 /* ---- Query field and keyboard ---- */
