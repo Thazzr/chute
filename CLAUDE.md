@@ -41,6 +41,7 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - when a second or third fix lands on the same place, that is the sign to rework the place instead of adding to it.
 
   A package names this in its acceptance criteria, and the review of a diff asks it: could this have replaced something instead?
+- **No list kept in step by hand that fails silently** (user decision 2026-12-26, from a reading of the code against another client's: leaving a profile dropped nine query roots named one by one, and a feature that forgot its root would have shown one profile's data to the next). Such a list is derived from its source, or a check fails when the two drift apart.
 - After a completed implementation task, run the relevant verification before answering.
 - Commit completed, verified work with Conventional Commits, in English.
 - `CHANGELOG.md` is **generated** by [git-cliff](https://git-cliff.org) from the commit messages: config `cliff.toml`, helper `tools/update-changelog.ps1`. **Never edit it by hand.**
@@ -66,35 +67,43 @@ A native client for LG webOS TVs for the self-hosted media server [Silo](https:/
   - the goal,
   - the files or areas involved,
   - the acceptance criteria,
-  - the tests to write,
+  - the behaviours that must hold,
   - the checks to run.
 
   The main session makes product decisions beforehand, with the user. A package contains no open question the subagent would have to guess.
-- **Parallel only what shares no files.** Shared bottlenecks are the i18n JSONs (`src/i18n/*.json`), the generated API client (`src/api/generated/`), `package.json`/`package-lock.json` and `appinfo.json`. Packages that touch them run one after another. Parallel packages run with `isolation: "worktree"`; a worktree has no `node_modules`, so run `npm ci` first.
+  - **The package names behaviours, not test cases** (user decision 2026-12-26: the briefs listed some 25 test cases for one screen, and they were the reason the tests outgrew the code). The `implementer` chooses the smallest set of tests that holds the behaviours (see *Testing Rules*), and its report names the lines of product code and of test code the package adds. A screen whose tests are more than its code says why.
+- **Parallel only what shares no files, and at most three packages at once**: the main session reads every diff, and that is the limit. Parallel packages run with `isolation: "worktree"`; a worktree has no `node_modules`, so run `npm ci` first.
+  - Shared bottlenecks are the generated API client (`src/api/generated/`), `package.json`/`package-lock.json` and `appinfo.json`. Packages that touch them run one after another.
+  - **What every feature touches is kept per feature, so that features do not meet in one file** (user decision 2026-12-26: of 94 commits with code in December, 43 touched `e2e/flow.spec.ts`, 23 `e2e/reachability.spec.ts`, 20 `e2e/fakeSilo.ts` and 17 the i18n JSONs, so nearly every package waited for the one before it). Until the texts, the e2e flows and the fake server's routes are split by feature (`docs/roadmap.md`), these files are bottlenecks too.
 - **Review before committing.** The main session
-  1. reads the diff (`git diff`) against the package and the house rules;
-  2. has the subagent `mutation-checker` (Sonnet, `.claude/agents/mutation-checker.md`) check the new tests with targeted counter-tests;
+  1. reads the diff (`git diff`) against the package and the house rules, and asks: could this have replaced something, and could fewer tests show the same?
+  2. has the subagent `mutation-checker` (Sonnet, `.claude/agents/mutation-checker.md`) check the new tests with targeted counter-tests **where the package changes logic**: the playback session and protocol, the API layer, the navigation layer, and rules that compute or decide something. A screen that puts existing parts together is checked by the diff, its e2e flow and the look (user decision 2026-12-26: counter-tests for every package rewarded each further test, whatever it protected);
   3. runs the quick checks for the package: `npm run typecheck`, `npm run lint`, all unit tests (`npx vitest run`) and the e2e tests the package touches;
   4. looks at visible changes: in the browser at 1920×1080 with keyboard navigation, and at the end of a phase on the TV.
 
   Findings go back to the `implementer` as a new package. Commit only when diff, counter-tests and quick checks agree.
+- **A new screen is shown before it is hardened** (user decision 2026-12-26: 43 fixes stood against 28 features in December, many of them for something the user saw on the TV after its tests were written).
+  1. The screen is built with its normal case and one e2e flow, and goes to the TV from a snapshot copy.
+  2. The user looks at it.
+  3. The edge cases, the remaining states and their tests follow, with whatever the look changed. Only then is the package reviewed and committed.
+- **A package that touches playback is run on the TV before its commit**, with the screen confirmed on. What the app requests is recorded there (segment numbers, status codes, never addresses), and the user is asked to read the server's log for that window (user decision 2026-12-26: the faults that mattered last, the wrong first segment and the pause, were found on the TV and in the server's log, not by a test).
 - **A change of look alone is checked lighter** (user decision 2026-12-23: a few changed lines spent 25 minutes in checks before anyone saw them on the TV).
   - It counts as one when it changes only how something is drawn: a size, a distance, a colour, a position, a picture, a transition. Anything that changes what a key does, what can take the focus, what is requested or stored, or a text, goes the normal way; so does every case of doubt.
   - **Shown first:** as soon as it is written it is installed on the TV from a snapshot copy, and the checks run while the user looks. A value that is a matter of taste (a size, a gap, a colour) is tried on the running app through the inspector first, and only the chosen value goes into the code.
   - **Checks:** `npm run typecheck`, `npm run lint`, the unit tests of the touched area and the e2e tests the package touches. The `implementer` proves each new or changed test itself, by breaking the rule once and naming the test that fails; no `mutation-checker` run.
-  - Unchanged: the test that would fail without the change, the main session's reading of the diff, the commit only when the checks are green, and the full gate at the end of the round.
+  - It gets a test only where the look carries a rule (see *Testing Rules*). Unchanged: the main session's reading of the diff, the commit only when the checks are green, and the full gate at the end of the round.
   - Small findings from one sitting at the TV are collected into one package.
 - **The full gate runs once per round** (user decision 2026-12-21; it ran before every commit until then, nine minutes each time): `tools/verify.ps1` runs when all packages of a round are committed, and always before a push and before a tag. A step that fails then is traced to its package and fixed in a commit of its own.
 - **Subagents** do not commit, tag or push. They start no other subagents and report in the fixed schema of their definition, in English. A report is material, not proof: the main session verifies what it claims.
 
 ### After EVERY phase (mandatory, in this order)
 
-1. **Check `README.md`, `docs/roadmap.md` and `docs/development.md` and update them if needed.** This applies when the phase changes structure, setup, architecture, commands, verification, CI, dependencies or the state of a feature. The README stays short: features, status and links. Setup, commands, TV installation and the checks belong in `docs/development.md`, and test counts in the README's results card, which CI draws.
+1. **Check `README.md`, `docs/roadmap.md` and `docs/development.md` and update them if needed.** This applies when the phase changes structure, setup, architecture, commands, verification, CI, dependencies or the state of a feature. Within a phase the docs are brought up to date once, when a round's packages are committed, not after each package (user decision 2026-12-26: 83 of December's commits were docs, 34 of them the roadmap); only a decision of the user is written down when it is made. The README stays short: features, status and links. Setup, commands, TV installation and the checks belong in `docs/development.md`, and test counts in the README's results card, which CI draws.
 2. **Commit with a Conventional Commit.** Format `type(scope): description`, e.g. `feat(player): skip intro`.
    - The subject becomes the changelog line, so **always write a body**: root cause, fix, verification, and at the end of a phase the result of the TV test.
    - Type → section: `feat`→Added, `fix`→Fixed, `perf`/`refactor`/`docs`/`test`/`chore`/`build`→Changed, `revert`→Removed, `fix(sec…)`/`sec…`→Security.
 3. **Generate `CHANGELOG.md`, and set the version tag when the phase is complete on its own.**
-   - Without a release: `pwsh tools/update-changelog.ps1`, committed as `docs(changelog): update`.
+   - Only a release writes the changelog (user decision 2026-12-26: 24 of December's commits were `docs(changelog): update`, each rewritten by the next release anyway). Between releases the commit history is the record.
    - A release, in this order (user decision 2026-12-23: one CI run verifies and publishes a release, and it finds the tag only on the last commit of the push):
      1. raise the version in `package.json`, `package-lock.json`, `public/appinfo.json` and `service/package.json`;
      2. `pwsh tools/update-changelog.ps1 -Tag v0.X.0` writes the changelog as that version and sets no tag;
@@ -212,6 +221,7 @@ A local MemPalace server is attached to this session as an MCP server (`palace_q
   - The language follows the TV's language.
 - **Focus:** The focused state is always clearly visible (outline and scale) and is kept when navigating back: Back lands on the card you came from.
 - **Loading states:** Every loading skeleton matches the layout it replaces (a row skeleton for rows, a grid skeleton for grids).
+- **No unexpected failure is invisible** (user decision 2026-12-26; until then a throw while drawing left a blank screen and no trace). The screens sit under an error boundary that offers a way on, and what failed is recorded on the TV, without titles, addresses or tokens.
 - **Data** goes through React Query. A `queryFn` throws on errors.
 
 ## LG Content Store rules
@@ -237,7 +247,13 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 
 ## Testing Rules
 
-- **Every new rule, hook, component and UI behaviour gets a test that would fail without it.**
+- **Every new behaviour gets a test that would fail without it, and tests check behaviour, not how it is built** (user decision 2026-12-26, from a reading of the code against another client's: 17 test files asserted on CSS source text, 94 assertions counted timers, there were 101,000 lines of tests for 43,000 of code, and a change of the font sizes that altered nothing visible broke nine tests).
+  - A test stands for something a viewer, the server or another module can notice. It does not assert on CSS source text, on the number of running timers, on a private method, or on a constant against itself.
+  - A rule about styles that comes from the platform or the store (text of 20 px, targets of 75 px, no `backdrop-filter`, the compositor layers, nothing newer than Chromium 79) is one check over all stylesheets, not a check per component.
+  - A change of look alone gets no unit test. It is shown on the TV, and a pixel test holds it only where a wrong look would break a rule or a flow.
+  - A state that an e2e flow or a broader test already shows gets no test of its own.
+  - Strict where logic decides something (the playback session, the API layer, navigation, rules that compute), light where a screen puts existing parts together.
+  - Existing tests of the kinds named above are replaced or removed when their place is touched, and in the clean-up round in `docs/roadmap.md`. A test goes only when it pins how something is built and the mutation score of the logic it sits in does not fall.
 - **Unit and component tests:** Vitest with React Testing Library and jsdom.
   - The API is mocked with MSW.
   - Fixtures are typed against the generated types, so a spec change breaks them.
@@ -255,6 +271,7 @@ From LG's app self-checklist, approval process, Back button, Magic Remote and AC
 - **Mutation testing** (StrykerJS, weekly in CI, baseline 77 % on the merged score):
   - The unit under test is built and called inside each test, never in a `describe` body. Stryker credits a mutant only to code that runs inside a test, so a build at collection time leaves its mutants uncaught even when the tests check the values.
   - A hardening package that targets surviving mutants proves each kill by running the mutant (a targeted Stryker run or the mutation-checker's definitions), not by test design alone.
+  - A mutant that only a test of how something is built could kill is no reason to write that test: the code is simplified, or the mutant is accepted and named.
 
 ## Verification
 

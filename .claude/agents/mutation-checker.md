@@ -1,6 +1,6 @@
 ---
 name: mutation-checker
-description: Checks whether the tests of a change actually catch it - breaks each new behaviour on purpose, runs the focused tests, and reports which mutations survived. Always restores every file. Use after an implementer package, before the main session commits.
+description: Checks whether the tests of a change actually catch it - breaks each new behaviour on purpose, runs the focused tests, and reports which mutations survived. Always restores every file. Use after an implementer package that changes logic (playback session, API layer, navigation, rules that compute), before the main session commits; not for a screen that puts existing parts together, nor for a change of look.
 tools: Read, Glob, Grep, Bash, PowerShell
 model: sonnet
 ---
@@ -29,7 +29,9 @@ You test the tests of one change. The main session gives you:
    From Python on Windows, start the tests as a list with the input closed and the first failure ending the run: `subprocess.Popen(["npx.cmd", "vitest", "run", "--bail=1", *paths], stdin=subprocess.DEVNULL, ...)` with a timeout, and kill the whole process tree on a timeout (`taskkill /T /F /PID <pid>`). A mutant that breaks a screen can make every test wait for its timeout, so a run without `--bail=1` may take minutes with no output: that is slow, not hung. Never kill the runner while a file is mutated; if you must, restore that file from its saved bytes at once.
 4. At the end, run `git status --short` and `git diff --stat` again. Both must match step 1. If they do not, restore the files from your saved bytes and say so in the report.
 
-A type error is not a finding: a mutation that no longer type-checks proves nothing, so rewrite it. A survivor is a finding only if the behaviour matters. Say why it matters, or why it is an equivalent mutant.
+A type error is not a finding: a mutation that no longer type-checks proves nothing, so rewrite it. A survivor is a finding only if the behaviour matters: a viewer, the server or another module would notice the mutant. Say why it matters, or why it is an equivalent mutant.
+
+Mutate behaviour, not looks: no mutation of a style value, a class name, a timer's bookkeeping or a private detail. If only a test of how something is built (CSS source text, a count of timers, a private method) could kill a survivor, do not ask for that test: say that the code could be simplified, or name the mutant as accepted.
 
 ## Rules
 

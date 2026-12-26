@@ -8,7 +8,7 @@ Status: ⬜ planned · 🟨 built and tested in the browser, not yet checked on 
 
 - **Released:** v0.9.3 (2026-12-26): an HLS stream starts loading where it is to play (issue #22), confirmed on the test TV. Before it v0.9.2 (2026-12-26), the hardening of the player: what a seek, a track pick or a Restore does while a stream fails, reconnects or is replaced, and the HLS transport marker; tested by the user on the test TV after the release, who reported that everything works. Before it v0.9.1, which keeps a playback alive when the stream fails after a quality change (issue #1) and hardens the player, the sign-in, the stored sign-ins and the JS service; v0.9.0 brought the card actions on a held OK, the play disc under the pointer and the tab "Your Stuff" with watchlist, favourites and history. (v0.6.0 was tagged but never published: its release run found the timing fault in the settings screen that v0.6.1 fixed.) Phases 0 to 3 are in daily use on the test TV (webOS 24 and 26): servers, sign-in and profiles, Home, the libraries, detail pages and search, and the player after Silo's web player.
 - **In progress, Phase 4:** the profile settings are built in the web app's sections (Playback, Language & Subtitles, Appearance, Home & Libraries, Connection, This TV) and walked on the TV; what the playback settings do to a running title is still to check there. The player holds Silo's control channel (an administrator's message on the screen, pause, resume, seek and stop from the dashboard).
-- **Next:** the rest of Phase 4 in two rounds (user decision 2026-12-26). First, as v0.10.0: For You, the calendar, shuffle, the subtitle search, "Watch Tonight" and the accessibility settings. Then requests, with a plan of their own. Issue #1 stays open until its reporter confirms v0.9.2 on their TV.
+- **Next:** the rest of Phase 4 in two rounds (user decision 2026-12-26). First, as v0.10.0: For You, the calendar, shuffle, the subtitle search, "Watch Tonight" and the accessibility settings. Then a clean-up round without new features (*Clean-up* below), then requests, with a plan of their own. Issue #1 stays open until its reporter confirms v0.9.2 on their TV.
 - **On hold** (user decision 2026-12-25): the store round (permissions, About page, privacy policy, submission material) and with it the LG Content Store submission. The section *Release* below stays as the list of what it needs.
 - **Open from the hardening:** the start time of HLS, the store permissions (`requiredACG`), and the Browse layout at 1280×720.
 - **After that:** Phase 5 (extras) and the Samsung port.
@@ -297,6 +297,23 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
     - a TV has no keyboard at hand: typing a language code that the list lacks (the web's "Other…"); the list shows the contract's languages and the value the profile holds;
     - browser-only or without a meaning on a TV: decoding in the browser, shortcut buttons on hover (a held OK replaces them), menu links, poster size, subtitle brightness, the advisory age, episode counts on unstarted shows, remembering library pages, Your Data, API keys, watch providers, webhook sync, history import, Connect Apps.
     - the speed test's refusals on a metered connection and while something plays: a TV reports no metered connection, and the settings are not open while a title plays;
+
+## Clean-up – tests that check behaviour, and code that cannot drift (user decision 2026-12-26)
+
+A reading of the code against another client's showed where this one is weak: unexpected failures leave no trace, a large share of the tests pins how something is built, and some lists are kept in step by hand. The rules that follow from it stand in `CLAUDE.md` (*Testing Rules*, *Workflow*) and hold for every package from now on. What exists is brought in line here.
+
+With the round v0.10.0, because they speed it up or reach a viewer:
+
+- ⬜ The texts, the e2e flows and the fake server's routes are kept per feature (`src/i18n`, `e2e/flow.spec.ts` with its 7,667 lines, `e2e/reachability.spec.ts`, `e2e/fakeSilo.ts`), so that two features no longer meet in one file and their packages can run side by side. Nothing is removed; the typed text keys, the check that both languages hold every key, and the test names stay.
+- ⬜ An error boundary around the screens: a throw while drawing shows a message with "Try again" and a way back to Home in place of a blank screen. What failed is kept on the TV for the diagnostics of Phase 5.
+- ⬜ Leaving a profile drops everything that belongs to the profile, in place of a list of query roots that every new feature has to join.
+
+After v0.10.0, before requests. Each package measures before and after: the lines of tests, the time of the unit tests, and the mutation score of the logic it touches (the playback session, the API layer, navigation). A test goes only when it pins how something is built and that score does not fall.
+
+- ⬜ The tests that read CSS source text (17 files): what checks a rule of the platform or the store becomes one check over all stylesheets, as the text sizes already are; what pins a look goes.
+- ⬜ The assertions that count running timers (94) and the tests that reach a private method: replaced by what the timer or the method does for a viewer or the server, or removed.
+- ⬜ Two repetitions in the code: the reading of an API answer that some 65 query functions each spell out, and the 29 calls in the settings screen that repeat the settings registry.
+- Not in this round: the playback session, whose parts are small files tied together by some 40 callbacks. It was hardened in v0.9.2 and v0.9.3 and confirmed on the TV; it is reworked when a second or third fix lands on the same place, by the rule in `CLAUDE.md`. Nor the `Platform` adapter, which the Samsung port needs.
 
 ## Phase 5 – Extras (after Phase 4)
 
