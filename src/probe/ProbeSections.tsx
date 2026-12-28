@@ -184,6 +184,26 @@ export function MediaSection({ media }: { media: ProbeRow[] | null }) {
   );
 }
 
+export function TizenSection({ facts }: { facts: DeviceInfo['tizenFacts'] }) {
+  const t = useT();
+  if (!facts) return null;
+  return (
+    <section>
+      <h2>{t('probe.tizen.title')}</h2>
+      <table className="grid" data-testid="tizen-facts">
+        <tbody>
+          {Object.entries(facts).map(([query, answer]) => (
+            <tr key={query}>
+              <td>{query}</td>
+              <td className="mono">{answer}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function DeviceSection({ device }: { device: DeviceInfo | null }) {
   const t = useT();
   const unknown = t('probe.unknown');

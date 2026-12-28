@@ -42,6 +42,8 @@ describe('platform adapter guard', () => {
     ['window.PalmSystem', 'export const v = window.PalmSystem?.launchParams;\n'],
     ['WebOSServiceBridge', 'export const B = window.WebOSServiceBridge;\n'],
     ['PalmServiceBridge', 'export const B = PalmServiceBridge;\n'],
+    ['window.tizen', 'export const v = window.tizen;\n'],
+    ['window.webapis', 'export const v = window.webapis;\n'],
   ] as const;
   const LUNA = "export const uri = 'luna://com.webos.service.config/getConfigs';\n";
   const LUNA_TEMPLATE = 'export const uri = `luna://${id}/fetch`;\n';
@@ -67,6 +69,7 @@ describe('platform adapter guard', () => {
     ["import { x } from '../platform/webos/luna';\n", 'src/features/screen.ts'],
     ["import { x } from '../../platform/webos';\n", 'src/api/session.ts'],
     ["import { x } from '../platform/browser';\n", 'src/app/focus.ts'],
+    ["import { x } from '../platform/tizen';\n", 'src/app/focus.ts'],
     ["import { x } from '../platform/shared/mediaProbe';\n", 'src/playback/probe.ts'],
   ])('forbids the internal import %s', async (code, file) => {
     expect(await rulesFired(file, code + 'export const y = x;\n')).toEqual([

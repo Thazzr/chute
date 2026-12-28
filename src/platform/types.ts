@@ -22,7 +22,7 @@ export type { OpenYouTubeResult } from './shared/youtube';
 export type Part<T> = T | { error: string };
 
 export interface DeviceInfo {
-  platform: 'browser' | 'webos';
+  platform: 'browser' | 'webos' | 'tizen';
   userAgent: string;
   screen: ScreenInfo;
   devicePixelRatio: number;
@@ -34,6 +34,8 @@ export interface DeviceInfo {
   systemInfo?: Part<Record<string, unknown>>;
   /** Raw getConfigs response; the key names are not known in advance. */
   configs?: Part<Record<string, unknown>>;
+  /** What a Samsung TV answered, by the name of the query; an error stands as its text. */
+  tizenFacts?: Record<string, string>;
 }
 
 /** The TV's own HDR and audio flags, from named config keys only. */
@@ -82,11 +84,11 @@ export interface KeyValueStore {
 }
 
 /**
- * Everything that differs between TV platforms (webOS now, Samsung Tizen later) and the browser.
+ * Everything that differs between the TV platforms (webOS, Samsung Tizen) and the browser.
  * Screens, features, the API layer and the playback logic talk only to this interface.
  */
 export interface Platform {
-  readonly id: 'webos' | 'browser';
+  readonly id: 'webos' | 'tizen' | 'browser';
   /** The value Silo expects as `X-Silo-Device-Platform` and `device.platform`. */
   readonly siloPlatformId: 'webos' | 'web';
   /** True on a TV: the playback profile then reports hardware decoding and native containers. */

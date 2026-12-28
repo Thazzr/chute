@@ -44,6 +44,7 @@
   "probe.media.cat.dv": "Dolby Vision",
   "probe.media.cat.audio": "Audio",
   "probe.media.none": "Keine Mediendaten.",
+  "probe.tizen.title": "Tizen",
   "probe.device.title": "Gerät",
   "probe.device.model": "Modell",
   "probe.device.firmware": "Firmware",

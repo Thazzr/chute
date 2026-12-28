@@ -19,6 +19,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "splash": "node scripts/generate-splash.mjs",
     "package": "ares-package dist service -o out -n",
+    "package:tizen": "npm run build && node scripts/package-tizen.mjs",
     "tv:deploy": "node scripts/tv-deploy.mjs",
     "tv:deploy:snapshot": "node scripts/tv-deploy-snapshot.mjs",
     "tv:eval": "node scripts/tv-eval.mjs",

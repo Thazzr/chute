@@ -1,6 +1,7 @@
 // The only entry point into the platform layer: callers import from here, never from
-// ./webos or ./browser (an ESLint rule enforces it).
+// ./webos, ./tizen or ./browser (an ESLint rule enforces it).
 import { browserPlatform } from './browser';
+import { isTizen, startTizenPlatform } from './tizen';
 import type { Platform } from './types';
 import { webosPlatform } from './webos';
 import { isWebOS } from './webos/luna';
@@ -31,9 +32,9 @@ export { CANDIDATES, DOLBY_VISION_PROFILES } from './shared/mediaProbe';
 
 let current: Platform | null = null;
 
-/** The platform this page runs on: webOS when a Luna bridge exists, else the browser. */
+/** The platform this page runs on, told by its globals: webOS, Tizen, or else the browser. */
 export function getPlatform(): Platform {
-  current ??= isWebOS() ? webosPlatform : browserPlatform;
+  current ??= isWebOS() ? webosPlatform : isTizen() ? startTizenPlatform() : browserPlatform;
   return current;
 }
 
