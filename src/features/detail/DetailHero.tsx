@@ -31,7 +31,9 @@ import {
   pageTitle,
   seasonLabel,
   seasonSubtitle,
+  type CountedSeason,
   type Episode,
+  type HeroItem,
   type HeroSynopsis,
   type ItemDetail,
   type Season,
@@ -191,7 +193,7 @@ export function DetailHero({
   partId,
   onPart,
 }: {
-  detail: ItemDetail;
+  detail: HeroItem;
   actions: ReactNode;
   onMore: () => void;
   /** The focus is further down: the text column fades out so nothing is half cut at the top. */
@@ -199,7 +201,7 @@ export function DetailHero({
   /** The line under the synopsis: the description is being translated, or was translated by AI. */
   translation?: 'translating' | 'ai' | null;
   /** A series' season list, which its season and episode chips count; empty while it loads. */
-  seasons: readonly Season[];
+  seasons: readonly CountedSeason[];
   /** A season's number of loaded episodes, for the chip when the season carries no count. */
   loadedEpisodes?: number;
   /** The selected file of a movie or episode: its runtime and quality badges are the page's. */
@@ -210,9 +212,9 @@ export function DetailHero({
   episodeSeason?: Season;
   /** An episode page's entry in the season's list; it names the episodes of a file with several. */
   row?: Episode;
-  /** The episode of such a file whose description shows, and how another is chosen. */
-  partId: string;
-  onPart: (contentId: string) => void;
+  /** With `row`: the episode of such a file whose description shows, and how another is chosen. */
+  partId?: string;
+  onPart?: (contentId: string) => void;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -251,7 +253,7 @@ export function DetailHero({
         ? null
         : t('detail.episodeNumber', { episode: number }) +
             rangeTail(
-              row?.content_id === detail.content_id ? row.episode_number_end : undefined,
+              row && row.content_id === detail.content_id ? row.episode_number_end : undefined,
               String,
             ),
     );
@@ -440,7 +442,7 @@ export function DetailHero({
           ) : null}
         </div>
         <div ref={textRef} className="detail-text detail-body" data-faded={faded}>
-          {parts.length > 1 ? (
+          {parts.length > 1 && onPart ? (
             <PillRow
               focusKey="detail-parts"
               keyPrefix="detail-part-"

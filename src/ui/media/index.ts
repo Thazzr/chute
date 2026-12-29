@@ -1,7 +1,7 @@
 // The media building blocks every browse screen uses: cards, rows and grids.
 export { Artwork, RemoteStill } from './Artwork';
 export { CatalogRow } from './CatalogRow';
-export type { CatalogRowProps } from './CatalogRow';
+export type { RowPlace } from './CatalogRow';
 export { prefetchImage } from './prefetch';
 export {
   BoxSetCard,
@@ -62,6 +62,7 @@ export { rangeTail, useEpisodeNaming } from './episodeName';
 export type { NameEpisode, NamedEpisode } from './episodeName';
 export type { SpoilerSettings } from './spoilers';
 export { thumbhashColor, thumbhashPreview } from './thumbhash';
+export { tmdbPicture } from './tmdb';
 export { useMediaUrl } from './useMediaUrl';
 export { useActiveRow } from './useActiveRow';
 export { MAX_MOUNTED_ROWS, ROW_IDLE_MS, useRowWindow } from './useRowWindow';

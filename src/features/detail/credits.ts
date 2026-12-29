@@ -117,7 +117,7 @@ export function castCrewStrip(detail: ItemDetail, series: boolean, t: Translate)
 }
 
 /** The "Cast" row of a season or an episode: the first cast members by billing order, no crew. */
-export function castRow(detail: ItemDetail): CreditEntry[] {
+export function castRow(detail: Pick<ItemDetail, 'cast'>): CreditEntry[] {
   return byBilling(detail.cast)
     .slice(0, CAST_ROW_LIMIT)
     .map((person) => ({ ...castCard(person, 'cast'), divider: undefined }));

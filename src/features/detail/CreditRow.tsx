@@ -49,7 +49,8 @@ export const CreditRow = memo(function CreditRow({
   memory: FocusIndexMemory;
   /** Any card got the focus (the page scrolls to this row). */
   onRowFocused: () => void;
-  onOpenPerson: (target: PersonTarget) => void;
+  /** Left out where nobody has a page: the people of a title that is not in the library. */
+  onOpenPerson?: (target: PersonTarget) => void;
 }) {
   const renderCard = useCallback(
     (entry: CreditEntry, ctx: CardContext) => (
@@ -68,7 +69,8 @@ export const CreditRow = memo(function CreditRow({
           focusKey={ctx.focusKey}
           onFocused={ctx.onFocused}
           onOpen={() => {
-            if (entry.personId) onOpenPerson({ personId: entry.personId, personName: entry.name });
+            if (entry.personId)
+              onOpenPerson?.({ personId: entry.personId, personName: entry.name });
           }}
         />
       </>
