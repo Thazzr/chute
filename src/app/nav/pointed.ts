@@ -4,10 +4,11 @@
 // forgets it (the TV reports the cursor's own show and hide as keys, too).
 import { useSyncExternalStore } from 'react';
 
-let pointedKey: string | null = null;
+/** Null while the cursor is beside every element, undefined while the pointer is not in use. */
+let pointedKey: string | null | undefined;
 const listeners = new Set<() => void>();
 
-function setPointed(focusKey: string | null): void {
+function setPointed(focusKey: string | null | undefined): void {
   if (focusKey === pointedKey) return;
   pointedKey = focusKey;
   for (const listener of listeners) listener();
@@ -20,7 +21,7 @@ export function focusKeyAt(e: MouseEvent): string | null {
 }
 
 const onMouseMove = (e: MouseEvent) => setPointed(focusKeyAt(e));
-const onKeyDown = () => setPointed(null);
+const onKeyDown = () => setPointed(undefined);
 
 /** Starts following the cursor; `initNavigation` calls it and stops it with the service. */
 export function startPointedTracking(): () => void {
@@ -29,7 +30,7 @@ export function startPointedTracking(): () => void {
   return () => {
     window.removeEventListener('mousemove', onMouseMove, true);
     window.removeEventListener('keydown', onKeyDown, true);
-    setPointed(null);
+    setPointed(undefined);
   };
 }
 
@@ -41,4 +42,9 @@ function subscribe(listener: () => void): () => void {
 /** True while the pointer is over the element with this focus key; one element at a time. */
 export function usePointed(focusKey: string): boolean {
   return useSyncExternalStore(subscribe, () => pointedKey === focusKey);
+}
+
+/** True from the pointer's first movement to the next key press, wherever its cursor is. */
+export function usePointerInUse(): boolean {
+  return useSyncExternalStore(subscribe, () => pointedKey !== undefined);
 }

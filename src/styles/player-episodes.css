@@ -1,14 +1,34 @@
 /* The player's episode list: a menu like the others (player-menus.css), with the seasons in its
    first row. An episode row is a chapter row with the episode's still. */
 
-/* The seasons in one line above the scrolling rows, which scrolls sideways when they do not fit. */
-.player-seasons {
+/* Above the scrolling rows: the seasons in one line, and the pointer's arrows beside it. */
+.player-season-line {
   display: flex;
   flex: none;
+  margin-bottom: 12px;
+}
+
+/* Scrolls sideways when they do not fit. Positioned, so that they are measured from its beginning. */
+.player-seasons {
+  position: relative;
+  display: flex;
+  flex: 1;
   gap: 8px;
   padding: 0 8px;
-  margin-bottom: 12px;
   overflow-x: auto;
+}
+
+/* Fades out where more seasons follow. The pointer still reaches what shows of one. */
+.player-seasons[data-fades='true'] {
+  mask-image: linear-gradient(to left, transparent, #000 56px);
+}
+
+/* The arrows are gone, and the line keeps its place where only the narrower one scrolls to, or it
+   would jump. The keys' first scroll takes this room away. */
+.player-seasons[data-past-end='true']::after {
+  flex: none;
+  width: 100%;
+  content: '';
 }
 
 .player-seasons::-webkit-scrollbar {
@@ -31,6 +51,18 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+.player-season-arrows {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+/* No hand cursor: the reachability audit takes one for something the keys have to reach. */
+.player-season-arrow {
+  padding: 0;
+  cursor: default;
 }
 
 /* An episode that cannot play: dimmed, and its second line says why. */
