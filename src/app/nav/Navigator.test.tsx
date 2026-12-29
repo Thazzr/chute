@@ -1,15 +1,19 @@
 import { StrictMode, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../i18n';
+import { restoreDelayPassed } from '../../test/focusRestore';
 import { KEY, pressKey } from '../../test/keys';
 import {
   Focusable,
+  FocusGroup,
   Navigator,
   SelfFocusing,
   setFocus,
   useBackHandler,
   useNavigator,
+  useReturnFocus,
   type NavApi,
 } from '.';
 
@@ -233,6 +237,64 @@ describe('Navigator focus memory', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(screen.getByText('came from')).toHaveFocus();
+  });
+
+  it('restores the element the user came from when a menu closed right before a screen with nothing to focus', async () => {
+    // A card's menu starts the player, which has nothing to focus while it loads. The menu goes in
+    // one commit and the screen under it in the next, with promise ticks between them but no task.
+    function Menu({ onClose }: { onClose: () => void }) {
+      useReturnFocus();
+      useEffect(() => {
+        void setFocus('play');
+      }, []);
+      const play = async () => {
+        flushSync(onClose);
+        for (let i = 0; i < 50; i += 1) await Promise.resolve();
+        flushSync(() => nav().push({ name: 'list' }));
+      };
+      return (
+        <FocusGroup focusKey="menu" autoRestoreFocus={false}>
+          <Focusable focusKey="play" onClick={play}>
+            play
+          </Focusable>
+        </FocusGroup>
+      );
+    }
+    function Home() {
+      const [open, setOpen] = useState(false);
+      return (
+        <main data-testid="home">
+          <Focusable focusKey="first" autoFocus>
+            first
+          </Focusable>
+          <Focusable focusKey="card" onClick={() => setOpen(true)}>
+            card
+          </Focusable>
+          {open ? <Menu onClose={() => setOpen(false)} /> : null}
+        </main>
+      );
+    }
+    render(
+      <I18nProvider lang="en">
+        <Navigator<TestScreen>
+          initial={{ name: 'home' }}
+          renderScreen={(s) => (s.name === 'home' ? <Home /> : <main data-testid="list" />)}
+        >
+          <Capture />
+        </Navigator>
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('first')).toHaveFocus());
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(screen.getByText('play')).toHaveFocus());
+    await pressKey(KEY.enter);
+    expect(shown()).toEqual(['list']);
+    await restoreDelayPassed();
+    await pressKey(KEY.back);
+    expect(screen.getByText('card')).toHaveFocus();
+    await restoreDelayPassed();
+    expect(screen.getByText('card')).toHaveFocus();
   });
 
   it('restores the element even when it appears after the screen mounted (late data)', async () => {

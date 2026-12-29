@@ -13,7 +13,7 @@ If you stopped earlier, the app continues there. With **Rewind on resume** set i
 
 ## The bar
 
-Press any arrow key to show the bar. It hides again after five seconds without a key press. While the video is paused it stays.
+Press any arrow key to show the bar. It hides again after five seconds without a key press.
 
 ![The player's bar with Exit at the top left, the timeline, the transport buttons in the middle and the menu buttons on the right](/img/player-bar.webp)
 
@@ -21,6 +21,10 @@ Press any arrow key to show the bar. It hides again after five seconds without a
 - The **timeline** runs across the screen. It shows what has loaded, chapter marks, and the intro, recap and credits in colour. The clock above its right end shows the time.
 - In the middle: **Previous episode**, skip back, **Play** / **Pause**, skip forward, **Next episode**. The episode buttons show for series only.
 - On the right, the menu buttons: **Episodes**, **Audio**, **Chapters**, **Subtitles**, the quality and **Info**. A button shows only when the title has something for it.
+
+## While paused
+
+Pause, and the app tells you what you are watching: the title, the year or the episode, the description and the cast. **Back** hides it together with the bar and leaves the plain picture; any arrow key brings both back.
 
 ## Skipping and seeking
 

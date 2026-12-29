@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -10,7 +10,7 @@ import { ShellScreen } from '../../app/shell/ShellScreen';
 import { ShellMemory } from '../../app/shell/tabs';
 import { SiloProvider } from '../../app/SiloContext';
 import { I18nProvider } from '../../i18n';
-import { BASE_URL, account } from '../../test/apiFixtures';
+import { BASE_URL, account, problemResponse } from '../../test/apiFixtures';
 import {
   branding,
   catalogItem,
@@ -18,7 +18,7 @@ import {
   profile,
   profileCollection,
 } from '../../test/flowFixtures';
-import { homeSection } from '../../test/homeFixtures';
+import { homeSection, serveHome } from '../../test/homeFixtures';
 import { serveSettings } from '../../test/settingsFixtures';
 import {
   collectionCard,
@@ -33,6 +33,7 @@ import { pressPlayKey } from '../../test/playKey';
 import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { cardFocusKey, FocusIndexMemory, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
+import { HERO_PAGER_KEY } from '../home/Carousel';
 import { SectionGridScreen } from '../home/SectionGridScreen';
 import { CollectionScreen } from './CollectionScreen';
 import type { LibraryView } from './libraryMemory';
@@ -53,7 +54,7 @@ type Screen =
 /** The shell on the Movies tab with the row grid, a collection page and a detail stand-in. */
 function renderMovies(
   options: {
-    tab?: 'movies' | 'series';
+    tab?: 'movies' | 'series' | 'home';
     /** The sub-view and anything else the tab remembered from an earlier visit. */
     view?: LibraryView;
     prepare?: (memory: ShellMemory) => void;
@@ -127,8 +128,9 @@ function renderMovies(
         );
     }
   };
+  const queryClient = newQueryClient();
   render(
-    <QueryClientProvider client={newQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <I18nProvider lang="en">
         <SiloProvider baseUrl={BASE_URL} session={session} device={testDevice}>
           <NoticeProvider>
@@ -143,7 +145,7 @@ function renderMovies(
       </I18nProvider>
     </QueryClientProvider>,
   );
-  return { memory, onPlay };
+  return { memory, onPlay, queryClient };
 }
 
 function serve(options: LibraryServe = {}) {
@@ -176,6 +178,75 @@ const TWO_LIBRARIES: LibraryServe = {
   ],
   sections: { 'lib-a': [homeSection('a-rec', 3)], 'lib-b': [homeSection('b-rec', 3)] },
 };
+
+function serveForRefresh(options: LibraryServe = {}) {
+  // The shell also repeats its optional feature probes. Only the target read should change.
+  const absent = () => problemResponse('not_found', 404);
+  server.use(
+    http.get(`${BASE_URL}/api/v2/:feature/capabilities`, absent),
+    http.get(`${BASE_URL}/api/v2/calendar`, absent),
+    http.get(`${BASE_URL}/api/v2/recommendations/discover`, absent),
+    http.get(`${BASE_URL}/api/v2/sections/recipes`, absent),
+  );
+  serve(options);
+}
+
+async function failRefresh(queryClient: QueryClient, path: string, control: () => HTMLElement) {
+  expect(control()).toHaveFocus();
+  const unavailable = vi.fn(() => new HttpResponse(null, { status: 503 }));
+  server.use(http.get(`${BASE_URL}/api/v2/${path}`, unavailable));
+  await act(async () => {
+    await queryClient.refetchQueries();
+    // Let the query observers notify the screen before checking what stayed on it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(unavailable).toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(control()).toBeVisible();
+  expect(control()).toHaveFocus();
+}
+
+describe('when a background read fails', () => {
+  it('keeps the library picker focused and the selected library on screen', async () => {
+    serveForRefresh(TWO_LIBRARIES);
+    const { queryClient } = renderMovies();
+    await screen.findByText('Row a-rec');
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await failRefresh(queryClient, 'user/libraries', () => pill('Films B'));
+    expect(screen.getByText('Row a-rec')).toBeVisible();
+  });
+
+  it('keeps the Recommended row and its focused card', async () => {
+    serveForRefresh();
+    const { queryClient } = renderMovies();
+    await screen.findByText('Row lib-1-rec');
+    await pressKey(KEY.down);
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await failRefresh(queryClient, 'library/lib-1/sections', () =>
+      screen.getByRole('button', { name: /lib-1-rec 2/ }),
+    );
+    expect(screen.getByText('Row lib-1-rec')).toBeVisible();
+  });
+
+  it.each(['home', 'movies'] as const)('keeps the slide and pager focus on %s', async (tab) => {
+    const sections = [homeSection('feat', 3, { featured: true }), homeSection('recent')];
+    serveForRefresh({ sections: { 'lib-1': sections } });
+    serveHome(server, { sections });
+    const { queryClient } = renderMovies({ tab });
+    await screen.findByText('feat 1');
+    await focus(HERO_PAGER_KEY);
+    await pressKey(KEY.right);
+    expect(screen.getByText('feat 2')).toBeVisible();
+    const root = tab === 'home' ? 'home' : 'library/lib-1';
+    await failRefresh(queryClient, `${root}/sections/feat/items`, () =>
+      screen.getByRole('button', { name: 'Pause slideshow' }),
+    );
+    expect(screen.getByText('feat 2')).toBeVisible();
+    expect(screen.getByText('Row recent')).toBeVisible();
+  });
+});
 
 describe('Back in a library tab', () => {
   it('leaves a row for the sub-view pills, then the library pills, then the tab bar, then Home', async () => {
@@ -367,6 +438,19 @@ describe('Collections in the shell', () => {
       ],
     }),
   };
+
+  it('keeps the count and focused poster when a background read fails', async () => {
+    serveForRefresh(COLLECTIONS);
+    const { queryClient } = renderMovies({ view: 'collections' });
+    await screen.findByText('2 collections');
+    await pressKey(KEY.down);
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await failRefresh(queryClient, 'library/lib-1/collections', () =>
+      screen.getByRole('button', { name: /Collection c2/ }),
+    );
+    expect(screen.getByText('2 collections')).toBeVisible();
+  });
 
   it('opens a collection as a page and Back returns to its poster, on the Collections view', async () => {
     const calls = serve(COLLECTIONS);

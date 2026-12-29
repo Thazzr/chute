@@ -92,7 +92,7 @@ export function HomeScreen({
   let featured: Featured | null = null;
   if (featuredId !== undefined) {
     if (featuredQuery.isPending) featured = { kind: 'loading' };
-    else if (featuredQuery.isError) {
+    else if (featuredQuery.isLoadingError) {
       featured = {
         kind: 'error',
         text: 'hero.failed',
@@ -171,7 +171,7 @@ export function HomeScreen({
         </div>
       </div>
     );
-  } else if (query.isError && !query.data) {
+  } else if (query.isLoadingError) {
     body = (
       <div className="home-message" role="alert" data-testid="home-error">
         <p className="error">{t('home.error')}</p>

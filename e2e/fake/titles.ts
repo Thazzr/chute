@@ -115,6 +115,20 @@ export const BASE_ITEM = {
   subtitles: [],
 };
 
+/** What the player's pause view tells when there is more of everything than it has room for. */
+export const LONG_STORY = {
+  logo_url: '/img/logo.png',
+  overview: 'A long evening in a quiet town, and one call that does not end as it began. '.repeat(
+    20,
+  ),
+  cast: Array.from({ length: 12 }, (_, order) => ({
+    person_id: `p${order}`,
+    name: `Person ${order + 1} with a Long Name`,
+    character: `Role ${order + 1} with a Name as Long`,
+    order,
+  })),
+};
+
 /** The watch state of the episode of `episodeInProgress`. */
 export const HALF_WATCHED = {
   played: false,

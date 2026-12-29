@@ -12,7 +12,8 @@ export interface WatchOptions {
   playerTracks?: boolean;
   /**
    * The rewatch (e9; use it with `rewatch`) has a choice of audio and chapters, and it plays German
-   * 5.1 without a subtitle, or, with `long`, titles and languages with names as long as they get.
+   * 5.1 without a subtitle, or, with `long`, titles and languages with names as long as they get
+   * (the movies' titles too).
    */
   playerBar?: 'usual' | 'long';
 }
@@ -103,7 +104,10 @@ export const watchArea: Area = (options, { storedSubtitles }) => ({
       }
       return send(200, {
         content_id: watch[1],
-        title: 'Played',
+        title:
+          options.playerBar === 'long'
+            ? 'A Movie with a Name That Is Longer than Any Bar Has Room for'
+            : 'Played',
         type: 'movie',
         subtitles: [],
         versions: [

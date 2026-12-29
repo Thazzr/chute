@@ -21,7 +21,10 @@ export interface EpisodeRef {
 }
 
 export interface Neighbours {
-  /** The last episode of the file that plays, when it holds several. */
+  /**
+   * The last episode of the file that plays, when it holds several and the first of them plays.
+   * Absent for a later one, which is named by its own number alone.
+   */
   lastNumber?: number;
   previous: EpisodeRef | null;
   next: EpisodeRef | null;
@@ -89,8 +92,9 @@ export function neighboursOf(
       holdsEpisode(e.episodeNumber, e.episodeNumberEnd, episodeNumber),
   );
   if (index < 0) return NO_NEIGHBOURS;
+  const row = list[index]!;
   return {
-    lastNumber: list[index]!.episodeNumberEnd,
+    lastNumber: row.episodeNumber === episodeNumber ? row.episodeNumberEnd : undefined,
     previous: list[index - 1] ?? null,
     next: list[index + 1] ?? null,
   };

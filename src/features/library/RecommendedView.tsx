@@ -130,7 +130,7 @@ export function RecommendedView({
   let featured: Featured | null = null;
   if (featuredId !== undefined) {
     if (featuredQuery.isPending) featured = { kind: 'loading' };
-    else if (featuredQuery.isError) {
+    else if (featuredQuery.isLoadingError) {
       featured = {
         kind: 'error',
         text: 'hero.failedLibrary',
@@ -203,7 +203,7 @@ export function RecommendedView({
       </div>
     );
   }
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <div className="library-message" role="alert" data-testid="recommended-error">
         <p className="error">{t('library.error')}</p>

@@ -1,6 +1,13 @@
 import { createContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { FocusGroup } from './FocusGroup';
-import { NAV_KEYS, doesFocusableExist, getCurrentFocusKey, isInside, setFocus } from './init';
+import {
+  NAV_KEYS,
+  cancelFocusRestore,
+  doesFocusableExist,
+  getCurrentFocusKey,
+  isInside,
+  setFocus,
+} from './init';
 import { focusIsLent } from './lentFocus';
 
 /** What a focusable element tells the screen it sits in. */
@@ -74,6 +81,11 @@ export function ScreenFrame({
       window.removeEventListener('wheel', onPointer, true);
     };
   }, []);
+  // A menu that closed just before this screen opened can leave a restore of the library planned on
+  // a group that is gone now. Nothing else drops it while this screen has nothing to focus (the
+  // player, loading): the library would hold the group's key and, when Back brings the group again,
+  // enter it by itself, past the element the viewer came from.
+  useEffect(() => cancelFocusRestore(), []);
 
   const api = useMemo<FrameApi>(() => {
     const frame: FrameApi = {

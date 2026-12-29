@@ -90,7 +90,7 @@ export function CollectionsView({
     [query.data],
   );
 
-  const count = query.isSuccess ? cards.length : undefined;
+  const count = query.data ? cards.length : undefined;
   useTools(
     toolsSlot,
     useMemo(() => <ViewCount count={count} labels={COUNT_LABELS} />, [count]),
@@ -103,11 +103,11 @@ export function CollectionsView({
     </>
   );
   if (query.isPending) return <GridSkeleton head={head} />;
-  if (query.isError || cards.length === 0) {
+  if (cards.length === 0) {
     return (
       <>
         <div className="collections-head">{head}</div>
-        {query.isError ? (
+        {query.isLoadingError ? (
           <div className="library-message" role="alert" data-testid="collections-error">
             <p className="error">{t('library.collections.error')}</p>
             <Button focusKey="collections-retry" onClick={() => void query.refetch()}>

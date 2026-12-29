@@ -48,6 +48,8 @@ import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './o
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
 import { useTrickplay } from './osd/useTrickplay';
+import { PauseView } from './pause/PauseView';
+import { usePauseView } from './pause/usePauseView';
 import { useShuffleSource, type ShufflePlay } from './shuffle';
 import { provenanceLine } from './skip/provenance';
 import { SkipPillButton } from './skip/SkipPill';
@@ -724,6 +726,8 @@ function PlayingView({
             move: bufferingPill.move,
           },
   });
+  // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
+  const barUp = controls.visible && !postRoll;
 
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
   useBackHandler(controls.back);
@@ -848,7 +852,20 @@ function PlayingView({
   // no delay: the loading view showed it already and the black picture has nothing else to say, a
   // paused load included. A stall after a frame waits for the delay.
   const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
-  const block = titleBlock(heading, title, media.year, useEpisodeNaming(), neighbours.lastNumber);
+  // The menus, Info and the preview card of a seek stand where the pause view does: it gives way.
+  // In a small window (player-pause.css) a pill does too; in a large one it only stands over the
+  // last of the cast.
+  const pillShowing = skipShowing || bufferingPill.visible;
+  const pause = usePauseView({
+    contentId,
+    seriesId: media.isEpisode ? media.seriesId : undefined,
+    framed,
+    paused,
+    free: barUp && panel.open === null && !(pillShowing && window.innerWidth <= 1600),
+    seeking: controls.scrub !== null || controls.skipPending,
+  });
+  const nameEpisode = useEpisodeNaming();
+  const block = titleBlock(heading, title, media.year, nameEpisode, neighbours.lastNumber);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
   /** The popover of the open menu, drawn above its button by the overlay. */
@@ -988,10 +1005,13 @@ function PlayingView({
           position={position}
           lifted={controls.visible}
           offsetMs={subtitleDelay.delayMs}
+          hidden={pause.shown}
         />
       )}
+      {/* The pause view's shade is no part of the overlay, which would draw it over Exit. */}
+      <div className="player-pause-shade" data-visible={pause.shown} />
       <PlayerOsd
-        visible={controls.visible && !postRoll}
+        visible={barUp}
         title={block.title}
         detail={block.detail}
         position={controls.shownPosition}
@@ -1027,6 +1047,19 @@ function PlayingView({
               secrets={[mediaUrl, token]}
             />
           ) : null
+        }
+        pauseView={
+          <PauseView
+            visible={pause.shown}
+            pill={pillShowing}
+            detail={pause.detail}
+            series={pause.series}
+            title={block.title}
+            duration={duration}
+            settings={settings.values}
+            nameEpisode={nameEpisode}
+            lastNumber={neighbours.lastNumber}
+          />
         }
         onFocus={controls.setFocus}
         onSeekFraction={controls.seekToFraction}

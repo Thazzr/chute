@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { pressPlayKey, routeControlSocket, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { textFaults } from '../textFit.ts';
-import { armVideo, moveTo, playRewatchFromHome } from './support.ts';
+import { armPlayState, armVideo, moveTo, playRewatchFromHome, stallTwice } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -533,29 +533,9 @@ test('player: OK with the overlay hidden and a click on the picture pause and re
   await expect(page.getByTestId('season-rail')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
-  await expect(page.getByTestId('player-cue')).toBeVisible();
-  // No media plays here: the element is given a play state of its own, which the events follow.
-  await page.evaluate(`(() => {
-    const video = document.querySelector('video');
-    let paused = false;
-    Object.defineProperty(video, 'paused', { get: () => paused });
-    video.play = () => {
-      paused = false;
-      video.dispatchEvent(new Event('play'));
-      video.dispatchEvent(new Event('playing'));
-      return Promise.resolve();
-    };
-    video.pause = () => {
-      paused = true;
-      video.dispatchEvent(new Event('pause'));
-    };
-    video.dispatchEvent(new Event('playing'));
-  })()`);
+  await armPlayState(page);
 
   const osd = page.getByTestId('player-osd');
-  // The loading cue leaves in the render that takes the first frame in (the Pause label reads Pause
-  // from the start and proves nothing).
-  await expect(page.getByTestId('player-cue')).toHaveCount(0);
   await expect(osd).toHaveAttribute('data-visible', 'false');
 
   // OK with the overlay hidden pauses at once and shows the overlay on Play/Pause; OK again resumes.
@@ -687,7 +667,6 @@ test('player: repeated stalls ask to lower the quality, Lower sends a quality_ch
   page,
 }) => {
   const { origin, seen } = await startFakeSilo({ series: true, buffering: 'ask' });
-  // The stall rules run on real time (10 s grace); the clock is moved instead of waited for.
   await page.clock.install();
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
@@ -716,18 +695,7 @@ test('player: repeated stalls ask to lower the quality, Lower sends a quality_ch
   // The loading cue leaves in the render that takes the first frame in (the Pause label reads Pause
   // from the start and proves nothing).
   await expect(page.getByTestId('player-cue')).toHaveCount(0);
-  // The startup grace is over; then two stalls of 1.5 s.
-  await page.clock.fastForward(11_000);
-  const stall = async () => {
-    // Media data arrived just before: the link is not silent.
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('progress'))");
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('waiting'))");
-    await page.clock.fastForward(1_500);
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
-  };
-  await stall();
-  await page.clock.fastForward(1_000);
-  await stall();
+  await stallTwice(page);
 
   const prompt = page.getByTestId('player-buffering');
   await expect(prompt).toBeVisible();
@@ -998,25 +966,7 @@ test('player: the control channel shows a server message, follows an administrat
   await expect(page.getByTestId('season-rail')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
-  await expect(page.getByTestId('player-cue')).toBeVisible();
-  // No media plays here: the element is given a play state of its own, which the events follow.
-  await page.evaluate(`(() => {
-    const video = document.querySelector('video');
-    let paused = false;
-    Object.defineProperty(video, 'paused', { get: () => paused });
-    video.play = () => {
-      paused = false;
-      video.dispatchEvent(new Event('play'));
-      video.dispatchEvent(new Event('playing'));
-      return Promise.resolve();
-    };
-    video.pause = () => {
-      paused = true;
-      video.dispatchEvent(new Event('pause'));
-    };
-    video.dispatchEvent(new Event('playing'));
-  })()`);
-  await expect(page.getByTestId('player-cue')).toHaveCount(0);
+  await armPlayState(page);
 
   // The ticket was asked for the session and the socket said hello.
   await expect

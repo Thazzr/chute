@@ -116,12 +116,14 @@ describe('neighbourList and neighboursOf', () => {
     expect(neighboursOf(list, 1, 1).next?.contentId).toBe('e12');
   });
 
-  it('takes the row of a file with several episodes as the place of each of them', () => {
+  it('takes the row of a file with several episodes as the place of each of them, and hands on its last number for the first alone', () => {
     const list = neighbourList([ep(1, 1), range(1, 2, 4), ep(1, 5)], [range(2, 1, 2), ep(2, 3)]);
     for (const number of [2, 3, 4]) {
       expect(neighboursOf(list, 1, number).previous?.contentId).toBe('e11');
       expect(neighboursOf(list, 1, number).next?.contentId).toBe('e15');
     }
+    const lastNumbers = [2, 3, 4].map((number) => neighboursOf(list, 1, number).lastNumber);
+    expect(lastNumbers).toEqual([4, undefined, undefined]);
     expect(neighboursOf(list, 1, 1).next?.contentId).toBe('e12');
     expect(neighboursOf(list, 1, 5).previous?.contentId).toBe('e12');
     expect(neighboursOf(list, 1, 5).next?.contentId).toBe('e21');

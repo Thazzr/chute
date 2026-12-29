@@ -81,10 +81,13 @@ function yearChip(detail: HeroItem): string | null {
   return last !== undefined && last !== first ? `${first}–${last}` : String(first);
 }
 
+/** What the runtime is read from: the selected version, or the file that plays. */
+type Timed = Pick<FileVersion, 'duration'>;
+
 /** The runtime chip of an item: the selected version's duration, else the item's own runtime. */
 function itemRuntimeChip(
   detail: HeroItem,
-  version: FileVersion | undefined,
+  version: Timed | undefined,
   t: Translate,
 ): string | null {
   const seconds = version?.duration ?? 0;
@@ -115,7 +118,7 @@ export function detailChips(
   seasons: readonly CountedSeason[],
   t: Translate,
   loadedEpisodes = 0,
-  version?: FileVersion,
+  version?: Timed,
 ): string[] {
   if (isSeason(detail)) {
     const count = detail.episode_count ?? loadedEpisodes;
@@ -148,7 +151,7 @@ export function episodeChips(
   lang: Language,
   format: DateFormat,
   t: Translate,
-  version?: FileVersion,
+  version?: Timed,
 ): string[] {
   return [itemRuntimeChip(detail, version, t), mediumDate(detail.air_date, lang, format)].filter(
     (chip): chip is string => Boolean(chip),

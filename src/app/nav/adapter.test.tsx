@@ -53,6 +53,17 @@ function fakeRoot() {
   return root;
 }
 
+const OFFSET_PROPS = ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight'] as const;
+
+/** Answers what the DOM measures of any element, 0 in jsdom; the `afterEach` above undoes it. */
+function fakeOffsets(answer: (el: HTMLElement, name: (typeof OFFSET_PROPS)[number]) => number) {
+  for (const name of OFFSET_PROPS) {
+    vi.spyOn(HTMLElement.prototype, name, 'get').mockImplementation(function (this: HTMLElement) {
+      return answer(this, name);
+    });
+  }
+}
+
 describe('NavAdapter measuring', () => {
   const service = { options: {} } as ConstructorParameters<typeof NavAdapter>[0];
 
@@ -82,37 +93,23 @@ describe('NavAdapter measuring', () => {
 
   it('reads the box of a card from its slot without touching layout', async () => {
     const host = html('<div data-nav-rect="360,0,176,264"><button id="c">c</button></div>');
-    const reads = vi.fn();
-    for (const name of ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight']) {
-      Object.defineProperty(HTMLElement.prototype, name, {
-        configurable: true,
-        get() {
-          reads(name);
-          return 0;
-        },
-      });
-    }
-    try {
-      const node = host.querySelector<HTMLElement>('#c')!;
-      const layout = await new NavAdapter(service).measureLayout({ node } as never);
-      expect(layout).toMatchObject({
-        x: 360,
-        y: 0,
-        width: 176,
-        height: 264,
-        left: 360,
-        right: 536,
-      });
-      expect(reads).not.toHaveBeenCalled();
-      // Anything else is still measured through the DOM.
-      const other = html('<button id="o">o</button>').querySelector<HTMLElement>('#o')!;
-      await new NavAdapter(service).measureLayout({ node: other } as never);
-      expect(reads).toHaveBeenCalled();
-    } finally {
-      for (const name of ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight']) {
-        delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
-      }
-    }
+    const reads = vi.fn(() => 0);
+    fakeOffsets(reads);
+    const node = host.querySelector<HTMLElement>('#c')!;
+    const layout = await new NavAdapter(service).measureLayout({ node } as never);
+    expect(layout).toMatchObject({
+      x: 360,
+      y: 0,
+      width: 176,
+      height: 264,
+      left: 360,
+      right: 536,
+    });
+    expect(reads).not.toHaveBeenCalled();
+    // Anything else is still measured through the DOM.
+    const other = html('<button id="o">o</button>').querySelector<HTMLElement>('#o')!;
+    await new NavAdapter(service).measureLayout({ node: other } as never);
+    expect(reads).toHaveBeenCalled();
   });
 });
 
@@ -125,27 +122,25 @@ describe('elements that touch', () => {
     { name: 'side by side', on: KEY.right, back: KEY.left },
     { name: 'one above the other', on: KEY.down, back: KEY.up },
   ])('are all reached, $name', async ({ on, back }) => {
+    let at = 0;
+    const boxes = sizes.map((size) => {
+      const along = { start: Math.round(at), size: Math.round(size) };
+      const across = { start: 0, size: 75 };
+      const [x, y] = on === KEY.right ? [along, across] : [across, along];
+      at += size;
+      return { offsetLeft: x.start, offsetWidth: x.size, offsetTop: y.start, offsetHeight: y.size };
+    });
+    // Before the buttons are there: the library measures each as it mounts, and a key press soon
+    // after still goes by that.
+    fakeOffsets((el, name) => boxes[Number(el.dataset.focusKey)]?.[name] ?? 0);
     initNavigation();
-    const { container } = render(
+    render(
       <FocusGroup focusKey="g">
         {sizes.map((_, i) => (
           <Focusable key={i} focusKey={`${i}`} autoFocus={i === 0} />
         ))}
       </FocusGroup>,
     );
-    let at = 0;
-    container.querySelectorAll('button').forEach((button, i) => {
-      const along = { start: Math.round(at), size: Math.round(sizes[i]!) };
-      const across = { start: 0, size: 75 };
-      const [x, y] = on === KEY.right ? [along, across] : [across, along];
-      Object.defineProperties(button, {
-        offsetLeft: { value: x.start },
-        offsetWidth: { value: x.size },
-        offsetTop: { value: y.start },
-        offsetHeight: { value: y.size },
-      });
-      at += sizes[i]!;
-    });
     const reached: string[] = [];
     for (const key of [...Array<number>(5).fill(on), ...Array<number>(5).fill(back)]) {
       await pressKey(key);
@@ -325,34 +320,15 @@ describe('scrolling and the pointer', () => {
 
 // --- Hardening: exact boxes, edge cases of the scroll maths -----------------------------------------
 
-const OFFSET_PROPS = ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight'] as const;
-
-/** Runs `fn` with the offset reads of the DOM counted, so a slot-box read can be told from a DOM one. */
-async function countingDomReads<T>(fn: () => Promise<T>): Promise<{ value: T; reads: number }> {
-  let reads = 0;
-  for (const name of OFFSET_PROPS) {
-    Object.defineProperty(HTMLElement.prototype, name, {
-      configurable: true,
-      get() {
-        reads += 1;
-        return 0;
-      },
-    });
-  }
-  try {
-    const value = await fn();
-    return { value, reads };
-  } finally {
-    for (const name of OFFSET_PROPS) {
-      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
-    }
-  }
-}
-
 describe('NavAdapter measuring: the slot box', () => {
   const service = { options: {} } as ConstructorParameters<typeof NavAdapter>[0];
-  const measure = (node: HTMLElement | undefined) =>
-    countingDomReads(() => new NavAdapter(service).measureLayout({ node } as never));
+  /** Counts the offset reads of the DOM too, so a slot-box read can be told from a DOM one. */
+  const measure = async (node: HTMLElement | undefined) => {
+    const read = vi.fn(() => 0);
+    fakeOffsets(read);
+    const value = await new NavAdapter(service).measureLayout({ node } as never);
+    return { value, reads: read.mock.calls.length };
+  };
 
   it('gives every edge of the box, from its position and size', async () => {
     const host = html('<div data-nav-rect="10,20,30,40"><button id="c">c</button></div>');

@@ -99,7 +99,7 @@ export function LibraryScreen({
       </section>
     );
   }
-  if (libraries.isError) {
+  if (libraries.isLoadingError) {
     return (
       <section className="library" data-testid="library-screen" data-kind={kind}>
         <div className="library-message" role="alert" data-testid="library-error">

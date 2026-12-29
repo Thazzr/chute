@@ -147,6 +147,51 @@ export async function armVideo(page: Page) {
 }
 export const moveTo = (page: Page, seconds: number) => page.evaluate(`window.__moveTo(${seconds})`);
 
+/**
+ * The startup grace of 10 s and then two stalls of 1.5 s, enough for the prompt to lower the
+ * quality. The stall rules run on real time: the test installs the page's clock before it opens the
+ * app, and the clock is moved instead of waited for.
+ */
+export async function stallTwice(page: Page) {
+  const send = (event: string) =>
+    page.evaluate(`document.querySelector('video').dispatchEvent(new Event('${event}'))`);
+  for (const before of [11_000, 1_000]) {
+    await page.clock.fastForward(before);
+    // Media data arrived just before: the link is not silent.
+    await send('progress');
+    await send('waiting');
+    await page.clock.fastForward(1_500);
+    await send('playing');
+  }
+}
+
+/**
+ * Gives the player's video a play state of its own, which the events follow, and its first frame:
+ * the fake server has no media that could play or pause. The loading cue leaves in the render that
+ * takes the frame in (the Pause label reads Pause from the start and proves nothing).
+ */
+export async function armPlayState(page: Page) {
+  const cue = page.getByTestId('player-cue');
+  await expect(cue).toBeVisible();
+  await page.evaluate(`(() => {
+    const video = document.querySelector('video');
+    let paused = false;
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.play = () => {
+      paused = false;
+      video.dispatchEvent(new Event('play'));
+      video.dispatchEvent(new Event('playing'));
+      return Promise.resolve();
+    };
+    video.pause = () => {
+      paused = true;
+      video.dispatchEvent(new Event('pause'));
+    };
+    video.dispatchEvent(new Event('playing'));
+  })()`);
+  await expect(cue).toHaveCount(0);
+}
+
 /** Home to the rewatch card (the second card of Continue Watching), and the Play key on it. */
 export async function playRewatchFromHome(page: Page, origin: string) {
   await page.goto(`${distIndexUrl}?server=${origin}`);

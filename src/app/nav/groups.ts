@@ -24,7 +24,7 @@ export function groupsAround(focusKey: string): readonly Element[] {
 /**
  * Enters the nearest of the groups that still has something to land on. A list hands the focus to
  * the card in the place of the one that left. Does nothing once the screen itself is gone, and
- * all of them with it: what comes after it takes the focus by itself.
+ * all of them with it: the next screen's frame drops the library's restore and places the focus.
  */
 export function enterNearest(groups: readonly Element[]): void {
   const group = groups.find(

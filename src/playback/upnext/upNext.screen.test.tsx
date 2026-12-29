@@ -217,6 +217,9 @@ describe('the end screen', () => {
     const { at, state } = await mount();
     at(5369);
     expect(endScreen()).toBeNull();
+    const osd = screen.getByTestId('player-osd');
+    key(KEY.up);
+    expect(osd).toHaveAttribute('data-visible', 'true');
     at(5370);
     expect(endScreen()).not.toBeNull();
     expect(screen.getByTestId('player-end-series')).toHaveTextContent('A Show');
@@ -225,9 +228,9 @@ describe('the end screen', () => {
     expect(screen.getByTestId('player-end-waits')).toHaveTextContent(
       'Starts on its own when the credits end',
     );
-    // The video keeps playing underneath.
+    // The video keeps playing underneath, and the bar has given way.
     expect(state.pause).not.toHaveBeenCalled();
-    expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
+    expect(osd).toHaveAttribute('data-visible', 'false');
   });
 
   it('starts its countdown only when the video has ended, then plays the next episode by itself', async () => {
@@ -362,16 +365,18 @@ describe('the end screen', () => {
       onDeck: [onDeckEpisode('x2', { series_id: 'other', series_title: 'Other Show' })],
     });
     vi.useRealTimers();
+    // The pause view reads the playing episode and its series.
+    const details = () => deck.details.filter((id) => id !== 'e11' && id !== 'ser1');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(deck.lists).toHaveLength(0);
-    expect(deck.details).toEqual([]);
+    expect(details()).toEqual([]);
     at(5380);
     await screen.findByTestId('player-end-ondeck');
     expect(deck.lists).toHaveLength(1);
     expect(deck.lists[0]!.get('status')).toBe('in_progress');
     expect(deck.lists[0]!.get('limit')).toBe('20');
     expect(deck.lists[0]!.has('library_id')).toBe(false);
-    expect(deck.details).toEqual(['x2']);
+    expect(details()).toEqual(['x2']);
   });
 
   it('lets the Magic Remote wheel move its focus, where the playing picture ignores it', async () => {

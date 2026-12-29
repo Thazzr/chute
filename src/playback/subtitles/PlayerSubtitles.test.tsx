@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
 import { BASE_URL, account } from '../../test/apiFixtures';
+import { serveDetail } from '../../test/detailFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import {
   ACCESS_TOKEN,
@@ -210,6 +211,22 @@ describe('Player subtitles', () => {
     await waitFor(() =>
       expect(screen.getByTestId('player-subtitles')).toHaveAttribute('data-lifted', 'true'),
     );
+  });
+
+  it('draws no line while the pause view is up, and draws it again when Info takes its place', async () => {
+    serveSidecar();
+    serveDetail(server);
+    const { at, video } = await playing(plan(sidecar()));
+    at(11);
+    await screen.findByText('Early cue');
+    fireEvent.pause(video);
+    await waitFor(() =>
+      expect(screen.getByTestId('player-pause')).toHaveAttribute('data-visible', 'true'),
+    );
+    expect(screen.queryByText('Early cue')).not.toBeInTheDocument();
+    // The blue key opens Info.
+    fireEvent.keyDown(window, { keyCode: 406 });
+    expect(screen.getByText('Early cue')).toBeInTheDocument();
   });
 
   it('loads the cues of the new subtitle when a replan names another artifact', async () => {
