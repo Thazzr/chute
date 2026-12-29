@@ -14,7 +14,7 @@ How to build Chute, run it in the browser, install it on an LG TV and check it. 
 
 ## Requirements and setup
 
-- Node.js 24 and npm
+- Node.js 24, version 24.24 or newer, and npm. `package.json` names the version under `engines`, and the workflows read it there.
 - PowerShell 7 (`pwsh`) for the gate and the changelog tooling
 - For the TV: an LG TV from 2021 or later (webOS 6 and newer) in Developer Mode
 

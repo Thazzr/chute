@@ -13,6 +13,7 @@ import { routeStills, type ExtrasOptions, type StillRequest } from './fake/extra
 import { homeArea, type HomeOptions } from './fake/home.ts';
 import { libraryArea, type LibraryOptions } from './fake/library.ts';
 import { listsArea, type ListOptions } from './fake/lists.ts';
+import { liveArea, type LiveOptions } from './fake/live.ts';
 import { mediaArea } from './fake/media.ts';
 import { peopleArea, type PeopleOptions } from './fake/people.ts';
 import { playbackArea, type PlaybackOptions } from './fake/playback.ts';
@@ -65,6 +66,7 @@ export interface FakeOptions
     HomeOptions,
     LibraryOptions,
     ListOptions,
+    LiveOptions,
     PeopleOptions,
     PlaybackOptions,
     SettingsOptions,
@@ -97,6 +99,7 @@ const AREAS: Area[] = [
   homeArea,
   libraryArea,
   listsArea,
+  liveArea,
   playbackArea,
   recommendationsArea,
   settingsArea,

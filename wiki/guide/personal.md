@@ -17,7 +17,7 @@ Everything here belongs to your profile. Another profile on the same account has
 | **Watchlist** | titles you saved for later |
 | **History** | what you watched |
 
-![Your Stuff with the Favorites, Watchlist and History views and a grid of titles](/img/your-stuff.webp)
+![The Favorites with the number of titles, Sort, the type filter and a grid of titles](/img/your-stuff.webp)
 
 - **Down** goes to the title you were on last, **Back** to the tab.
 - **Sort** changes the order. **List order** is the list's own order. The history can be sorted by **Date viewed**. The sort of the favorites and the watchlist is saved for your profile, where the server supports it.

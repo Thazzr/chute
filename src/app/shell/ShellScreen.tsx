@@ -6,6 +6,8 @@ import type { DetailTarget } from '../../features/detail/detailMemory';
 import { CalendarScreen } from '../../features/calendar/CalendarScreen';
 import { ForYouScreen } from '../../features/forYou/ForYouScreen';
 import { HomeScreen } from '../../features/home/HomeScreen';
+import { useTVCapabilities } from '../../features/live/capabilities';
+import { LiveGuide } from '../../features/live/guide/LiveGuide';
 import { keepAtOrigin } from '../../ui/media';
 import { LibraryScreen } from '../../features/library/LibraryScreen';
 import { ListsScreen } from '../../features/lists/ListsScreen';
@@ -93,7 +95,7 @@ function TabContent({
   onOpenPerson,
   onOpenBoxSet,
 }: {
-  tab: TabId;
+  tab: Exclude<TabId, 'live'>;
   memory: ShellMemory;
   onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   onOpenDetail: (target: DetailTarget) => void;
@@ -185,16 +187,18 @@ export function ShellScreen({
   const branding = useBranding();
   const profiles = useProfiles();
   const signOut = useSignOut();
+  const tv = useTVCapabilities();
+  const missing = useMissingPages(!!tv);
 
   // The tab that has the focus first; later changes of the selection must not move it.
-  const [initialTab] = useState(memory.tab);
+  const [initialTab] = useState(() => (missing.includes(memory.tab) ? 'home' : memory.tab));
   // Back from Settings lands on the avatar; the flag is spent once the shell has shown.
   const [avatarFirst] = useState(memory.returnToAvatar);
   useEffect(() => {
     memory.expectAvatarReturn(true);
   }, [memory]);
-  const [selected, setSelected] = useState<TabId>(memory.tab);
-  const selectedRef = useRef<TabId>(memory.tab);
+  const [selected, setSelected] = useState<TabId>(initialTab);
+  const selectedRef = useRef<TabId>(initialTab);
   // The open menu of the bar: a part of the avatar's, or a group's below its tab.
   const [menu, setMenu] = useState<MenuView | { group: GroupId; left: number } | null>(null);
   // "Sign out of {server}?" over the open menu.
@@ -244,13 +248,14 @@ export function ShellScreen({
   // The server turned out to lack a page: its entry goes, and what stood on it moves on, inside the
   // menu while that is open. A shell that opens without it leaves the focus to the screen, which has
   // yet to place it.
-  const missing = useMissingPages();
-  const [missingAtFirst] = useState(missing);
+  const previousMissing = useRef(missing);
   // With its last page the menu goes too, before it could be drawn empty.
   if (menu && typeof menu === 'object' && entriesOf(menu.group, missing).length === 0) {
     setMenu(null);
   }
   useEffect(() => {
+    const removed = missing.some((page) => !previousMissing.current.includes(page));
+    previousMissing.current = missing;
     const shown = selectedRef.current;
     const gone = missing.includes(shown);
     const focused = getCurrentFocusKey();
@@ -258,12 +263,12 @@ export function ShellScreen({
       !doesFocusableExist(focused) ||
       (gone && (focused === tabKey(shown) || isInside(focused, contentKey(shown))));
     if (gone) select('home');
-    if (missing.length > missingAtFirst.length && lost) {
+    if (removed && lost) {
       void setFocus(
         doesFocusableExist(GROUP_MENU_KEY) ? GROUP_MENU_KEY : tabKey(selectedRef.current),
       );
     }
-  }, [missing, missingAtFirst, select]);
+  }, [missing, select]);
 
   useBackHandler(() => {
     if (offer) {
@@ -334,17 +339,21 @@ export function ShellScreen({
             data-testid={`tab-${selected}`}
           >
             <FocusTrackerContext.Provider value={report}>
-              <TabContent
-                tab={selected}
-                memory={memory}
-                onPlay={onPlay}
-                onOpenDetail={onOpenDetail}
-                onExploreSection={onExploreSection}
-                onWatchTonight={onWatchTonight}
-                onOpenCollection={onOpenCollection}
-                onOpenPerson={onOpenPerson}
-                onOpenBoxSet={onOpenBoxSet}
-              />
+              {selected === 'live' ? (
+                tv && <LiveGuide capabilities={tv} />
+              ) : (
+                <TabContent
+                  tab={selected}
+                  memory={memory}
+                  onPlay={onPlay}
+                  onOpenDetail={onOpenDetail}
+                  onExploreSection={onExploreSection}
+                  onWatchTonight={onWatchTonight}
+                  onOpenCollection={onOpenCollection}
+                  onOpenPerson={onOpenPerson}
+                  onOpenBoxSet={onOpenBoxSet}
+                />
+              )}
             </FocusTrackerContext.Provider>
           </FocusGroup>
           {menu && typeof menu === 'object' ? (

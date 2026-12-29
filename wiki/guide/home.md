@@ -20,6 +20,8 @@ The bar at the top holds, from left to right:
 
 **OK** on a tab with a small arrow opens a menu. **Discover** holds **For You** and **Calendar**, as far as your server offers them. **Your Stuff** holds your **Favorites**, your **Watchlist** and your **History**.
 
+![The menu of the Your Stuff tab with Favorites, Watchlist and History](/img/bar-menu.webp)
+
 The bar steps aside while you browse down the page. Press **Up** until you are back at the top, or press **Back**, to reach it again.
 
 ## The featured title

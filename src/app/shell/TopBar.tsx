@@ -144,6 +144,7 @@ export function TopBar({
           </Focusable>
           {BAR_TABS.map((tab) => {
             if (!isGroup(tab)) {
+              if (missing.includes(tab)) return null;
               return (
                 <Focusable key={tab} className="tab" onClick={() => onTabPick(tab)} {...place(tab)}>
                   {t(TAB_LABELS[tab])}

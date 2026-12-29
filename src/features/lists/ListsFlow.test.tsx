@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Focusable, getCurrentFocusKey, Navigator, setFocus, type NavApi } from '../../app/nav';
 import { NoticeProvider } from '../../app/notice';
 import { ShellScreen } from '../../app/shell/ShellScreen';
@@ -184,52 +184,33 @@ const confirmRemoval = async () =>
     within(await screen.findByTestId('history-remove')).getByRole('button', { name: 'Remove' }),
   );
 
+/** A promise for an answer to wait for, and what resolves it: at the latest the end of the test. */
+function held() {
+  let resolve = () => undefined as void;
+  const released = new Promise<void>((done) => (resolve = done));
+  // The app gives an unanswered request up after 30 s, in the middle of another test, and under
+  // Node before 24.24 that can fail a request of that test (#26).
+  onTestFinished(() => resolve());
+  return { released, release: () => act(async () => resolve()) };
+}
+
 /** Holds the writes back until the returned function is called. */
 function hold(state: { gate: Promise<void> }) {
-  let release = () => undefined as void;
-  state.gate = new Promise((resolve) => (release = resolve));
-  return () => act(async () => release());
+  const { released, release } = held();
+  state.gate = released;
+  return release;
 }
 
 /** Holds the next reads of a list back until the returned function is called. */
-function holdReads() {
-  let answer = () => undefined as void;
-  const answered = new Promise<void>((resolve) => (answer = resolve));
-  server.use(
-    // Answers nothing itself: the read goes on to the harness once it is let go.
-    http.post(`${BASE_URL}/api/v2/catalog/query`, async () => {
-      await answered;
-    }),
-  );
-  return () => act(async () => answer());
-}
-
-/**
- * A query client and a check of how often the lists were read. When it fails, it names what started
- * each read and which reads reached the server: a read has come too often on CI, with no cause found
- * (issue #26).
- */
-function watchReads(state: ReturnType<typeof serve>) {
-  const queryClient = newQueryClient();
-  const start = performance.now();
-  const log: string[] = [];
-  // The ten calls of an ordinary stack end inside React Query, before the caller.
-  Error.stackTraceLimit = 30;
-  const note = (event: string) => log.push(`${Math.round(performance.now() - start)} ms ${event}`);
-  state.options.page = ({ source }) => void note(`the server is asked for ${source}`);
-  queryClient.getQueryCache().subscribe((event) => {
-    const [, kind, list, , , ...selection] = event.query.queryKey;
-    const what = event.type === 'updated' ? event.action.type : event.type;
-    if (kind !== 'list' || !/^(added|removed|observer(Added|Removed)|fetch|invalidate)$/.test(what))
-      return;
-    // The names of the callers, without this listener and the cache's own way to it.
-    const callers = [...new Error().stack!.matchAll(/^ +at (?:async )?([^ ]+) \(/gm)];
-    const names = callers.slice(4, 16).map(([, name]) => name);
-    note(`${what} ${String(list)} ${JSON.stringify(selection)} < ${names.join(' < ')}`);
-  });
-  const expectReads = (count: number) =>
-    expect(state.reads, `reads of the lists:\n${log.join('\n')}\n`).toHaveLength(count);
-  return { queryClient, expectReads };
+function holdReads({ options }: ReturnType<typeof serve>) {
+  const { page } = options;
+  const { released, release } = held();
+  options.page = async (query) => {
+    const answer = await page?.(query);
+    await released;
+    return answer;
+  };
+  return release;
 }
 
 /** What "All Media" asks for: the types the app can open, by name. */
@@ -308,21 +289,14 @@ describe('the views', () => {
   });
 
   it('show the grid skeleton while the list is read', async () => {
-    serve();
-    let answer = () => undefined as void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      http.post(`${BASE_URL}/api/v2/catalog/query`, async () => {
-        await answered;
-        return HttpResponse.json(catalogPage(three()));
-      }),
-    );
+    const state = serve({ favorites: three() });
+    const answer = holdReads(state);
     renderLists();
     expect(await screen.findByTestId('grid-skeleton')).toBeInTheDocument();
     expect(screen.queryByTestId('browse-count')).toBeNull();
     await pressKey(KEY.down);
     expect(getCurrentFocusKey()).toBe('browse-sort');
-    await act(async () => answer());
+    await answer();
     await waitFor(() => expect(shownCards('favorites')).toHaveLength(3));
     expect(screen.queryByTestId('grid-skeleton')).toBeNull();
   });
@@ -423,20 +397,13 @@ describe('the arrows and Back', () => {
     await pressKey(KEY.enter);
     await screen.findByTestId('detail-stand-in');
     state.lists.favorites = [listed('a'), listed('c')];
-    let answer = () => undefined as void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      http.post(`${BASE_URL}/api/v2/catalog/query`, async () => {
-        await answered;
-        return HttpResponse.json(catalogPage(state.lists.favorites!));
-      }),
-    );
+    const answer = holdReads(state);
     await pressKey(KEY.back);
     await screen.findByTestId('grid-skeleton');
     await pressKey(KEY.left);
     const discover = screen.getByRole('button', { name: 'Discover' });
     expect(discover).toHaveFocus();
-    await act(async () => answer());
+    await answer();
     await waitFor(() => expect(shownCards('favorites')).toEqual(['a', 'c']));
     await restoreDelayPassed();
     expect(discover).toHaveFocus();
@@ -681,7 +648,7 @@ describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {
     await pick(/^Title/);
     await shows(view, 'Title', ['c', 'b', 'a']);
     // Not first the order from before the choice, which was read and is out of date.
-    const release = holdReads();
+    const release = holdReads(state);
     await comeBack();
     expect(shownCards(view)).toEqual([]);
     await release();
@@ -756,14 +723,14 @@ describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {
   });
 
   it('renews what was read before in every type', async () => {
-    serve({ [view]: films() });
+    const state = serve({ [view]: films() });
     renderLists({ view, queryClient: cachingClient() });
     await shows(view, 'List order', ['a', 'b', 'c']);
     await pick(/^Movies$/, 'browse-filter');
     await shows(view, 'List order', ['a', 'b']);
     await pick(/^Year/);
     await shows(view, 'Year', ['b', 'a']);
-    const release = holdReads();
+    const release = holdReads(state);
     await comeBack();
     // The type of the view is the session's.
     expect(element('browse-filter')).toHaveTextContent('Movies');
@@ -783,7 +750,7 @@ describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {
     await focus(card(view, 'c'));
     await pressKey(KEY.enter);
     await screen.findByTestId('detail-stand-in');
-    const release = holdReads();
+    const release = holdReads(state);
     await pressKey(KEY.back);
     expect(shownCards(view)).toEqual(['b', 'c', 'a']);
     await focusStays(card(view, 'c'));
@@ -981,7 +948,7 @@ describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {
   it('is not touched by a type that is chosen before the list is there', async () => {
     const state = serve({ [view]: films() });
     state.saved[`p1 ${view}`] = { field: 'year', order: 'asc' };
-    const release = holdReads();
+    const release = holdReads(state);
     renderLists({ view });
     await pick(/^Movies$/, 'browse-filter');
     await release();
@@ -1019,16 +986,16 @@ describe('what the server saves', () => {
 });
 
 describe('a sort the server does not save', () => {
-  const never = () => new Promise<Response>(() => undefined);
+  const notYet = () => held().released.then(() => HttpResponse.json({ sort_preference_kinds: [] }));
   const byYear = { sort: 'year', descending: true };
 
   it.each<[PersonalList, string, string[] | (() => Response | Promise<Response>)]>([
     ['favorites', 'is not among the kinds it names', ['library', 'user', 'watchlist']],
     ['favorites', 'cannot be asked about', () => new HttpResponse(null, { status: 404 })],
-    ['favorites', 'is still being asked about', never],
+    ['favorites', 'is still being asked about', notYet],
     ['watchlist', 'is not among the kinds it names', ['library', 'user', 'favorites']],
     ['watchlist', 'cannot be asked about', () => new HttpResponse(null, { status: 404 })],
-    ['watchlist', 'is still being asked about', never],
+    ['watchlist', 'is still being asked about', notYet],
     ['history', 'is never saved, whatever it names', ['watchlist', 'favorites', 'history']],
   ])('%s: %s, so it is kept for the session', async (view, _name, saves) => {
     const state = serve({ [view]: films() }, { saves });
@@ -1044,11 +1011,10 @@ describe('a sort the server does not save', () => {
   });
 
   it('stays for the visit when the server says only later that it saves it', async () => {
-    let answer = () => undefined as void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const { released, release } = held();
     let asked = false;
     const saves = async () => {
-      await answered;
+      await released;
       asked = true;
       return HttpResponse.json({ sort_preference_kinds: ['watchlist'] });
     };
@@ -1057,7 +1023,7 @@ describe('a sort the server does not save', () => {
     await shows('watchlist', 'List order', ['a', 'b', 'c']);
     await pick(/^Year/);
     await shows('watchlist', 'Year', ['b', 'c', 'a']);
-    await act(async () => answer());
+    await release();
     await waitFor(() => expect(asked).toBe(true));
     await restoreDelayPassed();
     await shows('watchlist', 'Year', ['b', 'c', 'a']);
@@ -1127,44 +1093,24 @@ describe.each<[PersonalList, string, string, string, string]>([
   });
 
   it('keeps the card out when a read from before the removal is answered', async () => {
-    let answer = () => undefined as void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    const state = serve(
-      { [view]: three() },
-      {
-        page: async () => {
-          if (state.reads.length > 1) await answered;
-          return catalogPage(three());
-        },
-      },
-    );
+    const state = serve({ [view]: three() });
     hold(state);
     const queryClient = cachingClient();
     renderLists({ view, queryClient });
     await focus(card(view, 'b'));
+    const answer = holdReads(state);
     act(() => void queryClient.invalidateQueries({ queryKey: ['library'] }));
     await waitFor(() => expect(state.reads).toHaveLength(2));
     await chooseInMenu(card(view, 'b'), entry);
     await waitFor(() => expect(shownCards(view)).toEqual(['a', 'c']));
-    await act(async () => answer());
+    await answer();
     await restoreDelayPassed();
     expect(shownCards(view)).toEqual(['a', 'c']);
     expect(count()).toBe('2 results');
   });
 
   it('takes it out of every sort that was read, and off no count it was not in', async () => {
-    let reading = Promise.resolve();
-    const state = serve(
-      { [view]: [listed('a'), listed('b'), listed('s', { type: 'series' })] },
-      {
-        page: async (query) => {
-          await reading;
-          return query.type === 'series'
-            ? catalogPage([listed('s', { type: 'series' })])
-            : undefined;
-        },
-      },
-    );
+    const state = serve({ [view]: [listed('a'), listed('b'), listed('s', { type: 'series' })] });
     renderLists({ view, queryClient: cachingClient() });
     const pick = async (tool: string, name: RegExp, shows: string[]) => {
       await focus(tool);
@@ -1179,7 +1125,7 @@ describe.each<[PersonalList, string, string, string, string]>([
     await pick('browse-filter', /^All Media/, ['a', 'b', 's']);
     await waitFor(() => expect(state.reads).toHaveLength(5));
     // From here on nothing is read or written any more: only the cache can show something.
-    reading = new Promise(() => undefined);
+    holdReads(state);
     hold(state);
     await chooseInMenu(card(view, 'a'), entry);
     await waitFor(() => expect(shownCards(view)).toEqual(['b', 's']));
@@ -1197,11 +1143,7 @@ describe.each<[PersonalList, string, string, string, string]>([
   ])(
     'puts only the refused card back, at its place, %s the list was read again',
     async (_when, readAgain) => {
-      let reading = Promise.resolve();
-      const state = serve(
-        { [view]: ['a', 'b', 'c', 'd'].map((id) => listed(id)) },
-        { page: () => reading.then(() => undefined) },
-      );
+      const state = serve({ [view]: ['a', 'b', 'c', 'd'].map((id) => listed(id)) });
       const queryClient = cachingClient();
       renderLists({ view, queryClient });
       await waitFor(() => expect(shownCards(view)).toHaveLength(4));
@@ -1224,7 +1166,7 @@ describe.each<[PersonalList, string, string, string, string]>([
         expect(shownCards(view)).toEqual(['c', 'd']);
       }
       const before = state.reads.length;
-      reading = new Promise(() => undefined);
+      holdReads(state);
       state.options.refuse = true;
       await first();
       await waitFor(() => expect(state.reads).toHaveLength(before + 1));
@@ -1441,8 +1383,7 @@ describe('removing a title from the history', () => {
   ])('of %s asks the server for the scope %s, and reads again', async (id, scope, title, heir) => {
     const state = serve({ history: inHistory() });
     const release = hold(state);
-    const { queryClient, expectReads } = watchReads(state);
-    renderLists({ view: 'history', queryClient });
+    renderLists({ view: 'history' });
     await chooseInMenu(card('history', id), ENTRY);
     expect(await screen.findByTestId('history-remove')).toHaveTextContent(title);
     await confirmRemoval();
@@ -1453,13 +1394,13 @@ describe('removing a title from the history', () => {
     expect(count()).toBe('2 results');
     await focusStays(card('history', heir));
     expect(state.removals).toEqual([{ targets: [{ content_id: id, scope }] }]);
-    expectReads(1);
+    expect(state.reads).toHaveLength(1);
     expect(screen.queryByTestId('notice')).toBeNull();
     await release();
     expect(await screen.findByTestId('notice')).toHaveTextContent(/^Removed watch data$/);
     // A plain notice: nothing to press, so the focus stays.
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    await waitFor(() => expectReads(2));
+    await waitFor(() => expect(state.reads).toHaveLength(2));
     await focusStays(card('history', heir));
   });
 
@@ -1470,8 +1411,7 @@ describe('removing a title from the history', () => {
     'reads again only when the last of two has ended, the first one %s',
     async (_, refuse, left) => {
       const state = serve({ history: inHistory() });
-      const { queryClient, expectReads } = watchReads(state);
-      renderLists({ view: 'history', queryClient });
+      renderLists({ view: 'history' });
       const first = hold(state);
       await chooseInMenu(card('history', 'b'), ENTRY);
       await confirmRemoval();
@@ -1485,14 +1425,14 @@ describe('removing a title from the history', () => {
       await screen.findByTestId('notice');
       await restoreDelayPassed();
       expect(state.removals.map(({ targets }) => targets[0]!.content_id)).toEqual(['b', 's']);
-      expectReads(1);
+      expect(state.reads).toHaveLength(1);
       expect(shownCards('history')).toEqual(left);
       state.options.refuse = false;
       await second();
-      await waitFor(() => expectReads(2));
+      await waitFor(() => expect(state.reads).toHaveLength(2));
       await restoreDelayPassed();
       expect(shownCards('history')).toEqual(left);
-      expectReads(2);
+      expect(state.reads).toHaveLength(2);
     },
   );
 
@@ -1535,11 +1475,7 @@ describe.each<[PersonalList, PersonalList, string]>([
   };
 
   it('keeps it out on Back and in a type opened first, until the server refuses', async () => {
-    let reading = Promise.resolve();
-    const state = serve(
-      { [view]: three(), [other]: three() },
-      { page: () => reading.then(() => undefined) },
-    );
+    const state = serve({ [view]: three(), [other]: three() });
     renderLists({ view, queryClient: cachingClient() });
     const release = hold(state);
     await remove('b');
@@ -1558,7 +1494,7 @@ describe.each<[PersonalList, PersonalList, string]>([
     await waitFor(() => expect(shownCards(view)).toEqual(['a', 'c']));
     await restoreDelayPassed();
     // From here on no read is answered: the title is back without one.
-    reading = new Promise(() => undefined);
+    holdReads(state);
     state.options.refuse = true;
     await release();
     await waitFor(() => expect(shownCards(view)).toEqual(['a', 'b', 'c']));
@@ -1566,28 +1502,20 @@ describe.each<[PersonalList, PersonalList, string]>([
   });
 
   it('keeps it out of an answer that comes after the removal, and shows it once it is added again', async () => {
-    let reading = Promise.resolve();
     const state = serve(
       { [view]: three() },
-      {
-        // What the list held when it was asked for.
-        page: async () => {
-          const asked = catalogPage(state.lists[view]!);
-          await reading;
-          return asked;
-        },
-      },
+      // What the list held when it was asked for.
+      { page: () => catalogPage(state.lists[view]!) },
     );
     renderLists({ view, queryClient: cachingClient() });
     const release = hold(state);
     await remove('b');
-    let answer = () => undefined as void;
-    reading = new Promise((resolve) => (answer = resolve));
+    const answer = holdReads(state);
     await pick(/^Movies$/, 'browse-filter');
     await waitFor(() => expect(state.reads).toHaveLength(2));
     await release();
     await screen.findByTestId('notice');
-    await act(async () => answer());
+    await answer();
     await waitFor(() => expect(shownCards(view)).toEqual(['a', 'c']));
     expect(count()).toBe('2 results');
     state.lists[view] = three();
