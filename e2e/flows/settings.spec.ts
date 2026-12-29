@@ -958,14 +958,54 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
-  // Down to the last row and past it.
+  // Down to the last row of pills and past its end, then to the last row and past it.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   const off = page.getByTestId('settings-less-motion').getByRole('radio', { name: 'Aus' });
   await expect(off).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(off).toBeFocused();
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowDown');
+  const last = page.getByTestId('settings-log');
+  await expect(last).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(off).toBeFocused();
+  await expect(last).toBeFocused();
+});
+
+test('Settings: the error log shows what failed on this TV, and Report a problem a QR code; Back closes each onto its row', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ rewatch: true });
+  await openSettingsFromHome(page, origin);
+  await page.evaluate((address) => {
+    setTimeout(() => {
+      throw new RangeError(`GET ${address}/api/v2/items?token=abc failed`);
+    });
+  }, origin);
+  await page.keyboard.press('ArrowRight');
+  const report = page.getByTestId('settings-report');
+  await pressUntilFocused(page, 'ArrowDown', report);
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('dialog', { name: 'Problem melden' });
+  await expect(form.getByRole('img', { name: 'QR-Code zum Meldeformular' })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(form.getByText('App-Version:')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Schließen' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(report).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  const log = page.getByTestId('settings-log');
+  await expect(log).toBeFocused();
+  await page.keyboard.press('Enter');
+  const entries = page.getByRole('dialog', { name: 'Fehlerprotokoll' });
+  await expect(entries).toContainText('RangeError: GET <url> failed');
+  await page.keyboard.press('Escape');
+  await expect(entries).toHaveCount(0);
+  await expect(log).toBeFocused();
+  // The row counts when it is drawn, and it was on the screen before the error.
+  await expect(log).toContainText('Einträge: 1');
 });
 
 /** Signs in, opens Settings from the avatar menu and the Show Next Up dialog of the Playback section. */

@@ -29,6 +29,21 @@ screenTest(
   pane('language'),
 );
 screenTest('settings, This TV section', RICH, settingsSection('tv'), pane('tv'));
+for (const [name, row] of [
+  ['report', 'settings-report'],
+  ['error log', 'settings-log'],
+] as const) {
+  screenTest(
+    `settings ${name} dialog in large text`,
+    LARGE_TEXT,
+    async (page) => {
+      await settingsSection('tv')(page);
+      await activate(page, page.getByTestId(row));
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+    DIALOG,
+  );
+}
 screenTest(
   'settings bitrate dialog',
   RICH,

@@ -1,9 +1,8 @@
 import { getPlatform } from '../../platform';
 
 /**
- * What failed unexpectedly on this TV, the newest last. Nothing in the app reads the record yet:
- * until the diagnostics screen (Phase 5) exists it is read through the inspector, from the plain
- * storage. It holds no stack and no address, so it can be shown and passed on as it is.
+ * What failed unexpectedly on this TV, the newest last; the settings show it as the error log. It
+ * holds no stack and no address, so it can be shown and passed on as it is.
  */
 const RECORD_KEY = 'chute.failures';
 const KEPT = 20;
@@ -12,7 +11,7 @@ const MESSAGE_LENGTH = 200;
 /** `render`: a throw while drawing; the other two are what `window` reports. */
 type FailureKind = 'render' | 'error' | 'rejection';
 
-interface Failure {
+export interface Failure {
   /** ISO time. */
   at: string;
   kind: FailureKind;
@@ -21,7 +20,7 @@ interface Failure {
   message: string;
 }
 
-function readRecord(): Failure[] {
+export function readFailures(): Failure[] {
   try {
     const parsed: unknown = JSON.parse(getPlatform().storage.get(RECORD_KEY) ?? '[]');
     return Array.isArray(parsed) ? (parsed as Failure[]) : [];
@@ -47,7 +46,7 @@ export function recordFailure(kind: FailureKind, thrown: unknown): void {
   };
   console.error(`[failure] ${kind} ${failure.name}: ${failure.message}`);
   // The storage drops what it cannot write, so a full one costs the record and nothing else.
-  getPlatform().storage.set(RECORD_KEY, JSON.stringify([...readRecord(), failure].slice(-KEPT)));
+  getPlatform().storage.set(RECORD_KEY, JSON.stringify([...readFailures(), failure].slice(-KEPT)));
 }
 
 /** Records what fails outside of drawing: event handlers, timers, promises nobody waited for. */

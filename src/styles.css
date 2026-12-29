@@ -2829,6 +2829,29 @@ html {
   color: rgba(0, 0, 0, 0.6);
 }
 
+/* The dialog of "Report a problem": what the code carries on the left, the code on the right. */
+.dialog-report {
+  box-sizing: border-box;
+  max-width: min(1200px, 90vw);
+  padding: 32px 40px;
+}
+
+.dialog-report h2 {
+  margin-bottom: 16px;
+}
+
+.report {
+  display: flex;
+  align-items: flex-start;
+  gap: 64px;
+  margin-bottom: 24px;
+}
+
+.report p {
+  margin: 0 0 12px;
+  font-size: var(--fs-tab);
+}
+
 /* The buttons that move a library: an icon in a square 75 px target, dimmed where a press does nothing. */
 .settings-choices .btn.settings-icon {
   display: inline-flex;
