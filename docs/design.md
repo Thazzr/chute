@@ -122,6 +122,14 @@ One picture, shown twice: by webOS while the app loads (`public/splash.png`, the
 - **Messages from the server:** an administrator's message, and the server's notice that it restarts or shuts down, show as a card at the top centre inside the safe area, at most 900 px wide: a title (28 px, semibold, two lines at most) and the text under it (24 px, six lines at most) on an opaque dark surface, with a 6 px bar on its left edge in `--notice-info` for a message and `--warning` for a notice. It stays 8 s (the time stands while the app is hidden), fades by opacity, takes no focus and does not pause; a new one replaces it. It sits above the end screen too. The Exit button (top left) and the bar's title line (bottom) stay free.
 - **Ended by an administrator:** a notice in the player's place, like the paused-too-long one: the heading says that an administrator ended the session (or carries the server's own title), the reason stands under it when one was given, and "Zurück" has the focus; OK and Back leave the player.
 
+## Live TV guide
+
+- **From the top:** the row of tools as pills (Full Guide, On Now, the star for favourites, the filters, the search; at the right end earlier, "Now" and later, in the full guide only), then the summary of the focused program (picture, title, channel, time, description; 145 px), the date with the time scale in half hours, and the rows.
+- **A row** is 96 px high with cells of 84 px. On its left stand the star and the channel (logo, name, number) in a column of 380 px, 320 px up to a 1500 px wide window. Six rows show, three in a window up to 1060 px high.
+- **Full Guide:** the window is 90 minutes wide and a cell as wide as its program lasts in it. The program that runs has the selected fill, a gap without listings the secondary text colour, and a 3 px line in the server's accent marks the current time.
+- **On Now:** one cell per row, with the picture, the program and what comes next, and a 5 px line in the accent at its foot for how far it is.
+- **Focus:** the white fill with the ring inside the cell; nothing grows, so a cell at the edge stays whole.
+
 ## Settings
 
 Two panes inside the screen frame, like Silo's web app (user decision 2026-12-21): the sections as a list on the left (about 420 px), the rows of one section on the right.

@@ -132,7 +132,6 @@
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-control);
   cursor: pointer;
-  transition: transform var(--transition);
 }
 .live-guide-row .live-guide-star {
   flex: 0 0 var(--target);
@@ -221,7 +220,9 @@
   background: var(--focus-fill);
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-ring-width));
-  transform: scale(1.01, 1.04);
+}
+/* The line of the current time is drawn after the rows and would cross the focused cell. */
+.live-guide-cell:focus {
   z-index: 2;
 }
 .live-guide-skeleton {

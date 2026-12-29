@@ -14,7 +14,7 @@ Home shows what your server puts on its home page: a featured title at the top, 
 The bar at the top holds, from left to right:
 
 - the magnifier, which opens [Search](search.md);
-- the tabs **Home**, **Movies**, **Series**, **Discover** and **Your Stuff**;
+- the tabs **Home**, **Movies**, **Series**, **Discover** and **Your Stuff**, and **Live** when your server offers [Live TV](live-tv.md);
 - the time of day;
 - your avatar, which opens the profile menu.
 

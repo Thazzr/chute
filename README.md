@@ -43,7 +43,7 @@ A chute is where a silo lets its grain out. This one brings what is on your Silo
 
 **What it cannot do yet**
 
-- Requests, Watch Party, notifications, Live TV, and music and audiobooks are missing. Silo's admin area is not planned.
+- Requests, Watch Party, notifications, and music and audiobooks are missing. Live TV has its guide, but a channel cannot be watched yet. Silo's admin area is not planned.
 - Known faults are public: [open bugs](https://github.com/Thazzr/chute/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
 **Who makes it, and how**
@@ -121,7 +121,7 @@ Before 1.0 and in active development. It can be used every day for movies and se
 | Player: direct play, HLS, subtitles, skips, Up Next, HDR10 and Dolby Vision | ✅ released |
 | Your profile's settings | 🟨 most of them; the rest is listed in [#154](https://github.com/Thazzr/chute/issues/154) |
 | Requests, Watch Party, notifications, music and audiobooks | ⬜ planned |
-| Live TV | 🟨 in review, from a contributor ([#109](https://github.com/Thazzr/chute/pull/109)) |
+| Live TV | 🟨 the guide is in `main`, from a contributor; watching a channel comes next ([#92](https://github.com/Thazzr/chute/issues/92)) |
 | LG Content Store | ⬜ the goal, not submitted yet |
 | Samsung TVs (Tizen) | ⬜ a first draft, not run on a TV yet |
 
