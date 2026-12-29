@@ -433,6 +433,26 @@
   padding: 0 36px;
 }
 
+/* One pill per episode of a file that holds several. They wrap at the right safe margin like the
+   actions, since the navigation cannot scroll a row of the hero; a long title ends in an ellipsis. */
+.detail-text > .lib-pills.detail-parts {
+  flex-wrap: wrap;
+  gap: 16px;
+  max-width: calc(95vw - 100px);
+  padding: 0;
+  overflow: visible;
+}
+
+.detail-parts .btn {
+  max-width: 520px;
+}
+
+.detail-parts .lib-pill-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The row takes the width it needs. Its pills are a little smaller than the page's others so the
    longest German labels (Next episode, Mark series watched) still fit inside the right safe
    margin on one line. */
@@ -858,6 +878,14 @@
   height: 10px;
   background: var(--bg);
   border-radius: 50%;
+}
+
+/* "2 episodes" on the card of a file that holds several, before the date. */
+.episode-count {
+  margin-right: 12px;
+  padding: 0 10px;
+  border: 1px solid rgba(237, 237, 237, 0.4);
+  border-radius: 8px;
 }
 
 /* The code and title with the watched mark at the right end of the line. */

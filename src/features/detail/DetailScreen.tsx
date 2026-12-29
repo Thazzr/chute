@@ -58,6 +58,7 @@ import {
   defaultSeason,
   detailKind,
   episodeCaptionTitle,
+  episodeParts,
   heroSynopsis,
   orderSeasons,
   pageTitle,
@@ -325,20 +326,45 @@ function DetailBody({
   );
 
   // --- The synopsis -------------------------------------------------------------------------------
+  // A file with several episodes is one entry of the season's list. Its page describes the episode
+  // whose pill is chosen, its own at first.
+  const row = episode
+    ? episodes?.find((entry) =>
+        episodeParts(entry).some((part) => part.content_id === detail.content_id),
+      )
+    : undefined;
+  const [partId, setPartId] = useState(detail.content_id);
+  const part =
+    row && partId !== detail.content_id
+      ? episodeParts(row).find((one) => one.content_id === partId)
+      : undefined;
+  const described = useMemo(
+    () =>
+      part
+        ? {
+            ...detail,
+            title: part.title,
+            episode_number: part.episode_number,
+            overview: part.overview,
+            machine_translated_fields: part.machine_translated_fields,
+          }
+        : detail,
+    [detail, part],
+  );
   // An episode without a description of its own shows its series': the series is read for that.
   const spoilers = useSpoilerSettings();
   const seriesQuery = useItemDetail(
     detail.series_id ?? '',
-    episode && !detail.overview && detail.series_id !== undefined,
+    episode && !described.overview && detail.series_id !== undefined,
   );
   const synopsis = useMemo(
     () =>
       heroSynopsis(
-        detail,
+        described,
         seriesQuery.data?.overview,
-        episode && protectsEpisodeOverview(detail, spoilers),
+        episode && protectsEpisodeOverview(described, spoilers),
       ),
-    [detail, episode, seriesQuery.data?.overview, spoilers],
+    [described, episode, seriesQuery.data?.overview, spoilers],
   );
 
   // --- AI translation of the descriptions ----------------------------------------------------------
@@ -364,9 +390,9 @@ function DetailBody({
   // The series' description (shown for an episode without one) is not what was translated here.
   const translationLine = synopsis.fromSeries
     ? null
-    : translation.itemRunning
+    : translation.itemRunning && !part
       ? 'translating'
-      : detail.machine_translated_fields?.includes('overview')
+      : described.machine_translated_fields?.includes('overview')
         ? 'ai'
         : null;
 
@@ -822,6 +848,9 @@ function DetailBody({
             loadedEpisodes={episodes?.length}
             version={picks.version}
             synopsis={synopsis}
+            row={row}
+            partId={partId}
+            onPart={setPartId}
             episodeSeason={
               episode
                 ? seasons.find((one) => one.season_number === detail.season_number)
@@ -872,7 +901,7 @@ function DetailBody({
         </div>
         {synopsisOpen && synopsis.text ? (
           <SynopsisDialog
-            title={season ? seasonLabel(detail, t) : pageTitle(detail, nameEpisode)}
+            title={season ? seasonLabel(detail, t) : pageTitle(described, nameEpisode)}
             text={synopsis.text}
             onClose={() => setSynopsisOpen(false)}
           />

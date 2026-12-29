@@ -848,7 +848,7 @@ function PlayingView({
   // no delay: the loading view showed it already and the black picture has nothing else to say, a
   // paused load included. A stall after a frame waits for the delay.
   const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
-  const block = titleBlock(heading, title, media.year, useEpisodeNaming());
+  const block = titleBlock(heading, title, media.year, useEpisodeNaming(), neighbours.lastNumber);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
   /** The popover of the open menu, drawn above its button by the overlay. */

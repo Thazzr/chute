@@ -30,6 +30,13 @@ export interface EpisodeName {
   title: string;
 }
 
+/**
+ * What follows the number of the first episode of a file that holds several: "–E03" after "S01E02".
+ * Empty for a single episode, whose `last` the server leaves out.
+ */
+export const rangeTail = (last: number | undefined, word: (last: number) => string): string =>
+  last === undefined ? '' : `–${word(last)}`;
+
 /** Names an episode; `numbers` is how the place words its season and episode number, if known. */
 export type NameEpisode = (episode: NamedEpisode, numbers: string | null) => EpisodeName;
 

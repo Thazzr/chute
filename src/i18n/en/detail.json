@@ -69,6 +69,8 @@
   "detail.season": "Season {number}",
   "detail.specials": "Specials",
   "detail.episodeCode": "S{season}E{episode}",
+  "detail.episodeParts": "Episodes in this file",
+  "detail.episodeShort": "E{episode}",
   "detail.total": "{count} total",
   "detail.breadcrumb": "Breadcrumb",
   "detail.episodes": "Episodes",

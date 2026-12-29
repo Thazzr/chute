@@ -2,7 +2,7 @@ import type { Language, MessageKey } from '../../i18n';
 import { formatWrittenDate, type DateFormat } from '../../i18n/dates';
 import { runtimeChip } from '../../features/detail/info';
 import { parseDate } from '../../features/person/info';
-import type { NameEpisode } from '../../ui/media';
+import { rangeTail, type NameEpisode } from '../../ui/media';
 import type { NextTitle } from './nextSource';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -18,10 +18,11 @@ export function episodeLine(
   t: Translate,
   nameEpisode: NameEpisode,
 ) {
-  const { seasonNumber, episodeNumber } = episode;
+  const { seasonNumber, episodeNumber, episodeNumberEnd } = episode;
   const { label, title } = nameEpisode(
     { title: episode.title, episode_number: episodeNumber, air_date, episode_labels },
-    t('player.upNext.code', { season: seasonNumber, episode: episodeNumber }),
+    t('player.upNext.code', { season: seasonNumber, episode: episodeNumber }) +
+      rangeTail(episodeNumberEnd, (last) => t('detail.episodeShort', { episode: last })),
   );
   return { code: label, title: title.trim() };
 }
