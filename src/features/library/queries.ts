@@ -394,15 +394,16 @@ export function orderedCollections(
   return cards;
 }
 
-/** The collections of a library, and the descriptions the cards lack. */
-export function useLibraryCollections(libraryId: string) {
+/** The collections of a library, and the descriptions the cards lack; without a library nothing is read. */
+export function useLibraryCollections(libraryId: string | undefined) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['library', 'collections', baseUrl, profileId, libraryId],
+    enabled: libraryId !== undefined,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/library/{id}/collections', {
-        params: { path: { id: libraryId } },
+        params: { path: { id: libraryId! } },
       });
       if (!data) throw toApiError(error, response);
       return {
@@ -413,23 +414,33 @@ export function useLibraryCollections(libraryId: string) {
   });
 }
 
-/** The pages of the items of one collection, in the server's order. */
-export function useCollectionPages(libraryId: string, collectionId: string) {
+/**
+ * The pages of the items of one collection, in the server's order. A personal collection belongs to
+ * no library: without one it is read through the catalog.
+ */
+export function useCollectionPages(libraryId: string | undefined, collectionId: string) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
   return useInfiniteQuery({
     queryKey: ['library', 'collection-items', baseUrl, profileId, libraryId, collectionId],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
-      const { data, error, response } = await client.GET(
-        '/api/v2/library/{id}/collections/{collection_id}/items',
-        {
-          params: {
-            path: { id: libraryId, collection_id: collectionId },
-            query: { limit: GRID_PAGE_SIZE, cursor: pageParam },
-          },
-        },
-      );
+      const page = { limit: GRID_PAGE_SIZE, cursor: pageParam };
+      const { data, error, response } =
+        libraryId === undefined
+          ? await client.GET('/api/v2/catalog', {
+              params: {
+                query: {
+                  source: 'user_collection',
+                  collection_id: collectionId,
+                  ...page,
+                  ...gridImageQuery(),
+                },
+              },
+            })
+          : await client.GET('/api/v2/library/{id}/collections/{collection_id}/items', {
+              params: { path: { id: libraryId, collection_id: collectionId }, query: page },
+            });
       if (!data) throw toApiError(error, response);
       return data;
     },

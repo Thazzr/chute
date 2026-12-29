@@ -102,6 +102,7 @@ const setupHome = () =>
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}
         onExploreSection={vi.fn()}
+        onOpenCollection={vi.fn()}
       />
       <Focusable focusKey="outside" data-testid="outside" />
     </>,

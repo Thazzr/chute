@@ -6,17 +6,25 @@ const items = (count: number, type = 'movie') =>
   Array.from({ length: count }, (_, i) => catalogItem({ content_id: `${type}-${i + 1}`, type }));
 
 describe('firstFeatured', () => {
+  const section = (id: string, featured: boolean, section_type = 'trending') => ({
+    id,
+    featured,
+    section_type,
+  });
+
   it('is the first section flagged featured, whatever comes before and after it', () => {
-    const sections = [
-      { id: 'a', featured: false },
-      { id: 'b', featured: true },
-      { id: 'c', featured: true },
-    ];
+    const sections = [section('a', false), section('b', true), section('c', true)];
     expect(firstFeatured(sections)?.id).toBe('b');
   });
 
+  it('is never a row of collections', () => {
+    const collections = section('a', true, 'collection_posters');
+    expect(firstFeatured([collections])).toBeUndefined();
+    expect(firstFeatured([collections, section('b', true)])?.id).toBe('b');
+  });
+
   it('is nothing without a featured section', () => {
-    expect(firstFeatured([{ id: 'a', featured: false }])).toBeUndefined();
+    expect(firstFeatured([section('a', false)])).toBeUndefined();
     expect(firstFeatured([])).toBeUndefined();
   });
 });

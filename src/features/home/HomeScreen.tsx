@@ -13,12 +13,14 @@ import {
   type CardShape,
   type CatalogItem,
   type FocusIndexMemory,
+  type SectionCollection,
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
+import { collectionTarget, type CollectionTarget } from '../library/targets';
 import { HERO_KEY } from './Carousel';
 import { useDedupedSections } from './dedupe';
 import { featuredSlides, firstFeatured } from './featured';
-import { Hero, HeroSkeleton, type Featured } from './Hero';
+import { Hero, HeroSkeleton, type Featured, type FocusedRowCard } from './Hero';
 import { ROW_ITEM_LIMIT, useFeaturedSection, useHomeSections, type HomeSection } from './queries';
 import { RowStack, useRowStack, type StackRow } from './RowStack';
 import { useItemOpener } from './useItemOpener';
@@ -29,14 +31,16 @@ const CAROUSEL_ROWS = 3;
 function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): StackRow | null {
   // The server cuts the rows already; the client holds the line when it did not.
   const items = section.items.slice(0, ROW_ITEM_LIMIT);
+  const collections = section.collections?.length ? section.collections : undefined;
   // An empty section is not shown at all.
-  if (items.length === 0) return null;
+  if (items.length === 0 && !collections) return null;
   return {
     id: section.id,
     title: titleOf(section),
     shape: sectionCardShape(section.section_type),
     items,
     hasMore: section.has_more === true || section.total_count > items.length,
+    collections,
   };
 }
 
@@ -50,6 +54,8 @@ export interface HomeScreenProps {
   onOpenDetail: (target: DetailTarget) => void;
   /** "Explore all" of a row: opens its full list. */
   onExploreSection: (section: { id: string; title: string }) => void;
+  /** Opens the page of a collection, a card of a row of collections. */
+  onOpenCollection: (target: CollectionTarget) => void;
 }
 
 /**
@@ -60,7 +66,13 @@ export interface HomeScreenProps {
  * is hidden. The rows scroll with a transform so the focused row sits just below the hero, and only
  * the rows around it have cards mounted.
  */
-export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }: HomeScreenProps) {
+export function HomeScreen({
+  rowMemory,
+  onPlay,
+  onOpenDetail,
+  onExploreSection,
+  onOpenCollection,
+}: HomeScreenProps) {
   const t = useT();
   const titleOf = useSectionTitle();
   const { query } = useHomeSections();
@@ -101,9 +113,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   );
 
   const { activeRow, offset, stack } = useRowStack(rows, rowMemory);
-  const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
-    null,
-  );
+  const [focusedCard, setFocusedCard] = useState<FocusedRowCard | null>(null);
   // Whether the focus is on something in the rows (not in the hero or above it).
   const [focusInRows, setFocusInRows] = useState(false);
   const focusWithin = useKeyFocusWithin(setFocusInRows);
@@ -111,12 +121,16 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
   const inRows = focusInRows && rows.length > 0;
   // The stage moves up while the focus is in the rows, so the top bar leaves with it.
   useBarAway(inRows);
-  const card = useMemo(() => {
+  const card = useMemo((): FocusedRowCard | null => {
     if (focusedCard) return focusedCard;
     // Before the first focus: the card the memory points at, else the first one.
     const row = rows[activeRow];
-    const item = row ? (row.items[rowMemory.get(row.id) ?? 0] ?? row.items[0]) : undefined;
-    return row && item ? { item, shape: row.shape } : null;
+    if (!row) return null;
+    const index = rowMemory.get(row.id) ?? 0;
+    const collection = row.collections?.[index] ?? row.collections?.[0];
+    if (collection) return { collection };
+    const item = row.items[index] ?? row.items[0];
+    return item ? { item, shape: row.shape } : null;
   }, [focusedCard, rows, activeRow, rowMemory]);
   // With a featured section the hero shows a card only while the focus is in the rows; and the
   // rows then sit where the focused row is, else at their first row, just under the hero.
@@ -125,6 +139,10 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
 
   const cardFocused = useCallback(
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
+    [],
+  );
+  const collectionFocused = useCallback(
+    (collection: SectionCollection) => setFocusedCard({ collection }),
     [],
   );
 
@@ -172,6 +190,7 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
       >
         <Hero
           item={heroCard?.item ?? null}
+          collection={heroCard?.collection}
           wide={heroCard?.shape === 'landscape'}
           featured={featured}
         />
@@ -193,7 +212,9 @@ export function HomeScreen({ rowMemory, onPlay, onOpenDetail, onExploreSection }
             onPlay={play}
             onHoldCard={menu}
             onExploreAll={(id, title) => onExploreSection({ id, title })}
+            onOpenCollection={(card) => onOpenCollection(collectionTarget(card))}
             onCardFocused={cardFocused}
+            onCollectionFocused={collectionFocused}
           />
         </div>
       </FocusGroup>

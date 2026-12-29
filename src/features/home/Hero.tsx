@@ -7,11 +7,14 @@ import { useProfileSetting } from '../settings/profileSettings';
 import {
   cardTitle,
   heroProtection,
+  titleCountText,
   useMediaUrl,
   useNameEpisode,
   useSpoilerSettings,
   wideCaption,
+  type CardShape,
   type CatalogItem,
+  type SectionCollection,
 } from '../../ui/media';
 import { itemDetailOptions } from '../detail/queries';
 import { Carousel, HeroError } from './Carousel';
@@ -48,6 +51,11 @@ export function useRestedValue<T>(value: T | null, restMs: number): T | null {
   return rested;
 }
 
+/** The card of a page's rows that has the focus: a title in its row's shape, or a collection. */
+export type FocusedRowCard =
+  | { item: CatalogItem; shape: CardShape; collection?: undefined }
+  | { collection: SectionCollection; item?: undefined; shape?: undefined };
+
 /** What the featured section of a screen gives the hero. */
 export type Featured =
   | { kind: 'loading' }
@@ -72,44 +80,52 @@ export type Featured =
  *   (Continue Watching, Next Up) adds the lines its caption has: the episode line and the time
  *   left. It changes after the focus has rested on a card, so scrolling quickly through a row
  *   does not decode a picture per card.
+ * - With a `collection`, a card of a row of collections, it shows its backdrop when it has one, its
+ *   title and how many titles it holds.
  * The carousel stays mounted under the card (invisible), so the focus can go back up to its
  * buttons and the slide it showed is still the one it shows. A screen without a featured section
  * has the card mode only.
  */
 export function Hero({
   item,
+  collection = null,
   wide = false,
   featured = null,
   restMs = HERO_REST_MS,
 }: {
   item: CatalogItem | null;
+  collection?: SectionCollection | null;
   /** The card is a wide one: its row shows the episode line and the time left under it. */
   wide?: boolean;
   featured?: Featured | null;
   restMs?: number;
 }) {
   // The card and its kind rest together, so a card never shows the lines of the previous kind.
-  const card = useMemo(() => (item ? { item, wide } : null), [item, wide]);
+  const card = useMemo(
+    () => (item ? { item, wide } : collection ? { collection } : null),
+    [item, wide, collection],
+  );
   const shown = useRestedValue(card, restMs);
   let carousel = null;
   if (featured?.kind === 'slides') {
     carousel = (
       <Carousel
         slides={featured.slides}
-        shown={item === null}
+        shown={card === null}
         onPlay={featured.onPlay}
         onOpen={featured.onOpen}
       />
     );
   } else if (featured?.kind === 'error') {
     carousel = <HeroError text={featured.text} onRetry={featured.onRetry} />;
-  } else if (featured?.kind === 'loading' && item === null) {
+  } else if (featured?.kind === 'loading' && card === null) {
     return <HeroSkeleton />;
   }
   return (
-    <div className="hero" data-testid="hero" data-content-id={shown?.item.content_id}>
+    <div className="hero" data-testid="hero" data-content-id={shown?.item?.content_id}>
       {carousel}
-      {shown ? <FocusedCard item={shown.item} wide={shown.wide} /> : null}
+      {shown?.item ? <FocusedCard item={shown.item} wide={shown.wide} /> : null}
+      {shown?.collection ? <FocusedCollection collection={shown.collection} /> : null}
     </div>
   );
 }
@@ -213,6 +229,34 @@ function FocusedCard({ item, wide }: { item: CatalogItem; wide: boolean }) {
             {item.overview}
           </p>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function FocusedCollection({ collection }: { collection: SectionCollection }) {
+  const t = useT();
+  const backdrop = useMediaUrl()(collection.backdrop_url);
+  return (
+    <div className="hero-card" data-testid="hero-card">
+      {backdrop ? (
+        <img
+          key={backdrop}
+          className="hero-backdrop"
+          data-testid="hero-backdrop"
+          src={backdrop}
+          alt=""
+          decoding="async"
+        />
+      ) : null}
+      <div className="hero-shade" aria-hidden="true" />
+      <div className="hero-text">
+        <h2 className="hero-title" data-testid="hero-title">
+          {collection.title}
+        </h2>
+        <p className="hero-meta" data-testid="hero-meta">
+          {titleCountText(collection.item_count, t)}
+        </p>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import type { Area } from './area.ts';
-import { asCard, featuredSection, MOVIES } from './titles.ts';
+import { asCard, collectionSection, featuredSection, MOVIES } from './titles.ts';
 
 /** The library list, and the Recommended and Collections views of the Movies and Series tabs. */
 export interface LibraryOptions {
@@ -83,7 +83,7 @@ export const libraryArea: Area = (options, { profileSettings }) => ({
           ],
         });
       case 'GET /api/v2/library/lib-2/sections':
-        return send(200, { sections: [] });
+        return send(200, { sections: options.collectionRow ? [collectionSection()] : [] });
       case 'GET /api/v2/library/lib-2/collections': {
         const cards = Array.from({ length: options.collections ?? 1 }, (_, i) => ({
           id: `c${i + 1}`,

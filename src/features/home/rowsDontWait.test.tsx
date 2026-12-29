@@ -66,6 +66,7 @@ const home = (queryClient?: QueryClient) =>
       onPlay={vi.fn()}
       onOpenDetail={vi.fn()}
       onExploreSection={vi.fn()}
+      onOpenCollection={vi.fn()}
     />,
     { session: signedIn(), queryClient },
   );

@@ -133,6 +133,7 @@ export function LibraryScreen({
             onPlay={onPlay}
             onOpenDetail={onOpenDetail}
             onExploreSection={onExploreSection}
+            onOpenCollection={onOpenCollection}
           />
         );
       case 'browse':

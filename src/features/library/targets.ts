@@ -1,3 +1,4 @@
+import type { SectionCollection } from '../../ui/media';
 import type { RecommendationKind } from '../forYou/queries';
 import type { LibraryKind } from './queries';
 
@@ -24,11 +25,18 @@ export interface RecommendationTarget {
 /** What "Explore all" opens. */
 export type ExploreTarget = SectionTarget | RecommendationTarget;
 
-/** A collection of a library whose page a screen of its own shows. */
+/** A collection whose page a screen of its own shows. */
 export interface CollectionTarget {
-  libraryId: string;
+  /** The library it is read from; absent for a personal collection that a row opened. */
+  libraryId?: string;
   collectionId: string;
   title: string;
   /** The kind to cut out of a mixed library's collection; absent for other libraries. */
   type?: LibraryKind;
 }
+
+/** What a card of a row of collections opens; `type` as in the target. */
+export const collectionTarget = (
+  { id, title, library_id }: SectionCollection,
+  type?: LibraryKind,
+): CollectionTarget => ({ libraryId: library_id, collectionId: id, title, type });

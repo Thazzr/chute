@@ -34,11 +34,12 @@ export {
   requestedWidth,
   rowImageQuery,
   slotWidth,
+  titleCountText,
   watchedFraction,
   wideCaption,
   yearsText,
 } from './cardInfo';
-export type { CatalogBoxSet, CatalogItem } from './cardInfo';
+export type { CatalogBoxSet, CatalogItem, SectionCollection } from './cardInfo';
 export { Grid, gridCardKey, gridFocusKey, gridWindow, LOAD_AHEAD_CARDS } from './Grid';
 export type { GridCardContext, GridProps, GridWindow } from './Grid';
 export * from './layout';

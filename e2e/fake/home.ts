@@ -1,5 +1,5 @@
 import type { Area } from './area.ts';
-import { featuredSection, FULL_BADGES } from './titles.ts';
+import { collectionSection, featuredSection, FULL_BADGES } from './titles.ts';
 
 /** Home's sections, and what its cards write. */
 export interface HomeOptions {
@@ -31,6 +31,11 @@ export interface HomeOptions {
    * repeats "Second Title", the card Continue Watching shows above it.
    */
   avoidDuplicates?: string[];
+  /**
+   * Home and the Shows library end with a row of two collections: the library's "Space Saga" and the
+   * personal "Rainy Days".
+   */
+  collectionRow?: boolean;
   /** The home capabilities request never gets an answer (the real server sometimes takes minutes). */
   homeCapabilitiesNeverAnswer?: boolean;
 }
@@ -212,6 +217,7 @@ export const homeArea: Area = (options, { watched }) => {
                 ],
                 total_count: 40,
               },
+              ...(options.collectionRow ? [collectionSection()] : []),
             ],
           });
         default:

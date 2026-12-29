@@ -15,6 +15,8 @@ import {
 
 export type CatalogItem = components['schemas']['CatalogItem'];
 export type CatalogBoxSet = components['schemas']['CatalogBoxSet'];
+/** A card of a row of collections on Home or in a library. */
+export type SectionCollection = components['schemas']['SectionCollectionCard'];
 
 /**
  * The width of a picture the app asks the server for: the widest its slot is drawn at (CSS px,
@@ -212,6 +214,11 @@ export function yearsText(first: number | undefined, last: number | undefined): 
   const to = last ?? first;
   if (from === undefined || to === undefined) return null;
   return from === to ? String(from) : `${from}–${to}`;
+}
+
+/** "12 titles", or "1 title": what a collection holds. */
+export function titleCountText(count: number, t: Translate): string {
+  return count === 1 ? t('library.collections.one') : t('library.collections.many', { count });
 }
 
 /** "8 films", or "1 film". */

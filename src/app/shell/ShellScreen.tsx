@@ -56,7 +56,7 @@ export interface ShellScreenProps {
   onExploreSection: (section: ExploreTarget) => void;
   /** Opens Watch Tonight, one suggestion at a time (For You). */
   onWatchTonight: () => void;
-  /** Opens a collection of a library as a screen of its own. */
+  /** Opens a collection as a screen of its own. */
   onOpenCollection: (target: CollectionTarget) => void;
   /** Opens the page of a person (a search result). */
   onOpenPerson: (target: PersonTarget) => void;
@@ -108,6 +108,7 @@ function TabContent({
           onPlay={onPlay}
           onOpenDetail={onOpenDetail}
           onExploreSection={onExploreSection}
+          onOpenCollection={onOpenCollection}
         />
       );
     case 'movies':

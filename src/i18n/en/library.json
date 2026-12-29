@@ -52,6 +52,8 @@
   "library.count.series.many": "{count} series",
   "library.count.collections.one": "1 collection",
   "library.count.collections.many": "{count} collections",
+  "library.collection.by": "by {name}",
+  "library.collection.personal": "User collection",
   "library.collection.empty": "This collection is empty.",
   "library.collection.back": "Back",
   "library.collection.gone": "This collection is no longer available.",

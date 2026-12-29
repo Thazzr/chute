@@ -81,6 +81,29 @@ export const featuredSection = (id: string) => ({
   })),
 });
 
+/** A row of collections. It is flagged as featured, which must not make it a hero carousel. */
+export const collectionSection = () => ({
+  id: 'shelf',
+  section_type: 'collection_posters',
+  title: 'Shelf',
+  featured: true,
+  item_limit: 20,
+  is_custom: true,
+  customized: false,
+  total_count: 2,
+  items: [],
+  collections: [
+    { id: 'c1', source: 'library', library_id: 'lib-2', title: 'Space Saga', item_count: 1 },
+    {
+      id: 'u1',
+      source: 'user',
+      creator_profile_id: 'profile-1',
+      title: 'Rainy Days',
+      item_count: 2,
+    },
+  ].map((card) => ({ ...card, poster_url: '', poster_is_collage: false })),
+});
+
 /** What every detail page has, empty. */
 export const BASE_ITEM = {
   genres: [],

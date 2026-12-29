@@ -62,6 +62,7 @@ function setup(memory = new FocusIndexMemory(), queryClient?: QueryClient) {
       onPlay={onPlay}
       onOpenDetail={onOpenDetail}
       onExploreSection={onExploreSection}
+      onOpenCollection={vi.fn()}
     />,
     { session: signedIn(), queryClient },
   );

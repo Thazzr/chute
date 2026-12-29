@@ -83,6 +83,7 @@ function setupHome() {
       onPlay={onPlay}
       onOpenDetail={onOpenDetail}
       onExploreSection={vi.fn()}
+      onOpenCollection={vi.fn()}
     />
   );
   return { onPlay, onOpenDetail, ...renderWithSilo(ui, { session: signedInSession() }) };
@@ -225,7 +226,12 @@ describe('the page under the menu', () => {
     const featured = homeSection('feat', 2, { featured: true, item_limit: 5 });
     const sections = [featured, homeSection('a', 1, { items: [movie('m1')] })];
     const bar = new BarAwayStore();
-    const handlers = { onPlay: vi.fn(), onOpenDetail: vi.fn(), onExploreSection: vi.fn() };
+    const handlers = {
+      onPlay: vi.fn(),
+      onOpenDetail: vi.fn(),
+      onExploreSection: vi.fn(),
+      onOpenCollection: vi.fn(),
+    };
     if (where === 'Home') {
       serveRows({});
       server.use(
@@ -238,12 +244,7 @@ describe('the page under the menu', () => {
         {where === 'Home' ? (
           <HomeScreen rowMemory={new FocusIndexMemory()} {...handlers} />
         ) : (
-          <LibraryScreen
-            kind="movie"
-            memory={new LibraryMemory()}
-            onOpenCollection={vi.fn()}
-            {...handlers}
-          />
+          <LibraryScreen kind="movie" memory={new LibraryMemory()} {...handlers} />
         )}
       </ShellBarContext.Provider>,
       { session: signedInSession() },
@@ -476,6 +477,7 @@ describe('the entries that change the title', () => {
         onPlay={vi.fn()}
         onOpenDetail={vi.fn()}
         onExploreSection={vi.fn()}
+        onOpenCollection={vi.fn()}
       />
     );
     const Leaving = () => {

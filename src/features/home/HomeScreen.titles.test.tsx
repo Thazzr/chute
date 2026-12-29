@@ -33,6 +33,7 @@ function render(lang: 'de' | 'en' | undefined) {
       onPlay={vi.fn()}
       onOpenDetail={vi.fn()}
       onExploreSection={onExploreSection}
+      onOpenCollection={vi.fn()}
     />,
     { session, lang },
   );

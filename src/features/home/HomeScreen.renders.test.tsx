@@ -84,6 +84,7 @@ describe('HomeScreen: focus moves', () => {
         onPlay={() => {}}
         onOpenDetail={() => {}}
         onExploreSection={() => {}}
+        onOpenCollection={() => {}}
       />,
       { session: signedIn() },
     );
@@ -126,6 +127,7 @@ describe('HomeScreen: focus moves', () => {
         onPlay={() => {}}
         onOpenDetail={() => {}}
         onExploreSection={() => {}}
+        onOpenCollection={() => {}}
       />,
       { session: signedIn() },
     );
@@ -158,6 +160,7 @@ describe('HomeScreen: focus moves', () => {
         onPlay={() => {}}
         onOpenDetail={() => {}}
         onExploreSection={() => {}}
+        onOpenCollection={() => {}}
       />,
       { session: signedIn() },
     );
@@ -191,6 +194,7 @@ describe('HomeScreen: focus moves', () => {
         onPlay={() => {}}
         onOpenDetail={() => {}}
         onExploreSection={() => {}}
+        onOpenCollection={() => {}}
       />,
       { session: signedIn() },
     );

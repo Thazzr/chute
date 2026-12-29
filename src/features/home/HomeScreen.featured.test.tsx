@@ -47,6 +47,7 @@ function setup(memory = new FocusIndexMemory()) {
         onPlay={onPlay}
         onOpenDetail={onOpenDetail}
         onExploreSection={vi.fn()}
+        onOpenCollection={vi.fn()}
       />
     </>,
     { session: signedIn() },

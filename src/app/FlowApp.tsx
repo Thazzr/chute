@@ -65,7 +65,7 @@ type FlowScreen =
   | ({ name: 'sectionGrid' } & ExploreTarget)
   /** Watch Tonight: the question, and with a mode one suggestion at a time. */
   | { name: 'watchTonight'; mode?: WatchTonightMode }
-  /** One collection of a library, read-only. */
+  /** One collection, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
   | ({ name: 'detail' } & DetailTarget)

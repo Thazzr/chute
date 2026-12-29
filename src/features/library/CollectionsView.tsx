@@ -1,7 +1,14 @@
 import { useMemo } from 'react';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
-import { Artwork, CardFrame, Grid, GridSkeleton, useMediaUrl } from '../../ui/media';
+import {
+  Artwork,
+  CardFrame,
+  Grid,
+  GridSkeleton,
+  titleCountText,
+  useMediaUrl,
+} from '../../ui/media';
 import { ViewCount } from './BrowseFrame';
 import type { LibraryMemory } from './libraryMemory';
 import {
@@ -48,9 +55,7 @@ function CollectionPoster({
             {card.title}
           </span>
           <span className="card-sub" data-testid="card-sub">
-            {card.item_count === 1
-              ? t('library.collections.one')
-              : t('library.collections.many', { count: card.item_count })}
+            {titleCountText(card.item_count, t)}
           </span>
         </>
       }

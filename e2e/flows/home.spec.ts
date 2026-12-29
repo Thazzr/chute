@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
-import { openHome } from './support.ts';
+import { openHome, pressUntilFocused } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -289,4 +289,55 @@ test('Home: a row of a type the recipes mark does not repeat a card the row abov
   await expect(below.getByRole('button', { name: /First Title/ })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(below.getByRole('button', { name: /Third Title/ })).toBeFocused();
+});
+
+test("a row of collections on Home and in a library: OK opens the library's own and a personal one, and Back lands on the card, keyboard only", async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ seriesLibrary: true, collectionRow: true });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('row-title')).toHaveText(
+    ['Weiterschauen', 'Kürzlich hinzugefügt', 'Shelf'],
+    { timeout: 10_000 },
+  );
+  await expect(page.getByTestId('hero-carousel')).toHaveCount(0);
+
+  const saga = page.getByRole('button', { name: 'Space Saga, 1 Titel' });
+  const rainy = page.getByRole('button', { name: 'Rainy Days, 2 Titel, Benutzersammlung' });
+  const title = page.getByTestId('collection-title');
+  await pressUntilFocused(page, 'ArrowDown', saga);
+  await expect(page.getByTestId('hero-title')).toHaveText('Space Saga');
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Space Saga');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(saga).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(rainy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Rainy Days');
+  await expect(page.getByRole('button', { name: /First Title/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(rainy).toBeFocused();
+
+  // The Series tab: the library's Recommended view holds the row alone, and no hero.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await pressUntilFocused(
+    page,
+    'ArrowRight',
+    page.getByRole('button', { name: 'Serien', exact: true }),
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tab-series')).toBeVisible();
+  await expect(page.getByTestId('row-title')).toHaveText(['Shelf']);
+  await expect(page.getByTestId('hero')).toHaveCount(0);
+  await pressUntilFocused(page, 'ArrowDown', saga);
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Space Saga');
+  await page.keyboard.press('Escape');
+  await expect(saga).toBeFocused();
 });

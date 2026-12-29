@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { FocusGroup, focusFromPointer, stackArrows, type FocusGroupProps } from '../../app/nav';
+import { CollectionRow } from '../library/CollectionRow';
 import {
   CatalogRow,
   rowFocusKey,
   type CardShape,
   type CatalogItem,
   type FocusIndexMemory,
+  type SectionCollection,
   useActiveRow,
   useMeasures,
   useRowWindow,
@@ -19,6 +21,8 @@ export interface StackRow {
   shape: CardShape;
   items: CatalogItem[];
   hasMore: boolean;
+  /** A row of collections: its cards, in place of `items`. */
+  collections?: readonly SectionCollection[];
 }
 
 /**
@@ -47,8 +51,12 @@ interface RowStackProps extends Pick<
   /** OK held down on a card; must be stable. */
   onHoldCard: (item: CatalogItem) => void;
   onExploreAll: (rowId: string, title: string) => void;
+  /** OK on a card of a row of collections, for a page that has such rows. */
+  onOpenCollection?: (collection: SectionCollection) => void;
   /** Must be stable. */
   onCardFocused?: (item: CatalogItem, shape: CardShape) => void;
+  /** Must be stable. */
+  onCollectionFocused?: (collection: SectionCollection) => void;
 }
 
 /**
@@ -63,14 +71,16 @@ export function RowStack({
   onPlay,
   onHoldCard,
   onExploreAll,
+  onOpenCollection,
   onCardFocused,
+  onCollectionFocused,
   ...group
 }: RowStackProps) {
   const mountedRows = useRowWindow(activeRow, rows.length);
 
-  const latest = useRef({ onOpen, onPlay, onExploreAll });
+  const latest = useRef({ onOpen, onPlay, onExploreAll, onOpenCollection });
   useEffect(() => {
-    latest.current = { onOpen, onPlay, onExploreAll };
+    latest.current = { onOpen, onPlay, onExploreAll, onOpenCollection };
   });
   // The rows are skipped while their props are the same, so what they get must not change when
   // the focus moves: these handlers are stable and read the latest screen state when called.
@@ -78,6 +88,10 @@ export function RowStack({
   const playCardKey = useCallback((item: CatalogItem) => latest.current.onPlay(item), []);
   const exploreRow = useCallback(
     (id: string, title: string) => latest.current.onExploreAll(id, title),
+    [],
+  );
+  const openCollection = useCallback(
+    (collection: SectionCollection) => latest.current.onOpenCollection?.(collection),
     [],
   );
   const rowFocused = useCallback(
@@ -98,26 +112,39 @@ export function RowStack({
       preferredChildFocusKey={rows[activeRow] ? rowFocusKey(rows[activeRow].id) : undefined}
       onArrow={stackArrows(rows.map((row) => rowFocusKey(row.id)))}
     >
-      {rows.map((row, index) => (
-        <CatalogRow
-          key={row.id}
-          rowId={row.id}
-          title={row.title}
-          shape={row.shape}
-          items={row.items}
-          hasMore={row.hasMore}
-          memory={memory}
-          mounted={mountedRows.has(index) || index < keepFirst}
-          prefetchRow={index === mountedRows.above || index === mountedRows.below}
-          rowIndex={index}
-          onOpen={openCard}
-          onPlay={playCardKey}
-          onHoldCard={onHoldCard}
-          onExploreAll={exploreRow}
-          onRowFocused={rowFocused}
-          onCardFocused={onCardFocused}
-        />
-      ))}
+      {rows.map((row, index) => {
+        const place = {
+          rowId: row.id,
+          title: row.title,
+          memory,
+          mounted: mountedRows.has(index) || index < keepFirst,
+          prefetchRow: index === mountedRows.above || index === mountedRows.below,
+          rowIndex: index,
+          onRowFocused: rowFocused,
+        };
+        return row.collections ? (
+          <CollectionRow
+            key={row.id}
+            {...place}
+            collections={row.collections}
+            onOpen={openCollection}
+            onCardFocused={onCollectionFocused}
+          />
+        ) : (
+          <CatalogRow
+            key={row.id}
+            {...place}
+            shape={row.shape}
+            items={row.items}
+            hasMore={row.hasMore}
+            onOpen={openCard}
+            onPlay={playCardKey}
+            onHoldCard={onHoldCard}
+            onExploreAll={exploreRow}
+            onCardFocused={onCardFocused}
+          />
+        );
+      })}
     </FocusGroup>
   );
 }

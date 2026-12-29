@@ -15,14 +15,17 @@ import {
   useMeasures,
   type CardShape,
   type CatalogItem,
+  type SectionCollection,
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_KEY } from '../home/Carousel';
 import { useDedupedSections } from '../home/dedupe';
 import { featuredSlides, firstFeatured } from '../home/featured';
-import { Hero, type Featured } from '../home/Hero';
+import { Hero, type Featured, type FocusedRowCard } from '../home/Hero';
 import { ROW_ITEM_LIMIT } from '../home/queries';
+import type { StackRow } from '../home/RowStack';
 import { useItemOpener } from '../home/useItemOpener';
+import { CollectionRow } from './CollectionRow';
 import type { LibraryMemory } from './libraryMemory';
 import {
   isMixed,
@@ -32,24 +35,16 @@ import {
   type LibrarySection,
   type UserLibrary,
 } from './queries';
-import type { ExploreTarget } from './targets';
+import { collectionTarget, type CollectionTarget, type ExploreTarget } from './targets';
 
 /** Rows mounted above and below the focused one; the others are an empty strip of the same height. */
 const MOUNT_ROWS_BEFORE = 1;
 const MOUNT_ROWS_AFTER = 2;
 
-interface RowModel {
-  id: string;
-  title: string;
-  shape: CardShape;
-  items: CatalogItem[];
-  hasMore: boolean;
-}
-
 /**
  * The rows of a library: its sections in server order, without the one that is the hero's
- * carousel (`featuredId`). A mixed library shows only the tab's kind in each row; an empty row is
- * not shown at all.
+ * carousel (`featuredId`). A mixed library shows only the tab's kind in each row, but every card of a
+ * row of collections; an empty row is not shown at all.
  */
 export function libraryRows(
   sections: readonly {
@@ -62,12 +57,13 @@ export function libraryRows(
     has_more?: boolean;
     total_count: number;
     items: CatalogItem[];
+    collections?: SectionCollection[];
   }[],
   library: UserLibrary,
   kind: LibraryKind,
   titleOf: (section: SectionTitleSource) => string,
   featuredId?: string,
-): RowModel[] {
+): StackRow[] {
   const mixed = isMixed(library);
   return sections.flatMap((section) => {
     if (section.id === featuredId) return [];
@@ -76,7 +72,8 @@ export function libraryRows(
       : section.items;
     // The server cuts the rows already; the client holds the line when it did not.
     const items = kept.slice(0, ROW_ITEM_LIMIT);
-    if (items.length === 0) return [];
+    const collections = section.collections?.length ? section.collections : undefined;
+    if (items.length === 0 && !collections) return [];
     return [
       {
         id: `${library.id}/${section.id}`,
@@ -87,6 +84,7 @@ export function libraryRows(
           section.has_more === true ||
           section.total_count > items.length ||
           kept.length > items.length,
+        collections,
       },
     ];
   });
@@ -110,6 +108,7 @@ export function RecommendedView({
   onPlay,
   onOpenDetail,
   onExploreSection,
+  onOpenCollection,
 }: {
   library: UserLibrary;
   kind: LibraryKind;
@@ -117,6 +116,7 @@ export function RecommendedView({
   onPlay: (item: CatalogItem, intent?: StartIntent) => void;
   onOpenDetail: (target: DetailTarget) => void;
   onExploreSection: (section: ExploreTarget) => void;
+  onOpenCollection: (target: CollectionTarget) => void;
 }) {
   const t = useT();
   const titleOf = useSectionTitle();
@@ -154,9 +154,7 @@ export function RecommendedView({
     rows,
     () => memory.indices.get(lastRowKey(library, kind)) ?? 0,
   );
-  const [focusedCard, setFocusedCard] = useState<{ item: CatalogItem; shape: CardShape } | null>(
-    null,
-  );
+  const [focusedCard, setFocusedCard] = useState<FocusedRowCard | null>(null);
   const { rowsHeight } = useMeasures();
   // Whether the focus is on something in the rows (not in the hero or above it).
   const [focusInRows, setFocusInRows] = useState(false);
@@ -173,9 +171,9 @@ export function RecommendedView({
 
   // The rows are skipped while their props are the same, so what they get must not change when
   // the focus moves: these handlers are stable and read the latest props when called.
-  const latest = useRef({ open, play, onExploreSection, library, kind });
+  const latest = useRef({ open, play, onExploreSection, onOpenCollection, library, kind });
   useEffect(() => {
-    latest.current = { open, play, onExploreSection, library, kind };
+    latest.current = { open, play, onExploreSection, onOpenCollection, library, kind };
   });
   const openCard = useCallback((item: CatalogItem) => latest.current.open(item), []);
   const playCardKey = useCallback((item: CatalogItem) => latest.current.play(item), []);
@@ -187,8 +185,16 @@ export function RecommendedView({
       library: { id: now.library.id, type: isMixed(now.library) ? now.kind : undefined },
     });
   }, []);
+  const openCollection = useCallback((card: SectionCollection) => {
+    const now = latest.current;
+    now.onOpenCollection(collectionTarget(card, isMixed(now.library) ? now.kind : undefined));
+  }, []);
   const cardFocused = useCallback(
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
+    [],
+  );
+  const collectionFocused = useCallback(
+    (collection: SectionCollection) => setFocusedCard({ collection }),
     [],
   );
   const memoryIndices = memory.indices;
@@ -244,6 +250,7 @@ export function RecommendedView({
       {featured ? (
         <Hero
           item={heroCard?.item ?? null}
+          collection={heroCard?.collection}
           wide={heroCard?.shape === 'landscape'}
           featured={featured}
         />
@@ -264,32 +271,43 @@ export function RecommendedView({
           onFocusWithin={focusWithin}
           style={{ transform: `translateY(${-offset}px)` }}
         >
-          {rows.map((row, index) => (
-            <CatalogRow
-              key={row.id}
-              rowId={row.id}
-              title={row.title}
-              shape={row.shape}
-              items={row.items}
-              hasMore={row.hasMore}
-              memory={memory.indices}
-              mounted={
+          {rows.map((row, index) => {
+            const place = {
+              rowId: row.id,
+              title: row.title,
+              memory: memory.indices,
+              mounted:
                 (index >= activeRow - MOUNT_ROWS_BEFORE && index <= activeRow + MOUNT_ROWS_AFTER) ||
-                (featured !== null && index <= MOUNT_ROWS_AFTER)
-              }
-              prefetchRow={
+                (featured !== null && index <= MOUNT_ROWS_AFTER),
+              prefetchRow:
                 index === activeRow - MOUNT_ROWS_BEFORE - 1 ||
-                index === activeRow + MOUNT_ROWS_AFTER + 1
-              }
-              rowIndex={index}
-              onOpen={openCard}
-              onPlay={playCardKey}
-              onHoldCard={menu}
-              onExploreAll={exploreRow}
-              onRowFocused={rowFocused}
-              onCardFocused={cardFocused}
-            />
-          ))}
+                index === activeRow + MOUNT_ROWS_AFTER + 1,
+              rowIndex: index,
+              onRowFocused: rowFocused,
+            };
+            return row.collections ? (
+              <CollectionRow
+                key={row.id}
+                {...place}
+                collections={row.collections}
+                onOpen={openCollection}
+                onCardFocused={collectionFocused}
+              />
+            ) : (
+              <CatalogRow
+                key={row.id}
+                {...place}
+                shape={row.shape}
+                items={row.items}
+                hasMore={row.hasMore}
+                onOpen={openCard}
+                onPlay={playCardKey}
+                onHoldCard={menu}
+                onExploreAll={exploreRow}
+                onCardFocused={cardFocused}
+              />
+            );
+          })}
         </FocusGroup>
       </div>
     </FocusGroup>

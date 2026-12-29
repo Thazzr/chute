@@ -28,9 +28,9 @@ export interface CollectionScreenProps {
 }
 
 /**
- * One collection of a library, read-only: its title and description above a poster grid of its
- * titles in the server's order, with Shuffle beside the title when the server can shuffle it. Back
- * returns to the Collections view on the poster that opened it.
+ * One collection, read-only: its title and description above a poster grid of its titles in the
+ * server's order, with Shuffle beside the title when the server can shuffle it. Back returns to the
+ * card that opened it.
  */
 export function CollectionScreen({
   target,
@@ -41,7 +41,7 @@ export function CollectionScreen({
 }: CollectionScreenProps) {
   const t = useT();
   const pages = useCollectionPages(target.libraryId, target.collectionId);
-  // The index of the library is already read for the view that opened this page.
+  // The Collections view has read this index already; a row that opened the page has not.
   const collections = useLibraryCollections(target.libraryId);
   const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   const description = collections.data?.descriptions.get(target.collectionId);
@@ -59,9 +59,10 @@ export function CollectionScreen({
   // A page without titles has nothing to shuffle. A library lists personal collections beside its
   // own, and only their cards name a maker.
   const shuffleOf = useStartShuffle(onPlay);
+  const personal = target.libraryId === undefined || Boolean(card?.creator_profile_id);
   const startShuffle =
-    card && items.length > 0
-      ? shuffleOf(card.creator_profile_id ? 'user_collection' : 'library_collection', card.id)
+    (personal || card) && items.length > 0
+      ? shuffleOf(personal ? 'user_collection' : 'library_collection', target.collectionId)
       : undefined;
 
   let body;
@@ -91,7 +92,7 @@ export function CollectionScreen({
       </div>
     );
   } else {
-    const gridId = `collection:${target.libraryId}:${target.collectionId}`;
+    const gridId = `collection:${target.libraryId ?? 'personal'}:${target.collectionId}`;
     body = (
       <Grid
         gridId={gridId}
