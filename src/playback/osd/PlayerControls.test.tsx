@@ -14,6 +14,7 @@ import {
   servePlayback,
   until,
   watchDetail,
+  watchVersion,
   type PlaybackServerOptions,
 } from '../../test/playbackFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
@@ -843,6 +844,8 @@ describe('with the overlay hidden', () => {
 });
 
 describe('Magic Remote pointer', () => {
+  const move = () => fireEvent.mouseMove(screen.getByTestId('player'));
+
   it('a click on the scrubber seeks to the clicked fraction, once', async () => {
     const { state } = await mount();
     tap(K.up);
@@ -881,15 +884,75 @@ describe('Magic Remote pointer', () => {
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
-  it('pointer movement keeps the overlay open', async () => {
+  it('movement keeps the overlay open, also right after Back, and brings back one that hid by itself', async () => {
     await mount();
     tap(K.up);
     advance(4000);
-    fireEvent.mouseMove(screen.getByTestId('player'));
+    move();
     advance(4000);
     expect(isOpen()).toBe(true);
     advance(1000);
     expect(isOpen()).toBe(false);
+    move();
+    expect(isOpen()).toBe(true);
+    // A Back that cancels a scan leaves the overlay open.
+    tap(K.fastForward);
+    tap(K.back);
+    advance(1000);
+    move();
+    advance(4000);
+    expect(isOpen()).toBe(true);
+  });
+
+  it('movement within 1.5 s of any Back shows no overlay, so the next Back leaves the player', async () => {
+    const intro = { start_seconds: 0, end_seconds: 60 };
+    const { onExit } = await mount({
+      // The skip pill needs the profile's values: one that is no default tells that they are in.
+      settings: { values: { 'player.video_skip_back_seconds': 15 } },
+      playback: { watch: watchDetail({ versions: [watchVersion({ intro })] }) },
+    });
+    // The first Back only dismisses the pill: the overlay is hidden already.
+    expect(screen.getByTestId('player-skip')).toBeInTheDocument();
+    tap(K.back);
+    advance(1499);
+    move();
+    expect(isOpen()).toBe(false);
+    // The hand rests while the time runs out: nothing opens by itself.
+    advance(1);
+    expect(isOpen()).toBe(false);
+    move();
+    expect(isOpen()).toBe(true);
+    // The second one hides the overlay.
+    tap(K.back);
+    move();
+    expect(isOpen()).toBe(false);
+    // 1 s later a key brings it back and a third Back hides it again: its own 1.5 s count.
+    advance(1000);
+    tap(K.up);
+    tap(K.back);
+    advance(1000);
+    move();
+    expect(isOpen()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
+    tap(K.back);
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key and a click on the picture act and show the overlay at once, also right after Back', async () => {
+    const { state, video } = await mount();
+    tap(K.up);
+    tap(K.back);
+    tap(K.down);
+    expect(focused('scrubber')).toBe(true);
+    tap(K.back);
+    tap(K.ok);
+    expect(state.play).toHaveBeenCalledTimes(1);
+    expect(focused('playPause')).toBe(true);
+    tap(K.back);
+    fireEvent.click(video);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    // Not on the scrubber, where the pause alone would show the overlay.
+    expect(focused('playPause')).toBe(true);
   });
 });
 

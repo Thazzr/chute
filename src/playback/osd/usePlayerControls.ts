@@ -3,7 +3,7 @@ import { getPlatform } from '../../platform';
 import type { PlayerEngine } from '../engine/PlayerEngine';
 import { isPopover, type OsdMenu } from '../menus/usePanelState';
 import { buttonRow, type EpisodeSlots, type OsdAction, type OsdFocus } from './PlayerOsd';
-import { clampTime, HOLD_GAP_MS, HOLD_MS, HOLD_STEP_MS } from './timing';
+import { clampTime, HOLD_GAP_MS, HOLD_MS, HOLD_STEP_MS, POINTER_AFTER_BACK_MS } from './timing';
 import { useOsdVisibility } from './useOsdVisibility';
 import { useScrub, type ScrubState } from './useScrub';
 import { useSkipAccumulator } from './useSkipAccumulator';
@@ -299,8 +299,12 @@ export function usePlayerControls(args: Args): PlayerControls {
     s.commitNow(clampTime(fraction * a.duration, a.duration));
   }, []);
 
+  // When Back was last pressed. Every press counts: after one that only dismissed the pill, the
+  // next one has to leave too.
+  const backAt = useRef(0);
   const back = useCallback(() => {
     const { scrub: sc, osd: o, args: a } = latest.current;
+    backAt.current = Date.now();
     if (a.panel.open) closeMenu();
     else if (sc.active()) sc.cancel();
     else if (a.pill.dismiss()) return;
@@ -548,7 +552,7 @@ export function usePlayerControls(args: Args): PlayerControls {
     // A menu is open: the overlay stays up on its own until it closes.
     if (!latest.current.args.started || latest.current.args.panel.open) return;
     if (visibleRef.current) latest.current.osd.poke();
-    else openOsd();
+    else if (Date.now() - backAt.current >= POINTER_AFTER_BACK_MS) openOsd();
   }, [openOsd]);
 
   const pictureClicked = useCallback(() => {
@@ -559,8 +563,9 @@ export function usePlayerControls(args: Args): PlayerControls {
       return;
     }
     if (!playing) return;
-    // The pointer has opened the overlay by the time it clicks, so this does not wait for it to
-    // be hidden. The click shows it with the focus on Play/Pause, like OK does.
+    // The pointer has usually opened the overlay by the time it clicks (not right after Back), so
+    // this does not wait for it to be hidden. The click shows it with the focus on Play/Pause, like
+    // OK does.
     setFocusState('playPause');
     latest.current.osd.show();
     togglePlay();
