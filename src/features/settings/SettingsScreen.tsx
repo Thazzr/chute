@@ -29,6 +29,7 @@ import {
   LibraryRowSkeleton,
   libraryKey,
 } from './LibrariesRows';
+import { FAILURE_LOG_KEY, FailureLogRow, REPORT_KEY, ReportRow } from './DiagnosticsRows';
 import { useLibrarySettings } from './libraries';
 import { LanguageRow } from './LanguageRow';
 import { LAUNCH_KEY, LaunchRow } from './LaunchRow';
@@ -721,6 +722,10 @@ export function SettingsScreen({
         rewindRow,
         stillWatchingRow,
         lessMotionRow,
+        ...group('settings.group.diagnostics', [
+          { focusKey: REPORT_KEY, element: <ReportRow /> },
+          { focusKey: FAILURE_LOG_KEY, element: <FailureLogRow /> },
+        ]),
       ],
     },
   ];

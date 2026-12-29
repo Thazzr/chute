@@ -279,22 +279,21 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
-  // Down to This TV, into its rows and down to the last one (less motion).
+  // Down to This TV, into its rows and down to the last one (the error log).
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
   await page.setViewportSize({ width: 1920, height: 620 });
-  await page.keyboard.press('ArrowLeft');
-  const on = page.getByTestId('settings-less-motion').getByRole('radio', { name: 'An' });
-  await expect(on).toBeFocused();
+  const last = page.getByTestId('settings-log');
+  await expect(last).toBeFocused();
   await page.evaluate('window.scrollTo(0, 0)');
-  // The less-motion row is the last one: Down has nowhere to go, so the wheel must not fall back
+  // The error log is the last row: Down has nowhere to go, so the wheel must not fall back
   // to scrolling the page by itself.
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(WHEEL_GAP_MS);
   await page.mouse.wheel(0, 400);
-  await expect(on).toBeFocused();
+  await expect(last).toBeFocused();
   expect(await page.evaluate<number>('window.scrollY')).toBe(0);
   expect(await page.evaluate<number>(`document.querySelector('.settings-pane').scrollTop`)).toBe(0);
 });

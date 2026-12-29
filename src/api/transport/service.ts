@@ -38,11 +38,10 @@ async function sendThroughService(request: Request): Promise<Response> {
       ...(body ? { body } : {}),
     });
   } catch (error) {
-    // Same shape as a browser network failure, so callers handle one kind of "unreachable".
-    throw new TypeError(
-      `Network request failed: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
+    // Same shape as a browser network failure, so callers handle one kind of "unreachable". The
+    // proxy's own text names the server's host, so it stays out of the message, which can end up in
+    // the error log.
+    throw new TypeError('Network request failed', { cause: error });
   }
   return new Response(NULL_BODY_STATUSES.has(result.status) ? null : result.body, {
     status: result.status,

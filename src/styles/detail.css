@@ -1037,6 +1037,7 @@
   font-size: var(--fs-tab);
   line-height: calc(36px * var(--text-scale));
   white-space: pre-line;
+  overflow-wrap: break-word;
   transition: transform var(--transition);
   will-change: transform;
 }
