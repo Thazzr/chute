@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openFromBar } from './bar.ts';
 import { distIndexUrl } from './paths.ts';
 import { startFakeSilo, stopFakeServers, type FakeOptions } from './fakeSilo.ts';
 
@@ -507,8 +508,7 @@ for (const size of [
       'shell-tab-home',
       'shell-tab-movies',
       'shell-tab-series',
-      'shell-tab-forYou',
-      'shell-tab-calendar',
+      'shell-tab-discover',
       'shell-tab-yourStuff',
       'topbar-clock',
       'shell-avatar',
@@ -704,7 +704,7 @@ for (const size of [
       await target.focus();
       await page.keyboard.press('Enter');
     };
-    await activate(page.getByRole('button', { name: 'Deine Inhalte', exact: true }));
+    await openFromBar(page, 'Deine Inhalte', 'Favoriten');
     // The sort with the longest name; it brings the type of the episodes with it.
     await activate(page.getByRole('button', { name: /^Sortierung/ }));
     await activate(page.getByRole('menuitemradio', { name: 'Ausstrahlung der neuesten Folge' }));

@@ -14,6 +14,16 @@ screenTest(
 );
 
 screenTest(
+  'menu of a tab',
+  RICH,
+  async (page) => {
+    await activate(page, byKey(page, 'shell-tab-yourStuff'));
+    await expect(page.getByTestId('group-menu')).toBeVisible();
+  },
+  '[data-testid="group-menu"]',
+);
+
+screenTest(
   'exit dialog',
   RICH,
   async (page) => {

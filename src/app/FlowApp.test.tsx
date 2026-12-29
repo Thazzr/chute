@@ -55,6 +55,7 @@ import { KEY, pressKey } from '../test/keys';
 import { cardFocusKey, gridCardKey } from '../ui/media';
 import { getCurrentFocusKey, setFocus } from './nav';
 import { memoryStorage, newQueryClient, renderApp, testDevice } from '../test/renderFlow';
+import { pickFromGroup } from '../test/topBar';
 import { AppRoot } from './AppRoot';
 import { FlowApp } from './FlowApp';
 import { createQueryClient } from './queryClient';
@@ -1279,13 +1280,13 @@ describe('FlowApp', () => {
         .getAll()
         .filter((q) => q.queryKey[1] === 'list');
     const sources = () => lists.reads.map(({ source }) => source);
-    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    await pickFromGroup('Your Stuff');
     expect(await screen.findByRole('button', { name: 'Sort · Title' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('tab', { name: 'History' }));
     await screen.findByRole('button', { name: /Title h/ });
     // Another tab and back: the view is still the history.
-    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Your Stuff' }));
+    await pickFromGroup('Discover', 'Calendar');
+    await pickFromGroup('Your Stuff');
     expect(await screen.findByRole('tab', { name: 'History' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -1296,7 +1297,7 @@ describe('FlowApp', () => {
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
     fireEvent.click(await screen.findByRole('button', { name: /Sam/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    await pickFromGroup('Your Stuff');
     // The next profile starts at the first view, and nothing of the last one is left.
     expect(await screen.findByRole('tab', { name: 'Favorites' })).toHaveAttribute(
       'aria-selected',
@@ -1328,7 +1329,7 @@ describe('FlowApp', () => {
         </I18nProvider>
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    await pickFromGroup('Your Stuff');
     await screen.findByRole('button', { name: /Title a/ });
     await waitFor(() => expect(lists.capabilityReads).toEqual(['p1']));
     fireEvent.click(screen.getByRole('button', { name: 'Sort · List order' }));
@@ -1338,7 +1339,7 @@ describe('FlowApp', () => {
     fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
     fireEvent.click(await screen.findByRole('button', { name: /Sam/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Your Stuff' }));
+    await pickFromGroup('Your Stuff');
     expect(await screen.findByRole('button', { name: 'Sort · Runtime' })).toBeInTheDocument();
     // What the server saves is the profile's own answer, so the next one asks for itself.
     await waitFor(() => expect(lists.capabilityReads).toEqual(['p1', 'p2']));

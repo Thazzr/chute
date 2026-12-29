@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { useT } from '../../i18n';
 import { ServerMark } from '../../features/branding/components';
 import { initialOf } from '../../features/branding/branding';
@@ -15,7 +15,18 @@ import {
   useContentAway,
   useReportBarHidden,
 } from './ShellBar';
-import { AVATAR_KEY, TAB_LABELS, tabKey, type TabId } from './tabs';
+import {
+  AVATAR_KEY,
+  BAR_TABS,
+  TAB_LABELS,
+  barTabKey,
+  entriesOf,
+  isGroup,
+  tabKey,
+  type BarTab,
+  type GroupId,
+  type TabId,
+} from './tabs';
 
 /**
  * Server mark and name on the left, then the magnifier that opens the search and the tabs, and on
@@ -23,11 +34,13 @@ import { AVATAR_KEY, TAB_LABELS, tabKey, type TabId } from './tabs';
  * magnifier, the tabs and the avatar; entering the bar from below lands on the selected tab, or on
  * the magnifier while the search is shown.
  *
+ * A tab that stands for several places opens their menu instead of a page.
+ *
  * The bar floats over the content and leaves while the content is `away` from its top. It stays,
- * or comes back, while a key has put the focus on it, and while the pointer is on it and for a
- * moment after; the pointer reaches a hidden bar through a strip along the top edge. Neither the
- * pointer's hover nor its focus moves the content (see nav/origin.ts), so a hidden bar's hover
- * focus does not keep it.
+ * or comes back, while a key has put the focus on it or one of its menus is open, and while the
+ * pointer is on it and for a moment after; the pointer reaches a hidden bar through a strip along
+ * the top edge. Neither the pointer's hover nor its focus moves the content (see nav/origin.ts), so
+ * a hidden bar's hover focus does not keep it.
  *
  * Over content that is away from its top a surface lies behind the bar and the header under it. It
  * is an element beside the bar, not inside: what blurs its backdrop sees nothing of the page from
@@ -38,24 +51,30 @@ import { AVATAR_KEY, TAB_LABELS, tabKey, type TabId } from './tabs';
  * nav/origin.ts. Otherwise a cursor left at the top would keep the bar shown against the keys.
  */
 export function TopBar({
-  tabs,
+  missing,
   selected,
   initialTab,
   focusAvatar = false,
   profileName,
+  openMenu,
   onTabPick,
+  onGroup,
   onAvatar,
 }: {
-  /** The places the server has, in their order. */
-  tabs: readonly TabId[];
+  /** The pages the server does not have. */
+  missing: readonly TabId[];
   selected: TabId;
-  /** The tab (or the magnifier) that takes the focus when the shell opens. */
+  /** The page whose tab (or the magnifier) takes the focus when the shell opens. */
   initialTab: TabId;
   /** The avatar, not a tab, takes the focus when the shell opens (coming back from Settings). */
   focusAvatar?: boolean;
   profileName: string;
+  /** Which menu of the bar is open. */
+  openMenu: GroupId | 'avatar' | null;
   /** OK or a click on a tab or the magnifier: its content shows; focus alone never does. */
   onTabPick: (tab: TabId) => void;
+  /** The same on a tab with a menu, and where the tab begins. */
+  onGroup: (group: GroupId, left: number) => void;
   onAvatar: () => void;
 }) {
   const t = useT();
@@ -67,15 +86,18 @@ export function TopBar({
   const headRows = useBarHeadRows();
   const [glass] = useState(() => getPlatform().drawsGlass());
   const pointer = useBarPointer();
-  const hidden = away && !keyFocused && !held;
+  const hidden = away && !keyFocused && !held && openMenu === null;
   useReportBarHidden(hidden);
-  const opens = (tab: TabId) => ({
-    focusKey: tabKey(tab),
-    autoFocus: !focusAvatar && tab === initialTab,
-    'aria-current': tab === selected ? ('page' as const) : undefined,
-    'data-selected': tab === selected,
-    onClick: () => onTabPick(tab),
-  });
+  const place = (tab: BarTab) => {
+    const focusKey = barTabKey(tab);
+    const current = focusKey === tabKey(selected);
+    return {
+      focusKey,
+      autoFocus: !focusAvatar && focusKey === tabKey(initialTab),
+      'aria-current': current ? ('page' as const) : undefined,
+      'data-selected': current,
+    };
+  };
   return (
     <>
       {away ? (
@@ -98,6 +120,7 @@ export function TopBar({
         data-testid="topbar"
         data-hidden={hidden}
         data-surface={away && !hidden}
+        data-menu-open={openMenu !== null}
         onFocusWithin={focusWithin}
         {...BAR_PLACE}
         {...pointer}
@@ -109,16 +132,41 @@ export function TopBar({
           </span>
         </div>
         <nav className="tabs" aria-label={t('shell.tabs')}>
-          <Focusable className="bar-button" aria-label={t(TAB_LABELS.search)} {...opens('search')}>
+          <Focusable
+            className="bar-button"
+            aria-label={t(TAB_LABELS.search)}
+            onClick={() => onTabPick('search')}
+            {...place('search')}
+          >
             <span className="search-symbol" aria-hidden="true">
               <Search size={38} strokeWidth={2.25} />
             </span>
           </Focusable>
-          {tabs.map((tab) => (
-            <Focusable key={tab} className="tab" {...opens(tab)}>
-              {t(TAB_LABELS[tab])}
-            </Focusable>
-          ))}
+          {BAR_TABS.map((tab) => {
+            if (!isGroup(tab)) {
+              return (
+                <Focusable key={tab} className="tab" onClick={() => onTabPick(tab)} {...place(tab)}>
+                  {t(TAB_LABELS[tab])}
+                </Focusable>
+              );
+            }
+            if (entriesOf(tab, missing).length === 0) return null;
+            return (
+              <Focusable
+                key={tab}
+                className="tab"
+                aria-haspopup="menu"
+                aria-expanded={openMenu === tab}
+                onClick={(e) => onGroup(tab, e.currentTarget.getBoundingClientRect().left)}
+                {...place(tab)}
+              >
+                <span className="tab-group">
+                  {t(TAB_LABELS[tab])}
+                  <ChevronDown size={24} aria-hidden="true" />
+                </span>
+              </Focusable>
+            );
+          })}
         </nav>
         <div className="topbar-end">
           <BarClock />

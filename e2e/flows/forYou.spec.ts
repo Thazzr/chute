@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 
@@ -15,11 +16,11 @@ test('For You: into the second row, its full list and back to that card, and a t
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
-  for (const name of ['Filme', 'Serien', 'Für dich']) {
+  for (const name of ['Filme', 'Serien', 'Entdecken']) {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   }
-  await page.keyboard.press('Enter');
+  await pickEntry(page, 'Für dich');
   await expect(page.getByRole('heading', { level: 1, name: 'Für dich' })).toBeVisible();
   await expect(page.getByTestId('taste-card')).toContainText('Krimi, Drama');
   await expect(page.getByTestId('row-title')).toHaveText([

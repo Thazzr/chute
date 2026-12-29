@@ -183,7 +183,7 @@ async function goToTab(key: number, times: number, id: TabId) {
 }
 
 describe('ShellScreen keys', () => {
-  it('opens with the Home tab focused and selected; the magnifier stands before the six places, the clock and the avatar after them', async () => {
+  it('opens with the Home tab focused and selected; the magnifier stands before the five tabs, the clock and the avatar after them', async () => {
     serve();
     setup();
     await ready();
@@ -192,7 +192,7 @@ describe('ShellScreen keys', () => {
       within(tabs)
         .getAllByRole('button')
         .map((b) => b.getAttribute('aria-label') ?? b.textContent),
-    ).toEqual(['Search', 'Home', 'Movies', 'Series', 'For You', 'Calendar', 'Your Stuff']);
+    ).toEqual(['Search', 'Home', 'Movies', 'Series', 'Discover', 'Your Stuff']);
     expect(Array.from(tabs.nextElementSibling!.children)).toEqual([
       screen.getByTestId('topbar-clock'),
       avatar(),
@@ -207,7 +207,7 @@ describe('ShellScreen keys', () => {
     serve();
     setup();
     await ready();
-    for (const name of ['Movies', 'Series', 'For You', 'Calendar', 'Your Stuff']) {
+    for (const name of ['Movies', 'Series', 'Discover', 'Your Stuff']) {
       await pressKey(KEY.right);
       expect(tab(name)).toHaveFocus();
     }
@@ -215,15 +215,7 @@ describe('ShellScreen keys', () => {
     expect(avatar()).toHaveFocus();
     await pressKey(KEY.right);
     expect(avatar()).toHaveFocus();
-    for (const name of [
-      'Your Stuff',
-      'Calendar',
-      'For You',
-      'Series',
-      'Movies',
-      'Home',
-      'Search',
-    ]) {
+    for (const name of ['Your Stuff', 'Discover', 'Series', 'Movies', 'Home', 'Search']) {
       await pressKey(KEY.left);
       expect(tab(name)).toHaveFocus();
     }
@@ -1166,11 +1158,11 @@ describe('ShellScreen floating top bar', () => {
 
 describe('ShellScreen without a page on the server', () => {
   it.each([
-    ['forYou', 'For You', 'recommendations', 'recommendations/discover'],
-    ['calendar', 'Calendar', 'calendar', 'calendar'],
+    ['forYou', 'Calendar', 'recommendations', 'recommendations/discover'],
+    ['calendar', 'For You', 'calendar', 'calendar'],
   ] as const)(
-    'drops the tab %s on a 404, moves a viewer who stands on it to Home, and does not ask again',
-    async (id, name, read, path) => {
+    'drops the entry %s on a 404 (%s is left), moves a viewer who stands on it to Home, and does not ask again',
+    async (id, left, read, path) => {
       serve();
       serveForYou(server);
       let reads = 0;
@@ -1185,23 +1177,34 @@ describe('ShellScreen without a page on the server', () => {
       const { queryClient } = setup({ memory });
       await waitFor(() => expect(tab('Home')).toHaveFocus());
       expect(shown()).toBe('home');
-      expect(screen.queryByRole('button', { name })).toBeNull();
       await act(() => queryClient.invalidateQueries({ queryKey: [read] }));
-      expect(screen.queryByRole('button', { name })).toBeNull();
       expect(reads).toBe(1);
       await pressKey(KEY.left);
       expect(tab('Search')).toHaveFocus();
+      fireEvent.click(tab('Discover'));
+      const entries = within(await screen.findByRole('menu', { name: 'Discover' }));
+      expect(entries.getAllByRole('menuitem').map((e) => e.textContent)).toEqual([left]);
     },
   );
 
-  it('keeps the tab on any other error and hands its focus to Retry, which goes to Home when it finds no page', async () => {
+  it('shows no tab whose menu would be empty', async () => {
+    serve();
+    serveForYou(server, { rows: 404 });
+    server.use(http.get(`${BASE_URL}/api/v2/calendar`, () => problemResponse('not_found', 404)));
+    setup();
+    await ready();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discover' })).toBeNull());
+    expect(tab('Your Stuff')).toBeInTheDocument();
+  });
+
+  it('keeps the entry on any other error and hands its focus to Retry, which goes to Home when it finds no page', async () => {
     serve();
     serveForYou(server, { rows: 500 });
     const memory = new ShellMemory();
     memory.selectTab('forYou');
     setup({ memory });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus());
-    expect(tab('For You')).toBeInTheDocument();
+    expect(tab('Discover')).toHaveAttribute('aria-current', 'page');
     serveForYou(server, { rows: 404 });
     await pressKey(KEY.enter);
     await waitFor(() => expect(tab('Home')).toHaveFocus());

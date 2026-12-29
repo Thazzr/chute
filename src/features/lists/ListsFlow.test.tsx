@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Focusable, getCurrentFocusKey, Navigator, setFocus, type NavApi } from '../../app/nav';
 import { NoticeProvider } from '../../app/notice';
 import { ShellScreen } from '../../app/shell/ShellScreen';
-import { ShellMemory, tabKey, type TabId } from '../../app/shell/tabs';
+import { ShellMemory } from '../../app/shell/tabs';
 import { createQueryClient } from '../../app/queryClient';
 import { SiloProvider } from '../../app/SiloContext';
 import type { Session } from '../../api/session';
@@ -24,6 +24,7 @@ import { expectPlayedFromCard, pressPlayKey } from '../../test/playKey';
 import { newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { signedInSession } from '../../test/spoilerFixtures';
+import { pickFromGroup } from '../../test/topBar';
 import { CardPrefsProvider, gridCardKey } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { useSetUserFlag, type UserFlag } from '../detail/itemActions';
@@ -423,12 +424,12 @@ describe('the arrows and Back', () => {
     await pressKey(KEY.back);
     await screen.findByTestId('grid-skeleton');
     await pressKey(KEY.left);
-    const calendar = screen.getByRole('button', { name: 'Calendar' });
-    expect(calendar).toHaveFocus();
+    const discover = screen.getByRole('button', { name: 'Discover' });
+    expect(discover).toHaveFocus();
     await act(async () => answer());
     await waitFor(() => expect(shownCards('favorites')).toEqual(['a', 'c']));
     await restoreDelayPassed();
-    expect(calendar).toHaveFocus();
+    expect(discover).toHaveFocus();
   });
 
   it('come back from the settings onto the avatar, not into the grid', async () => {
@@ -618,11 +619,6 @@ async function marked() {
   return row;
 }
 
-async function openTab(tab: TabId) {
-  await focus(tabKey(tab));
-  await pressKey(KEY.enter);
-}
-
 /** Shows another view with OK on its segment. */
 async function openView(list: PersonalList) {
   await focus(pillKey(list));
@@ -631,9 +627,9 @@ async function openView(list: PersonalList) {
 
 /** Leaves the tab and comes back: a new visit. */
 async function comeBack() {
-  await openTab('calendar');
+  await pickFromGroup('Discover', 'Calendar');
   expect(screen.queryByTestId('browse')).toBeNull();
-  await openTab('yourStuff');
+  await pickFromGroup('Your Stuff');
 }
 
 describe.each(SAVED_LISTS)('a sort of the %s that the server saves', (view) => {

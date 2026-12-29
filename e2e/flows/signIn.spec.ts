@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 
@@ -165,17 +166,15 @@ test('server entry, code sign-in, single profile and the first list, keyboard on
     'page',
   );
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Für dich', exact: true })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Entdecken', exact: true })).toBeFocused();
+  await pickEntry(page, 'Kalender');
   await expect(page.getByTestId('calendar')).toBeVisible();
   // Down reaches the content, Up returns to the tab past the presets.
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Vorherige Woche' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('button', { name: 'Kalender', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Entdecken', exact: true })).toBeFocused();
   // Your Stuff, then the avatar; OK opens its menu, Back closes it.
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -396,11 +395,11 @@ test('a plain session record of an earlier version is adopted and its plain copy
 // The list row of a server (its Remove button's name starts with the same words).
 const serverRow = (page: Page, name: string) => page.locator('button.server', { hasText: name });
 
-// From the Home tab to the avatar (Movies, Series, For you, Calendar, Your Stuff, avatar), then
+// From the Home tab to the avatar (Movies, Series, Discover, Your Stuff, avatar), then
 // its menu: "Switch server" is the fourth item.
 async function openServerListFromShell(page: Page) {
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();

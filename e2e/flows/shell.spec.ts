@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openFromBar, openGroup, pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import {
@@ -665,14 +666,30 @@ test('floating top bar on Search: nothing of the page lies under the tabs at res
 });
 
 /**
- * What every place of the bar shows when it is opened, and where two steps down lead from there.
+ * What every place of the bar shows when it is opened, and where two steps down lead from there; for
+ * a tab with a menu also the entry the menu opens on.
  * The places come from the bar itself, so one that is added later is looked at too.
  */
 async function lookAround(page: Page) {
-  const places: Record<string, string> = {};
+  const looks: Record<string, string> = {};
+  const places: { place: Locator; name: string; entry?: string }[] = [];
   for (const place of await page.getByRole('navigation').getByRole('button').all()) {
+    const name = (await place.getAttribute('aria-label')) ?? (await place.innerText());
+    if ((await place.getAttribute('aria-haspopup')) === null) {
+      places.push({ place, name });
+      continue;
+    }
     await place.focus();
-    await page.keyboard.press('Enter');
+    const { focused, names } = await openGroup(page);
+    looks[name] = await focused.innerText();
+    await page.keyboard.press('Escape');
+    await expect(place).toBeFocused();
+    places.push(...names.map((entry) => ({ place, name: entry, entry })));
+  }
+  for (const { place, name, entry } of places) {
+    await place.focus();
+    if (entry === undefined) await page.keyboard.press('Enter');
+    else await pickEntry(page, entry);
     let look = '';
     const settled = async () => {
       const before = look;
@@ -685,9 +702,9 @@ async function lookAround(page: Page) {
     await expect(place).not.toBeFocused();
     await page.keyboard.press('ArrowDown');
     look += await page.locator(':focus').getAttribute('data-focus-key');
-    places[(await place.getAttribute('aria-label')) ?? (await place.innerText())] = look;
+    looks[name] = look;
   }
-  return places;
+  return looks;
 }
 
 test('another profile finds nothing of what the last one chose, typed or stood on, in any place of the bar', async ({
@@ -727,13 +744,16 @@ test('another profile finds nothing of what the last one chose, typed or stood o
   await activate(page.getByRole('menuitemradio', { name: /^Jahr/ }));
   await activate(named('Serien'));
   await activate(page.getByRole('tab', { name: 'Sammlungen' }));
-  await activate(named('Für dich'));
+  await openFromBar(page, 'Entdecken', 'Für dich');
   await expect(page.locator('[data-testid="for-you"] .card').first()).toBeVisible();
   await press('ArrowDown', 'ArrowDown', 'ArrowRight');
-  await activate(named('Kalender'));
+  await openFromBar(page, 'Entdecken', 'Kalender');
   await activate(named('Nächste Woche'));
-  await activate(named('Deine Inhalte'));
-  await activate(page.getByRole('tab', { name: 'Verlauf' }));
+  for (const list of ['Favoriten', 'Merkliste', 'Verlauf']) {
+    await openFromBar(page, 'Deine Inhalte', list);
+    await activate(named('Alle Medien'));
+    await activate(page.getByRole('menuitemradio', { name: 'Filme', exact: true }));
+  }
   // All of it holds while the profile is open: no place looks as it did at first.
   const used = await lookAround(page);
   expect(Object.keys(fresh).filter((place) => used[place] === fresh[place])).toEqual([]);
@@ -758,4 +778,64 @@ test('a title given at launch opens on its page once the profile is open, and Ba
   await expect(page.getByTestId('detail-primary')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+});
+
+test('the menus of the bar: Discover to the calendar, Back out of an open menu, and Your Stuff to the history, keyboard only', async ({
+  page,
+}) => {
+  await openHome(page, { lists: true });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const entry = (name: string) => page.getByRole('menuitem', { name, exact: true });
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  const discover = button('Entdecken');
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight');
+  await expect(discover).toBeFocused();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // OK opens the menu and leaves the page; Down and OK open the calendar.
+  await press('Enter');
+  await expect(entry('Für dich')).toBeFocused();
+  await expect(discover).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('tab-home')).toBeVisible();
+  await press('ArrowDown');
+  await expect(entry('Kalender')).toBeFocused();
+  await press('Enter');
+  await expect(page.getByTestId('calendar')).toBeVisible();
+  await expect(discover).toBeFocused();
+  await expect(discover).toHaveAttribute('aria-current', 'page');
+
+  // The menu opens on the calendar now, and Back closes it over the same page.
+  await press('Enter');
+  await expect(entry('Kalender')).toBeFocused();
+  await press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(discover).toBeFocused();
+  await expect(page.getByTestId('calendar')).toBeVisible();
+
+  // Your Stuff opens on the chosen list, also from another one of the same page.
+  const stuff = button('Deine Inhalte');
+  await press('ArrowRight', 'Enter');
+  await expect(entry('Favoriten')).toBeFocused();
+  await press('Enter');
+  await expect(page.getByTestId('browse-count')).toHaveText('3 Ergebnisse');
+  await press('ArrowDown', 'ArrowDown');
+  await expect(page.getByTestId('browse').locator('.card').first()).toBeFocused();
+  await press('Escape', 'Escape');
+  await expect(stuff).toBeFocused();
+  await press('Enter', 'ArrowDown', 'ArrowDown');
+  await expect(entry('Verlauf')).toBeFocused();
+  await press('Enter');
+  await expect(stuff).toBeFocused();
+  const history = page.getByRole('tab', { name: 'Verlauf' });
+  await expect(history).toHaveAttribute('aria-selected', 'true');
+  await press('ArrowDown');
+  await expect(history).toBeFocused();
+
+  // A list chosen on the page is where the menu opens next.
+  await press('ArrowLeft', 'Enter', 'ArrowUp');
+  await expect(stuff).toBeFocused();
+  await press('Enter');
+  await expect(entry('Merkliste')).toBeFocused();
 });

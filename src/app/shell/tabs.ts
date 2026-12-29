@@ -1,41 +1,82 @@
+import { CalendarDays, Clock, Heart, List, Sparkles, type LucideIcon } from 'lucide-react';
 import type { MessageKey } from '../../i18n';
 import { CalendarMemory } from '../../features/calendar/calendarMemory';
 import { LibraryMemory } from '../../features/library/libraryMemory';
+import { LIST_LABELS, PERSONAL_LISTS, type PersonalList } from '../../features/lists/lists';
 import { ListsMemory } from '../../features/lists/listsMemory';
 import { SearchMemory } from '../../features/search/searchMemory';
 import { WatchTonightMemory } from '../../features/watchTonight/watchTonightMemory';
 import { FocusIndexMemory } from '../../ui/media/scroll';
 
-/** The places of the library: the tabs of the top bar, in their order. */
-export const TAB_IDS = ['home', 'movies', 'series', 'forYou', 'calendar', 'yourStuff'] as const;
-/** What the shell can show: one of the places, or the search behind the bar's magnifier. */
-export type TabId = (typeof TAB_IDS)[number] | 'search';
+/** The pages the shell can show. */
+export type TabId = 'home' | 'movies' | 'series' | 'forYou' | 'calendar' | 'yourStuff' | 'search';
 
-export const TAB_LABELS: Record<TabId, MessageKey> = {
+/** One line of a group's menu: the page it shows and, for the viewer's lists, the one it opens on. */
+export interface GroupEntry {
+  page: TabId;
+  list?: PersonalList;
+  label: MessageKey;
+  icon: LucideIcon;
+}
+
+export type GroupId = 'discover' | 'yourStuff';
+
+const LIST_ICONS: Record<PersonalList, LucideIcon> = {
+  favorites: Heart,
+  watchlist: List,
+  history: Clock,
+};
+
+/** The tabs that open a menu instead of a page, with their entries. A new entry is a line here. */
+const GROUPS: Record<GroupId, readonly GroupEntry[]> = {
+  discover: [
+    { page: 'forYou', label: 'shell.tab.forYou', icon: Sparkles },
+    { page: 'calendar', label: 'shell.tab.calendar', icon: CalendarDays },
+  ],
+  yourStuff: PERSONAL_LISTS.map((list) => ({
+    page: 'yourStuff',
+    list,
+    label: LIST_LABELS[list],
+    icon: LIST_ICONS[list],
+  })),
+};
+
+/** The tabs of the top bar, in their order. */
+export const BAR_TABS = ['home', 'movies', 'series', 'discover', 'yourStuff'] as const;
+/** What the bar can have selected: a tab, or the magnifier of the search. */
+export type BarTab = (typeof BAR_TABS)[number] | 'search';
+
+export const isGroup = (tab: BarTab): tab is GroupId => tab in GROUPS;
+
+/** A group's entries without those whose page the server does not have. */
+export const entriesOf = (group: GroupId, missing: readonly TabId[]): readonly GroupEntry[] =>
+  GROUPS[group].filter(({ page }) => !missing.includes(page));
+
+const groupOf = (page: TabId): GroupId | undefined =>
+  BAR_TABS.filter(isGroup).find((group) => GROUPS[group].some((entry) => entry.page === page));
+
+export const TAB_LABELS: Record<BarTab, MessageKey> = {
   home: 'shell.tab.home',
   movies: 'shell.tab.movies',
   series: 'shell.tab.series',
-  forYou: 'shell.tab.forYou',
-  calendar: 'shell.tab.calendar',
+  discover: 'shell.tab.discover',
   yourStuff: 'shell.tab.yourStuff',
   search: 'shell.tab.search',
 };
 
 /** Focus keys of the shell's own elements; everything else inside the shell is content. */
-export const TAB_KEY_PREFIX = 'shell-tab-';
+const TAB_KEY_PREFIX = 'shell-tab-';
 export const AVATAR_KEY = 'shell-avatar';
-export const MENU_KEY_PREFIX = 'avatar-menu-';
 
 /** The floating top bar's height in px: --bar-h in src/styles/tokens.css (a test keeps them equal). */
 export const BAR_HEIGHT = 141;
 
-export const tabKey = (tab: TabId): string => `${TAB_KEY_PREFIX}${tab}`;
+/** The focus key of the tab a page belongs to: its own, or its group's. */
+export const tabKey = (page: TabId): string => barTabKey(groupOf(page) ?? page);
 
-export function tabOfKey(focusKey: string): TabId | null {
-  if (!focusKey.startsWith(TAB_KEY_PREFIX)) return null;
-  const id = focusKey.slice(TAB_KEY_PREFIX.length);
-  return id === 'search' || (TAB_IDS as readonly string[]).includes(id) ? (id as TabId) : null;
-}
+export const barTabKey = (tab: BarTab | TabId): string => `${TAB_KEY_PREFIX}${tab}`;
+
+export const isTabKey = (focusKey: string): boolean => focusKey.startsWith(TAB_KEY_PREFIX);
 
 /**
  * What the shell remembers while another screen (the player) is on top of it: the selected tab
@@ -47,6 +88,7 @@ export class ShellMemory {
   tab: TabId = 'home';
   private avatarReturn = false;
   private readonly focus: Partial<Record<TabId, string>> = {};
+  private readonly lastPages: Partial<Record<GroupId, TabId>> = {};
   /** The focused card of every Home row; the rows read it when they are shown again. */
   readonly rows = new FocusIndexMemory();
   /** The same for the rows of For You. */
@@ -77,6 +119,21 @@ export class ShellMemory {
   selectTab(tab: TabId): void {
     if (tab !== this.tab) this.lists.endVisit();
     this.tab = tab;
+    const group = groupOf(tab);
+    if (group) this.lastPages[group] = tab;
+  }
+
+  /** Shows another of the viewer's lists; the focus of the one before means nothing there. */
+  openList(list: PersonalList): void {
+    this.lists.show(list);
+    delete this.focus.yourStuff;
+  }
+
+  /** The entry a group's menu opens on: the one that was shown last, else the first. */
+  lastEntry(group: GroupId, entries: readonly GroupEntry[]): GroupEntry | undefined {
+    const shown = ({ page, list }: GroupEntry) =>
+      page === this.lastPages[group] && (list === undefined || list === this.lists.view);
+    return entries.find(shown) ?? entries[0];
   }
 
   rememberFocus(tab: TabId, focusKey: string): void {

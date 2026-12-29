@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { stopFakeServers } from '../fakeSilo.ts';
+import { openFromBar, pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 import { expectBarShown, openHome } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
-const calendarTab = (page: Page) => page.getByRole('button', { name: 'Kalender', exact: true });
+const discover = (page: Page) => page.getByRole('button', { name: 'Entdecken', exact: true });
 /** Puts the focus on an element and presses OK. */
 const activate = async (target: Locator) => {
   await target.focus();
@@ -18,11 +19,11 @@ test('Calendar: another preset, into a day’s row, an entry and back', async ({
     for (const key of keys) await page.keyboard.press(key);
   };
   const focused = page.locator(':focus');
-  for (const name of ['Filme', 'Serien', 'Für dich', 'Kalender']) {
+  for (const name of ['Filme', 'Serien', 'Entdecken']) {
     await press('ArrowRight');
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   }
-  await press('Enter');
+  await pickEntry(page, 'Kalender');
   await expect(page.getByTestId('row-title')).toHaveText([/Dienstag, /]);
 
   // Down enters at the week; the presets stand above it, under the bar. "All" has more days than
@@ -32,7 +33,7 @@ test('Calendar: another preset, into a day’s row, an entry and back', async ({
   await press('ArrowUp');
   await expect(page.getByRole('tab', { name: 'Gefolgt' })).toBeFocused();
   await press('ArrowUp');
-  await expect(calendarTab(page)).toBeFocused();
+  await expect(discover(page)).toBeFocused();
   await press('ArrowDown');
   await expect(page.getByRole('tab', { name: 'Gefolgt' })).toBeFocused();
   await press('ArrowRight', 'ArrowRight', 'Enter');
@@ -75,7 +76,7 @@ test('Calendar: another preset, into a day’s row, an entry and back', async ({
   await press('Escape');
   await expect(page.getByRole('button', { name: /^So, / })).toBeFocused();
   await press('Escape');
-  await expect(calendarTab(page)).toBeFocused();
+  await expect(discover(page)).toBeFocused();
 });
 
 test('Calendar: the week holds while the app runs, the preset and the library also after a restart; a watched film has its tick', async ({
@@ -85,7 +86,7 @@ test('Calendar: the week holds while the app runs, the preset and the library al
   const range = page.getByTestId('calendar-range');
   const presets = page.getByRole('tab');
   const libraryChoice = (name: string) => page.getByRole('button', { name, exact: true });
-  await activate(calendarTab(page));
+  await openFromBar(page, 'Entdecken', 'Kalender');
   const thisWeek = await range.textContent();
 
   await activate(page.getByRole('button', { name: 'Nächste Woche' }));
@@ -109,7 +110,7 @@ test('Calendar: the week holds while the app runs, the preset and the library al
   await expect(film.getByRole('img', { name: 'Gesehen' })).toBeVisible();
 
   await activate(page.getByRole('button', { name: 'Start', exact: true }));
-  await activate(calendarTab(page));
+  await openFromBar(page, 'Entdecken', 'Kalender');
   await expect(range).toHaveText(nextWeek!);
 
   await page.goto(distIndexUrl);
@@ -117,7 +118,7 @@ test('Calendar: the week holds while the app runs, the preset and the library al
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
-  await activate(calendarTab(page));
+  await openFromBar(page, 'Entdecken', 'Kalender');
   await expect(range).toHaveText(thisWeek!);
   await expect(presets.filter({ hasText: 'Alle' })).toHaveAttribute('aria-selected', 'true');
   await expect(libraryChoice('Shows')).toBeVisible();
@@ -127,7 +128,8 @@ test('Calendar with the Magic Remote: hover focuses a card where it is, the whee
   page,
 }) => {
   await openHome(page, { series: true });
-  await calendarTab(page).click();
+  await discover(page).click();
+  await page.getByRole('menuitem', { name: 'Kalender' }).click();
   await page.getByRole('tab', { name: 'Alle' }).click();
   await page.getByRole('button', { name: /^Mo, / }).click();
   const focused = page.locator(':focus');

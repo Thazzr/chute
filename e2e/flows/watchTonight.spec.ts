@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startFakeSilo, stopFakeServers, type FakeOptions, type Seen } from '../fakeSilo.ts';
+import { pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 
 test.afterAll(stopFakeServers);
@@ -27,11 +28,11 @@ async function openForYou(page: Page, options: FakeOptions = {}) {
 /** From the Home tab to For You's first stop. */
 async function walkToForYou(page: Page) {
   await expect(button(page, 'Start')).toBeFocused({ timeout: 10_000 });
-  for (const name of ['Filme', 'Serien', 'Für dich']) {
+  for (const name of ['Filme', 'Serien', 'Entdecken']) {
     await page.keyboard.press('ArrowRight');
     await expect(button(page, name)).toBeFocused();
   }
-  await page.keyboard.press('Enter');
+  await pickEntry(page, 'Für dich');
   await expect(page.getByTestId('for-you')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(button(page, 'Heute Abend')).toBeFocused();
@@ -154,8 +155,8 @@ test('Watch Tonight: genres for something new, no suggestion for them, the end a
   await page.keyboard.press('Escape');
   await expect(button(page, 'Heute Abend')).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(button(page, 'Für dich')).toBeFocused();
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await expect(button(page, 'Entdecken')).toBeFocused();
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowRight');
   await expect(button(page, 'Profilmenü für Alex')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Profil wechseln' })).toBeFocused();
@@ -186,12 +187,12 @@ test('Watch Tonight on a server without it: said once, back on For You, and the 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('notice')).toContainText('Dieser Server bietet');
-  await expect(button(page, 'Für dich')).toBeFocused();
+  await expect(button(page, 'Entdecken')).toBeFocused();
   await expect(button(page, 'Heute Abend')).toHaveCount(0);
   // Nothing is left below the tab, and the focus is not lost there.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await expect(button(page, 'Kalender')).toBeFocused();
+  await expect(button(page, 'Deine Inhalte')).toBeFocused();
 });
 
 test('Watch Tonight: read afresh after the way over the server list, which keeps what was read', async ({

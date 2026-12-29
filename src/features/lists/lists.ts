@@ -7,6 +7,12 @@ import type { MessageKey } from '../../i18n';
 export const PERSONAL_LISTS = ['favorites', 'watchlist', 'history'] as const;
 export type PersonalList = (typeof PERSONAL_LISTS)[number];
 
+export const LIST_LABELS: Record<PersonalList, MessageKey> = {
+  favorites: 'lists.view.favorites',
+  watchlist: 'lists.view.watchlist',
+  history: 'lists.view.history',
+};
+
 /** The server's sort fields; `list` is the list's own order, which is asked for by naming none. */
 const SORTS = [
   'list',

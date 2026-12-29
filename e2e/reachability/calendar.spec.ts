@@ -1,19 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import {
-  activate,
-  byKey,
-  LARGE_TEXT,
-  RETRY,
-  RICH,
-  screenTest,
-  setUpAudits,
-  tab,
-} from './harness.ts';
+import { openFromBar } from '../bar.ts';
+import { activate, byKey, LARGE_TEXT, RETRY, RICH, screenTest, setUpAudits } from './harness.ts';
 
 setUpAudits();
 
 const openCalendar = async (page: Page) => {
-  await activate(page, tab(page, 'Kalender'));
+  await openFromBar(page, 'Entdecken', 'Kalender');
   await expect(page.getByTestId('calendar')).toBeVisible();
 };
 

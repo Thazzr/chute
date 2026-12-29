@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -6,7 +6,8 @@ import { BASE_URL } from '../../test/apiFixtures';
 import { branding } from '../../test/flowFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
 import type * as Nav from '../nav';
-import { TAB_IDS } from './tabs';
+import { Focusable, setFocus } from '../nav';
+import { BarAwayStore, ShellBarContext } from './ShellBar';
 import { TopBar } from './TopBar';
 
 /** The focus keys of the bar's elements, once per render of each. */
@@ -38,11 +39,13 @@ it('draws no tab and no button again when the minute turns', async () => {
   });
   renderWithSilo(
     <TopBar
-      tabs={TAB_IDS}
+      missing={[]}
       selected="home"
       initialTab="home"
       profileName="Alex"
+      openMenu={null}
       onTabPick={() => undefined}
+      onGroup={() => undefined}
       onAvatar={() => undefined}
     />,
     { lang: 'de', cardPrefs: false },
@@ -56,4 +59,32 @@ it('draws no tab and no button again when the minute turns', async () => {
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(screen.getByTestId('topbar-clock')).toHaveTextContent('14:06');
   expect(drawn).toEqual([]);
+});
+
+it.each([
+  [null, 'true'],
+  ['discover', 'false'],
+  ['avatar', 'false'],
+] as const)('over scrolled content, with the menu %s open, is hidden: %s', async (menu, hidden) => {
+  server.use(http.get(`${BASE_URL}/api/v2/theme/branding`, () => HttpResponse.json(branding())));
+  const store = new BarAwayStore();
+  store.report({}, true);
+  renderWithSilo(
+    <ShellBarContext.Provider value={store}>
+      <TopBar
+        missing={[]}
+        selected="home"
+        initialTab="home"
+        profileName="Alex"
+        openMenu={menu}
+        onTabPick={() => undefined}
+        onGroup={() => undefined}
+        onAvatar={() => undefined}
+      />
+      <Focusable focusKey="elsewhere">Elsewhere</Focusable>
+    </ShellBarContext.Provider>,
+    { cardPrefs: false },
+  );
+  await act(() => setFocus('elsewhere'));
+  await waitFor(() => expect(screen.getByTestId('topbar')).toHaveAttribute('data-hidden', hidden));
 });

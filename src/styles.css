@@ -1978,6 +1978,11 @@ html {
   will-change: transform, opacity;
 }
 
+/* Over the shade of a tab's menu, which lies over the library header (z-index 6). */
+.topbar[data-menu-open='true'] {
+  z-index: 8;
+}
+
 .topbar[data-hidden='true'] {
   pointer-events: none;
   opacity: 0;
@@ -2160,7 +2165,7 @@ html {
   outline: none;
 }
 
-/* In a 1280 px window the six German labels, the clock and the buttons leave the server its mark
+/* In a 1280 px window the German labels, the clock and the buttons leave the server its mark
    alone, and that only with less room around and between them all. In extra large text the mark
    goes too (its limit falls to nothing), and a label of two words takes two lines. */
 @media (max-width: 1600px) {
@@ -2215,6 +2220,28 @@ html {
   text-shadow: none;
   background: var(--focus-fill);
   border-color: var(--focus-fill);
+}
+
+/* A tab with a menu: its text and a chevron, which points up while the menu is open. */
+.tab-group {
+  --flex-gap: before svg;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-group svg {
+  flex: none;
+}
+
+.tab[aria-expanded='true'] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.tab[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 /* The bar's round buttons: the magnifier before the tabs and the avatar at the right end. */
@@ -2282,16 +2309,25 @@ html {
   font-weight: var(--fw-semibold);
 }
 
+/* Dims the page behind a tab's menu, but not the bar. */
+.menu-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  background: rgba(0, 0, 0, 0.38);
+}
+
 .menu-backdrop {
   position: fixed;
   inset: 0;
   z-index: 10;
 }
 
+/* Begins where its tab does, but stays inside the bar's 88 px at the right. */
 .menu {
   position: absolute;
   top: 140px;
-  right: 88px;
+  left: min(var(--menu-left, 100vw), calc(100vw - 88px - 460px));
   box-sizing: border-box;
   width: 460px;
   padding: 14px;
@@ -2335,6 +2371,17 @@ html {
   border: 0;
   border-radius: var(--radius-control);
   outline: none;
+}
+
+.menu-item-icon {
+  --flex-gap: after svg;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.menu-item-icon:not(:focus) svg {
+  color: var(--text-secondary);
 }
 
 .menu-item.danger {

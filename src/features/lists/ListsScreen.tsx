@@ -1,18 +1,12 @@
 import { useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
-import { useT, type MessageKey } from '../../i18n';
+import { useT } from '../../i18n';
 import type { CatalogItem } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { ViewsFrame } from '../library/ViewsFrame';
-import { PERSONAL_LISTS, type PersonalList } from './lists';
+import { LIST_LABELS, PERSONAL_LISTS } from './lists';
 import type { ListsMemory } from './listsMemory';
 import { ListView } from './ListView';
-
-const VIEW_LABELS: Record<PersonalList, MessageKey> = {
-  favorites: 'lists.view.favorites',
-  watchlist: 'lists.view.watchlist',
-  history: 'lists.view.history',
-};
 
 /**
  * The content of the tab "Your Stuff": the viewer's favourites, watchlist and history as the three
@@ -34,7 +28,7 @@ export function ListsScreen({
     <ViewsFrame
       testId="lists-screen"
       label={t('shell.tab.yourStuff')}
-      views={PERSONAL_LISTS.map((id) => ({ id, label: t(VIEW_LABELS[id]) }))}
+      views={PERSONAL_LISTS.map((id) => ({ id, label: t(LIST_LABELS[id]) }))}
       view={view}
       onView={(next) => {
         memory.show(next);

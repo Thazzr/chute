@@ -18,7 +18,7 @@ import {
 } from '../../app/nav';
 import { useContentBack } from '../../app/shell/ShellBack';
 import { useBarHidden, useBarHold } from '../../app/shell/ShellBar';
-import { AVATAR_KEY, tabOfKey } from '../../app/shell/tabs';
+import { AVATAR_KEY, isTabKey } from '../../app/shell/tabs';
 import {
   FILTER_PILL_KEY,
   SORT_PILL_KEY,
@@ -134,7 +134,7 @@ export function ViewsFrame<V extends string>({
     }
     const focused = getCurrentFocusKey();
     // Nothing of ours has the focus (the tab bar, the avatar): the shell decides.
-    if (!focused || tabOfKey(focused) !== null || focused === AVATAR_KEY) return false;
+    if (!focused || isTabKey(focused) || focused === AVATAR_KEY) return false;
     if (now.above && focused.startsWith(now.above.keyPrefix)) return false;
     if (focused.startsWith(VIEW_KEY_PREFIX)) {
       if (!now.above) return false;

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import postcss from 'postcss';
 import { startFakeSilo, stopFakeServers } from './fakeSilo.ts';
+import { pickEntry } from './bar.ts';
 import { distIndexUrl } from './paths.ts';
 
 test.afterAll(stopFakeServers);
@@ -266,11 +267,11 @@ for (const native of [true, false]) {
     await page.keyboard.press('Escape');
     await expect(second).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    for (const name of ['Filme', 'Serien', 'Für dich']) {
+    for (const name of ['Filme', 'Serien', 'Entdecken']) {
       await page.keyboard.press('ArrowRight');
       await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
     }
-    await page.keyboard.press('Enter');
+    await pickEntry(page, 'Für dich');
     await expect(page.getByTestId('for-you')).toBeVisible();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { LAUNCH_LABELS, LAUNCH_MODES, type LaunchMode } from '../../features/profiles/launchPrefs';
-import { Focusable, FocusGroup, returnFocusTo, setFocus } from '../nav';
-import { AVATAR_KEY, MENU_KEY_PREFIX } from './tabs';
+import { Focusable, setFocus } from '../nav';
+import { BarMenu } from './BarMenu';
+import { AVATAR_KEY } from './tabs';
 
+const MENU_KEY_PREFIX = 'avatar-menu-';
 const FIRST_ITEM = `${MENU_KEY_PREFIX}profile`;
 const LAUNCH_ITEM = `${MENU_KEY_PREFIX}launch`;
 const launchOptionKey = (mode: LaunchMode) => `${MENU_KEY_PREFIX}launch-${mode}`;
@@ -13,9 +15,8 @@ export type MenuView = 'main' | 'launch';
 
 /**
  * The avatar's menu: switch profile, profile at launch, settings, switch server, sign out. A restricted
- * (kids) profile gets no way off the server it was given: no server switch and no sign-out. The
- * focus is trapped in it, Back (routed here by the shell) closes it or leaves the chooser, and
- * closing puts the focus back on the avatar.
+ * (kids) profile gets no way off the server it was given: no server switch and no sign-out. Back
+ * (routed here by the shell) closes it or leaves the chooser.
  */
 export function AvatarMenu({
   view,
@@ -58,106 +59,93 @@ export function AvatarMenu({
     // Only a change of view moves the focus; choosing a mode must not pull it back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
-  useEffect(() => () => returnFocusTo(AVATAR_KEY), []);
 
   return (
-    <div
-      className="menu-backdrop"
-      onClick={(e) => {
-        // The pointer outside the menu closes it; a click on an item bubbles up here too.
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <BarMenu
+      name="avatar-menu"
+      label={t('shell.menu.label')}
+      openerKey={AVATAR_KEY}
+      onClose={onClose}
     >
-      <FocusGroup
-        focusKey="avatar-menu"
-        boundary
-        autoRestoreFocus={false}
-        className="menu"
-        role="menu"
-        aria-label={t('shell.menu.label')}
-        data-focus-trap
-        data-testid="avatar-menu"
-      >
-        {view === 'main' ? (
-          <>
-            <div className="menu-header">
-              <p className="menu-profile" data-testid="menu-profile">
-                {profileName}
-              </p>
-              <p className="menu-server">{serverName}</p>
-            </div>
-            <Focusable
-              focusKey={FIRST_ITEM}
-              role="menuitem"
-              className="menu-item"
-              onClick={onSwitchProfile}
-            >
-              {t('shell.menu.switchProfile')}
-            </Focusable>
-            <Focusable
-              focusKey={LAUNCH_ITEM}
-              role="menuitem"
-              aria-haspopup="menu"
-              className="menu-item menu-item-split"
-              onClick={onOpenLaunch}
-            >
-              <span>{t('shell.menu.launch')}</span>
-              <span className="menu-value" data-testid="launch-value">
-                {t(LAUNCH_LABELS[launchMode])}
-              </span>
-            </Focusable>
-            <Focusable
-              focusKey={`${MENU_KEY_PREFIX}settings`}
-              role="menuitem"
-              className="menu-item"
-              onClick={onOpenSettings}
-            >
-              {t('shell.menu.settings')}
-            </Focusable>
-            {restricted ? null : (
-              <>
-                <Focusable
-                  focusKey={`${MENU_KEY_PREFIX}server`}
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={onSwitchServer}
-                >
-                  {t('shell.menu.switchServer')}
-                </Focusable>
-                <Focusable
-                  focusKey={`${MENU_KEY_PREFIX}signout`}
-                  role="menuitem"
-                  className="menu-item danger"
-                  disabled={signingOut}
-                  onClick={onSignOut}
-                >
-                  {t('shell.menu.signOut')}
-                </Focusable>
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="menu-header">
-              <p className="menu-profile">{t('launch.title')}</p>
-              <p className="menu-server">{t('launch.hint')}</p>
-            </div>
-            {LAUNCH_MODES.map((mode) => (
+      {view === 'main' ? (
+        <>
+          <div className="menu-header">
+            <p className="menu-profile" data-testid="menu-profile">
+              {profileName}
+            </p>
+            <p className="menu-server">{serverName}</p>
+          </div>
+          <Focusable
+            focusKey={FIRST_ITEM}
+            role="menuitem"
+            className="menu-item"
+            onClick={onSwitchProfile}
+          >
+            {t('shell.menu.switchProfile')}
+          </Focusable>
+          <Focusable
+            focusKey={LAUNCH_ITEM}
+            role="menuitem"
+            aria-haspopup="menu"
+            className="menu-item menu-item-split"
+            onClick={onOpenLaunch}
+          >
+            <span>{t('shell.menu.launch')}</span>
+            <span className="menu-value" data-testid="launch-value">
+              {t(LAUNCH_LABELS[launchMode])}
+            </span>
+          </Focusable>
+          <Focusable
+            focusKey={`${MENU_KEY_PREFIX}settings`}
+            role="menuitem"
+            className="menu-item"
+            onClick={onOpenSettings}
+          >
+            {t('shell.menu.settings')}
+          </Focusable>
+          {restricted ? null : (
+            <>
               <Focusable
-                key={mode}
-                focusKey={launchOptionKey(mode)}
-                role="menuitemradio"
-                aria-checked={mode === launchMode}
-                className="menu-item menu-item-split"
-                onClick={() => onChooseLaunch(mode)}
+                focusKey={`${MENU_KEY_PREFIX}server`}
+                role="menuitem"
+                className="menu-item"
+                onClick={onSwitchServer}
               >
-                <span>{t(LAUNCH_LABELS[mode])}</span>
-                <span aria-hidden="true">{mode === launchMode ? '✓' : ''}</span>
+                {t('shell.menu.switchServer')}
               </Focusable>
-            ))}
-          </>
-        )}
-      </FocusGroup>
-    </div>
+              <Focusable
+                focusKey={`${MENU_KEY_PREFIX}signout`}
+                role="menuitem"
+                className="menu-item danger"
+                disabled={signingOut}
+                onClick={onSignOut}
+              >
+                {t('shell.menu.signOut')}
+              </Focusable>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="menu-header">
+            <p className="menu-profile">{t('launch.title')}</p>
+            <p className="menu-server">{t('launch.hint')}</p>
+          </div>
+          {LAUNCH_MODES.map((mode) => (
+            <Focusable
+              key={mode}
+              focusKey={launchOptionKey(mode)}
+              role="menuitemradio"
+              aria-checked={mode === launchMode}
+              className="menu-item menu-item-split"
+              onClick={() => onChooseLaunch(mode)}
+            >
+              <span>{t(LAUNCH_LABELS[mode])}</span>
+              <span aria-hidden="true">{mode === launchMode ? '✓' : ''}</span>
+            </Focusable>
+          ))}
+        </>
+      )}
+    </BarMenu>
   );
 }

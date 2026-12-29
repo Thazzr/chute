@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
+import { openFromBar } from '../bar.ts';
 import type { FakeOptions } from '../fakeSilo.ts';
 import { activate, LARGE_TEXT, RICH, screenTest, setUpAudits, tab } from './harness.ts';
 
 setUpAudits();
 
 async function openMood(page: Page) {
-  await activate(page, tab(page, 'Für dich'));
+  await openFromBar(page, 'Entdecken', 'Für dich');
   await activate(page, tab(page, 'Heute Abend'));
   await expect(page.getByTestId('mood-genres')).toBeVisible();
 }

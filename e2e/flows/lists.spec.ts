@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pickEntry } from '../bar.ts';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 
@@ -50,9 +51,11 @@ test('Your Stuff: the three lists, a title and back onto its card, one off the w
     await press('Enter');
   };
 
-  // The sixth and last tab; it opens on the favourites.
-  for (let i = 0; i < 5; i += 1) await press('ArrowRight');
+  // The last tab; its menu opens on the favourites.
+  for (let i = 0; i < 4; i += 1) await press('ArrowRight');
   await expect(page.getByRole('button', { name: 'Deine Inhalte', exact: true })).toBeFocused();
+  await press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Favoriten' })).toBeFocused();
   await press('Enter');
   await expect(count).toHaveText('3 Ergebnisse');
   expect(lastRead()).toEqual({ source: 'favorites', limit: 40, groups: [openable] });
@@ -153,22 +156,26 @@ test('Your Stuff: a sort of the watchlist is saved on the server and found on th
     await press('Enter');
     await expect(page.getByTestId('sort-list')).toBeVisible();
   };
-  /** From the Sort button to the calendar's tab and back to the watchlist, which is still the view. */
+  /** From the Sort button to the calendar and back to the watchlist, which is still the view. */
   const comeBack = async () => {
     await press('Escape');
     await expect(watchlist).toBeFocused();
     await press('Escape');
     await expect(tab('Deine Inhalte')).toBeFocused();
-    await press('ArrowLeft', 'Enter');
+    await press('ArrowLeft');
+    await pickEntry(page, 'Kalender');
     await expect(page.getByTestId('browse')).toHaveCount(0);
     await press('ArrowRight', 'Enter');
+    await expect(page.getByRole('menuitem', { name: 'Merkliste' })).toBeFocused();
+    await press('Enter');
     await expect(watchlist).toHaveAttribute('aria-selected', 'true');
   };
   const own = [/Third Title/, /A Show/, /First Title/];
   const byTitle = [/A Show/, /First Title/, /Third Title/];
 
-  for (let i = 0; i < 5; i += 1) await press('ArrowRight');
-  await press('Enter', 'ArrowDown', 'ArrowRight', 'Enter');
+  for (let i = 0; i < 4; i += 1) await press('ArrowRight');
+  await pickEntry(page, 'Favoriten');
+  await press('ArrowDown', 'ArrowRight', 'Enter');
   await expect(watchlist).toHaveAttribute('aria-selected', 'true');
   await shows('Listenreihenfolge', own);
 
