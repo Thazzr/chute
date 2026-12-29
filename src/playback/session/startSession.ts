@@ -121,6 +121,8 @@ export async function loadWatch(
     ...(data.series_title ? { seriesTitle: data.series_title } : {}),
     ...(data.season_number !== undefined ? { seasonNumber: data.season_number } : {}),
     ...(data.episode_number !== undefined ? { episodeNumber: data.episode_number } : {}),
+    ...(data.episode_labels ? { episodeLabels: data.episode_labels } : {}),
+    ...(data.air_date ? { airDate: data.air_date } : {}),
   };
   const versions = data.versions.map((v) => ({
     fileId: v.file_id,

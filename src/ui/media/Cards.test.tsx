@@ -118,6 +118,19 @@ describe('PosterCard', () => {
     expect(screen.getByTestId('card-title')).toHaveTextContent('Severance');
     expect(screen.getByTestId('card-sub')).toHaveTextContent('S1 · E3');
   });
+
+  it("shows an episode's air date where its series asks for that", () => {
+    poster({
+      item: catalogItem({
+        type: 'episode',
+        season_number: 2026,
+        episode_number: 296,
+        episode_labels: 'air_date',
+        air_date: '2026-11-20',
+      }),
+    });
+    expect(screen.getByTestId('card-sub')).toHaveTextContent(/^Nov 20, 2026$/);
+  });
 });
 
 describe('LandscapeCard', () => {

@@ -449,6 +449,17 @@ describe('DetailScreen: the episode grid of a season page', () => {
     await waitFor(() => expect(screen.getAllByTestId('episode-meta')[0]?.textContent).toBe(line));
   });
 
+  it('names the episodes by their air date where the series asks for that, by the date format', async () => {
+    serveSeason(
+      { episode_labels: 'air_date' },
+      { settings: { values: { 'ui.date_format': 'DD/MM/YYYY' } } },
+    );
+    setup({ itemId: 'season-1' });
+    await grid();
+    await waitFor(() => expect(titles()[0]).toBe('20 Jan 2008 · Title 1'));
+    expect(screen.getAllByTestId('episode-meta')[0]?.textContent).toBe('45m');
+  });
+
   it('writes the code and the date in German', async () => {
     serveSeason();
     setup({ itemId: 'season-1' }, { lang: 'de' });

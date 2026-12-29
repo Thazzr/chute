@@ -20,6 +20,7 @@ import {
   PosterCard,
   Row,
   useArtUrl,
+  useNameEpisode,
   type CatalogBoxSet,
   type CatalogItem,
   useMeasures,
@@ -255,12 +256,13 @@ export function SearchScreen({
     ),
     [openPerson],
   );
+  const nameEpisode = useNameEpisode();
   const renderTitle = useCallback(
     (item: CatalogItem, ctx: CardContext) => (
       <PosterCard
         grid
         item={item}
-        subtitle={resultSubtitle(item)}
+        subtitle={resultSubtitle(item, nameEpisode)}
         focusKey={ctx.focusKey}
         onFocused={() => {
           ctx.onFocused();
@@ -271,7 +273,7 @@ export function SearchScreen({
         onHold={menu}
       />
     ),
-    [inGrid, openTitle, playTitle, menu],
+    [inGrid, openTitle, playTitle, menu, nameEpisode],
   );
 
   // --- The results column -----------------------------------------------------------------------

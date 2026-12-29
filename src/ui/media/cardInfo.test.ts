@@ -25,6 +25,7 @@ import {
   wideCaption,
   yearsText,
 } from './cardInfo';
+import { episodeNaming } from './episodeName';
 import {
   CARD_FOCUS_SCALE,
   CARD_SIZE,
@@ -36,6 +37,8 @@ import {
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate('en', key, params);
 
+const name = episodeNaming('en', 'auto');
+
 const episode = catalogItem({
   type: 'episode',
   title: 'Pilot',
@@ -44,24 +47,50 @@ const episode = catalogItem({
   episode_number: 3,
 });
 
+describe('the captions of an episode that is named by its air date', () => {
+  const match = catalogItem({
+    ...episode,
+    title: 'Bulls at Wizards',
+    series_title: 'NBA',
+    season_number: 2026,
+    episode_number: 296,
+    episode_labels: 'air_date',
+    air_date: '2026-11-20',
+  });
+
+  it('has the date in place of the numbers on each kind of card', () => {
+    expect(cardSubtitle(match, t, name)).toBe('Nov 20, 2026');
+    expect(wideCaption(match, t, name).episode).toBe('Nov 20, 2026 • Bulls at Wizards');
+    expect(onDeckCaption(match, t, name).episode).toBe('Nov 20, 2026 · Bulls at Wizards');
+  });
+
+  it('has the date alone where the title is only the number', () => {
+    const untitled = { ...match, title: 'Episode 296' };
+    expect(wideCaption(untitled, t, name).episode).toBe('Nov 20, 2026');
+    expect(onDeckCaption(untitled, t, name).episode).toBe('Nov 20, 2026');
+  });
+});
+
 describe('captions', () => {
   it('shows an episode under its series with "S1 · E3", a movie with its year', () => {
     expect(cardTitle(episode)).toBe('Severance');
-    expect(cardSubtitle(episode, t)).toBe('S1 · E3');
+    expect(cardSubtitle(episode, t, name)).toBe('S1 · E3');
     expect(cardTitle(catalogItem({ title: 'Heat' }))).toBe('Heat');
-    expect(cardSubtitle(catalogItem({ year: 1995 }), t)).toBe('1995');
-    expect(cardSubtitle(catalogItem({ year: undefined }), t)).toBe('');
+    expect(cardSubtitle(catalogItem({ year: 1995 }), t, name)).toBe('1995');
+    expect(cardSubtitle(catalogItem({ year: undefined }), t, name)).toBe('');
   });
 
   it('adds "Series" after the year of a series, and names a series without a year', () => {
-    expect(cardSubtitle(catalogItem({ type: 'series', year: 1997 }), t)).toBe('1997 Series');
-    expect(cardSubtitle(catalogItem({ type: ' Series ', year: undefined }), t)).toBe('Series');
+    expect(cardSubtitle(catalogItem({ type: 'series', year: 1997 }), t, name)).toBe('1997 Series');
+    expect(cardSubtitle(catalogItem({ type: ' Series ', year: undefined }), t, name)).toBe(
+      'Series',
+    );
   });
 
   it('falls back to the episode title without a series, and to no label without numbers', () => {
     const bare = catalogItem({ type: 'episode', title: 'Pilot' });
     expect(cardTitle(bare)).toBe('Pilot');
-    expect(cardSubtitle(bare, t)).toBe('');
+    expect(cardSubtitle(bare, t, name)).toBe('');
   });
 });
 
@@ -155,26 +184,26 @@ describe('onDeckCaption', () => {
   });
 
   it('names the episode "S1:E4 · Title" and the minutes left', () => {
-    expect(onDeckCaption(resumed, t)).toEqual({
+    expect(onDeckCaption(resumed, t, name)).toEqual({
       episode: 'S1:E4 · Chapter Seven',
       status: '9 min left',
     });
   });
 
   it('has the code alone without a series title or an episode title', () => {
-    expect(onDeckCaption({ ...resumed, series_title: undefined }, t).episode).toBe('S1:E4');
-    expect(onDeckCaption({ ...resumed, title: '' }, t).episode).toBe('S1:E4');
+    expect(onDeckCaption({ ...resumed, series_title: undefined }, t, name).episode).toBe('S1:E4');
+    expect(onDeckCaption({ ...resumed, title: '' }, t, name).episode).toBe('S1:E4');
   });
 
   it('has no episode line for a movie, and no time left at 0 minutes or without a length', () => {
     const movie = catalogItem({ title: 'Heat', position_seconds: 5990, duration_seconds: 6000 });
-    expect(onDeckCaption(movie, t)).toEqual({ episode: null, status: null });
-    expect(onDeckCaption(catalogItem({ title: 'Heat' }), t).status).toBeNull();
+    expect(onDeckCaption(movie, t, name)).toEqual({ episode: null, status: null });
+    expect(onDeckCaption(catalogItem({ title: 'Heat' }), t, name).status).toBeNull();
   });
 
   it('never counts a negative time left', () => {
     const over = catalogItem({ position_seconds: 4000, duration_seconds: 3600 });
-    expect(onDeckCaption(over, t).status).toBeNull();
+    expect(onDeckCaption(over, t, name).status).toBeNull();
   });
 });
 
@@ -190,31 +219,36 @@ describe('wideCaption', () => {
   });
 
   it('names the episode with its title and the minutes left', () => {
-    expect(wideCaption(resumed, t)).toEqual({
+    expect(wideCaption(resumed, t, name)).toEqual({
       episode: 'Season 4 Episode 7 • Chapter Seven',
       status: '50 min left',
     });
   });
 
   it('says "Next Episode" on a Next Up card, whatever the length', () => {
-    expect(wideCaption({ ...resumed, item_source: 'next_up' }, t).status).toBe('Next Episode');
+    expect(wideCaption({ ...resumed, item_source: 'next_up' }, t, name).status).toBe(
+      'Next Episode',
+    );
   });
 
   it('leaves out the episode title when the series is not known', () => {
-    expect(wideCaption({ ...resumed, series_title: undefined }, t).episode).toBe(
+    expect(wideCaption({ ...resumed, series_title: undefined }, t, name).episode).toBe(
       'Season 4 Episode 7',
     );
   });
 
   it('has no episode line for a movie, and counts the whole film when nothing was played', () => {
     const movie = catalogItem({ title: 'Heat', runtime: 170 });
-    expect(wideCaption(movie, t)).toEqual({ episode: null, status: '170 min left' });
+    expect(wideCaption(movie, t, name)).toEqual({ episode: null, status: '170 min left' });
   });
 
   it('rounds the minutes left to the nearest minute', () => {
     const left = (seconds: number) =>
-      wideCaption(catalogItem({ duration_seconds: 1000, position_seconds: 1000 - seconds }), t)
-        .status;
+      wideCaption(
+        catalogItem({ duration_seconds: 1000, position_seconds: 1000 - seconds }),
+        t,
+        name,
+      ).status;
     expect(left(100)).toBe('2 min left');
     expect(left(70)).toBe('1 min left');
     expect(left(90)).toBe('2 min left');
@@ -222,25 +256,25 @@ describe('wideCaption', () => {
 
   it('keeps the episode line of an episode without a length, and has no time left for it', () => {
     const noLength = { ...resumed, duration_seconds: undefined, runtime: undefined };
-    expect(wideCaption(noLength, t)).toEqual({
+    expect(wideCaption(noLength, t, name)).toEqual({
       episode: 'Season 4 Episode 7 • Chapter Seven',
       status: null,
     });
   });
 
   it('has no episode line unless both the season and the episode number are known', () => {
-    expect(wideCaption({ ...resumed, season_number: undefined }, t).episode).toBeNull();
-    expect(wideCaption({ ...resumed, episode_number: undefined }, t).episode).toBeNull();
+    expect(wideCaption({ ...resumed, season_number: undefined }, t, name).episode).toBeNull();
+    expect(wideCaption({ ...resumed, episode_number: undefined }, t, name).episode).toBeNull();
   });
 
   it('leaves the " • " out when the episode has no title of its own', () => {
-    expect(wideCaption({ ...resumed, title: '' }, t).episode).toBe('Season 4 Episode 7');
+    expect(wideCaption({ ...resumed, title: '' }, t, name).episode).toBe('Season 4 Episode 7');
   });
 
   it('has no time left without a length, and never a negative one', () => {
-    expect(wideCaption(catalogItem({ title: 'Heat' }), t).status).toBeNull();
+    expect(wideCaption(catalogItem({ title: 'Heat' }), t, name).status).toBeNull();
     const over = catalogItem({ position_seconds: 4000, duration_seconds: 3600 });
-    expect(wideCaption(over, t).status).toBe('0 min left');
+    expect(wideCaption(over, t, name).status).toBe('0 min left');
   });
 });
 

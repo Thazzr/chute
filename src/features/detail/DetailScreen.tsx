@@ -29,6 +29,7 @@ import {
   keepAtOrigin,
   rowFocusKey,
   protectsEpisodeOverview,
+  useNameEpisode,
   useSpoilerSettings,
   type CatalogItem,
 } from '../../ui/media';
@@ -59,6 +60,7 @@ import {
   episodeCaptionTitle,
   heroSynopsis,
   orderSeasons,
+  pageTitle,
   seasonLabel,
   type Episode,
   type ItemDetail,
@@ -208,7 +210,14 @@ function DetailBody({
   const listedNumber = parent?.number ?? singleSeason?.season_number;
   const listedId = season ? detail.content_id : singleSeason?.content_id;
   const episodesQuery = useSeasonEpisodes(seriesId, listedNumber);
-  const episodes = episodesQuery.data;
+  const seasonList = episodesQuery.data;
+  // The entries of the list do not say how their series labels its episodes; the page's item does.
+  const { episode_labels } = detail;
+  const episodes = useMemo(
+    () =>
+      episode_labels ? seasonList?.map((entry) => ({ ...entry, episode_labels })) : seasonList,
+    [seasonList, episode_labels],
+  );
 
   // The episode "Play" plays: a series' target (the server's), else the first of its play season;
   // a season's first listed episode.
@@ -305,10 +314,14 @@ function DetailBody({
     (card: Season) => openMenu(seasonItem(card, seasonLabel(card, t))),
     [openMenu, t],
   );
+  const nameEpisode = useNameEpisode();
   const holdEpisode = useCallback(
     (episode: Episode) =>
-      openMenu(episodeItem(episode, episodeCaptionTitle(episode, t)), isPlayable(episode)),
-    [openMenu, t],
+      openMenu(
+        episodeItem(episode, episodeCaptionTitle(episode, t, nameEpisode)),
+        isPlayable(episode),
+      ),
+    [openMenu, t, nameEpisode],
   );
 
   // --- The synopsis -------------------------------------------------------------------------------
@@ -859,7 +872,7 @@ function DetailBody({
         </div>
         {synopsisOpen && synopsis.text ? (
           <SynopsisDialog
-            title={season ? seasonLabel(detail, t) : detail.title}
+            title={season ? seasonLabel(detail, t) : pageTitle(detail, nameEpisode)}
             text={synopsis.text}
             onClose={() => setSynopsisOpen(false)}
           />

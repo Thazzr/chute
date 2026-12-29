@@ -2,7 +2,7 @@
 // results are worded.
 import type { components } from '../../api/generated/schema';
 import type { MessageKey } from '../../i18n';
-import { episodeLabel, isEpisode, type CatalogItem } from '../../ui/media';
+import { episodeNumbers, isEpisode, type CatalogItem, type NameEpisode } from '../../ui/media';
 
 type Capabilities = Pick<
   components['schemas']['CatalogSearchCapabilities'],
@@ -66,10 +66,11 @@ export function countLabel(total: number, exact: boolean, t: Translate): string 
 
 /**
  * The second caption line of a result: the year of a title; for an episode "S1 · E2 · Title"
- * (its series is the first line), or just its title when the numbers are unknown.
+ * (its series is the first line; the air date may stand for the numbers, see `NameEpisode`), or just
+ * its title when the numbers are unknown.
  */
-export function resultSubtitle(item: CatalogItem): string {
+export function resultSubtitle(item: CatalogItem, nameEpisode: NameEpisode): string {
   if (!isEpisode(item)) return item.year ? String(item.year) : '';
-  const label = episodeLabel(item);
-  return label ? `${label} · ${item.title}` : item.title;
+  const { label, title } = nameEpisode(item, episodeNumbers(item));
+  return [label, title].filter(Boolean).join(' · ');
 }

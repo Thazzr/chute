@@ -1,5 +1,5 @@
 import type { Language, MessageKey } from '../../i18n';
-import { isEpisode, primaryRatingText, type CatalogItem } from '../../ui/media';
+import { isEpisode, primaryRatingText, type CatalogItem, type NameEpisode } from '../../ui/media';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
@@ -25,20 +25,23 @@ function runtimeText(item: CatalogItem, t: Translate): string | null {
 
 /**
  * The line under a hero's title, as the web shows it. A title: year, runtime, the first rating
- * source with its score as text, up to two genres, the content rating. An episode: "S1 · F3",
- * runtime and content rating (no year, rating or genres).
+ * source with its score as text, up to two genres, the content rating. An episode: "S1 · F3"
+ * (or its air date, see `NameEpisode`), runtime and content rating (no year, rating or genres).
  */
-export function heroMeta(item: CatalogItem, context: { t: Translate; lang: Language }): string {
-  const { t } = context;
+export function heroMeta(
+  item: CatalogItem,
+  context: { t: Translate; lang: Language; nameEpisode: NameEpisode },
+): string {
+  const { t, nameEpisode } = context;
   const parts: (string | null)[] = [];
   const contentRating = item.content_rating?.trim().toUpperCase() || null;
   if (isEpisode(item)) {
-    if (wholeNumber(item.season_number) && wholeNumber(item.episode_number)) {
-      parts.push(
-        t('hero.episodeIdentity', { season: item.season_number, episode: item.episode_number }),
-      );
-    }
-    parts.push(runtimeText(item, t), contentRating);
+    const { season_number: season, episode_number: episode } = item;
+    const numbers =
+      wholeNumber(season) && wholeNumber(episode)
+        ? t('hero.episodeIdentity', { season, episode })
+        : null;
+    parts.push(nameEpisode(item, numbers).label, runtimeText(item, t), contentRating);
   } else {
     const genres = [...new Set((item.genres ?? []).map((genre) => genre.trim()).filter(Boolean))];
     parts.push(

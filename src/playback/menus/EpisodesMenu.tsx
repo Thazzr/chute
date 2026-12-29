@@ -6,10 +6,11 @@ import {
   episodeWatched,
   orderSeasons,
   seasonLabel,
+  type Episode,
 } from '../../features/detail/info';
 import { useSeasonEpisodes, useSeasons } from '../../features/detail/queries';
 import { useT } from '../../i18n';
-import { Artwork, protectsEpisodeStill, useMediaUrl } from '../../ui/media';
+import { Artwork, protectsEpisodeStill, useEpisodeNaming, useMediaUrl } from '../../ui/media';
 import { isPlayable } from '../episodes/neighbours';
 import { useSpoilers } from '../upnext/nextSource';
 import { MenuControl, MenuPopover, MenuRow } from './MenuPopover';
@@ -85,6 +86,7 @@ function FailedRead({
 export function EpisodesMenu({
   seriesId,
   playing,
+  labels,
   onChoose,
   onCurrent,
   remember,
@@ -94,6 +96,8 @@ export function EpisodesMenu({
   seriesId: string;
   /** The numbers of the episode that plays, by which Previous and Next find their place too. */
   playing: { season: number; episode: number };
+  /** How the series labels its episodes, which the entries of the list do not say. */
+  labels: Episode['episode_labels'];
   /** Another episode: it plays in this one's place. */
   onChoose(episode: { contentId: string; title: string }): void;
   /** The episode that plays already: the menu closes. */
@@ -104,6 +108,7 @@ export function EpisodesMenu({
 }) {
   const t = useT();
   const url = useMediaUrl();
+  const nameEpisode = useEpisodeNaming();
   const spoilers = useSpoilers();
   const [chosen, setChosen] = useState(playing.season);
   const seasonsRead = useSeasons(seriesId, true);
@@ -194,7 +199,9 @@ export function EpisodesMenu({
               />
             </span>
             <span className="player-episode-text">
-              <span className="player-menu-row-name">{episodeCaptionTitle(episode, t)}</span>
+              <span className="player-menu-row-name">
+                {episodeCaptionTitle({ ...episode, episode_labels: labels }, t, nameEpisode)}
+              </span>
               {isPlayable(episode) ? null : (
                 <span className="player-menu-meta">{t('episodeList.unavailable')}</span>
               )}

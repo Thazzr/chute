@@ -3,6 +3,7 @@
 import type { components } from '../../api/generated/schema';
 import type { MessageKey } from '../../i18n';
 import { resumePoint } from '../../playback/resume';
+import type { NameEpisode } from './episodeName';
 import {
   CARD_FOCUS_SCALE,
   CARD_SIZE,
@@ -96,12 +97,12 @@ export function cardTitle(item: CatalogItem): string {
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /**
- * The line under a poster card's title, as the web has it: "S1 · E3" for an episode that knows
- * both numbers; else the year of a movie, and the year and "Series" for a series (the card sets
- * it in capitals).
+ * The line under a poster card's title, as the web has it: "S1 · E3" (or the air date, see
+ * `NameEpisode`) for an episode that knows both numbers; else the year of a movie, and the year
+ * and "Series" for a series (the card sets it in capitals).
  */
-export function cardSubtitle(item: CatalogItem, t: Translate): string {
-  if (isEpisode(item)) return episodeLabel(item) ?? '';
+export function cardSubtitle(item: CatalogItem, t: Translate, name: NameEpisode): string {
+  if (isEpisode(item)) return name(item, episodeNumbers(item)).label ?? '';
   const series = item.type.trim().toLowerCase() === 'series';
   return [item.year ? String(item.year) : null, series ? t('card.series') : null]
     .filter(Boolean)
@@ -110,22 +111,17 @@ export function cardSubtitle(item: CatalogItem, t: Translate): string {
 
 /**
  * The lines under a wide card (Continue Watching, Next Up): the title is `cardTitle`; this is the
- * rest, as the web has it. `episode` is "Season 4 Episode 7 • Title" (without the title when the
- * series' title is not known, since the card's title is then the episode's own); `status` is
+ * rest, as the web has it. `episode` is "Season 4 Episode 7 • Title", or "Nov 20, 2026 • Title" for
+ * an episode named by its air date (without the title when the series' title is not known, since
+ * the card's title is then the episode's own); `status` is
  * "Next Episode" on a Next Up card, else the minutes left ("12 min left") once the length is known.
  */
 export function wideCaption(
   item: CatalogItem,
   t: Translate,
+  name: NameEpisode,
 ): { episode: string | null; status: string | null } {
-  let episode: string | null = null;
-  if (item.season_number !== undefined && item.episode_number !== undefined) {
-    const numbers = { season: item.season_number, episode: item.episode_number };
-    episode =
-      item.series_title && item.title
-        ? t('card.wide.episodeWithTitle', { ...numbers, title: item.title })
-        : t('card.wide.episode', numbers);
-  }
+  const episode = episodeLine(item, 'card.wide.episode', ' • ', t, name);
   if (item.item_source === 'next_up') return { episode, status: t('card.wide.nextEpisode') };
   const total = item.duration_seconds ?? (item.runtime ? item.runtime * 60 : 0);
   if (total <= 0) return { episode, status: null };
@@ -141,21 +137,31 @@ export function wideCaption(
 export function onDeckCaption(
   item: CatalogItem,
   t: Translate,
+  name: NameEpisode,
 ): { episode: string | null; status: string | null } {
-  let episode: string | null = null;
-  if (item.season_number !== undefined && item.episode_number !== undefined) {
-    const code = t('card.onDeck.code', {
-      season: item.season_number,
-      episode: item.episode_number,
-    });
-    episode = item.series_title && item.title ? `${code} · ${item.title}` : code;
-  }
+  const episode = episodeLine(item, 'card.onDeck.code', ' · ', t, name);
   const total = item.duration_seconds ?? (item.runtime ? item.runtime * 60 : 0);
   const minutes = Math.round(Math.max(0, total - (item.position_seconds ?? 0)) / 60);
   return { episode, status: minutes > 0 ? t('card.onDeck.minutesLeft', { minutes }) : null };
 }
 
-export function episodeLabel(item: CatalogItem): string | null {
+/** An episode's label in the wording of `numbers`, with its title where the card's is the series'. */
+function episodeLine(
+  item: CatalogItem,
+  numbers: 'card.wide.episode' | 'card.onDeck.code',
+  separator: string,
+  t: Translate,
+  name: NameEpisode,
+): string | null {
+  const { season_number: season, episode_number: episode } = item;
+  const known = season !== undefined && episode !== undefined;
+  const { label, title } = name(item, known ? t(numbers, { season, episode }) : null);
+  if (label === null) return null;
+  return item.series_title && title ? `${label}${separator}${title}` : label;
+}
+
+/** "S1 · E3", for an episode that knows both numbers. */
+export function episodeNumbers(item: CatalogItem): string | null {
   if (item.season_number === undefined || item.episode_number === undefined) return null;
   return `S${item.season_number} · E${item.episode_number}`;
 }

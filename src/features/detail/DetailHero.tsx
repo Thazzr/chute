@@ -9,6 +9,7 @@ import {
   thumbhashPreview,
   useMediaUrl,
   useSpoilerSettings,
+  useNameEpisode,
 } from '../../ui/media';
 import { useTextScale } from '../../ui/textScale';
 import { useProfileSetting } from '../settings/profileSettings';
@@ -22,6 +23,7 @@ import {
   kicker,
   qualityBadges,
   ratingEntries,
+  pageTitle,
   seasonLabel,
   seasonSubtitle,
   type HeroSynopsis,
@@ -212,6 +214,7 @@ export function DetailHero({
   const reserveLogo = hasLogo && !titleArt.known;
   const season = isSeason(detail);
   const episode = isEpisodeDetail(detail);
+  const nameEpisode = useNameEpisode();
   const { type, name: studio } = kicker(detail, t);
   const chips = episode
     ? episodeChips(detail, lang, dateFormat, t, version)
@@ -220,20 +223,26 @@ export function DetailHero({
   const ratings = season ? [] : ratingEntries(detail);
   const { credits, genres } = season ? { credits: [], genres: [] } : heroCredits(detail, t);
   // A season page is titled by its series; the season's own title is the line under it.
-  const heading = season ? (detail.series_title ?? detail.title) : detail.title;
+  const heading = season ? (detail.series_title ?? detail.title) : pageTitle(detail, nameEpisode);
   const subtitle = season ? seasonSubtitle(detail, t) : episode ? null : (detail.tagline ?? null);
   // A season page's breadcrumb ends on the season, an episode page's on the episode.
   let crumbs: string[] | null = null;
   if (season) crumbs = [heading, seasonLabel(detail, t)];
   else if (episode) {
+    const { episode_number: number } = detail;
+    const { label, byDate } = nameEpisode(
+      detail,
+      number === undefined ? null : t('detail.episodeNumber', { episode: number }),
+    );
+    const parent = episodeSeason ?? { season_number: detail.season_number };
     crumbs = [
-      ...(detail.series_title ? [detail.series_title] : []),
-      seasonLabel(episodeSeason ?? { season_number: detail.season_number }, t),
+      detail.series_title,
+      // Before a date only a season with a name of its own is worth a crumb: its number is as
+      // synthetic as the episode's.
+      byDate ? seasonSubtitle(parent, t) : seasonLabel(parent, t),
       // An episode without a number has no "Episode N" crumb.
-      ...(detail.episode_number === undefined
-        ? []
-        : [t('detail.episodeNumber', { episode: detail.episode_number })]),
-    ];
+      label,
+    ].filter((crumb): crumb is string => Boolean(crumb));
   }
   // The credit line's pieces, joined by dots: the credits, then all genres as one piece.
   const creditPieces: ReactNode[] = credits.map((credit) => (

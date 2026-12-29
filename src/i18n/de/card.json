@@ -1,7 +1,6 @@
 {
   "card.series": "Serie",
   "card.wide.episode": "Staffel {season} Folge {episode}",
-  "card.wide.episodeWithTitle": "Staffel {season} Folge {episode} • {title}",
   "card.onDeck.code": "S{season}:F{episode}",
   "card.onDeck.minutesLeft": "noch {minutes} Min.",
   "card.wide.minutesLeft": "Noch {minutes} Min.",

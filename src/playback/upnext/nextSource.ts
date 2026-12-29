@@ -2,6 +2,7 @@ import type { SpoilerSettings } from '../../ui/media';
 import { protectsEpisodeOverview, protectsEpisodeStill } from '../../ui/media';
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import type { EpisodeRef } from '../episodes/neighbours';
+import type { Heading } from '../session/types';
 import type { EpisodeNeighbours } from '../episodes/useEpisodeNeighbours';
 
 /** The title the end screen offers, with what may be shown of it: spoiler protection is applied. */
@@ -15,6 +16,7 @@ export interface NextTitle {
   picture: { url?: string; thumbhash?: string; protect: boolean };
   overview: string | undefined;
   air_date: string | undefined;
+  episode_labels: Heading['episodeLabels'];
   runtime: number;
 }
 
@@ -47,19 +49,19 @@ export function useSpoilers(): SpoilerSettings {
   };
 }
 
-/** The next episode of the series. */
+/** The next episode of the series; `playing` names what plays now. */
 export function useEpisodeSource(
   { next, nextEntry, settled }: EpisodeNeighbours,
-  seriesTitle: string | undefined,
+  playing: Heading | null,
 ): NextSource {
   const spoilers = useSpoilers();
   return {
     settled,
-    finished: seriesTitle,
+    finished: playing?.seriesTitle,
     next: next && {
       contentId: next.contentId,
       title: next.title,
-      heading: seriesTitle,
+      heading: playing?.seriesTitle,
       episode: next,
       picture: {
         url: nextEntry?.still_url,
@@ -69,6 +71,7 @@ export function useEpisodeSource(
       overview:
         nextEntry && !protectsEpisodeOverview(nextEntry, spoilers) ? nextEntry.overview : undefined,
       air_date: nextEntry?.air_date,
+      episode_labels: playing?.episodeLabels,
       runtime: nextEntry?.runtime ?? 0,
     },
   };

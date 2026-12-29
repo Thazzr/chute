@@ -240,6 +240,7 @@ function nextTitle(
     picture: { url, thumbhash, protect: spoilers.images && unwatched && isStill !== false },
     overview: spoilers.overviews && unwatched ? undefined : item.overview,
     air_date: item.air_date ?? item.release_date,
+    episode_labels: item.episode_labels,
     runtime: item.runtime ?? 0,
   };
 }

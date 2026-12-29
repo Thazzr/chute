@@ -202,6 +202,45 @@ describe('DetailScreen: the hero of an episode page', () => {
     expect(path.querySelectorAll('button, a, [data-focus-key]')).toHaveLength(0);
   });
 
+  describe('of a series that labels its episodes by air date', () => {
+    const dated = {
+      season_number: 2026,
+      episode_number: 296,
+      episode_labels: 'air_date',
+      air_date: '2026-11-20',
+    } as const;
+    const seasonOf2026 = (title?: string) => ({
+      seasons: [seasonOf(2026, title ? { title } : {})],
+      episodes: (n: number) => [
+        episodeOf(n, 295, { content_id: 'e1', air_date: '2026-11-19' }),
+        episodeOf(n, 296, { content_id: 'e2', air_date: '2026-11-20' }),
+      ],
+    });
+
+    it('shows no season and episode number, neither in the path nor on the cards', async () => {
+      serveEpisode(dated, seasonOf2026());
+      setup({ itemId: 'e2' });
+      await row();
+      const path = screen.getByTestId('detail-breadcrumb');
+      expect(path).toHaveTextContent(/^A ShowNov 20, 2026$/);
+      expect(within(path).getByText('Nov 20, 2026')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getAllByTestId('episode-title').map((el) => el.textContent)).toEqual([
+        'Nov 19, 2026 · Episode 2026.295',
+        'Nov 20, 2026 · Episode 2026.296',
+      ]);
+    });
+
+    it('keeps the name of a season that has one, and titles an episode without a title by its date', async () => {
+      serveEpisode({ ...dated, title: 'Episode 296' }, seasonOf2026('The Cup'));
+      setup({ itemId: 'e2' });
+      await row();
+      expect(screen.getByTestId('detail-breadcrumb')).toHaveTextContent(
+        'A ShowThe CupNov 20, 2026',
+      );
+      expect(screen.getByTestId('detail-title')).toHaveTextContent(/^Nov 20, 2026$/);
+    });
+  });
+
   it('writes the path in German', async () => {
     serveEpisode();
     setup({ itemId: 'e2' }, { lang: 'de' });

@@ -11,6 +11,7 @@ import {
   isEpisode,
   prefetchImage,
   useMediaUrl,
+  useNameEpisode,
   useSpoilerSettings,
 } from '../../ui/media';
 import { BackdropLayer } from '../detail/DetailHero';
@@ -46,12 +47,16 @@ function Title({ card }: { card: WatchTonightCard }) {
 function Facts({ card }: { card: WatchTonightCard }) {
   const t = useT();
   const { hideOverview } = heroProtection(card, useSpoilerSettings());
-  const { season_number: season, episode_number: episode, series_title, title } = card;
+  const { season_number: season, episode_number: episode, series_title } = card;
+  const { label, title } = useNameEpisode()(
+    card,
+    season !== undefined && episode !== undefined
+      ? t('hero.episodeIdentity', { season, episode })
+      : null,
+  );
   const episodeLine = isEpisode(card)
     ? [
-        season !== undefined && episode !== undefined
-          ? t('hero.episodeIdentity', { season, episode })
-          : null,
+        label,
         // Without its series' name the episode's own stands above as the title.
         series_title ? title : null,
       ]

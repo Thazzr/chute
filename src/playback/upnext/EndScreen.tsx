@@ -23,6 +23,7 @@ import {
   cardFocusKey,
   rowFocusKey,
   useArtUrl,
+  useEpisodeNaming,
   useMediaUrl,
   type CatalogItem,
   type CardContext,
@@ -106,6 +107,7 @@ export function EndScreen(props: Props) {
   const url = useMediaUrl();
   const autoPlay = useProfileSettingWriter('playback.auto_play_next');
   const { values } = useProfileSettings();
+  const nameEpisode = useEpisodeNaming();
   const onDeck = useOnDeck(seriesId);
   const { next, settled, finished, shuffle } = source;
 
@@ -196,7 +198,7 @@ export function EndScreen(props: Props) {
     settled && !hasNext
       ? t('player.upNext.headingFinished')
       : t(shuffle ? 'player.shuffle.heading' : 'player.upNext.heading');
-  const meta = next ? episodeMetaParts(next, lang, values['ui.date_format'], t) : [];
+  const meta = next ? episodeMetaParts(next, lang, values['ui.date_format'], t, nameEpisode) : [];
 
   return (
     <SelfFocusing>
@@ -265,7 +267,7 @@ export function EndScreen(props: Props) {
                         {next.heading}
                       </p>
                     ) : null}
-                    {next.episode ? <EpisodeName episode={next.episode} /> : null}
+                    {next.episode ? <EpisodeName episode={next.episode} next={next} /> : null}
                     {meta.length > 0 ? (
                       <p className="player-end-meta" data-testid="player-end-meta">
                         {meta.map((part, index) => (
@@ -431,9 +433,15 @@ function OnDeckRow({
 }
 
 /** The next episode's name: the code, dimmed, a dot, and the title in bold; the code alone without a title. */
-function EpisodeName({ episode }: { episode: NonNullable<NextTitle['episode']> }) {
+function EpisodeName({
+  episode,
+  next,
+}: {
+  episode: NonNullable<NextTitle['episode']>;
+  next: NextTitle;
+}) {
   const t = useT();
-  const { code, title } = episodeLine(episode, t);
+  const { code, title } = episodeLine(episode, next, t, useEpisodeNaming());
   return (
     <p className="player-end-episode" data-testid="player-end-episode">
       <span className="player-end-code" data-testid="player-end-code">

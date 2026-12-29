@@ -67,6 +67,21 @@ function setup(answer: (excluded: string[]) => Response | Promise<Response>) {
 
 const button = (name: string) => screen.getByRole('button', { name });
 
+it('names an episode by its air date where its series asks for that', async () => {
+  const match = {
+    ...movie('e296'),
+    type: 'episode',
+    title: 'Bulls at Wizards',
+    series_title: 'NBA',
+    season_number: 2026,
+    episode_number: 296,
+    episode_labels: 'air_date',
+    air_date: '2026-11-20',
+  } as const;
+  setup(() => HttpResponse.json(page([match], false)));
+  expect(await screen.findByText('Nov 20, 2026 – Bulls at Wizards')).toBeInTheDocument();
+});
+
 it('names an episode by its series, resumes what its card points at and leads to its own page', async () => {
   const { onPlay, onOpenDetail } = setup(() =>
     HttpResponse.json(

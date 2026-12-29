@@ -6,12 +6,14 @@ import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
 import { audioCodecBadge, type AudioTrackFormat } from '../../playback/audioLabel';
 import { resumePoint } from '../../playback/resume';
 import { parseDate } from '../person/info';
+import type { NameEpisode } from '../../ui/media';
 import { audioScore, type FileVersion } from './versions';
 
 type S = components['schemas'];
 export type ItemDetail = S['CatalogItemDetail'];
 export type Season = S['Season'];
-export type Episode = S['Episode'];
+/** An entry of a season's list, with the `episode_labels` of its series handed down to it. */
+export type Episode = S['Episode'] & Pick<ItemDetail, 'episode_labels'>;
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
@@ -363,6 +365,12 @@ export function seasonCountText(season: Season, t: Translate): string {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+/** The title of a page; the air date where it names an episode that the server only numbered. */
+export function pageTitle(detail: ItemDetail, nameEpisode: NameEpisode): string {
+  const { label, title } = nameEpisode(detail, null);
+  return title || (label ?? detail.title);
+}
+
 /** "S01E03" (German "S01F03"): the code in front of an episode's title. */
 export function episodeCode(episode: Episode, t: Translate): string {
   return t('detail.episodeCode', {
@@ -371,10 +379,14 @@ export function episodeCode(episode: Episode, t: Translate): string {
   });
 }
 
-/** The first line of an episode's caption: "S01E03 · Title", or the code alone without a title. */
-export function episodeCaptionTitle(episode: Episode, t: Translate): string {
-  const title = episode.title.trim();
-  return title === '' ? episodeCode(episode, t) : `${episodeCode(episode, t)} · ${title}`;
+/** The first line of an episode's caption: "S01E03 · Title", or the label alone without a title. */
+export function episodeCaptionTitle(
+  episode: Episode,
+  t: Translate,
+  nameEpisode: NameEpisode,
+): string {
+  const { label, title } = nameEpisode(episode, episodeCode(episode, t));
+  return [label, title.trim()].filter(Boolean).join(' · ');
 }
 
 /** "Jan 20, 2008" / "20. Jan. 2008": the web's medium date; text that is not a date shows as sent. */
@@ -384,14 +396,21 @@ function mediumDate(iso: string | undefined, lang: Language, format: DateFormat)
   return formatCalendarDate(date, 'medium', lang, format);
 }
 
-/** The second line of an episode's caption: air date and runtime; either may be missing. */
+/**
+ * The second line of an episode's caption: air date and runtime; either may be missing. A date that
+ * names the episode stands on the first line and is not said again.
+ */
 export function episodeMetaLine(
   episode: Episode,
   lang: Language,
   format: DateFormat,
   t: Translate,
+  nameEpisode: NameEpisode,
 ): string {
-  const parts = [mediumDate(episode.air_date, lang, format), runtimeChip(episode.runtime, t)];
+  const date = nameEpisode(episode, null).byDate
+    ? null
+    : mediumDate(episode.air_date, lang, format);
+  const parts = [date, runtimeChip(episode.runtime, t)];
   // Two no-break spaces on each side of the dot, as the web sets it.
   return parts.filter(Boolean).join('  ·  ');
 }

@@ -7,10 +7,13 @@ import { useEpisodeSource } from '../playback/upnext/nextSource';
 export function EpisodeEndScreen({
   neighbours,
   seriesTitle,
+  episodeLabels,
   ...rest
 }: Omit<ComponentProps<typeof EndScreen>, 'source'> & {
   neighbours: EpisodeNeighbours;
   seriesTitle: string | undefined;
+  episodeLabels?: 'air_date';
 }) {
-  return <EndScreen source={useEpisodeSource(neighbours, seriesTitle)} {...rest} />;
+  const playing = { title: '', seriesTitle, episodeLabels };
+  return <EndScreen source={useEpisodeSource(neighbours, playing)} {...rest} />;
 }

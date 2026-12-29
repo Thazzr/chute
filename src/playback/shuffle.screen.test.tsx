@@ -171,6 +171,26 @@ describe('the end screen of a shuffle', () => {
     expect(seasons).toEqual([]);
   });
 
+  it('names an episode by its air date where its series asks for that, once', async () => {
+    const match = film('x296', {
+      type: 'episode',
+      series_title: 'NBA',
+      season_number: 2026,
+      episode_number: 296,
+      title: 'Bulls at Wizards',
+      episode_labels: 'air_date',
+      air_date: '2026-11-20',
+      runtime: 45,
+    });
+    const { at } = await mount({ shuffle: shuffleOf(film('m1'), match) });
+    at(5380);
+    await offers('NBA');
+    expect(screen.getByTestId('player-end-episode')).toHaveTextContent(
+      'Nov 20, 2026Bulls at Wizards',
+    );
+    expect(screen.getByTestId('player-end-meta')).toHaveTextContent(/^45m$/);
+  });
+
   it('covers the still of an unwatched episode with spoiler protection on, and never a movie’s picture', async () => {
     const { at } = await mount({
       shuffle: shuffleOf(film('m1'), film('x5', { type: 'episode', poster_url: '/img/x5.png' })),

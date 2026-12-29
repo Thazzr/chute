@@ -9,12 +9,17 @@ export type Plan = S['PlaybackPlan'];
 export type SelectedTracks = S['SelectedTracksV3'];
 export type ReplanOperation = NonNullable<S['PlaybackReplanBody']['operation']>;
 
-/** What the player's overlay names: the title and, for an episode, its series and numbers. */
+/**
+ * What the player's overlay names: the title and, for an episode, its series, its numbers and how
+ * the series labels its episodes.
+ */
 export interface Heading {
   title: string;
   seriesTitle?: string;
   seasonNumber?: number;
   episodeNumber?: number;
+  episodeLabels?: S['WatchDetail']['episode_labels'];
+  airDate?: string;
 }
 
 export type SessionFailure = 'unsupported' | 'noFile' | 'terminal' | 'failed' | 'sessionEnded';

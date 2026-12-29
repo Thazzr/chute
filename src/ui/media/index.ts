@@ -19,7 +19,7 @@ export {
   boxSetCaption,
   cardSubtitle,
   filmCountText,
-  episodeLabel,
+  episodeNumbers,
   cardTitle,
   BACKDROP_WIDTH,
   CARD_BACKDROP_WIDTH,
@@ -56,7 +56,9 @@ export {
   protectsEpisodeStill,
   useArtUrl,
 } from './spoilers';
-export { CardPrefsProvider, useSpoilerSettings } from './CardPrefs';
+export { CardPrefsProvider, useNameEpisode, useSpoilerSettings } from './CardPrefs';
+export { useEpisodeNaming } from './episodeName';
+export type { NameEpisode, NamedEpisode } from './episodeName';
 export type { SpoilerSettings } from './spoilers';
 export { thumbhashColor, thumbhashPreview } from './thumbhash';
 export { useMediaUrl } from './useMediaUrl';

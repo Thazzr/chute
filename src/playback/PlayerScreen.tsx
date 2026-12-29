@@ -43,6 +43,7 @@ import {
 import { isPopover, MENU_ORDER, usePanelState, type PanelState } from './menus/usePanelState';
 import { useEpisodeNeighbours, type EpisodeNeighbours } from './episodes/useEpisodeNeighbours';
 import { PlayerOsd } from './osd/PlayerOsd';
+import { useEpisodeNaming } from '../ui/media';
 import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './osd/timing';
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
@@ -229,7 +230,7 @@ export function PlayerScreen({
     void stop();
     onExit();
   }, [stop, onExit]);
-  const episodeSource = useEpisodeSource(neighbours, ready?.heading?.seriesTitle);
+  const episodeSource = useEpisodeSource(neighbours, ready?.heading ?? null);
   const { playNext: playNextOfShuffle, ...shuffleSource } = useShuffleSource(
     shuffle,
     contentId,
@@ -847,7 +848,7 @@ function PlayingView({
   // no delay: the loading view showed it already and the black picture has nothing else to say, a
   // paused load included. A stall after a frame waits for the delay.
   const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
-  const block = titleBlock(heading, title, media.year);
+  const block = titleBlock(heading, title, media.year, useEpisodeNaming());
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
   /** The popover of the open menu, drawn above its button by the overlay. */
@@ -892,6 +893,7 @@ function PlayingView({
       <EpisodesMenu
         seriesId={seriesId}
         playing={{ season: heading?.seasonNumber ?? 0, episode: heading?.episodeNumber ?? 0 }}
+        labels={heading?.episodeLabels}
         onChoose={(episode) => startEpisode(episode, false)}
         onCurrent={controls.closeMenu}
         remember={panel.remember}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { translate } from '../../i18n';
 import { catalogItem } from '../../test/flowFixtures';
 import { episodeMatch } from '../../test/searchFixtures';
+import { episodeNaming } from '../../ui/media/episodeName';
 import {
   countLabel,
   MAX_QUERY_LENGTH,
@@ -17,6 +18,7 @@ const en = (key: Parameters<typeof translate>[1], params?: Record<string, string
   translate('en', key, params);
 const de = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate('de', key, params);
+const name = episodeNaming('en', 'auto');
 
 describe('normaliseQuery', () => {
   it('trims the spaces around the text and keeps the ones inside', () => {
@@ -99,15 +101,23 @@ describe('countLabel', () => {
 
 describe('resultSubtitle', () => {
   it('shows the year of a movie or series, nothing without one', () => {
-    expect(resultSubtitle(catalogItem({ year: 1999 }))).toBe('1999');
-    expect(resultSubtitle(catalogItem({ year: undefined }))).toBe('');
+    expect(resultSubtitle(catalogItem({ year: 1999 }), name)).toBe('1999');
+    expect(resultSubtitle(catalogItem({ year: undefined }), name)).toBe('');
   });
 
   it('shows "S1 · E2 · Title" for an episode', () => {
-    expect(resultSubtitle(episodeMatch())).toBe('S1 · E2 · The Pilot');
+    expect(resultSubtitle(episodeMatch(), name)).toBe('S1 · E2 · The Pilot');
   });
 
   it('shows just the title of an episode whose numbers are unknown', () => {
-    expect(resultSubtitle(episodeMatch({ season_number: undefined }))).toBe('The Pilot');
+    expect(resultSubtitle(episodeMatch({ season_number: undefined }), name)).toBe('The Pilot');
+  });
+
+  it('shows the air date in place of the numbers where the series asks for that', () => {
+    const dated = { episode_labels: 'air_date', air_date: '2026-11-20' } as const;
+    expect(resultSubtitle(episodeMatch(dated), name)).toBe('Nov 20, 2026 · The Pilot');
+    expect(resultSubtitle(episodeMatch({ ...dated, title: 'Episode 2' }), name)).toBe(
+      'Nov 20, 2026',
+    );
   });
 });

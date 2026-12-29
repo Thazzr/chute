@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../../i18n';
 import { catalogItem } from '../../test/flowFixtures';
 import type { CatalogItem } from '../../ui/media';
+import { episodeNaming } from '../../ui/media/episodeName';
 import { heroMeta } from './heroMeta';
 
 const context = (lang: 'de' | 'en') => ({
   t: (key: MessageKey, params?: Record<string, string | number>) => translate(lang, key, params),
   lang,
+  nameEpisode: episodeNaming(lang, 'auto'),
 });
 
 const verity = catalogItem({
@@ -120,5 +122,11 @@ describe('heroMeta: an episode', () => {
     expect(heroMeta({ ...episode, episode_number: undefined }, context('en'))).toBe(
       '52 min · TV-MA',
     );
+  });
+
+  it('names it by its air date where its series asks for that', () => {
+    const match: CatalogItem = { ...episode, episode_labels: 'air_date', air_date: '2026-11-20' };
+    expect(heroMeta(match, context('en'))).toBe('Nov 20, 2026 · 52 min · TV-MA');
+    expect(heroMeta(match, context('de'))).toBe('20. Nov. 2026 · 52 Min. · TV-MA');
   });
 });

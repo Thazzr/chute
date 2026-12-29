@@ -683,3 +683,27 @@ describe('pressing an episode button', () => {
     await until(() => calls.stop.length === 1);
   });
 });
+
+it('names what plays, the episode list and what comes next by air date where the series asks for that', async () => {
+  const dated = (n: number, day: string) => ({ ...ep(2026, n), air_date: `2026-11-${day}` });
+  serveSeries({
+    seasons: [seasonOf(2026)],
+    episodes: { 2026: [dated(295, '19'), dated(296, '20')] },
+  });
+  const { video, state } = await mount({
+    watch: { ...episodeWatch(2026, 295), episode_labels: 'air_date', air_date: '2026-11-19' },
+  });
+  await slotsAppear();
+  expect(screen.getByTestId('player-meta')).toHaveTextContent(/^NOV 19, 2026 — /);
+  key(KEY.up);
+  fireEvent.click(button('episodes'));
+  const list = await screen.findByTestId('player-menu-episodes');
+  expect([...list.querySelectorAll('.player-menu-row-name')].map((el) => el.textContent)).toEqual([
+    'Nov 19, 2026 · Episode 2026.295',
+    'Nov 20, 2026 · Episode 2026.296',
+  ]);
+  state.ended = true;
+  state.currentTime = 5400;
+  fireEvent.ended(video);
+  expect(await screen.findByTestId('player-end-code')).toHaveTextContent(/^Nov 20, 2026$/);
+});

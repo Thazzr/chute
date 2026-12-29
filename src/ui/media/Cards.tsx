@@ -21,7 +21,7 @@ import {
 } from './cardInfo';
 import type { CardShape } from './layout';
 import { PlayDisc } from './PlayDisc';
-import { useSpoilerSettings } from './CardPrefs';
+import { useNameEpisode, useSpoilerSettings } from './CardPrefs';
 import { protectsCardArt } from './spoilers';
 import { useMediaUrl } from './useMediaUrl';
 
@@ -105,13 +105,14 @@ export function CardFrame({
 /** The caption of a poster card: the title and, in the web's meta style, the year line. */
 function PosterCaption({ item, subtitle }: { item: CatalogItem; subtitle?: string }) {
   const t = useT();
+  const nameEpisode = useNameEpisode();
   return (
     <>
       <span className="card-title" data-testid="card-title">
         {cardTitle(item)}
       </span>
       <span className="card-sub card-sub-meta" data-testid="card-sub">
-        {subtitle ?? cardSubtitle(item, t)}
+        {subtitle ?? cardSubtitle(item, t, nameEpisode)}
       </span>
     </>
   );
@@ -120,7 +121,8 @@ function PosterCaption({ item, subtitle }: { item: CatalogItem; subtitle?: strin
 /** The caption of a wide card: the title, "Season 4 Episode 7 • Title", then the time left. */
 function WideCaption({ item, onDeck }: { item: CatalogItem; onDeck: boolean }) {
   const t = useT();
-  const { episode, status } = (onDeck ? onDeckCaption : wideCaption)(item, t);
+  const nameEpisode = useNameEpisode();
+  const { episode, status } = (onDeck ? onDeckCaption : wideCaption)(item, t, nameEpisode);
   return (
     <>
       <span className="card-title" data-testid="card-title">

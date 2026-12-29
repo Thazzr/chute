@@ -8,6 +8,7 @@ import {
   heroProtection,
   thumbhashPreview,
   useMediaUrl,
+  useNameEpisode,
   useSpoilerSettings,
   type CatalogItem,
 } from '../../ui/media';
@@ -93,6 +94,7 @@ export const Carousel = memo(function Carousel({
 }) {
   const t = useT();
   const lang = useLanguage();
+  const nameEpisode = useNameEpisode();
   const artOf = useSlideArt();
   const spoilers = useSpoilerSettings();
   const count = slides.length;
@@ -157,7 +159,7 @@ export const Carousel = memo(function Carousel({
 
   const current = slides[index]!;
   const hidden = heroProtection(current, spoilers);
-  const meta = heroMeta(current, { t, lang });
+  const meta = heroMeta(current, { t, lang, nameEpisode });
   // The slides whose pictures are loaded: the active one, the one fading out, and the next.
   const kept = new Set([index, state.outgoing?.index, (index + 1) % count]);
 

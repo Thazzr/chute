@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../../i18n';
+import { episodeNaming } from '../../ui/media/episodeName';
 import { bufferedUntil, clampTime, stepRate, titleBlock } from './timing';
+
+const name = episodeNaming('en', 'auto');
 
 describe('stepRate', () => {
   it('starts at 2x and steps up to 16x, where it stays', () => {
@@ -54,21 +57,43 @@ describe('titleBlock', () => {
         { title: 'Pilot', seriesTitle: 'Show', seasonNumber: 1, episodeNumber: 2 },
         'x',
         2020,
+        name,
       ),
     ).toEqual({ title: 'Show', detail: 'S1 · E2 — PILOT' });
   });
 
+  it('shows the air date in place of the numbers where the series asks for that', () => {
+    const heading = {
+      title: 'Bulls at Wizards',
+      seriesTitle: 'NBA',
+      seasonNumber: 2026,
+      episodeNumber: 296,
+      episodeLabels: 'air_date',
+      airDate: '2026-11-20',
+    } as const;
+    expect(titleBlock(heading, 'x', 2026, name).detail).toBe('NOV 20, 2026 — BULLS AT WIZARDS');
+    expect(titleBlock({ ...heading, title: 'Episode 296' }, 'x', 2026, name).detail).toBe(
+      'NOV 20, 2026',
+    );
+  });
+
   it('leaves out the numbers an episode does not have', () => {
-    expect(titleBlock({ title: 'Pilot', seriesTitle: 'Show' }, 'x', undefined)).toEqual({
+    expect(titleBlock({ title: 'Pilot', seriesTitle: 'Show' }, 'x', undefined, name)).toEqual({
       title: 'Show',
       detail: 'PILOT',
     });
   });
 
   it('shows a movie by its title and its year, and falls back before the title is known', () => {
-    expect(titleBlock({ title: 'Film' }, 'x', 1999)).toEqual({ title: 'Film', detail: '1999' });
-    expect(titleBlock({ title: 'Film' }, 'x', undefined)).toEqual({ title: 'Film', detail: '' });
-    expect(titleBlock(null, 'Given', 2001)).toEqual({ title: 'Given', detail: '2001' });
+    expect(titleBlock({ title: 'Film' }, 'x', 1999, name)).toEqual({
+      title: 'Film',
+      detail: '1999',
+    });
+    expect(titleBlock({ title: 'Film' }, 'x', undefined, name)).toEqual({
+      title: 'Film',
+      detail: '',
+    });
+    expect(titleBlock(null, 'Given', 2001, name)).toEqual({ title: 'Given', detail: '2001' });
   });
 });
 

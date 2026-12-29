@@ -8,6 +8,7 @@ import {
   protectsEpisodeOverview,
   protectsEpisodeStill,
   useMediaUrl,
+  useNameEpisode,
   useSpoilerSettings,
 } from '../../ui/media';
 import {
@@ -20,10 +21,10 @@ import {
 import { onPlayKey } from './playKey';
 
 /**
- * An episode as a card: its still with the progress bar, then "S01E03 · Title" with the watched
- * check, the air date and runtime, and three lines of synopsis (hidden, like the still, while spoiler
- * protection covers an unwatched episode). The episode grid and the "More Episodes" row of an
- * episode's page draw the same card; OK opens the episode's page, the Play key and a click on the
+ * An episode as a card: its still with the progress bar, then "S01E03 · Title" (or the air date in
+ * place of the numbers) with the watched check, the air date and runtime, and three lines of
+ * synopsis (hidden, like the still, while spoiler protection covers an unwatched episode). The
+ * episode grid and the "More Episodes" row of an episode's page draw the same card; OK opens the episode's page, the Play key and a click on the
  * play disc play it, and a held OK opens its menu. `current`
  * marks the episode whose page it is: an outline ring, the title in the text colour and a "Now
  * Viewing" badge.
@@ -51,7 +52,8 @@ export function EpisodeCard({
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const progress = episodeProgress(episode);
-  const title = episodeCaptionTitle(episode, t);
+  const nameEpisode = useNameEpisode();
+  const title = episodeCaptionTitle(episode, t, nameEpisode);
   return (
     <CardFrame
       focusKey={focusKey}
@@ -108,7 +110,7 @@ export function EpisodeCard({
             ) : null}
           </span>
           <span className="card-sub" data-testid="episode-meta">
-            {episodeMetaLine(episode, lang, dateFormat, t)}
+            {episodeMetaLine(episode, lang, dateFormat, t, nameEpisode)}
           </span>
           {protectsEpisodeOverview(episode, spoilers) ? (
             <span
