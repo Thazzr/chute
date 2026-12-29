@@ -291,13 +291,18 @@ describe('interpretStart session id precedence', () => {
 });
 
 describe('loadWatch', () => {
-  const load = (detail: ReturnType<typeof watchDetail>, picked?: string) =>
+  const load = (
+    detail: ReturnType<typeof watchDetail>,
+    picked?: string,
+    quality = async () => 'auto',
+  ) =>
     loadWatch(
       {
         GET: vi.fn(async () => ({ data: detail, response: new Response(null) })),
       } as unknown as SiloClient,
       'm1',
       picked,
+      quality,
     );
   const versions = [
     watchVersion({ file_id: 'a', duration_seconds: 1000 }),
@@ -312,6 +317,47 @@ describe('loadWatch', () => {
     expect((await load(watchDetail({ versions }))).fileId).toBe('a');
     // a pick or last-watched id the list does not hold falls back to the first
     expect((await load(detail, 'zzz')).fileId).toBe('a');
+  });
+
+  it('plays the first file of the recommended edition within the quality', async () => {
+    const uhd = watchVersion({ file_id: 'uhd', resolution: '2160p' });
+    const extended = watchVersion({ file_id: 'ext', resolution: '2160p', edition_key: 'extended' });
+    const hd = watchVersion({ file_id: 'hd', resolution: '1080p' });
+    const detail = watchDetail({
+      versions: [extended, uhd, hd],
+      playback_variants: [
+        {
+          variant_id: 'std',
+          part_count: 1,
+          parts: [{ part_index: 0, default_file_id: 'uhd', versions: [uhd, hd] }],
+        },
+        {
+          variant_id: 'ext',
+          part_count: 1,
+          edition_key: 'extended',
+          parts: [{ part_index: 0, default_file_id: 'ext', versions: [extended] }],
+        },
+      ],
+    });
+    expect((await load(detail, undefined, async () => '1080p')).fileId).toBe('hd');
+    expect((await load(detail)).fileId).toBe('uhd');
+    expect((await load(detail, 'ext', async () => '1080p')).fileId).toBe('ext');
+    const played = { ...detail, user_data: watchUserData({ last_file_id: 'uhd' }) };
+    expect((await load(played, undefined, async () => '1080p')).fileId).toBe('uhd');
+  });
+
+  it('waits for the preferred quality only when there is a choice to make', async () => {
+    const quality = vi.fn(async () => '1080p');
+    await load(watchDetail({ versions }), 'c', quality);
+    await load(
+      watchDetail({ versions, user_data: watchUserData({ last_file_id: 'b' }) }),
+      undefined,
+      quality,
+    );
+    await load(watchDetail(), undefined, quality);
+    expect(quality).not.toHaveBeenCalled();
+    await load(watchDetail({ versions }), undefined, quality);
+    expect(quality).toHaveBeenCalledOnce();
   });
 
   it('throws noFile for a title without versions', async () => {

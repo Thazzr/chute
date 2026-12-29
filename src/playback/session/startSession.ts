@@ -1,6 +1,7 @@
 // Everything before a plan plays: the server's capabilities (cached per server), the watch data
 // of the item, the device profile and the start request with its answer mapped to an outcome.
 import { toApiError, type SiloClient } from '../../api/client';
+import { partVersion } from '../../features/detail/versions';
 import { toChapters } from '../osd/previewMath';
 import { bufferingFields, clientFeatures, type BufferingMode } from './bufferingQuality';
 import {
@@ -105,14 +106,22 @@ export async function loadWatch(
   client: SiloClient,
   contentId: string,
   pickedFileId: string | undefined,
+  /** The quality the playback starts with; asked only when there are files to choose from. */
+  quality: () => Promise<string>,
 ): Promise<WatchData> {
   const { data, error, response } = await client.GET('/api/v2/watch/{id}', {
     params: { path: { id: contentId } },
   });
   if (!data) throw toApiError(error, response);
-  // The file the viewer picked, else the one watched last, else the first.
+  // The file the viewer picked, else the one watched last, else the first within the quality in the
+  // edition the server recommends.
   const wanted = pickedFileId ?? data.user_data?.last_file_id;
-  const version = data.versions.find((v) => v.file_id === wanted) ?? data.versions[0];
+  const recommended = data.playback_variants?.[0]?.parts[0];
+  const version =
+    data.versions.find((v) => v.file_id === wanted) ??
+    (data.versions.length > 1
+      ? partVersion(recommended?.versions.length ? recommended : data, await quality())
+      : data.versions[0]);
   if (!version) throw new SessionError('noFile');
   // One rule for every entry: the detail page's. A rewatch that stopped partway resumes too.
   const resume = resumePoint(data.user_data, version.duration_seconds);

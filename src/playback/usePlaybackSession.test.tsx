@@ -168,6 +168,16 @@ describe('start', () => {
     expect(calls.start[0]?.body.quality_preference).toBe('480p');
   });
 
+  it('starts the first file within the quality of the start, not the sharpest', async () => {
+    const file = (resolution: string) => watchVersion({ file_id: resolution, resolution });
+    const calls = servePlayback(server, {
+      watch: watchDetail({ versions: [file('2160p'), file('1080p'), file('720p')] }),
+    });
+    await ready(setup(undefined, { known: true, quality: '1080p' }));
+    await ready(setup({ kind: 'beginning', quality: '720p' }, { known: true, quality: '1080p' }));
+    expect(calls.start.map(({ body }) => body.file_id)).toEqual(['1080p', '720p']);
+  });
+
   it('waits for the profile settings before it starts, and asks for nothing itself', async () => {
     const calls = servePlayback(server);
     const hook = setup(undefined, { known: false, quality: 'auto' });

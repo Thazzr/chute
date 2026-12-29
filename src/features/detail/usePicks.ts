@@ -143,9 +143,10 @@ export function usePicks(detail: ItemDetail, kind: DetailKind): Picks {
   const { values } = useProfileSettings();
   const hasFile = kind === 'item' || kind === 'episode';
 
+  const cap = values['playback.preferred_quality'];
   const standing = useMemo(
-    () => (hasFile ? selectedVersion(detail, values['playback.preferred_quality']) : undefined),
-    [detail, hasFile, values],
+    () => (hasFile ? selectedVersion(detail, cap) : undefined),
+    [detail, hasFile, cap],
   );
   const [pickedId, setPickedId] = useState<string | null>(null);
   const version =
@@ -264,7 +265,7 @@ export function usePicks(detail: ItemDetail, kind: DetailKind): Picks {
 
   const pills: Pills = {
     version,
-    picker: versionPicker(detail, version, t('detail.pill.standardEdition')),
+    picker: versionPicker(detail, version, t('detail.pill.standardEdition'), cap),
     selectVersion: (fileId) => {
       setPickedId(fileId);
       audio.forget();

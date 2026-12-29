@@ -370,7 +370,9 @@ export class PlaybackController {
     try {
       const [server, watch] = await Promise.all([
         loadInstallation(this.deps.client, this.deps.baseUrl),
-        loadWatch(this.deps.client, this.deps.contentId, this.deps.intent?.fileId),
+        loadWatch(this.deps.client, this.deps.contentId, this.deps.intent?.fileId, () =>
+          this.startQuality(),
+        ),
       ]);
       if (this.stopped) return;
       this.server = server;
@@ -407,6 +409,14 @@ export class PlaybackController {
     await this.start(this.resumeAt === null ? 0 : rewound(this.resumeAt, getResumeRewind()));
   }
 
+  /**
+   * The first start decides the quality: the intent's, else what the profile prefers (the server
+   * does not apply that setting itself). Later starts keep what the viewer picked.
+   */
+  private async startQuality(): Promise<string> {
+    return this.quality ?? (await this.deps.profileQuality?.()) ?? 'auto';
+  }
+
   /** Starts the playback at `position` seconds (0 means from the beginning). */
   async start(position: number, retryInstallation = true): Promise<void> {
     const epoch = ++this.epoch;
@@ -417,9 +427,7 @@ export class PlaybackController {
     this.buffering.started();
     this.startPosition = position;
     try {
-      // The first start decides the quality: the intent's, else what the profile prefers (the
-      // server does not apply that setting itself). Later starts keep what the viewer picked.
-      const quality = this.quality ?? (await this.deps.profileQuality?.()) ?? 'auto';
+      const quality = await this.startQuality();
       // Read before the start, not after it: a start that is left in flight must not wait on this.
       const subtitle =
         this.subtitleAuto === 'pending'

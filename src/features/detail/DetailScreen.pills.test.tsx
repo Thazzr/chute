@@ -1180,6 +1180,37 @@ describe('the picks and the server', () => {
     expect(outlined(rows[2]!)).toEqual(['false', 'false']);
   });
 
+  it("shows and picks the files within the profile's quality, in each edition", async () => {
+    const files = (edition: string) =>
+      ['2160p', '1080p'].map((resolution) =>
+        rich({ file_id: `${edition}-${resolution}`, resolution }),
+      );
+    const variant = (edition: string, extra: Partial<S['PlaybackVariant']> = {}) => ({
+      variant_id: edition,
+      part_count: 1,
+      parts: [{ part_index: 0, default_file_id: `${edition}-2160p`, versions: files(edition) }],
+      ...extra,
+    });
+    serveMovie(
+      {
+        versions: [...files('std'), ...files('ext')],
+        playback_variants: [variant('std'), variant('ext', { edition_key: 'extended' })],
+      },
+      { settings: { values: { 'playback.preferred_quality': '1080p' } } },
+    );
+    const { onPlay } = setup();
+    await ready();
+    await waitFor(() => expect(pill('version')).toHaveTextContent('1080p'));
+    fireEvent.click(pill('edition'));
+    const dialog = await screen.findByTestId('pill-edition-dialog');
+    fireEvent.click(within(dialog).getAllByRole('radio')[1]!);
+    await waitFor(() => expect(pill('edition')).toHaveTextContent('Extended'));
+    fireEvent.click(screen.getByTestId('detail-primary'));
+    expect(onPlay).toHaveBeenCalledWith(
+      expect.objectContaining({ intent: { kind: 'beginning', fileId: 'ext-1080p' } }),
+    );
+  });
+
   it('says how many files an edition has, and picking it names its default file for Play', async () => {
     const sd = rich({ file_id: 'sd', resolution: '720p' });
     const hd = rich({ file_id: 'hd', resolution: '1080p' });

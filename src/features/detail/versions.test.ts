@@ -219,6 +219,48 @@ describe('selectedVersion with playback variants', () => {
     expect(selectedVersion(withVariants(), '720p')?.file_id).toBe('std-sd');
   });
 
+  it("starts within the profile's cap although the server names a sharper file first", () => {
+    const files = [at('2160p'), at('1080p'), at('1080p', { file_id: 'second-hd' }), at('720p')];
+    const detail = itemDetail({
+      versions: files,
+      playback_variants: [variantOf('std', files, {}, '2160p')],
+    });
+    expect(selectedVersion(detail, '1080p')?.file_id).toBe('1080p');
+    expect(selectedVersion(detail, '720p')?.file_id).toBe('720p');
+    // Above every file of the edition the nearest one is the least of it.
+    expect(selectedVersion(detail, '480p')?.file_id).toBe('720p');
+    for (const none of [undefined, null, 'auto', 'original', '2160p']) {
+      expect(selectedVersion(detail, none)?.file_id).toBe('2160p');
+    }
+  });
+
+  it('stays in the edition when only another one has a file within the cap', () => {
+    const detail = itemDetail({
+      versions: [at('2160p'), at('1080p', { file_id: 'ext-hd' })],
+      playback_variants: [
+        variantOf('std', [at('2160p')], {}, '2160p'),
+        variantOf('ext', [at('1080p', { file_id: 'ext-hd' })], { edition_key: 'extended' }),
+      ],
+    });
+    expect(selectedVersion(detail, '1080p')?.file_id).toBe('2160p');
+  });
+
+  it('keeps a file above the cap that was played last, or that the server was asked for', () => {
+    const files = [at('1080p'), at('2160p')];
+    const played = itemDetail({
+      versions: files,
+      playback_variants: [variantOf('std', files, {}, '1080p')],
+      user_data: rollup({ last_file_id: '2160p' }),
+    });
+    expect(selectedVersion(played, '1080p')?.file_id).toBe('2160p');
+    // A default that is not the first of the part is a file asked for by its id.
+    const asked = itemDetail({
+      versions: files,
+      playback_variants: [variantOf('std', files, {}, '2160p')],
+    });
+    expect(selectedVersion(asked, '1080p')?.file_id).toBe('2160p');
+  });
+
   it('reads the first part of an edition by its part index', () => {
     const second = { part_index: 1, versions: [at('2160p', { file_id: 'part-2' })] };
     const first = { part_index: 0, versions: [at('720p', { file_id: 'part-1' })] };
@@ -305,6 +347,22 @@ describe('versionPicker', () => {
     const options = versionPicker(detail, hd, standardLabel).editions?.options;
     expect(options?.find((option) => option.id === 'ext')?.defaultVersion.file_id).toBe('1080p');
     expect(options?.find((option) => option.id === 'plain')?.defaultVersion.file_id).toBe('720p');
+  });
+
+  it("chooses an edition by its first file within the profile's cap", () => {
+    const detail = itemDetail({
+      versions: [uhd, hd, at('720p')],
+      playback_variants: [
+        variantOf('plain', [at('720p')]),
+        variantOf('ext', [uhd, hd], { edition_key: 'extended' }, '2160p'),
+      ],
+    });
+    const extended = (cap?: string) =>
+      versionPicker(detail, hd, standardLabel, cap).editions?.options.find(
+        ({ id }) => id === 'ext',
+      );
+    expect(extended('1080p')?.defaultVersion.file_id).toBe('1080p');
+    expect(extended()?.defaultVersion.file_id).toBe('2160p');
   });
 
   it('has no edition pill without at least one named edition, or when every name is the same', () => {

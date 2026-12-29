@@ -40,8 +40,11 @@ export const audioScore = (codec: string): number => {
   return AUDIO_RANK.find(([key]) => lower.includes(key))?.[1] ?? -1;
 };
 
+/** The rank of the profile's resolution cap; -1 for none (`auto`, or a value without a rank). */
+const capRank = (cap: string | null | undefined): number => (cap ? resolutionScore(cap) : -1);
+
 /** The files by resolution, the sharpest first; equally sharp ones keep their order. */
-export function sortByResolution(versions: readonly FileVersion[]): FileVersion[] {
+export function sortByResolution<V extends { resolution: string }>(versions: readonly V[]): V[] {
   return [...versions].sort(
     (a, b) => resolutionScore(b.resolution) - resolutionScore(a.resolution),
   );
@@ -52,7 +55,7 @@ export function sortByResolution(versions: readonly FileVersion[]): FileVersion[
  * in the profile only files at or below it count, unless none is.
  */
 function bestAttributes(versions: readonly FileVersion[], cap: string | null | undefined) {
-  const maxRank = cap && cap !== 'auto' ? (RESOLUTION_RANK[cap.toLowerCase()] ?? -1) : -1;
+  const maxRank = capRank(cap);
   const within = versions.filter((version) => resolutionScore(version.resolution) <= maxRank);
   const pool = maxRank >= 0 && within.length > 0 ? within : versions;
   let resolution = '';
@@ -136,6 +139,25 @@ function editionRank(variant: PlaybackVariant): number {
 const firstPart = (variant: PlaybackVariant) =>
   [...variant.parts].sort((a, b) => a.part_index - b.part_index)[0];
 
+/**
+ * The file a part starts with, by the web's rule: the first in the server's order at or below the
+ * profile's cap, else the least sharp one above it. The part's default file is only the first of
+ * that order, unless the server was asked for a file by its id: that one stays, whatever the cap.
+ */
+export function partVersion<V extends { file_id: string; resolution: string }>(
+  { default_file_id: defaultId, versions }: { default_file_id?: string; versions: readonly V[] },
+  cap: string | null | undefined,
+): V | undefined {
+  const asked = versions.find((version, index) => index > 0 && version.file_id === defaultId);
+  if (asked) return asked;
+  const maxRank = capRank(cap);
+  if (maxRank < 0) return versions[0];
+  return (
+    versions.find((version) => resolutionScore(version.resolution) <= maxRank) ??
+    sortByResolution(versions).pop()
+  );
+}
+
 /** The variants by edition rank; variants of one rank keep the server's order. */
 const rankedVariants = (variants: readonly PlaybackVariant[]): PlaybackVariant[] =>
   variants
@@ -146,9 +168,9 @@ const rankedVariants = (variants: readonly PlaybackVariant[]): PlaybackVariant[]
 /**
  * The file the page describes (its runtime and quality badges) and plays, by the web's rule: the
  * edition the profile chose (else the one last played) narrows the choice, then the file last
- * played, else the part's default file, else the best fit for the profile's resolution cap
- * (`playback.preferred_quality`). Titles with several parts or editions list them as playback
- * variants; the first part of each stands for it.
+ * played, else the best fit for the profile's resolution cap (`playback.preferred_quality`).
+ * Titles with several parts or editions list them as playback variants; the first part of each
+ * stands for it.
  */
 export function selectedVersion(detail: ItemDetail, cap?: string | null): FileVersion | undefined {
   const { versions, user_data: userData } = detail;
@@ -174,14 +196,7 @@ export function selectedVersion(detail: ItemDetail, cap?: string | null): FileVe
   }
   for (const variant of candidates) {
     const part = firstPart(variant);
-    if (!part) continue;
-    const defaultId = part.default_file_id;
-    const standing =
-      defaultId === undefined
-        ? undefined
-        : versions.find((version) => version.file_id === defaultId);
-    if (standing) return standing;
-    const fit = pickVersion(part.versions, userData, cap, undefined);
+    const fit = part && partVersion(part, cap);
     if (fit) return fit;
   }
   return pickVersion(versions, userData, cap, preferred);
@@ -202,7 +217,7 @@ export interface EditionChoice {
   /** The variant's id. */
   id: string;
   label: string;
-  /** What choosing the edition selects: the part's default file, else its sharpest. */
+  /** What choosing the edition selects: the file its first part starts with. */
   defaultVersion: FileVersion;
   /** The files of the edition's first part, the sharpest first. */
   versions: FileVersion[];
@@ -221,23 +236,21 @@ export interface VersionPicker {
  * What the Edition and Version pills offer for the selected file. The edition pill needs several
  * editions that are called differently, at least one of them by name; the version pill needs
  * several files in the current edition (or in the title, when it has no editions to choose).
- * `standardLabel` names an edition that has no name of its own.
+ * `standardLabel` names an edition that has no name of its own; `cap` is the profile's resolution
+ * cap.
  */
 export function versionPicker(
   detail: ItemDetail,
   selected: FileVersion,
   standardLabel: string,
+  cap?: string | null,
 ): VersionPicker {
   const variants = detail.playback_variants ?? [];
   const options = rankedVariants(variants).flatMap((variant): EditionChoice[] => {
     const part = firstPart(variant);
-    const versions = sortByResolution(part?.versions ?? []);
-    const defaultId = part?.default_file_id;
-    const defaultVersion =
-      (defaultId === undefined
-        ? undefined
-        : detail.versions.find((version) => version.file_id === defaultId)) ?? versions[0];
+    const defaultVersion = part && partVersion(part, cap);
     if (!defaultVersion) return [];
+    const versions = sortByResolution(part.versions);
     const key = variant.edition_key?.trim();
     const label = variant.edition_raw?.trim() || (key ? humanizedEdition(key) : standardLabel);
     const fileIds = variant.parts.flatMap((p) => p.versions.map((version) => version.file_id));
