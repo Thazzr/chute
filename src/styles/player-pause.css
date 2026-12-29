@@ -57,7 +57,15 @@
 }
 
 .player-pause-text {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   max-width: 1100px;
+}
+
+/* Only the description gives way when the cast leaves less room. */
+.player-pause-text > * {
+  flex: none;
 }
 
 .player-pause-art {
@@ -102,19 +110,25 @@
   color: var(--text-secondary);
 }
 
+/* The room for five lines at most; the view sets --lines, as many as are whole in it. */
 .player-pause-overview {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
+  flex: 0 1 calc(5 * 40px * var(--text-scale));
+  min-height: 0;
   font-size: var(--fs-body);
   line-height: calc(40px * var(--text-scale));
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
 }
 
 /* The episode's name has taken the place of a line. */
 .player-pause-episode ~ .player-pause-overview {
-  -webkit-line-clamp: 4;
+  flex-basis: calc(4 * 40px * var(--text-scale));
+}
+
+.player-pause-overview p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: var(--lines);
+  -webkit-box-orient: vertical;
 }
 
 /* The ninth ends flush with the scrubber; fewer people keep the same places from the left. */
@@ -123,7 +137,7 @@
   grid-template-columns: repeat(9, 148px);
   justify-content: space-between;
   padding: 0;
-  margin: 0;
+  margin: 24px 0 0;
   list-style: none;
 }
 
@@ -155,7 +169,37 @@
   color: var(--text-secondary);
 }
 
-/* A caption runs on into the gap beside its column, but not past the safe margin. */
-.player-pause-cast > :not(:nth-child(9)) > p {
+/* A caption runs on into the gap beside its column, but not past the safe margin or to a pill. */
+.player-pause-cast > * > p {
   margin-right: -40px;
+}
+
+.player-pause-cast > :nth-child(9) > p,
+.player-pause[data-pill='true'] .player-pause-cast > :nth-child(5) > p {
+  margin-right: 0;
+}
+
+/* A pill in the corner stands over the others; the widest one leaves these five free. */
+.player-pause[data-pill='true'] .player-pause-cast > :nth-child(n + 6) {
+  visibility: hidden;
+}
+
+/* A small window has the menu buttons on a line of their own (styles.css): that leaves no room for
+   the cast, and less for the title. */
+@media (max-width: 1600px) {
+  .player-pause {
+    margin-bottom: var(--target);
+  }
+
+  .player-pause-art {
+    height: 52px;
+  }
+
+  .player-pause-title {
+    -webkit-line-clamp: 1;
+  }
+
+  .player-pause-cast {
+    display: none;
+  }
 }

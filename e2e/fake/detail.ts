@@ -1,6 +1,6 @@
 import type { Area } from './area.ts';
 import { extrasOf } from './extras.ts';
-import { BASE_ITEM, trackedFiles } from './titles.ts';
+import { BASE_ITEM, LONG_STORY, trackedFiles } from './titles.ts';
 
 /** The detail pages of the movies and of the series. */
 export interface DetailOptions {
@@ -14,6 +14,11 @@ export interface DetailOptions {
    * two-line tagline, a synopsis of about nine lines, a two-line credit line and the ratings.
    */
   longMovie?: boolean;
+  /**
+   * "Second Title", the series and the `rewatch` episode have more to tell than the player's pause
+   * view has room for: a logo, a long description and twelve people with long names.
+   */
+  longStory?: boolean;
   /**
    * "Second Title" (m2) and the episodes have two files each (1080p and 2160p HDR, the sharper
    * one 5 minutes longer) with two audio tracks and three subtitle tracks, so their pages show the
@@ -162,6 +167,7 @@ export const detailArea: Area = (options, context) => {
             },
             ...tallMovie,
             ...longMovie,
+            ...(options.longStory ? LONG_STORY : {}),
             ...(options.heroArt ? { backdrop_url: '/img/bd-bright.svg' } : {}),
             ...(options.pills
               ? { versions: trackedFiles('m2') }
@@ -190,6 +196,7 @@ export const detailArea: Area = (options, context) => {
             play_content_id: 'e11',
             play_season_number: 1,
             ...tallSeries,
+            ...(options.longStory ? LONG_STORY : {}),
             ...(options.extras ? extrasOf(options) : {}),
           });
       }

@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { castRow } from '../../features/detail/credits';
 import {
   detailChips,
@@ -34,6 +34,26 @@ interface ContentsProps {
 }
 
 const dotted = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+
+/**
+ * The description, in as many whole lines as its box has room for: the layout makes the box
+ * (player-pause.css) but cannot count lines. They are counted after every draw: a new text size, or
+ * a name in the place of the art, changes the room.
+ */
+function Overview({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current!;
+    const lines = Math.floor(box.clientHeight / parseFloat(getComputedStyle(box).lineHeight));
+    // One at least: in a small window it may run a little into the air above the clock.
+    box.style.setProperty('--lines', String(lines || 1));
+  });
+  return (
+    <div className="player-pause-overview" ref={ref}>
+      <p>{text}</p>
+    </div>
+  );
+}
 
 /** Drawn again only for other contents: the player around it draws at every time update. */
 const Contents = memo(function Contents({
@@ -94,7 +114,7 @@ const Contents = memo(function Contents({
         )}
         {name ? <p className="player-pause-episode">{dotted([name.code, name.title])}</p> : null}
         {facts ? <p className="player-pause-facts">{facts}</p> : null}
-        {overview ? <p className="player-pause-overview">{overview}</p> : null}
+        {overview ? <Overview text={overview} /> : null}
       </div>
       {cast.length > 0 ? (
         <ul className="player-pause-cast" aria-label={t('detail.cast')}>
@@ -125,11 +145,22 @@ const Contents = memo(function Contents({
  */
 export function PauseView({
   visible,
+  pill,
   detail,
   ...told
-}: Omit<ContentsProps, 'detail'> & { visible: boolean; detail: ItemDetail | undefined }) {
+}: Omit<ContentsProps, 'detail'> & {
+  visible: boolean;
+  /** A pill stands in the corner, where the last of the cast are. */
+  pill: boolean;
+  detail: ItemDetail | undefined;
+}) {
   return (
-    <div className="player-pause" data-visible={visible} data-testid="player-pause">
+    <div
+      className="player-pause"
+      data-visible={visible}
+      data-pill={pill}
+      data-testid="player-pause"
+    >
       {detail ? <Contents detail={detail} {...told} /> : null}
     </div>
   );

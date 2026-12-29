@@ -25,7 +25,7 @@ export function usePauseView({
    */
   framed: boolean;
   paused: boolean;
-  /** The bar is up, and no menu, Info or end screen takes the space above it. */
+  /** The bar is up, and no menu, Info, end screen or pill takes the space above it. */
   free: boolean;
   /** A skip or a scrub is going on: its preview card takes that space. */
   seeking: boolean;

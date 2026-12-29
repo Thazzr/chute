@@ -1,5 +1,5 @@
 import type { Area } from './area.ts';
-import { BASE_ITEM, HALF_WATCHED, trackedFiles } from './titles.ts';
+import { BASE_ITEM, HALF_WATCHED, LONG_STORY, trackedFiles } from './titles.ts';
 
 /** The seasons and the episodes of the series, in its lists and on their own pages. */
 export interface EpisodeOptions {
@@ -109,6 +109,7 @@ export const episodesArea: Area = (options, { watched }) => ({
         episode_number: 9,
         runtime: 45,
         overview: 'Synopsis of 1.9.',
+        ...(options.longStory ? LONG_STORY : {}),
         versions: [
           {
             file_id: 'file-e9',

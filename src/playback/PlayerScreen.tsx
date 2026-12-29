@@ -851,12 +851,19 @@ function PlayingView({
   // paused load included. A stall after a frame waits for the delay.
   const cue = useDelayedFlag(buffering || !framed, SPINNER_DELAY_MS, SPINNER_MIN_MS);
   // The menus, Info and the preview card of a seek stand where the pause view does: it gives way.
+  // In a small window (player-pause.css) a pill does too; in a large one it only stands over the
+  // last of the cast.
+  const pillShowing = skipShowing || bufferingPill.visible;
   const pause = usePauseView({
     contentId,
     seriesId: media.isEpisode ? media.seriesId : undefined,
     framed,
     paused,
-    free: controls.visible && !postRoll && panel.open === null,
+    free:
+      controls.visible &&
+      !postRoll &&
+      panel.open === null &&
+      !(pillShowing && window.innerWidth <= 1600),
     seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
@@ -1046,6 +1053,7 @@ function PlayingView({
         pauseView={
           <PauseView
             visible={pause.shown}
+            pill={pillShowing}
             detail={pause.detail}
             series={pause.series}
             title={block.title}

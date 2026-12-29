@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { pressPlayKey, routeControlSocket, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { textFaults } from '../textFit.ts';
-import { armPlayState, armVideo, moveTo, playRewatchFromHome } from './support.ts';
+import { armPlayState, armVideo, moveTo, playRewatchFromHome, stallTwice } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -667,7 +667,6 @@ test('player: repeated stalls ask to lower the quality, Lower sends a quality_ch
   page,
 }) => {
   const { origin, seen } = await startFakeSilo({ series: true, buffering: 'ask' });
-  // The stall rules run on real time (10 s grace); the clock is moved instead of waited for.
   await page.clock.install();
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
@@ -696,18 +695,7 @@ test('player: repeated stalls ask to lower the quality, Lower sends a quality_ch
   // The loading cue leaves in the render that takes the first frame in (the Pause label reads Pause
   // from the start and proves nothing).
   await expect(page.getByTestId('player-cue')).toHaveCount(0);
-  // The startup grace is over; then two stalls of 1.5 s.
-  await page.clock.fastForward(11_000);
-  const stall = async () => {
-    // Media data arrived just before: the link is not silent.
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('progress'))");
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('waiting'))");
-    await page.clock.fastForward(1_500);
-    await page.evaluate("document.querySelector('video').dispatchEvent(new Event('playing'))");
-  };
-  await stall();
-  await page.clock.fastForward(1_000);
-  await stall();
+  await stallTwice(page);
 
   const prompt = page.getByTestId('player-buffering');
   await expect(prompt).toBeVisible();
