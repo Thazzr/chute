@@ -41,6 +41,7 @@ Launch parameters work as query strings in the browser:
 | Parameter | Effect |
 |---|---|
 | `?server=<address>` | pre-fills the server address |
+| `?title=<id>` | opens the page of the title with this id in Silo, once a profile is open; Back goes to Home |
 | `?probe` | opens the diagnostics probe instead of the app |
 | `?transport=direct` or `?transport=service` | how the app talks to Silo (default `direct`; `service` uses the bundled JS service as a proxy) |
 
@@ -70,6 +71,14 @@ The app is not in the LG Content Store yet. To install a release without a comma
 - `SILO_SERVER` pre-fills the server.
 - `PROBE=1` opens the diagnostics probe instead of the app.
 - `TRANSPORT=direct|service` chooses how the app talks to Silo (default `direct`).
+
+To open a title, also in the app that runs already:
+
+```bash
+npx ares-launch --device tv --params '{"title":"<id>"}' io.github.thazzr.chute
+```
+
+An id the server doesn't know opens the message that the title is no longer available, and Back goes to Home from there too.
 
 **A released `.ipk`:** each [release](https://github.com/Thazzr/chute/releases) carries the package with its SHA-256, the manifest for the webOS Homebrew Channel and the license notices of the bundled third-party packages. With the TV connected as above (steps 1 and 2), install it with:
 

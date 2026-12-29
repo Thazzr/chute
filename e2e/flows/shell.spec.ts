@@ -745,3 +745,17 @@ test('another profile finds nothing of what the last one chose, typed or stood o
   await expect(named('Start')).toHaveAttribute('aria-current', 'page');
   expect(await lookAround(page)).toEqual(fresh);
 });
+
+test('a title given at launch opens on its page once the profile is open, and Back goes to Home', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo();
+  await page.goto(`${distIndexUrl}?server=${origin}&title=m2`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Second Title', { timeout: 10_000 });
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+});

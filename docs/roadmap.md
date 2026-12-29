@@ -352,7 +352,8 @@ After v0.10.0, before requests. Each package measures before and after: the line
   - a live session is not a playback session: it has its own start (`tune`), its own heartbeat and its own end, so it gets a session of its own beside protocol v3 instead of a branch inside it
   - first step, a package of its own: the pinned specification holds no `/tv/` route yet, so it is fetched again and the client regenerated
   - open: the picture in a corner while the guide is browsed (the video plane on webOS), and what LG's content test asks of an app that can show channels from a playlist; both are settled before the store submission
-- ⬜ Launch parameters and deep links (e.g. straight to a title); presence in the LG home launcher (open for others: #52, without the launcher row)
+- ✅ Launch parameters and deep links: `title` with the id of a title opens its page, also when the app runs already; Back goes to Home (#52)
+- ⬜ Presence in the LG home launcher
 
 ## Phase 6 – Samsung Tizen port (after the LG release)
 

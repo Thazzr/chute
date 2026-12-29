@@ -8,7 +8,11 @@ export interface Launch {
   transport: TransportMode | null;
   /** Server address to pre-fill on the server screen (still normalized and checked there). */
   server: string;
+  /** The id of the title whose page opens once a profile is open; absent without one. */
+  title?: string;
 }
+
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 const FALSE_WORDS = new Set(['0', 'false', 'no', 'off']);
 
@@ -26,6 +30,7 @@ export function parseLaunch(
   return {
     probe: isSet(params.probe),
     transport: transport === 'direct' || transport === 'service' ? transport : null,
-    server: typeof params.server === 'string' ? params.server.trim() : '',
+    server: text(params.server),
+    title: text(params.title) || undefined,
   };
 }

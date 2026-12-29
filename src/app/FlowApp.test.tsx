@@ -5,7 +5,7 @@ import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '../api/session';
-import type { KeyValueStore } from '../platform';
+import { getPlatform, setPlatformForTests, type KeyValueStore } from '../platform';
 import { BASE_URL, account, problem, problemResponse, systemInfo } from '../test/apiFixtures';
 import {
   authProviders,
@@ -109,10 +109,10 @@ function signedIn(origin = BASE_URL, profileId?: string): Session {
   return session;
 }
 
-function flow(launchServer = '', now?: () => number) {
+function flow(launchServer = '', now?: () => number, title?: string) {
   return renderApp(
     <FlowApp
-      launch={{ probe: false, transport: null, server: launchServer }}
+      launch={{ probe: false, transport: null, server: launchServer, title }}
       registry={registry}
       device={testDevice}
       storage={storage}
@@ -1519,6 +1519,90 @@ describe('FlowApp launch', () => {
     flow('other.example.test');
     await screen.findByTestId('server-screen');
     expect(screen.queryByTestId('brand-header')).not.toBeInTheDocument();
+  });
+});
+
+describe('FlowApp launched on a title', () => {
+  let relaunch: (params: Record<string, unknown>) => void;
+  beforeEach(() => {
+    const handlers = new Set<typeof relaunch>();
+    relaunch = (params) => act(() => handlers.forEach((handler) => handler(params)));
+    setPlatformForTests({
+      ...getPlatform(),
+      onRelaunch: (handler) => {
+        handlers.add(handler);
+        return () => handlers.delete(handler);
+      },
+    });
+    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+    serveDetail(server, {
+      item: (id) => itemDetail({ content_id: id, title: `Detail of ${id}`, versions: [] }),
+    });
+  });
+
+  const backToHome = async () => {
+    await pressKey(KEY.back);
+    expect(await screen.findByTestId('home')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus());
+  };
+
+  it('opens its page straight away, and Back goes to Home', async () => {
+    signedIn(BASE_URL, 'p1');
+    flow('', undefined, 'm1');
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Detail of m1');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus());
+    await backToHome();
+  });
+
+  it('says that a title the server does not know is no longer available; both ways back lead to Home', async () => {
+    serveDetail(server, { item: () => 'gone' });
+    signedIn(BASE_URL, 'p1');
+    flow('', undefined, 'elsewhere');
+    expect(await screen.findByTestId('detail-gone')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('home')).toBeInTheDocument();
+    relaunch({ title: 'elsewhere' });
+    expect(await screen.findByTestId('detail-gone')).toBeInTheDocument();
+    await backToHome();
+  });
+
+  it('asks for the profile first, and opens the title for that one pick only', async () => {
+    signedIn();
+    flow('', undefined, 'm1');
+    fireEvent.click(await screen.findByRole('button', { name: /Sam/ }));
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Detail of m1');
+    await backToHome();
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Alex/ }));
+    expect(await screen.findByTestId('home')).toBeInTheDocument();
+  });
+
+  it('goes to the title of a relaunch from the player, which stops; Back goes to Home', async () => {
+    const calls = servePlayback(server);
+    signedIn(BASE_URL, 'p1');
+    flow('', undefined, 'm1');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus());
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(calls.start).toHaveLength(1));
+    // Launched again without a title, the app only comes to the front.
+    relaunch({});
+    expect(screen.getByTestId('player')).toBeInTheDocument();
+    relaunch({ title: 'm2' });
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Detail of m2');
+    await waitFor(() => expect(calls.stop).toHaveLength(1));
+    await backToHome();
+  });
+
+  it('keeps the title of a relaunch until a profile is open', async () => {
+    signedIn();
+    flow();
+    await screen.findByTestId('profile-list');
+    relaunch({ title: 'm2' });
+    expect(screen.getByTestId('profile-list')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Alex/ }));
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Detail of m2');
   });
 });
 

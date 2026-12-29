@@ -32,6 +32,12 @@ describe('parseLaunch', () => {
     expect(parseLaunch({ server: 42 }).server).toBe('');
   });
 
+  it('trims the id of a title; an empty one or one that is no text is none', () => {
+    expect(parseLaunch({ title: ' m1 ' }).title).toBe('m1');
+    expect(parseLaunch({ title: ' ' }).title).toBeUndefined();
+    expect(parseLaunch({ title: 42 }).title).toBeUndefined();
+  });
+
   it('reads the query string when no params are passed', () => {
     window.history.replaceState(null, '', '/?probe&transport=service&server=silo.example.test');
     try {

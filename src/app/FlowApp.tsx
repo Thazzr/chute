@@ -42,7 +42,7 @@ import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
-import type { Launch } from './launch';
+import { parseLaunch, type Launch } from './launch';
 import { KeepOkRepeats, Navigator, useNavigator, type NavApi } from './nav';
 import { NoticeProvider, QuietNotices } from './notice';
 import { ServerRegistry } from './servers';
@@ -189,6 +189,24 @@ function SignedOutWatcher({ session, onEnd }: { session: Session | null; onEnd: 
   return null;
 }
 
+/** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
+function RelaunchWatcher({
+  onTitle,
+}: {
+  onTitle: (nav: NavApi<FlowScreen>, itemId: string) => void;
+}) {
+  const nav = useNavigator<FlowScreen>();
+  useEffect(
+    () =>
+      getPlatform().onRelaunch((params) => {
+        const { title } = parseLaunch(params);
+        if (title) onTitle(nav, title);
+      }),
+    [nav, onTitle],
+  );
+  return null;
+}
+
 /**
  * The app flow as a screen stack: add server or the server list → signIn (→ password) → profiles
  * → shell → player. Every saved server has its own session, so the sign-in screens, the profiles
@@ -234,11 +252,30 @@ export function FlowApp({
     return () => clearInterval(id);
   }, [origin, registry, prefs]);
 
-  /** Opens the shell as the root of a fresh visit: Home selected, no focus remembered. */
+  /** The title a launch asked for, until a profile is open to show it. */
+  const askedTitle = useRef(launch.title);
+  /**
+   * Opens the shell as the root of a fresh visit: Home selected, no focus remembered. The title a
+   * launch asked for opens over it, so Back from there goes to Home. One the server does not know
+   * opens too: its page says so, where Home alone would leave the viewer wondering.
+   */
   const openShell = useCallback((nav: NavApi<FlowScreen>) => {
     setShellMemory(new ShellMemory());
     nav.reset({ name: 'shell' });
+    const itemId = askedTitle.current;
+    if (!itemId) return;
+    askedTitle.current = undefined;
+    nav.push({ name: 'detail', itemId });
   }, []);
+
+  /** Without an open profile the title waits for one, whichever way the viewer gets there. */
+  const openLaunchedTitle = useCallback(
+    (nav: NavApi<FlowScreen>, itemId: string) => {
+      askedTitle.current = itemId;
+      if (session?.get()?.profileId) openShell(nav);
+    },
+    [session, openShell],
+  );
 
   /** Makes a server the active one and goes on at the step its session allows. */
   const enter = useCallback(
@@ -573,6 +610,7 @@ export function FlowApp({
       <Navigator initial={initial} renderScreen={renderScreen}>
         <SignedOutWatcher session={session} onEnd={clearOffer} />
         <ProfileLockedWatcher session={session} onLocked={clearOffer} />
+        <RelaunchWatcher onTitle={openLaunchedTitle} />
       </Navigator>
     </NoticeProvider>
   );

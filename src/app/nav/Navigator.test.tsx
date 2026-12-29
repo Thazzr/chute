@@ -631,6 +631,16 @@ describe('Navigator Back', () => {
     expect(screen.queryByTestId('exit-dialog')).not.toBeInTheDocument();
   });
 
+  it('closes the exit popup when the stack is reset under it', () => {
+    setup();
+    act(() => nav().askExit());
+    act(() => nav().reset({ name: 'list' }));
+    expect(screen.queryByTestId('exit-dialog')).not.toBeInTheDocument();
+    // Back asks again.
+    fireEvent.keyDown(window, { keyCode: KEY.back });
+    expect(screen.getByTestId('exit-dialog')).toBeInTheDocument();
+  });
+
   it('prevents the default action of Back', () => {
     setup();
     const event = new KeyboardEvent('keydown', { keyCode: KEY.back, cancelable: true });
