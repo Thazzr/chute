@@ -7,7 +7,10 @@ export interface TimeRange {
   end: number;
 }
 
-export type AudioInventory = readonly { language?: string }[];
+export interface AudioInventory {
+  container: string;
+  audioTracks: readonly { language?: string; codec?: string; default: boolean }[];
+}
 
 export interface EngineError {
   /** MediaError codes: 1 aborted, 2 network, 3 decode, 4 source not supported. */

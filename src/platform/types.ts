@@ -111,6 +111,8 @@ export interface Platform {
   nativeDolbyVisionHls(): boolean;
   /** Whether the TV's player can switch embedded audio tracks, given an engine that lists them. */
   readonly nativeAudioSelection: boolean;
+  /** Whether this player can leave a leading TrueHD track out of its native audio list. */
+  canOmitTrueHd(env: ProbeEnv): boolean;
   /** Whether what lies behind the top bar is blurred glass; otherwise a gradient takes its place. */
   drawsGlass(): boolean;
 

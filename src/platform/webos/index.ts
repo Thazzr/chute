@@ -5,6 +5,7 @@ import { openLocalSecretStore } from '../shared/secretStore';
 import { localKeyValueStore } from '../shared/storage';
 import type { Platform } from '../types';
 import {
+  canOmitTrueHd,
   nativeDolbyVisionHls,
   readDeviceInfo,
   readHdrConfig,
@@ -34,6 +35,7 @@ export const webosPlatform: Platform = {
   readPanelSize,
   nativeDolbyVisionHls,
   nativeAudioSelection: true,
+  canOmitTrueHd,
   drawsGlass,
   readNetworkTransport,
   readLaunchParams,

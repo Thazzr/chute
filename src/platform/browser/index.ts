@@ -22,6 +22,7 @@ export const browserPlatform: Platform = {
   readPanelSize: () => null,
   nativeDolbyVisionHls: () => false,
   nativeAudioSelection: false,
+  canOmitTrueHd: () => false,
   drawsGlass,
   readNetworkTransport: () => Promise.resolve('other'),
   readLaunchParams: queryParams,

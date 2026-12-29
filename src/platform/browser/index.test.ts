@@ -102,6 +102,11 @@ describe('browserPlatform', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome/79.0.3945.79');
     expect(browserPlatform.nativeDolbyVisionHls()).toBe(false);
     expect(browserPlatform.nativeAudioSelection).toBe(false);
+    expect(
+      browserPlatform.canOmitTrueHd({
+        canPlayType: (mime) => (mime === 'audio/mp4; codecs="ac-3"' ? 'probably' : ''),
+      }),
+    ).toBe(false);
     delete window.webOSSystem;
   });
 

@@ -159,38 +159,44 @@ describe('PlayerScreen loading view', () => {
   });
 });
 
-describe('native audio selection on webOS', () => {
+describe('native audio selection', () => {
   const claim = 'client_selected_audio_track_v1';
   const claimsPath = 'client_playback_context.deliveries.original_http.validated_claims';
   const full = ['eng', 'eng', 'de', 'fr'];
+  const omitted = { languages: ['eng', 'de', 'fr'], ids: ['2', '3', '4'] };
+  const fileTracks = [
+    { default: true, language: 'en', codec: 'truehd', channels: 8 },
+    { default: false, language: 'en', codec: 'ac3', channels: 6 },
+    { default: false, language: 'de', codec: 'ac3', channels: 2 },
+    { default: false, language: 'fr', codec: 'ac3', channels: 2 },
+  ];
   const audio = (index: number) => ({ id: `file:file-2:audio:${index}`, index });
 
-  function watch() {
+  function withTrack(index: number, change: Partial<(typeof fileTracks)[number]>) {
+    return fileTracks.map((track, i) => (i === index ? { ...track, ...change } : track));
+  }
+
+  function watch(tracks = fileTracks, container = 'mkv') {
     return watchDetail({
       versions: [
         watchVersion({ audio_tracks: [{ default: true }] }),
         watchVersion({
           file_id: 'file-2',
-          container: 'mkv',
-          codec_audio: 'truehd',
-          audio_tracks: [
-            { default: true, language: 'en', codec: 'truehd' },
-            { default: false, language: 'en', codec: 'ac3' },
-            { default: false, language: 'de', codec: 'ac3' },
-            { default: false, language: 'fr', codec: 'ac3' },
-          ],
+          container,
+          codec_audio: tracks[0]!.codec,
+          audio_tracks: tracks,
         }),
       ],
     });
   }
 
-  function direct(track: { id: string; index?: number } = audio(2)) {
+  function direct(track: { id: string; index?: number } = audio(2), container = 'mkv') {
     const base = playbackPlan();
     return playbackPlan({
       effective_media_file_id: 'file-2',
-      source: { ...base.source, media_file_id: 'file-2', container: 'mkv', audio_codec: 'ac3' },
+      source: { ...base.source, media_file_id: 'file-2', container, audio_codec: 'ac3' },
       effective_recipe: { ...base.effective_recipe, audio_codec: 'ac3' },
-      stream: { ...base.stream, container: 'mkv' },
+      stream: { ...base.stream, container },
       selected_tracks: { audio: track },
     });
   }
@@ -211,13 +217,17 @@ describe('native audio selection on webOS', () => {
     });
   }
 
-  function native(mode = 'writable') {
-    const tv = mode !== 'browser';
+  function native(mode = 'writable', allowOmission = true) {
+    server.use(
+      http.get(
+        `${BASE_URL}/api/v2/subtitles/providers/status`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
     setPlatformForTests({
       ...getPlatform(),
-      siloPlatformId: tv ? 'webos' : 'web',
-      isTv: tv,
-      nativeAudioSelection: tv,
+      nativeAudioSelection: mode !== 'browser',
+      canOmitTrueHd: () => allowOmission,
       probeMedia: () => tvRows,
     });
     const write = vi.fn();
@@ -245,9 +255,11 @@ describe('native audio selection on webOS', () => {
         Object.assign(new EventTarget(), { length: 0 }),
       );
     }
-    // The list is empty until metadata. Native ids count the video stream too.
-    function metadata(video: HTMLVideoElement, languages = full, active = [0]) {
-      const tracks = languages.map((lang, i) => new Track(String(i + 1), lang, active.includes(i)));
+    // The list is empty until metadata.
+    function metadata(video: HTMLVideoElement, languages = full, active = [0], ids?: string[]) {
+      const tracks = languages.map(
+        (lang, i) => new Track(ids?.[i] ?? String(i + 1), lang, active.includes(i)),
+      );
       const list = Object.assign(new EventTarget(), tracks, { length: tracks.length });
       Object.defineProperty(video, 'audioTracks', { value: list });
       fakeVideo(video).readyState = 1;
@@ -312,10 +324,10 @@ describe('native audio selection on webOS', () => {
     expect(calls.replan).toHaveLength(0);
   });
 
-  it.each([{ active: [0] }, { active: [0, 1] }])(
+  it.each([{ active: [0] }, { active: [0, 1], ids: ['2', '3', '4', '5'] }])(
     'plays only the second English track on the effective file with $active initially enabled',
-    async ({ active }) => {
-      const { metadata } = native();
+    async ({ active, ids }) => {
+      const { metadata } = native('writable', false);
       const { currentVideo, calls } = render(
         { watch: watch(), start: [playableDecision(direct(audio(1)))] },
         ACCESS_TOKEN,
@@ -323,7 +335,7 @@ describe('native audio selection on webOS', () => {
       );
       await screen.findByTestId('player');
       expect(calls.start[0]!.body).toMatchObject({ file_id: 'file-1', audio_track_index: 0 });
-      const enabled = metadata(currentVideo()!, full, active);
+      const enabled = metadata(currentVideo()!, full, active, ids);
       expect(enabled()).toEqual([false, true, false, false]);
       expect(currentVideo()!.muted).toBe(false);
       expect(calls.replan).toHaveLength(0);
@@ -344,15 +356,35 @@ describe('native audio selection on webOS', () => {
     expect(enabled()).toEqual([true]);
   });
 
+  it('plays Auto on the first AC-3 track when the player omits TrueHD from an all-English MKV', async () => {
+    const { metadata } = native();
+    const english = fileTracks.map((track) => ({ ...track, language: 'en' }));
+    const { video, calls } = await playing(
+      { watch: watch(english), start: [playableDecision(direct(audio(1)))] },
+      false,
+    );
+    expect(calls.start[0]!.body).not.toHaveProperty('audio_track_index');
+    vi.spyOn(getPlatform(), 'canOmitTrueHd').mockImplementation((env) => env === video);
+    const enabled = metadata(video, ['eng', 'eng', 'eng'], [2], omitted.ids);
+    expect(enabled()).toEqual([true, false, false]);
+    fireEvent.playing(video);
+    await waitFor(() => expect(screen.queryByTestId('player-cue')).not.toBeInTheDocument());
+    expect(video).toHaveAttribute('src');
+    expect(calls.replan).toHaveLength(0);
+  });
+
   async function pausedSwitch(mode: string) {
     const { metadata, write } = native(mode);
+    // With no initial selection the first native switch comes from the menu, independently of Auto.
+    const short = mode === 'omitted TrueHD';
+    const initial = short ? { ...direct(), selected_tracks: {} } : direct(audio(1));
     server.use(
       http.put(`${BASE_URL}/api/v2/audio-prefs/:id`, () => new HttpResponse(null, { status: 204 })),
     );
     const { calls, currentVideo, video, state } = await playing(
       {
-        watch: watch(),
-        start: [playableDecision(direct(audio(1)))],
+        watch: short ? watch(withTrack(0, { language: 'ja', channels: 6 })) : watch(),
+        start: [playableDecision(initial)],
         replan: [
           playableDecision({
             ...direct({ id: audio(2).id }),
@@ -364,7 +396,9 @@ describe('native audio selection on webOS', () => {
       },
       false,
     );
-    const enabled = metadata(video, full, [1]);
+    const enabled = short
+      ? metadata(video, omitted.languages, [0], ['a', 'b', 'c'])
+      : metadata(video, full, [1]);
     expect(write).not.toHaveBeenCalled();
     state.paused = false;
     state.readyState = 4;
@@ -378,15 +412,23 @@ describe('native audio selection on webOS', () => {
     fireEvent.mouseMove(button);
     await waitFor(() => expect(button).toHaveFocus());
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByRole('menuitemradio', { checked: true })).toHaveFocus());
+    await waitFor(() => {
+      const row = short
+        ? screen.getAllByRole('menuitemradio')[0]
+        : screen.getByRole('menuitemradio', { checked: true });
+      expect(row).toHaveFocus();
+    });
     fireEvent.click(screen.getAllByRole('menuitemradio')[2]!);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     return { calls, currentVideo, video, enabled, metadata, setSource, attached };
   }
 
-  it('claims only original HTTP and applies an id-only plan on the same paused stream', async () => {
-    const { calls, currentVideo, video, enabled, setSource, attached } =
-      await pausedSwitch('writable');
+  it.each([
+    { mode: 'writable', expected: [false, false, true, false] },
+    { mode: 'omitted TrueHD', expected: [false, true, false] },
+  ])('switches paused original HTTP by id: $mode', async ({ mode, expected }) => {
+    const { calls, currentVideo, video, enabled, setSource, attached } = await pausedSwitch(mode);
+    expect(enabled()).toEqual(expected);
     expect(calls.replan).toHaveLength(1);
     expect(attached).toEqual([true]);
     expect(calls.replan[0]!.body).toMatchObject({
@@ -401,7 +443,6 @@ describe('native audio selection on webOS', () => {
     expect(setSource).not.toHaveBeenCalled();
     expect(video.paused).toBe(true);
     expect(video.currentTime).toBe(73);
-    expect(enabled()).toEqual([false, false, true, false]);
   });
 
   it('recovers a refused same-stream switch with the new selection and paused position', async () => {
@@ -595,8 +636,30 @@ describe('native audio selection on webOS', () => {
     expect(fakeVideo(fallback).seeks).toEqual([]);
   });
 
-  it.each([
-    { mode: 'omitted TrueHD', languages: ['eng', 'de', 'fr'] },
+  const mismatches: {
+    mode: string;
+    languages?: string[];
+    ids?: string[];
+    allowOmission?: boolean;
+    container?: string;
+    tracks?: typeof fileTracks;
+    track?: ReturnType<typeof audio>;
+  }[] = [
+    { mode: 'platform rules out a TrueHD omission', ...omitted, allowOmission: false },
+    { mode: 'non-MKV file', ...omitted, container: 'mp4' },
+    { mode: 'non-default TrueHD', ...omitted, tracks: withTrack(0, { default: false }) },
+    { mode: 'omitted DTS', ...omitted, tracks: withTrack(0, { codec: 'dts' }) },
+    { mode: 'non-AC-3 neighbor', ...omitted, tracks: withTrack(3, { codec: 'eac3' }) },
+    { mode: 'selected omitted track', ...omitted, track: audio(0) },
+    { mode: 'two omissions', languages: ['eng', 'de'], ids: ['2', '3'] },
+    { mode: 'two omissions with matching suffix', languages: ['de', 'fr'], ids: ['2', '3'] },
+    { mode: 'reordered retained neighbors', ...omitted, languages: ['fr', 'de', 'eng'] },
+    ...['', 'und', 'mul'].map((language) => ({
+      mode: `unknown retained language "${language}"`,
+      ids: omitted.ids,
+      languages: ['eng', 'de', language],
+      tracks: withTrack(3, { language }),
+    })),
     { mode: 'matching prefix only', languages: ['eng', 'eng', 'de'] },
     { mode: 'extra native track', languages: [...full, 'it'] },
     { mode: 'reordered languages', languages: ['eng', 'eng', 'fr', 'de'] },
@@ -606,17 +669,22 @@ describe('native audio selection on webOS', () => {
     { mode: 'conflicting id and index', track: { id: audio(1).id, index: 2 } },
     { mode: 'bad ordinal', track: audio(4) },
     { mode: 'ignores disable' },
-  ])(
+  ];
+  it.each(mismatches)(
     'stops wrong audio and withdraws the claim: $mode',
-    async ({ mode, languages, track = audio(2) }) => {
-      const { metadata, write } = native(mode);
+    async ({ mode, languages, ids, allowOmission, container, tracks, track = audio(2) }) => {
+      const { metadata, write } = native(mode, allowOmission);
       const { calls, video, state } = await playing(
-        { watch: watch(), start: [playableDecision(direct(track))], replan: [terminalDecision()] },
+        {
+          watch: watch(tracks, container),
+          start: [playableDecision(direct(track, container))],
+          replan: [terminalDecision()],
+        },
         false,
       );
       const attached = sourceAtReplan(video);
       state.paused = false;
-      metadata(video, languages);
+      metadata(video, languages, [0], ids);
       expect(video.paused || video.muted || !video.hasAttribute('src')).toBe(true);
       if (mode !== 'ignores disable') expect(write).not.toHaveBeenCalled();
       await screen.findByTestId('player-error');
@@ -633,7 +701,7 @@ describe('native audio selection on webOS', () => {
   );
 
   it('ends after one mismatch recovery even if Silo returns a fresh direct plan key', async () => {
-    const { metadata } = native();
+    const { metadata } = native('writable', false);
     const { calls, video, currentVideo } = await playing(
       {
         watch: watch(),
