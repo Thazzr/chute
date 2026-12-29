@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
+import { textFaults } from '../textFit.ts';
 import { pressPlayKey, startFakeSilo, stopFakeServers, type FakeOptions } from '../fakeSilo.ts';
 
 test.afterAll(stopFakeServers);
@@ -431,6 +432,94 @@ test('cards: a Home row card shows the profile badges top left and the watch sta
   const show = page.getByRole('button', { name: /A Show/ }).first();
   await expect(show.getByTestId('watch-status-left')).toHaveText('3');
   await expect(show.locator('.card-badges')).toHaveCount(0);
+});
+
+test('cards: the status sits at half the height of every picture, and the badges of a poster are read in full', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ badges: true });
+  await page.route('**/api/v2/settings/overlay-config*', async (route) => {
+    const response = await route.fetch();
+    const items = {
+      availability: { enabled: true },
+      show_status: { enabled: true },
+      rating_imdb: { enabled: true, position: 'right-edge' },
+      rating_tmdb: { enabled: true, position: 'right-edge' },
+    };
+    const defaults = JSON.stringify({ version: 2, preset: 'pill', order: [], items });
+    await route.fulfill({ response, json: { ...(await response.json()), defaults } });
+  });
+  const show = (id: string, status: string, file: object, more: object = {}) => ({
+    content_id: id,
+    title: id,
+    type: 'series',
+    show_status: status,
+    overlay_summary: file,
+    user_state: { played: false, watched_count: 1, unplayed_count: 12 },
+    ...more,
+  });
+  const release_type = 'BluRay';
+  const complete = { availability: { have: 3, total: 3 } };
+  const ratings = { rating_imdb: 7.9, rating_tmdb: 8.1 };
+  const full = { resolution: '1080p', audio: 'EAC3', release_type };
+  await page.route('**/api/v2/home/sections?*', async (route) => {
+    const response = await route.fetch();
+    const home = await response.json();
+    home.sections[0].items = [
+      show('wide', 'ended', { release_type }, { position_seconds: 600, duration_seconds: 2700 }),
+    ];
+    home.sections[1].items = [
+      show('none', 'ended', {}),
+      show('one', 'returning', { release_type }, complete),
+      show('two', 'ended', { resolution: '1080p' }, complete),
+      show('three', 'returning', full, complete),
+      show('rail', 'ended', {}, ratings),
+      show('crowded', 'ended', full, { ...complete, ...ratings }),
+    ];
+    await route.fulfill({ response, json: home });
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /crowded/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.badge-stack-right-edge')).toHaveCount(7);
+
+  // What each rail shows, and how far the middle of it lies from the middle of the picture.
+  const rails = await page.locator('.badge-stack-right-edge').evaluateAll((stacks) =>
+    stacks.map((stack) => {
+      const art = stack.closest('.card-art')!.getBoundingClientRect();
+      const { left } = stack.getBoundingClientRect();
+      // What has no room lies past the edge that cuts.
+      const shown = [...stack.children]
+        .map((badge) => ({ text: badge.textContent, box: badge.getBoundingClientRect() }))
+        .filter(({ box }) => box.right > left + 1);
+      const middle = (shown[0]!.box.top + shown[shown.length - 1]!.box.bottom) / 2;
+      return {
+        texts: shown.map(({ text }) => text),
+        off: Math.round(middle - (art.top + art.bottom) / 2),
+        gap: Math.round(art.right - shown[0]!.box.right),
+      };
+    }),
+  );
+  const centred = (...texts: string[]) => ({ texts, off: 0, gap: 0 });
+  expect(rails).toEqual([
+    centred('Beendet'),
+    centred('Beendet'),
+    centred('Läuft'),
+    centred('Beendet'),
+    centred('Läuft'),
+    centred('IMDb 7.9', 'TMDB 8.1', 'Beendet'),
+    // Three badges at the top left leave room for one.
+    centred('IMDb 7.9'),
+  ]);
+  const cutTexts = await page
+    .locator('.badge-text')
+    .evaluateAll((texts) =>
+      texts.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+    );
+  expect(cutTexts).toEqual([]);
+  expect(await textFaults(page)).toEqual([]);
 });
 
 test('cards: the library grid draws badges on its posters', async ({ page }) => {

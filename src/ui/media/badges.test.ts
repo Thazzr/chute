@@ -404,7 +404,7 @@ describe("the web's value formats", () => {
     expect(status('Ended')).toEqual(['Beendet']);
     expect(status('Cancelled')).toEqual(['Abgesetzt']);
     expect(status('Canceled')).toEqual(['Abgesetzt']);
-    expect(status('Returning Series')).toEqual(['Wird fortgesetzt']);
+    expect(status('Returning Series')).toEqual(['Läuft']);
     expect(status('Upcoming')).toEqual(['Demnächst']);
     expect(status('Ended', en)).toEqual(['Ended']);
     expect(status('Canceled', en)).toEqual(['Cancelled']);
@@ -584,7 +584,7 @@ describe('the availability badge', () => {
     expect(badge(having(3, 3))).toEqual([
       { id: 'availability', text: 'Complete', accent: '#21c452' },
     ]);
-    expect(badge(having(3, 3), {}, de)[0]!.text).toBe('Vollständig');
+    expect(badge(having(3, 3), {}, de)[0]!.text).toBe('Komplett');
     expect(badge(having(3, 3), { showIcon: true })[0]!.glyph).toBe('check');
     // More than the server counted: an episode came before its season was read again.
     expect(badge(having(4, 3))[0]!.text).toBe('Complete');

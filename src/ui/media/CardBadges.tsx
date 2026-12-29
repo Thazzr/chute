@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import {
   Building2,
   Check,
@@ -46,7 +47,7 @@ const GLYPH_ICONS: Record<BadgeGlyph, LucideIcon> = {
  * in one look (a dark pill with a light edge, tinted with the badge's accent). Decoration only:
  * not focusable and hidden from assistive technology, the card's own name stays what it was.
  * What the picture has no room for is left out whole (media.css): the foot stays, the last badge of
- * the top stack goes first. `raised` lifts the badges above the progress bar; `without` leaves positions to
+ * a rail or of the top stack goes first. `raised` lifts the badges above the progress bar; `without` leaves positions to
  * something else on the card (the marker at the foot of a box set's current film).
  */
 export function CardBadges({
@@ -63,32 +64,51 @@ export function CardBadges({
   const prefs = useCardBadgePrefs();
   if (prefs === null) return null;
   const badges = cardBadges(item, prefs, { t, lang });
-  const positions = BADGE_POSITIONS.filter(
-    (position) => !without?.includes(position) && badges[position].length > 0,
-  );
-  if (positions.length === 0) return null;
-  return (
-    <span className={`card-badges${raised ? ' card-badges-raised' : ''}`} aria-hidden="true">
-      {positions.map((position) => (
-        <span key={position} className={`badge-stack badge-stack-${position}`}>
-          {badges[position].map((badge) => (
-            <span
-              key={badge.id}
-              className="badge"
-              data-testid="card-badge"
-              data-badge={badge.id}
-              style={
-                badge.accent
-                  ? { backgroundImage: `linear-gradient(${badge.accent}47, ${badge.accent}47)` }
-                  : undefined
-              }
-            >
+  without?.forEach((position) => (badges[position] = []));
+  if (BADGE_POSITIONS.every((position) => badges[position].length === 0)) return null;
+  const stack = (position: BadgePosition) =>
+    badges[position].length > 0 ? (
+      <span className={`badge-stack badge-stack-${position}`}>
+        {badges[position].map((badge) => (
+          <span
+            key={badge.id}
+            className="badge"
+            data-testid="card-badge"
+            data-badge={badge.id}
+            style={
+              badge.accent
+                ? { backgroundImage: `linear-gradient(${badge.accent}47, ${badge.accent}47)` }
+                : undefined
+            }
+          >
+            <span className="badge-body">
               {badge.glyph ? <GlyphIcon glyph={badge.glyph} /> : null}
               <span className="badge-text">{badge.text}</span>
             </span>
-          ))}
-        </span>
-      ))}
+          </span>
+        ))}
+      </span>
+    ) : null;
+  // How far the corners reach, for the rails between them (media.css).
+  const reach = {
+    '--badges-top': badges['top-left'].length,
+    '--badges-foot': Math.max(badges['bottom-left'].length, badges['bottom-right'].length),
+  } as CSSProperties;
+  return (
+    <span
+      className={`card-badges${raised ? ' card-badges-raised' : ''}`}
+      style={reach}
+      aria-hidden="true"
+    >
+      {stack('top-left')}
+      <span className="badge-foot">
+        {stack('bottom-left')}
+        {stack('bottom-right')}
+      </span>
+      <span className="badge-rails">
+        {stack('left-edge')}
+        {stack('right-edge')}
+      </span>
     </span>
   );
 }

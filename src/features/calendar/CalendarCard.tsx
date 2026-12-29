@@ -63,15 +63,17 @@ export const CalendarCard = memo(function CalendarCard({
           />
           {/* At the foot: beside the tick at the top "New Season" would not fit. */}
           <span className="card-badges">
-            <span className="badge-stack badge-stack-bottom-left">
-              {event.badges.map((badge) => {
-                const known = BADGES[badge];
-                return (
-                  <span key={badge} className="badge">
-                    <span className="badge-text">{known ? t(known) : badge}</span>
-                  </span>
-                );
-              })}
+            <span className="badge-foot">
+              <span className="badge-stack badge-stack-bottom-left">
+                {event.badges.map((badge) => {
+                  const known = BADGES[badge];
+                  return (
+                    <span key={badge} className="badge">
+                      <span className="badge-text">{known ? t(known) : badge}</span>
+                    </span>
+                  );
+                })}
+              </span>
             </span>
           </span>
           <WatchStatus played={event.watched} />

@@ -12,10 +12,10 @@
   "card.menu.removeFromContinueWatching": "Aus „Weiterschauen“ entfernen",
   "card.menu.removeFromNextUp": "Aus „Nächste Folgen“ entfernen",
   "card.menu.removeFromHistory": "Aus dem Verlauf entfernen",
-  "card.badge.complete": "Vollständig",
+  "card.badge.complete": "Komplett",
   "card.badge.multiAudio": "Multi-Audio",
   "card.badge.rtAudience": "RT-Publikum",
-  "card.status.returning": "Wird fortgesetzt",
+  "card.status.returning": "Läuft",
   "card.status.ended": "Beendet",
   "card.status.cancelled": "Abgesetzt",
   "card.status.upcoming": "Demnächst"

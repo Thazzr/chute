@@ -268,31 +268,56 @@
 /* The profile's overlay badges (CardBadges): stacks in three corners and rails on the two edges,
    all in one look, 20 px text (LG checklist). The top right belongs to .watch-status, so there is
    no stack for it. Nothing here takes focus or the pointer.
-   One grid over the picture, so nothing in it can overlap: the foot takes the height it needs, the
-   top stack what is left of it, and the rails the rest. The corners of the foot share the width,
-   and so do the rails. Every badge brings the space under it, hence 4 px at the foot and not 8. */
+   The foot takes the height it needs and the top stack what is left of it. The rails are centred on
+   the whole picture, whatever the corners hold, and lie clear of them: --badges-top and
+   --badges-foot are the badges the corners hold, --badge-step is the height of one with the space
+   it brings under it. */
 .card-badges {
+  --badge-step: calc(26px * var(--text-scale) + 10px);
+  --foot-space: 4px;
   position: absolute;
-  top: 8px;
-  right: 8px;
-  bottom: 4px;
-  left: 8px;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 2;
-  display: grid;
-  grid-template-rows: minmax(0, max-content) minmax(0, 1fr) auto;
-  grid-template-columns: repeat(2, minmax(0, max-content));
-  justify-content: space-between;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px var(--foot-space);
   pointer-events: none;
 }
 
 /* A card with a progress bar (10 px from the foot, 8 px high): the badges end above it. */
 .card-badges-raised {
-  bottom: 22px;
+  --foot-space: 22px;
 }
 
 /* The marker of a box set's current film: the badges end above it. */
 .card-pill-foot + .card-badges {
-  bottom: calc(16px + 26px * var(--text-scale));
+  --foot-space: calc(16px + 26px * var(--text-scale));
+}
+
+/* The two corners of the foot, and the two rails: each pair shares the width. */
+.badge-foot,
+.badge-rails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  justify-content: space-between;
+}
+
+.badge-foot {
+  flex: none;
+  align-items: end;
+  margin-top: auto;
+}
+
+.badge-rails {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  grid-template-rows: 100%;
 }
 
 .badge-stack {
@@ -302,9 +327,9 @@
   max-width: 100%;
 }
 
-/* These give way to the foot. A badge that does not fit wraps into a second column, which the
-   margin puts past the edge that cuts: the last ones go first, and each goes whole. The empty first
-   item lets even the first badge wrap. */
+/* These give way to the foot, and the rails to the top stack too. A badge that does not fit wraps
+   into a second column, which the margin puts past the edge that cuts: the last ones go first, and
+   each goes whole. The empty first item lets even the first badge wrap. */
 .badge-stack-top-left,
 .badge-stack-left-edge,
 .badge-stack-right-edge {
@@ -325,42 +350,40 @@
   margin-right: 100%;
 }
 
+/* All of the width but the corner of the watch status. */
 .badge-stack-top-left {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  /* All of the width but the corner of the watch status, without a say in the columns' widths. */
-  width: 0;
-  min-width: calc(100% - 48px);
+  width: calc(100% - 44px);
 }
 
+/* As far from the top as from the foot; the 4 px are the space under the last badge. */
 .badge-stack-left-edge,
 .badge-stack-right-edge {
-  grid-row: 2;
+  --rail-inset: max(
+    var(--rail-start, 0px),
+    calc(8px + var(--badges-top) * var(--badge-step)),
+    calc(4px + var(--foot-space) + var(--badges-foot) * var(--badge-step))
+  );
   justify-content: center;
-}
-
-.badge-stack-bottom-left,
-.badge-stack-bottom-right {
-  grid-row: 3;
-  align-self: end;
+  margin-top: var(--rail-inset);
+  margin-bottom: calc(var(--rail-inset) - 4px);
 }
 
 .badge-stack-left-edge,
 .badge-stack-bottom-left {
   grid-column: 1;
-  justify-self: start;
 }
 
 .badge-stack-right-edge,
 .badge-stack-bottom-right {
   grid-column: 2;
-  justify-self: end;
   /* Room to the stack on the left. */
   max-width: calc(100% - 8px);
   margin-left: 8px;
 }
 
 .badge-stack-right-edge {
+  /* Below the watch status. */
+  --rail-start: 52px;
   flex-wrap: wrap-reverse;
 }
 
@@ -373,26 +396,48 @@
   align-items: flex-end;
 }
 
-.badge-stack > .badge {
-  margin-bottom: 4px;
-}
-
+/* The look; the server's mark in the top bar wears it too. */
 .badge {
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 2px 10px;
   font-size: var(--fs-small);
   font-weight: var(--fw-semibold);
-  line-height: calc(26px * var(--text-scale));
+  line-height: calc(26px * var(--text-scale) + 4px);
   color: #ffffff;
   text-transform: uppercase;
   letter-spacing: 0.025em;
   background-color: rgba(0, 0, 0, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 999px;
+}
+
+/* The outer columns are the space beside the text. Where the width is short they give way first,
+   down to the 4 px of the padding. */
+.badge-stack > .badge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+  /* Not left to the stack, where the margin that wraps would leave it no width. */
+  width: max-content;
+  max-width: 100%;
+  padding: 0 4px;
+  margin-bottom: 4px;
+}
+
+.badge-stack > .badge::before,
+.badge-stack > .badge::after {
+  width: 6px;
+  content: '';
+}
+
+/* One line high: where the glyph and the text do not fit beside each other, the text wraps to a
+   line above the glyph's, and the glyph is cut away whole. */
+.badge-body {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  height: calc(26px * var(--text-scale) + 4px);
+  overflow: hidden;
 }
 
 .badge-text {
@@ -404,8 +449,18 @@
 
 .badge-glyph {
   flex: none;
-  /* Falls to nothing in extra large text, which needs the badge's whole width. */
-  max-width: calc((1.2 - var(--text-scale)) * 1000px);
+  margin-right: 6px;
+}
+
+/* On a rail a badge is a tab: flush with the edge of the picture and straight there. */
+.badge-stack-left-edge > .badge {
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+
+.badge-stack-right-edge > .badge {
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
 }
 
 /* The watch state in the top right of a poster or wide card: 40 px so the digits reach 20 px. */
@@ -430,8 +485,9 @@
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
+/* 4 px: two digits still fit the disc, whose corner is all the badges leave free. */
 .watch-status-left {
-  padding: 0 8px;
+  padding: 0 4px;
   font-size: var(--fs-small);
   font-weight: var(--fw-bold);
   line-height: 1;
