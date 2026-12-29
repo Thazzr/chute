@@ -109,7 +109,8 @@ export const settingsArea: Area = (options, { profileSettings }) => {
                                 ? (options.themeMusic ?? false)
                                 : key === 'playback.buffering_quality_mode'
                                   ? (options.buffering ?? 'always')
-                                  : key.startsWith('ui.card_overlays') || key === 'ui.app_language'
+                                  : /^ui\.(custom_)?card_overlays/.test(key) ||
+                                      key === 'ui.app_language'
                                     ? null
                                     : key.startsWith('ui.text_')
                                       ? 'default'

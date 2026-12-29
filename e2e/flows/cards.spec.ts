@@ -522,6 +522,76 @@ test('cards: the status sits at half the height of every picture, and the badges
   expect(await textFaults(page)).toEqual([]);
 });
 
+test("cards: the server's own badges stand at their place on posters and wide cards, and cover no other", async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ badges: true });
+  const badge = (slug: string, more: object) => ({
+    id: `custom:${slug}`,
+    slug,
+    name: slug,
+    source: 'items',
+    label_mode: 'static',
+    default_enabled: true,
+    default_position: 'top-left',
+    sort_order: 1,
+    ...more,
+  });
+  await page.route('**/api/v2/settings/overlay-config*', async (route) => {
+    const response = await route.fetch();
+    const custom_overlays = [
+      badge('top-250', { label: 'Top 250', label_mode: 'rank', default_position: 'left-edge' }),
+      badge('oscars', { label: 'Oscars', default_position: 'bottom-right' }),
+      badge('crowded', { label: 'No room' }),
+      badge('hidden', { label: 'Hidden', default_enabled: false }),
+    ];
+    await route.fulfill({ response, json: { ...(await response.json()), custom_overlays } });
+  });
+  await page.route('**/api/v2/settings/values/effective*', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    for (const item of answer.items)
+      if (item.key === 'ui.custom_card_overlays')
+        item.value = { version: 1, items: { 'custom:oscars': { position: 'right-edge' } } };
+    await route.fulfill({ response, json: answer });
+  });
+  const item = (id: string) => ({
+    content_id: id,
+    title: id,
+    type: 'movie',
+    overlay_summary: { resolution: '1080p', hdr: 'DV', audio: 'EAC3', release_type: 'BluRay' },
+    custom_overlays: [
+      { id: 'custom:top-250', rank: 14 },
+      { id: 'custom:oscars' },
+      { id: 'custom:crowded' },
+      { id: 'custom:hidden' },
+      { id: 'custom:unknown' },
+    ],
+  });
+  await page.route('**/api/v2/home/sections?*', async (route) => {
+    const response = await route.fetch();
+    const home = await response.json();
+    home.sections[0].items = [item('wide')];
+    home.sections[1].items = [item('poster')];
+    await route.fulfill({ response, json: home });
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  for (const name of ['wide', 'poster']) {
+    const card = page.getByRole('button', { name }).first();
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    // The built-in badges fill the corner, so the one the server puts there too has no room.
+    await expect(card.locator('.badge-stack-top-left .badge')).toHaveText(['1080p', 'DV', 'EAC3']);
+    await expect(card.locator('.badge-stack-left-edge .badge')).toHaveText('Top 250 #14');
+    // The profile's choice wins over the corner the server names.
+    await expect(card.locator('.badge-stack-right-edge .badge')).toHaveText('Oscars');
+    await expect(card.locator('.badge')).toHaveCount(6);
+  }
+  expect(await textFaults(page)).toEqual([]);
+});
+
 test('cards: the library grid draws badges on its posters', async ({ page }) => {
   const { origin } = await startFakeSilo({ badges: true });
   await page.goto(`${distIndexUrl}?server=${origin}`);

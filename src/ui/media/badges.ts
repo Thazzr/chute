@@ -6,6 +6,7 @@
 import type { Language, MessageKey } from '../../i18n';
 import { languageName } from '../../i18n/languages';
 import type { CatalogItem } from './cardInfo';
+import type { ServerBadge } from './serverBadges';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
@@ -37,6 +38,7 @@ export type BadgeItem = Pick<
   | 'advisory_age'
   | 'availability'
   | 'content_rating'
+  | 'custom_overlays'
   | 'networks'
   | 'original_language'
   | 'overlay_summary'
@@ -396,15 +398,17 @@ export interface BadgePrefs {
   /** Whether the document's preset draws glyphs on badges that do not say so themselves. */
   preferIcon: boolean;
   items: Readonly<Record<string, BadgeSetting>>;
+  /** The badges the server defines itself, in their order; absent on a server without any. */
+  server?: readonly ServerBadge[];
 }
 
-const isPosition = (value: unknown): value is BadgePosition =>
+export const isPosition = (value: unknown): value is BadgePosition =>
   typeof value === 'string' && (BADGE_POSITIONS as readonly string[]).includes(value);
 
-const isHexColour = (value: unknown): value is string =>
+export const isHexColour = (value: unknown): value is string =>
   typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
@@ -432,7 +436,7 @@ function settingOf(def: BadgeDef, stored: unknown): BadgeSetting {
   return setting;
 }
 
-function documentOf(raw: unknown): Record<string, unknown> | null {
+export function documentOf(raw: unknown): Record<string, unknown> | null {
   if (typeof raw === 'string') {
     try {
       const parsed: unknown = JSON.parse(raw);
@@ -498,8 +502,8 @@ export type CardBadges = Record<BadgePosition, Badge[]>;
 
 /**
  * The badges an item shows in each position: the enabled ones that have data for the item, a
- * combined badge in place of the ones it covers, ranked by the document's order, cut to what a
- * corner or an edge rail holds.
+ * combined badge in place of the ones it covers, ranked by the document's order, then the server's
+ * own, cut to what a corner or an edge rail holds.
  */
 export function cardBadges(item: BadgeItem, prefs: BadgePrefs, context: BadgeContext): CardBadges {
   const result: CardBadges = {
@@ -531,6 +535,12 @@ export function cardBadges(item: BadgeItem, prefs: BadgePrefs, context: BadgeCon
       ...(accent ? { accent } : {}),
       ...(glyph ? { glyph } : {}),
     });
+  }
+  for (const { id, position, accent, text: textOf } of prefs.server ?? []) {
+    const stack = result[position];
+    const text = textOf(item);
+    if (text === null || stack.length >= capOf(position)) continue;
+    stack.push({ id, text, ...(accent ? { accent } : {}) });
   }
   return result;
 }

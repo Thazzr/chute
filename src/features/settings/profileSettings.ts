@@ -6,6 +6,7 @@ import { useSilo } from '../../app/SiloContext';
 import { DATE_FORMATS } from '../../i18n/dates';
 import { parseLibraryIds } from '../library/libraryOrder';
 import { parseBadgePrefs, type BadgePrefs } from '../../ui/media/badges';
+import { parseServerBadgeChoices, type ServerBadgeChoices } from '../../ui/media/serverBadges';
 
 /** One registry entry: its type lives in `parse`, which returns undefined for an unusable value. */
 interface SettingDef<T> {
@@ -60,6 +61,13 @@ const badgeDocument = (introducedIn: number): SettingDef<BadgePrefs | null> => (
   introducedIn,
   default: null,
   parse: (raw) => parseBadgePrefs(raw),
+});
+
+/** The profile's choices for the badges the server defines itself; null when it made none. */
+const serverBadgeDocument = (introducedIn: number): SettingDef<ServerBadgeChoices | null> => ({
+  introducedIn,
+  default: null,
+  parse: parseServerBadgeChoices,
 });
 
 /** A closed set of strings or numbers, as the contract's `enum` value schema. */
@@ -193,9 +201,10 @@ export const PROFILE_SETTINGS = {
   // How the app writes a calendar date; profile scope only (see `../../i18n/dates`).
   'ui.date_format': oneOf(1, DATE_FORMATS, 'auto'),
   // The badges on cards, read only. Null = the profile has no preference (the server's default
-  // applies); the switch came with manifest revision 8.
+  // applies); the switch came with manifest revision 8, the choices for the server's own badges with 38.
   'ui.card_overlays': badgeDocument(1),
   'ui.card_overlays_enabled': optionalBool(8),
+  'ui.custom_card_overlays': serverBadgeDocument(38),
   // Home, which the server builds: how Next Up episodes sit among the rows, whether a show with a
   // new episode moves to the front, and whether finished titles leave the ordinary rows. The
   // server's default of the first two can be changed by an administrator, so the registry's value

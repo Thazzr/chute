@@ -1,5 +1,6 @@
 // The profile's preferences that every card reads: the badges it draws (the profile's
-// `ui.card_overlays` and `ui.card_overlays_enabled` over the server's defaults,
+// `ui.card_overlays` and `ui.card_overlays_enabled` over the server's defaults, and its
+// `ui.custom_card_overlays` over the badges the server defines itself, both from
 // `GET /api/v2/settings/overlay-config`), the spoiler protection and how an episode is named (its
 // air date follows the profile's date format). They are read once, by the
 // provider above the screens, and handed down by context: a card that subscribed to the settings
@@ -11,6 +12,7 @@ import { useSilo } from '../../app/SiloContext';
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import { resolveBadgePrefs, type BadgePrefs } from './badges';
 import { useEpisodeNaming, type NameEpisode } from './episodeName';
+import { resolveServerBadges } from './serverBadges';
 import type { SpoilerSettings } from './spoilers';
 
 const ONE_MINUTE = 60 * 1000;
@@ -56,20 +58,20 @@ function useCardPrefsValue(): CardPrefs {
   const enabled = values['ui.card_overlays_enabled'];
   const defaults = config.data?.defaults;
   const serverEnabled = config.data?.enabled;
+  const definitions = config.data?.custom_overlays;
+  const choices = values['ui.custom_card_overlays'];
   const images = values['catalog.hide_unwatched_episode_images'];
   const overviews = values['catalog.hide_unwatched_episode_overviews'];
-  const badges = useMemo(
-    () =>
-      settled
-        ? resolveBadgePrefs({
-            profileDocument: document,
-            profileEnabled: enabled,
-            serverDefaults: defaults,
-            serverEnabled,
-          })
-        : null,
-    [settled, document, enabled, defaults, serverEnabled],
-  );
+  const badges = useMemo(() => {
+    if (!settled) return null;
+    const prefs = resolveBadgePrefs({
+      profileDocument: document,
+      profileEnabled: enabled,
+      serverDefaults: defaults,
+      serverEnabled,
+    });
+    return prefs && { ...prefs, server: resolveServerBadges(definitions, choices) };
+  }, [settled, document, enabled, defaults, serverEnabled, definitions, choices]);
   // Apart from the badges: a card's art and prefetch follow this object, and the badges' defaults
   // arriving must not make them start over.
   const spoilers = useMemo(() => ({ images, overviews }), [images, overviews]);

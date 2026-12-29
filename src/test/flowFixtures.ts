@@ -132,6 +132,25 @@ export function catalogItem(overrides: Partial<S['CatalogItem']> = {}): S['Catal
   };
 }
 
+/** A badge the server defines itself, on for everyone at the top left; the id is `custom:<slug>`. */
+export function serverBadge(
+  slug: string,
+  overrides: Partial<S['CustomOverlayDefinition']> = {},
+): S['CustomOverlayDefinition'] {
+  return {
+    id: `custom:${slug}`,
+    slug,
+    name: slug,
+    source: 'items',
+    label_mode: 'static',
+    default_enabled: true,
+    default_position: 'top-left',
+    default_accent: '#f5c518',
+    sort_order: 1,
+    ...overrides,
+  };
+}
+
 export function catalogPage(items: S['CatalogItem'][]): S['CatalogBrowseCollection'] {
   return { items, total: items.length, total_exact: true, window_cursor: 'cursor' };
 }

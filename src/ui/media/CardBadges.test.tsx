@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { catalogItem } from '../../test/flowFixtures';
+import { catalogItem, serverBadge } from '../../test/flowFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { Session } from '../../api/session';
 import { account } from '../../test/apiFixtures';
@@ -406,6 +406,68 @@ describe('card badges', () => {
     expect(badge.style.backgroundImage).toContain('linear-gradient');
     // The plain badges carry no inline tint.
     expect(screen.getByText('1080p').closest('.badge')!.getAttribute('style')).toBeNull();
+  });
+});
+
+describe("the server's own badges", () => {
+  const top = serverBadge('top-250', {
+    label: 'Top 250',
+    label_mode: 'rank',
+    default_position: 'bottom-right',
+  });
+  const listed = catalogItem({ ...movie, custom_overlays: [{ id: top.id, rank: 14 }] });
+
+  it('stand beside the built-in ones on a poster and on a wide card', async () => {
+    serveSettings(server, { overlayConfig: { custom_overlays: [top] } });
+    for (const draw of [poster, landscape]) {
+      const view = draw(listed);
+      await waitFor(() => expect(stack('bottom-right')).toHaveTextContent('Top 250 #14'));
+      expect(badgeTexts()).toHaveLength(5);
+      const badge = screen.getByText('Top 250 #14').closest<HTMLElement>('.badge')!;
+      expect(badge.style.backgroundImage).toContain('linear-gradient');
+      view.unmount();
+    }
+  });
+
+  it('follow the choices of the profile, and are gone when its badges are off', async () => {
+    const choice = (value: object) => ({ version: 1, items: { [top.id]: value } });
+    const overlayConfig = { custom_overlays: [top] };
+    serveSettings(server, {
+      values: { 'ui.custom_card_overlays': choice({ position: 'left-edge' }) },
+      overlayConfig,
+    });
+    const moved = poster(listed);
+    await waitFor(() => expect(stack('left-edge')).toHaveTextContent('Top 250 #14'));
+    expect(stack('bottom-right')).toBeNull();
+    moved.unmount();
+
+    serveSettings(server, {
+      values: { 'ui.custom_card_overlays': choice({ enabled: false }) },
+      overlayConfig,
+    });
+    const hidden = poster(listed);
+    await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay']));
+    hidden.unmount();
+
+    const calls = serveSettings(server, {
+      values: { 'ui.card_overlays_enabled': false },
+      overlayConfig,
+    });
+    poster(listed);
+    await waitFor(() => expect(calls.overlayConfig).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(badgeTexts()).toEqual([]);
+  });
+
+  it('ask a server below revision 38 for no choices, and stand as it defines them', async () => {
+    const calls = serveSettings(server, {
+      manifestRevision: 37,
+      overlayConfig: { custom_overlays: [top] },
+    });
+    poster(listed);
+    await waitFor(() => expect(stack('bottom-right')).toHaveTextContent('Top 250 #14'));
+    const keys = new URL(calls.effective[0]!.url).searchParams.getAll('keys');
+    expect(keys).not.toContain('ui.custom_card_overlays');
   });
 });
 
