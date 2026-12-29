@@ -91,15 +91,19 @@ export function PlayerSubtitles({
   position,
   lifted,
   offsetMs = 0,
+  hidden,
 }: {
   plan: Plan;
   position: number;
   lifted: boolean;
   /** Subtitle delay in ms (positive = later). */
   offsetMs?: number;
+  /** Something else stands in their place: nothing is drawn, and the cues stay loaded. */
+  hidden?: boolean;
 }) {
   const cues = useSubtitleCues(plan);
   const appearance = useProfileSetting('playback.subtitle_appearance').value;
+  if (hidden) return null;
   return (
     <SubtitleOverlay
       cues={cues}

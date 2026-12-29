@@ -22,6 +22,8 @@ export const SPINNER_DELAY_MS = 500;
 export const SPINNER_MIN_MS = 500;
 /** A committed skip still counts as the position for this long (the seek is in flight). */
 export const COMMIT_MEMORY_MS = 1_500;
+/** The pause view comes back this long after a seek, so a series of skips does not flash it. */
+export const PAUSE_VIEW_RETURN_MS = 500;
 
 export const SCRUB_RATES = [2, 4, 8, 16] as const;
 

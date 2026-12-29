@@ -123,6 +123,8 @@ export interface PlayerOsdProps {
    * overlay's gradient and below the preview card, and fades with the overlay.
    */
   info?: ReactNode;
+  /** The pause view, in the same place; it stays mounted while it is hidden. */
+  pauseView?: ReactNode;
   onFocus(focus: OsdFocus): void;
   onSeekFraction(fraction: number): void;
   onAction(action: OsdAction): void;
@@ -332,6 +334,7 @@ export function PlayerOsd(props: PlayerOsdProps) {
         )}
       </div>
       <div className="player-osd" ref={root} data-visible={visible} data-testid="player-osd">
+        {props.pauseView}
         {props.info}
         <div className="player-osd-body">
           <div className="player-osd-scrubwrap" ref={wrap}>
