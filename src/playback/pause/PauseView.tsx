@@ -92,10 +92,12 @@ const Contents = memo(function Contents({
   const { credits, genres } = heroCredits(detail, t);
   // By its label, because without a director the writers are the first of the credits.
   const lead = credits.find(({ label }) => label === t('detail.credit.directedBy'));
+  const chips = episode
+    ? episodeChips(detail, lang, settings['ui.date_format'], t, { duration })
+    : detailChips(detail, [], t, 0, { duration });
   const facts = dotted([
-    ...(episode
-      ? episodeChips(detail, lang, settings['ui.date_format'], t, { duration })
-      : detailChips(detail, [], t, 0, { duration })),
+    // A date that names the episode is not said again.
+    ...chips.filter((chip) => chip !== name?.code),
     genres.join(', '),
     lead && `${lead.label} ${lead.names}`,
   ]);

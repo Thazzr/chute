@@ -53,7 +53,7 @@ const FILM = itemDetail({
 });
 
 /** The player's part: `title` is paused at its first picture, and nothing is in the view's way. */
-function Paused({ title }: { title: ItemDetail }) {
+function Paused({ title, lastNumber }: { title: ItemDetail; lastNumber: number | undefined }) {
   const { values, known } = useProfileSettings();
   const episode = title.type === 'episode';
   const { shown, detail, series } = usePauseView({
@@ -74,6 +74,7 @@ function Paused({ title }: { title: ItemDetail }) {
       duration={0}
       settings={values}
       nameEpisode={useEpisodeNaming()}
+      lastNumber={lastNumber}
     />
   );
 }
@@ -84,9 +85,11 @@ interface Case {
   own?: Partial<ItemDetail> | 'gone';
   series?: Partial<ItemDetail> | 'gone';
   settings?: Record<string, unknown>;
+  /** Of a file that holds several episodes; the player knows it from the season's list. */
+  lastNumber?: number;
 }
 
-async function pause({ title = EPISODE, own = {}, series = {}, settings }: Case) {
+async function pause({ title = EPISODE, own = {}, series = {}, settings, lastNumber }: Case) {
   const { items } = serveDetail(server, {
     item: (id) => {
       const [base, change] = id === 's1' ? [SERIES, series] : [title, own];
@@ -102,7 +105,10 @@ async function pause({ title = EPISODE, own = {}, series = {}, settings }: Case)
     user: account,
     profileId: 'p1',
   });
-  const { queryClient } = renderWithSilo(<Paused title={title} />, { session, cardPrefs: false });
+  const { queryClient } = renderWithSilo(<Paused title={title} lastNumber={lastNumber} />, {
+    session,
+    cardPrefs: false,
+  });
   await waitFor(() => {
     expect(items).toContain(title.content_id);
     expect(queryClient.isFetching()).toBe(0);
@@ -127,6 +133,16 @@ it.each<[string, Case, string[]]>([
     'an episode under the art of its series',
     {},
     [ART, NAME, FACTS, 'What happens in the episode.', ...ANN],
+  ],
+  [
+    'the range of a file that holds several episodes',
+    { lastNumber: 3 },
+    [ART, 'S1:E2–E3 · Pilot', FACTS, 'What happens in the episode.', ...ANN],
+  ],
+  [
+    'the date once when it names the episode',
+    { own: { episode_labels: 'air_date' } },
+    [ART, 'Jan 1, 2026 · Pilot', '45m', 'What happens in the episode.', ...ANN],
   ],
   [
     "the series' name, description and cast where there is nothing else",
