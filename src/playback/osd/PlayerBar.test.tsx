@@ -702,6 +702,32 @@ it('finds the place of an episode inside a file that holds several, in the bar a
   expect(marked).toEqual([null, 'true', null]);
 });
 
+it('names the range of a file that holds several episodes in the heading, the episode list and Up Next', async () => {
+  serveSeries({
+    seasons: [seasonOf(1)],
+    episodes: {
+      1: [
+        { ...ep(1, 1), episode_number_end: 2 },
+        { ...ep(1, 3), episode_number_end: 4 },
+      ],
+    },
+  });
+  const { video, state } = await mount({ watch: episodeWatch(1, 1) });
+  await slotsAppear();
+  expect(screen.getByTestId('player-meta')).toHaveTextContent(/^S1 · E1–E2 — /);
+  key(KEY.up);
+  fireEvent.click(button('episodes'));
+  const list = await screen.findByTestId('player-menu-episodes');
+  expect([...list.querySelectorAll('.player-menu-row-name')].map((el) => el.textContent)).toEqual([
+    'S01E01–E02 · Episode 1.1',
+    'S01E03–E04 · Episode 1.3',
+  ]);
+  state.ended = true;
+  state.currentTime = 5400;
+  fireEvent.ended(video);
+  expect(await screen.findByTestId('player-end-code')).toHaveTextContent(/^S1:E3–E4$/);
+});
+
 it('names what plays, the episode list and what comes next by air date where the series asks for that', async () => {
   const dated = (n: number, day: string) => ({ ...ep(2026, n), air_date: `2026-11-${day}` });
   serveSeries({

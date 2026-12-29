@@ -13,7 +13,9 @@ import {
 } from '../../ui/media';
 import {
   episodeCaptionTitle,
+  episodeCountText,
   episodeMetaLine,
+  episodeParts,
   episodeProgress,
   episodeWatched,
   type Episode,
@@ -53,6 +55,7 @@ export function EpisodeCard({
   const spoilers = useSpoilerSettings();
   const progress = episodeProgress(episode);
   const nameEpisode = useNameEpisode();
+  const held = episodeParts(episode).length;
   const title = episodeCaptionTitle(episode, t, nameEpisode);
   return (
     <CardFrame
@@ -110,6 +113,11 @@ export function EpisodeCard({
             ) : null}
           </span>
           <span className="card-sub" data-testid="episode-meta">
+            {held > 1 ? (
+              <span className="episode-count" data-testid="episode-count">
+                {episodeCountText(held, t)}
+              </span>
+            ) : null}
             {episodeMetaLine(episode, lang, dateFormat, t, nameEpisode)}
           </span>
           {protectsEpisodeOverview(episode, spoilers) ? (

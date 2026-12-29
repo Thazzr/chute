@@ -20,6 +20,11 @@ export interface EpisodeOptions {
   posters?: boolean;
   /** The files of these episodes cannot be read, so they cannot play. */
   unreadable?: string[];
+  /**
+   * The second episode of each season is a file that holds this many episodes: it stands for them in
+   * the list, and names them.
+   */
+  heldEpisodes?: number;
   /** This season lists no episodes. */
   emptySeason?: number;
 }
@@ -174,10 +179,11 @@ export const episodesArea: Area = (options, { watched }) => ({
     const episodes = /^\/api\/v2\/catalog\/series\/s1\/seasons\/(\d+)\/episodes$/.exec(path);
     if (episodes) {
       const season = Number(episodes[1]);
+      const held = options.heldEpisodes ?? 1;
       return send(200, {
         items: Array.from(
           { length: season === options.emptySeason ? 0 : (options.episodeCount ?? 2) },
-          (_, i) => i + 1,
+          (_, i) => (i > 1 ? i + held : i + 1),
         ).map((n) => ({
           content_id: `e${season}${n}`,
           season_number: season,
@@ -185,6 +191,19 @@ export const episodesArea: Area = (options, { watched }) => ({
           title: `Episode ${season}.${n}`,
           runtime: 45,
           overview: `Synopsis of ${season}.${n}.`,
+          ...(n === 2 && held > 1
+            ? {
+                episode_number_end: held + 1,
+                spanned_episodes: Array.from({ length: held - 1 }, (_, i) => i + 3).map(
+                  (later) => ({
+                    content_id: `e${season}${later}`,
+                    episode_number: later,
+                    title: `Episode ${season}.${later}`,
+                    overview: `Synopsis of ${season}.${later}.`,
+                  }),
+                ),
+              }
+            : {}),
           ...(options.unreadable?.includes(`e${season}${n}`)
             ? { files: [{ unreadable: true }] }
             : {}),

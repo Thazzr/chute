@@ -6,7 +6,7 @@ import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
 import { audioCodecBadge, type AudioTrackFormat } from '../../playback/audioLabel';
 import { resumePoint } from '../../playback/resume';
 import { parseDate } from '../person/info';
-import type { NameEpisode } from '../../ui/media';
+import { rangeTail, type NameEpisode } from '../../ui/media';
 import { audioScore, type FileVersion } from './versions';
 
 type S = components['schemas'];
@@ -153,6 +153,12 @@ export function heroSynopsis(
   }
   return { text: null, hidden: false, fromSeries: false };
 }
+
+/** The episodes that an episode's file holds, in order; one for most. */
+export const episodeParts = (row: Episode): S['SpannedEpisode'][] => [
+  row,
+  ...(row.spanned_episodes ?? []),
+];
 
 /** The type and, when the item has one, its first studio (movie) or network (series). */
 export function kicker(detail: ItemDetail, t: Translate): { type: string; name: string | null } {
@@ -371,12 +377,20 @@ export function pageTitle(detail: ItemDetail, nameEpisode: NameEpisode): string 
   return title || (label ?? detail.title);
 }
 
-/** "S01E03" (German "S01F03"): the code in front of an episode's title. */
+/** "E03" (German "F03"): an episode's number where its season is said already. */
+export const episodeShort = (number: number, t: Translate) =>
+  t('detail.episodeShort', { episode: pad2(number) });
+
+/**
+ * "S01E03" (German "S01F03"), or "S01E02–E03" for a file that holds several: the code in front of
+ * an episode's title.
+ */
 export function episodeCode(episode: Episode, t: Translate): string {
-  return t('detail.episodeCode', {
+  const code = t('detail.episodeCode', {
     season: pad2(episode.season_number),
     episode: pad2(episode.episode_number),
   });
+  return code + rangeTail(episode.episode_number_end, (last) => episodeShort(last, t));
 }
 
 /** The first line of an episode's caption: "S01E03 · Title", or the label alone without a title. */

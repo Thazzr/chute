@@ -90,6 +90,17 @@ screenTest('episode page', RICH, async (page) => {
   await activate(page, page.getByTestId('episode-grid').getByRole('button').first());
   await expect(page.getByTestId('detail-title')).toContainText('Episode');
 });
+// Three pills over the description, the last row of the hero still inside the safe area.
+screenTest(
+  'page of a file with several episodes in large text',
+  { ...LARGE_TEXT, heldEpisodes: 3 },
+  async (page) => {
+    await openSeries(page);
+    await activate(page, page.getByTestId('season-rail').getByRole('button').first());
+    await activate(page, page.getByTestId('episode-grid').getByRole('button').nth(1));
+    await expect(page.getByTestId('detail-parts')).toBeVisible();
+  },
+);
 
 screenTest(
   'movie detail, long synopsis',

@@ -6,6 +6,7 @@ import { isHlsStream } from '../engine/PlayerEngine';
 import type { Chapter } from '../osd/previewMath';
 import { isAudioCodecWord } from './infoFormat';
 import type { Heading, MediaFacts, Plan } from '../session/types';
+import { rangeTail } from '../../ui/media/episodeName';
 import type { TrackText } from './trackMenus';
 
 export type Route = 'direct' | 'remux' | 'transcode';
@@ -102,11 +103,13 @@ export function currentChapter(chapters: readonly Chapter[], position: number): 
   return current;
 }
 
-/** The episode's numbers as "S1 · E2"; null for anything else. */
-export function episodeCode(heading: Heading | null): string | null {
+/** The episode's numbers as "S1 · E2", or "S1 · E2–E3" up to `last`; null for anything else. */
+export function episodeCode(heading: Heading | null, last?: number): string | null {
   const parts: string[] = [];
   if (heading?.seasonNumber !== undefined) parts.push(`S${heading.seasonNumber}`);
-  if (heading?.episodeNumber !== undefined) parts.push(`E${heading.episodeNumber}`);
+  if (heading?.episodeNumber !== undefined) {
+    parts.push(`E${heading.episodeNumber}${rangeTail(last, (number) => `E${number}`)}`);
+  }
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 

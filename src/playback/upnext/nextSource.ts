@@ -12,7 +12,7 @@ export interface NextTitle {
   /** The line above the name: an episode's series, or the own title of a movie. */
   heading: string | undefined;
   /** What names an episode under the heading; null for a movie. */
-  episode: Pick<EpisodeRef, 'seasonNumber' | 'episodeNumber' | 'title'> | null;
+  episode: Omit<EpisodeRef, 'contentId'> | null;
   picture: { url?: string; thumbhash?: string; protect: boolean };
   overview: string | undefined;
   air_date: string | undefined;

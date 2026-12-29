@@ -221,6 +221,42 @@ test('detail page: Back from an episode page puts the season page back as it was
   expect(before.bottom).toBeLessThanOrEqual(1080);
 });
 
+test('a file that holds several episodes: its range in the grid, on its page and in the player, and a pill per episode that shows its description, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true, episodeCount: 3, heldEpisodes: 2 });
+  await openSeasonPage(page, origin);
+  await expect(page.getByTestId('episode-title')).toHaveText([
+    'S01F01 · Episode 1.1',
+    'S01F02–F03 · Episode 1.2',
+    'S01F04 · Episode 1.4',
+  ]);
+  await expect(page.getByTestId('episode-count')).toHaveText(['2 Folgen']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1Folge 2–3');
+  await expect(page.locator('.detail-chip').first()).toHaveText('2 Folgen');
+
+  const pills = page.getByTestId('detail-parts').getByRole('tab');
+  await expect(pills).toHaveText(['F02 · Episode 1.2', 'F03 · Episode 1.3']);
+  await expect(page.getByTestId('detail-actions').locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(pills.first()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(pills.last()).toBeFocused();
+  await expect(page.getByTestId('detail-synopsis')).toHaveText('Synopsis of 1.2.');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-synopsis')).toHaveText('Synopsis of 1.3.');
+  await expect(pills.last()).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('detail-actions').locator(':focus')).toHaveCount(1);
+  await page.getByTestId('detail-primary').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player-detail')).toContainText('S1 · E2–E3 — EPISODE 1.2');
+});
+
 test('detail page: Back from a crew card of an episode page lands on the episode card of the season page', async ({
   page,
 }) => {

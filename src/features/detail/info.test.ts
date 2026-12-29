@@ -783,6 +783,15 @@ describe('an episode card caption', () => {
     expect(episodeCode(ep(0, 9), t)).toBe('S00E09');
   });
 
+  it('writes the range of a file that holds several episodes, except where the date names it', () => {
+    const range = { episode_number_end: 11 };
+    expect(episodeCode(ep(1, 9, range), t)).toBe('S01E09–E11');
+    expect(episodeCode(ep(1, 9, range), tFor('de'))).toBe('S01F09–F11');
+    expect(episodeCaptionTitle(ep(1, 9, range), t, name)).toBe('S01E09–E11 · The Descent');
+    const dated = { ...range, episode_labels: 'air_date', air_date: '2026-11-20' };
+    expect(episodeCaptionTitle(ep(1, 9, dated), t, name)).toBe('Nov 20, 2026 · The Descent');
+  });
+
   it('puts the title after the code, or shows the code alone without a title', () => {
     expect(episodeCaptionTitle(ep(1, 3), tFor('de'), name)).toBe('S01F03 · The Descent');
     expect(episodeCaptionTitle(ep(1, 3, { title: '' }), t, name)).toBe('S01E03');
