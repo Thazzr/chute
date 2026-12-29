@@ -651,11 +651,15 @@
   box-shadow: 0 0 0 4px #facc15;
 }
 
-/* A short list of choices (the More menu, the resume question). */
+/* A short list of choices (the More menu, the resume question). It ends inside the safe area: a list
+   too long for that scrolls, and what stands above and below it keeps its place. */
 .dialog-choices {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   min-width: 640px;
   max-width: 900px;
+  max-height: calc(100vh - 108px);
   padding: 32px 40px;
 }
 
@@ -673,9 +677,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  /* Eight rows, the longest menu of a card. A longer list (the subtitles of a film with many
-     languages) scrolls inside the dialog, which never gets taller than the window. */
-  max-height: min(628px, calc(100vh - 176px));
+  /* Eight rows in the largest text, the longest menu of a card. A longer list (the subtitles of a
+     film with many languages) scrolls inside the dialog. */
+  max-height: 644px;
   overflow-y: auto;
 }
 
@@ -704,8 +708,26 @@
   color: var(--text-secondary);
 }
 
+/* The button that takes the checked rows of the list under it. */
+.dialog-choice-submit {
+  flex: none;
+  margin: 0 0 16px;
+}
+
+/* Not to be chosen now, but it can have the focus, so it still has to be read. */
+.dialog-choices .btn[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.dialog-choices .btn[aria-disabled='true']:focus {
+  color: rgba(0, 0, 0, 0.6);
+}
+
 .detail-choice {
   display: flex;
+  /* As high as its text needs: a list that is too long scrolls, it does not squeeze its rows. */
+  flex: none;
   align-items: center;
   justify-content: flex-start;
   gap: 20px;

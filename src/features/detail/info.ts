@@ -15,16 +15,53 @@ export type Season = S['Season'];
 /** An entry of a season's list, with the `episode_labels` of its series handed down to it. */
 export type Episode = S['Episode'] & Pick<ItemDetail, 'episode_labels'>;
 
+/**
+ * What the hero and its lines read of an item. A title that is not in the library is described with the
+ * same fields (src/features/requests/heroItem.ts); it has no `content_id`.
+ */
+export type HeroItem = Pick<
+  ItemDetail,
+  | 'type'
+  | 'title'
+  | 'tagline'
+  | 'overview'
+  | 'year'
+  | 'first_air_date'
+  | 'last_air_date'
+  | 'air_date'
+  | 'content_rating'
+  | 'runtime'
+  | 'genres'
+  | 'crew'
+  | 'networks'
+  | 'studios'
+  | 'logo_url'
+  | 'poster_url'
+  | 'poster_thumbhash'
+  | 'series_title'
+  | 'season_number'
+  | 'is_specials'
+  | 'episode_count'
+  | 'episode_number'
+  | 'episode_labels'
+> &
+  Partial<Pick<ItemDetail, 'content_id'>> & {
+    ratings: readonly Pick<S['CatalogRating'], 'source' | 'name' | 'display'>[];
+  };
+type ItemType = Pick<ItemDetail, 'type'>;
+
+/** What the chips count of a series' seasons. */
+export type CountedSeason = Pick<Season, 'episode_count'>;
+
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-export const isSeries = (detail: ItemDetail) => detail.type.trim().toLowerCase() === 'series';
-export const isSeason = (detail: ItemDetail) => detail.type.trim().toLowerCase() === 'season';
-export const isEpisodeDetail = (detail: ItemDetail) =>
-  detail.type.trim().toLowerCase() === 'episode';
+export const isSeries = (detail: ItemType) => detail.type.trim().toLowerCase() === 'series';
+export const isSeason = (detail: ItemType) => detail.type.trim().toLowerCase() === 'season';
+export const isEpisodeDetail = (detail: ItemType) => detail.type.trim().toLowerCase() === 'episode';
 
 /** Which page layout an item gets: a series, a season, an episode, or the movie layout. */
 export type DetailKind = 'series' | 'season' | 'episode' | 'item';
-export function detailKind(detail: ItemDetail): DetailKind {
+export function detailKind(detail: ItemType): DetailKind {
   if (isSeries(detail)) return 'series';
   if (isSeason(detail)) return 'season';
   return isEpisodeDetail(detail) ? 'episode' : 'item';
@@ -36,7 +73,7 @@ const yearOf = (date: string | undefined): number | undefined => {
 };
 
 /** "2008–2013" for a series that ran over several years, else its first year; a movie's year. */
-function yearChip(detail: ItemDetail): string | null {
+function yearChip(detail: HeroItem): string | null {
   if (!isSeries(detail)) return detail.year ? String(detail.year) : null;
   const first = yearOf(detail.first_air_date) ?? detail.year;
   if (!first) return null;
@@ -46,7 +83,7 @@ function yearChip(detail: ItemDetail): string | null {
 
 /** The runtime chip of an item: the selected version's duration, else the item's own runtime. */
 function itemRuntimeChip(
-  detail: ItemDetail,
+  detail: HeroItem,
   version: FileVersion | undefined,
   t: Translate,
 ): string | null {
@@ -63,7 +100,7 @@ export function runtimeChip(minutes: number, t: Translate): string | null {
 }
 
 /** How many episodes a series has, by the counts of its seasons. */
-export const countedEpisodes = (seasons: readonly Season[]): number =>
+export const countedEpisodes = (seasons: readonly CountedSeason[]): number =>
   seasons.reduce((sum, season) => sum + (season.episode_count ?? 0), 0);
 
 /**
@@ -74,8 +111,8 @@ export const countedEpisodes = (seasons: readonly Season[]): number =>
  * back to `loadedEpisodes` when the item carries none. `version` is the selected version of a movie.
  */
 export function detailChips(
-  detail: ItemDetail,
-  seasons: readonly Season[],
+  detail: HeroItem,
+  seasons: readonly CountedSeason[],
   t: Translate,
   loadedEpisodes = 0,
   version?: FileVersion,
@@ -107,7 +144,7 @@ export function detailChips(
  * the version has none), then the air date in the medium format. Either may be missing.
  */
 export function episodeChips(
-  detail: ItemDetail,
+  detail: HeroItem,
   lang: Language,
   format: DateFormat,
   t: Translate,
@@ -137,7 +174,7 @@ export interface HeroSynopsis {
  * (never hidden: it gives nothing away); with one, spoiler protection (`protectOwn`) hides it.
  */
 export function heroSynopsis(
-  detail: ItemDetail,
+  detail: HeroItem,
   seriesOverview: string | undefined,
   protectOwn: boolean,
 ): HeroSynopsis {
@@ -161,7 +198,7 @@ export const episodeParts = (row: Episode): S['SpannedEpisode'][] => [
 ];
 
 /** The type and, when the item has one, its first studio (movie) or network (series). */
-export function kicker(detail: ItemDetail, t: Translate): { type: string; name: string | null } {
+export function kicker(detail: HeroItem, t: Translate): { type: string; name: string | null } {
   const series = isSeries(detail);
   return {
     type: t(series ? 'detail.kicker.series' : 'detail.kicker.movie'),
@@ -170,7 +207,7 @@ export function kicker(detail: ItemDetail, t: Translate): { type: string; name: 
 }
 
 /** The server's chosen external ratings as source name and score, every one, in its order. */
-export function ratingEntries(detail: ItemDetail): { key: string; name: string; value: string }[] {
+export function ratingEntries(detail: HeroItem): { key: string; name: string; value: string }[] {
   return detail.ratings
     .filter((rating) => rating.display)
     .map((rating) => ({ key: rating.source, name: rating.name, value: rating.display }));
@@ -191,7 +228,7 @@ export interface HeroCredits {
  * series' creators, else its directors; two names at most), the writers (job Writer or Screenplay,
  * two at most) and all genres (an episode's line has no genres).
  */
-export function heroCredits(detail: ItemDetail, t: Translate): HeroCredits {
+export function heroCredits(detail: HeroItem, t: Translate): HeroCredits {
   const named = (jobs: readonly string[]) =>
     unique(
       detail.crew
@@ -301,7 +338,7 @@ export const isSpecials = (season: { is_specials?: boolean; season_number?: numb
   season.is_specials === true || season.season_number === 0;
 
 /** The seasons by number, as the web lists them: the specials (season 0) come first. */
-export function orderSeasons(seasons: readonly Season[]): Season[] {
+export function orderSeasons<T extends Pick<Season, 'season_number'>>(seasons: readonly T[]): T[] {
   return [...seasons].sort((a, b) => a.season_number - b.season_number);
 }
 
@@ -372,7 +409,7 @@ export function seasonCountText(season: Season, t: Translate): string {
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** The title of a page; the air date where it names an episode that the server only numbered. */
-export function pageTitle(detail: ItemDetail, nameEpisode: NameEpisode): string {
+export function pageTitle(detail: HeroItem, nameEpisode: NameEpisode): string {
   const { label, title } = nameEpisode(detail, null);
   return title || (label ?? detail.title);
 }

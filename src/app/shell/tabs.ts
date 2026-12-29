@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, Heart, List, Sparkles, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Clock, Heart, List, Send, Sparkles, type LucideIcon } from 'lucide-react';
 import type { MessageKey } from '../../i18n';
 import { CalendarMemory } from '../../features/calendar/calendarMemory';
 import { LibraryMemory } from '../../features/library/libraryMemory';
@@ -10,7 +10,15 @@ import { FocusIndexMemory } from '../../ui/media/scroll';
 
 /** The pages the shell can show. */
 export type TabId =
-  'home' | 'movies' | 'series' | 'live' | 'forYou' | 'calendar' | 'yourStuff' | 'search';
+  | 'home'
+  | 'movies'
+  | 'series'
+  | 'live'
+  | 'forYou'
+  | 'requests'
+  | 'calendar'
+  | 'yourStuff'
+  | 'search';
 
 /** One line of a group's menu: the page it shows and, for the viewer's lists, the one it opens on. */
 export interface GroupEntry {
@@ -32,6 +40,7 @@ const LIST_ICONS: Record<PersonalList, LucideIcon> = {
 const GROUPS: Record<GroupId, readonly GroupEntry[]> = {
   discover: [
     { page: 'forYou', label: 'shell.tab.forYou', icon: Sparkles },
+    { page: 'requests', label: 'shell.tab.requests', icon: Send },
     { page: 'calendar', label: 'shell.tab.calendar', icon: CalendarDays },
   ],
   yourStuff: PERSONAL_LISTS.map((list) => ({
@@ -95,6 +104,8 @@ export class ShellMemory {
   readonly rows = new FocusIndexMemory();
   /** The same for the rows of For You. */
   readonly forYou = new FocusIndexMemory();
+  /** And for those of the Requests page. */
+  readonly requests = new FocusIndexMemory();
   /** The week, day and focused cards of the Calendar. */
   readonly calendar = new CalendarMemory();
   /** The library, sub-view, Browse choices and focus of the Movies and Series tabs. */

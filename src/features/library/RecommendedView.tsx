@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { Button } from '../../app/ui';
@@ -6,7 +6,6 @@ import { FocusGroup, focusFromPointer, stackArrows, useKeyFocusWithin } from '..
 import { useT } from '../../i18n';
 import { useSectionTitle, type SectionTitleSource } from '../../i18n/sectionTitle';
 import {
-  CatalogRow,
   keepAtOrigin,
   RowSkeleton,
   rowFocusKey,
@@ -19,13 +18,12 @@ import {
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { HERO_KEY } from '../home/Carousel';
+import { useCatalogRows, type CatalogStackRow } from '../home/catalogRows';
 import { useDedupedSections } from '../home/dedupe';
 import { featuredSlides, firstFeatured } from '../home/featured';
 import { Hero, type Featured, type FocusedRowCard } from '../home/Hero';
 import { ROW_ITEM_LIMIT } from '../home/queries';
-import type { StackRow } from '../home/RowStack';
 import { useItemOpener } from '../home/useItemOpener';
-import { CollectionRow } from './CollectionRow';
 import type { LibraryMemory } from './libraryMemory';
 import {
   isMixed,
@@ -63,7 +61,7 @@ export function libraryRows(
   kind: LibraryKind,
   titleOf: (section: SectionTitleSource) => string,
   featuredId?: string,
-): StackRow[] {
+): CatalogStackRow[] {
   const mixed = isMixed(library);
   return sections.flatMap((section) => {
     if (section.id === featuredId) return [];
@@ -91,8 +89,6 @@ export function libraryRows(
 }
 
 const NO_SECTIONS: readonly LibrarySection[] = [];
-
-const lastRowKey = (library: UserLibrary, kind: LibraryKind) => `lastrow:${library.id}:${kind}`;
 
 /**
  * A library's Recommended view: the hero carousel of its first featured section (bleeding under
@@ -123,13 +119,13 @@ export function RecommendedView({
   const query = useLibrarySections(library.id);
   const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
   // The first featured section is the hero's carousel, read on its own; it is no row. A mixed
-  // library's carousel shows only the tab's kind.
+  // library shows only the tab's kind, there and on what a row opens.
   const featuredId = query.data ? firstFeatured(query.data)?.id : undefined;
   const featuredQuery = useLibraryFeaturedSection(library.id, featuredId);
-  const mixed = isMixed(library);
+  const onlyKind = isMixed(library) ? kind : undefined;
   const slides = useMemo(
-    () => (featuredQuery.data ? featuredSlides(featuredQuery.data, mixed ? kind : undefined) : []),
-    [featuredQuery.data, mixed, kind],
+    () => (featuredQuery.data ? featuredSlides(featuredQuery.data, onlyKind) : []),
+    [featuredQuery.data, onlyKind],
   );
   let featured: Featured | null = null;
   if (featuredId !== undefined) {
@@ -150,10 +146,9 @@ export function RecommendedView({
     () => libraryRows(sections, library, kind, titleOf, featuredId),
     [sections, library, kind, titleOf, featuredId],
   );
-  const [activeRow, setFocusedRow] = useActiveRow(
-    rows,
-    () => memory.indices.get(lastRowKey(library, kind)) ?? 0,
-  );
+  const { indices } = memory;
+  const lastRow = `lastrow:${library.id}:${kind}`;
+  const [activeRow, setFocusedRow] = useActiveRow(rows, () => indices.get(lastRow) ?? 0);
   const [focusedCard, setFocusedCard] = useState<FocusedRowCard | null>(null);
   const { rowsHeight } = useMeasures();
   // Whether the focus is on something in the rows (not in the hero or above it).
@@ -169,26 +164,6 @@ export function RecommendedView({
   // and the first row is still where it starts. The top bar leaves with what moved.
   useBarAway(inRows && (featured !== null || offset > 0));
 
-  // The rows are skipped while their props are the same, so what they get must not change when
-  // the focus moves: these handlers are stable and read the latest props when called.
-  const latest = useRef({ open, play, onExploreSection, onOpenCollection, library, kind });
-  useEffect(() => {
-    latest.current = { open, play, onExploreSection, onOpenCollection, library, kind };
-  });
-  const openCard = useCallback((item: CatalogItem) => latest.current.open(item), []);
-  const playCardKey = useCallback((item: CatalogItem) => latest.current.play(item), []);
-  const exploreRow = useCallback((rowId: string, title: string) => {
-    const now = latest.current;
-    now.onExploreSection({
-      id: rowId.slice(now.library.id.length + 1),
-      title,
-      library: { id: now.library.id, type: isMixed(now.library) ? now.kind : undefined },
-    });
-  }, []);
-  const openCollection = useCallback((card: SectionCollection) => {
-    const now = latest.current;
-    now.onOpenCollection(collectionTarget(card, isMixed(now.library) ? now.kind : undefined));
-  }, []);
   const cardFocused = useCallback(
     (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
     [],
@@ -197,14 +172,27 @@ export function RecommendedView({
     (collection: SectionCollection) => setFocusedCard({ collection }),
     [],
   );
-  const memoryIndices = memory.indices;
+  const renderRow = useCatalogRows({
+    onOpen: open,
+    onPlay: play,
+    onHoldCard: menu,
+    onExploreAll: (rowId, title) =>
+      onExploreSection({
+        id: rowId.slice(library.id.length + 1),
+        title,
+        library: { id: library.id, type: onlyKind },
+      }),
+    onOpenCollection: (collection) => onOpenCollection(collectionTarget(collection, onlyKind)),
+    onCardFocused: cardFocused,
+    onCollectionFocused: collectionFocused,
+  });
   const rowFocused = useCallback(
     (index: number) => {
       // The page scrolls to the focused row; a hovered card keeps the page where it is.
       if (!focusFromPointer()) setFocusedRow(index);
-      memoryIndices.set(lastRowKey(latest.current.library, latest.current.kind), index);
+      indices.set(lastRow, index);
     },
-    [memoryIndices, setFocusedRow],
+    [indices, lastRow, setFocusedRow],
   );
 
   if (query.isPending) {
@@ -271,43 +259,24 @@ export function RecommendedView({
           onFocusWithin={focusWithin}
           style={{ transform: `translateY(${-offset}px)` }}
         >
-          {rows.map((row, index) => {
-            const place = {
-              rowId: row.id,
-              title: row.title,
-              memory: memory.indices,
-              mounted:
-                (index >= activeRow - MOUNT_ROWS_BEFORE && index <= activeRow + MOUNT_ROWS_AFTER) ||
-                (featured !== null && index <= MOUNT_ROWS_AFTER),
-              prefetchRow:
-                index === activeRow - MOUNT_ROWS_BEFORE - 1 ||
-                index === activeRow + MOUNT_ROWS_AFTER + 1,
-              rowIndex: index,
-              onRowFocused: rowFocused,
-            };
-            return row.collections ? (
-              <CollectionRow
-                key={row.id}
-                {...place}
-                collections={row.collections}
-                onOpen={openCollection}
-                onCardFocused={collectionFocused}
-              />
-            ) : (
-              <CatalogRow
-                key={row.id}
-                {...place}
-                shape={row.shape}
-                items={row.items}
-                hasMore={row.hasMore}
-                onOpen={openCard}
-                onPlay={playCardKey}
-                onHoldCard={menu}
-                onExploreAll={exploreRow}
-                onCardFocused={cardFocused}
-              />
-            );
-          })}
+          {rows.map((row, index) => (
+            <Fragment key={row.id}>
+              {renderRow(row, {
+                rowId: row.id,
+                title: row.title,
+                memory: indices,
+                mounted:
+                  (index >= activeRow - MOUNT_ROWS_BEFORE &&
+                    index <= activeRow + MOUNT_ROWS_AFTER) ||
+                  (featured !== null && index <= MOUNT_ROWS_AFTER),
+                prefetchRow:
+                  index === activeRow - MOUNT_ROWS_BEFORE - 1 ||
+                  index === activeRow + MOUNT_ROWS_AFTER + 1,
+                rowIndex: index,
+                onRowFocused: rowFocused,
+              })}
+            </Fragment>
+          ))}
         </FocusGroup>
       </div>
     </FocusGroup>

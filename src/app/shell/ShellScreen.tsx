@@ -15,6 +15,8 @@ import type { CollectionTarget, ExploreTarget } from '../../features/library/tar
 import type { BoxSetTarget } from '../../features/boxset/boxSetMemory';
 import type { PersonTarget } from '../../features/person/personMemory';
 import { SEARCH_KEYBOARD_KEY } from '../../features/search/arrows';
+import type { RequestTarget } from '../../features/requests/queries';
+import { RequestsScreen } from '../../features/requests/RequestsScreen';
 import { SearchScreen } from '../../features/search/SearchScreen';
 import { useSignOut, type CatalogItem } from '../../features/library/queries';
 import { useProfiles } from '../../features/profiles/queries';
@@ -61,6 +63,8 @@ export interface ShellScreenProps {
   onExploreSection: (section: ExploreTarget) => void;
   /** Opens Watch Tonight, one suggestion at a time (For You). */
   onWatchTonight: () => void;
+  /** Opens the page of a title the library does not have (Requests). */
+  onOpenRequest: (target: RequestTarget) => void;
   /** Opens a collection as a screen of its own. */
   onOpenCollection: (target: CollectionTarget) => void;
   /** Opens the page of a person (a search result). */
@@ -91,6 +95,7 @@ function TabContent({
   onOpenDetail,
   onExploreSection,
   onWatchTonight,
+  onOpenRequest,
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
@@ -101,6 +106,7 @@ function TabContent({
   onOpenDetail: (target: DetailTarget) => void;
   onExploreSection: (section: ExploreTarget) => void;
   onWatchTonight: () => void;
+  onOpenRequest: (target: RequestTarget) => void;
   onOpenCollection: (target: CollectionTarget) => void;
   onOpenPerson: (target: PersonTarget) => void;
   onOpenBoxSet: (target: BoxSetTarget) => void;
@@ -138,6 +144,14 @@ function TabContent({
           onWatchTonight={onWatchTonight}
         />
       );
+    case 'requests':
+      return (
+        <RequestsScreen
+          memory={memory.requests}
+          onOpenDetail={onOpenDetail}
+          onOpenRequest={onOpenRequest}
+        />
+      );
     case 'yourStuff':
       return <ListsScreen memory={memory.lists} onPlay={onPlay} onOpenDetail={onOpenDetail} />;
     case 'search':
@@ -172,6 +186,7 @@ export function ShellScreen({
   onOpenDetail,
   onExploreSection,
   onWatchTonight,
+  onOpenRequest,
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
@@ -349,6 +364,7 @@ export function ShellScreen({
                   onOpenDetail={onOpenDetail}
                   onExploreSection={onExploreSection}
                   onWatchTonight={onWatchTonight}
+                  onOpenRequest={onOpenRequest}
                   onOpenCollection={onOpenCollection}
                   onOpenPerson={onOpenPerson}
                   onOpenBoxSet={onOpenBoxSet}
