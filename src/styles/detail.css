@@ -344,6 +344,14 @@
   text-transform: uppercase;
 }
 
+/* How many episodes the file holds, after an icon. */
+.detail-chip-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  --flex-gap: after svg;
+}
+
 /* The badges are cornered where the chips are round, as on the web. */
 .detail-badge {
   letter-spacing: 0.06em;
@@ -431,6 +439,26 @@
 
 .detail-more {
   padding: 0 36px;
+}
+
+/* One pill per episode of a file that holds several. They wrap at the right safe margin like the
+   actions, since the navigation cannot scroll a row of the hero; a long title ends in an ellipsis. */
+.detail-text > .lib-pills.detail-parts {
+  flex-wrap: wrap;
+  gap: 16px;
+  max-width: calc(95vw - 100px);
+  padding: 0;
+  overflow: visible;
+}
+
+.detail-parts .btn {
+  max-width: 520px;
+}
+
+.detail-parts .lib-pill-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The row takes the width it needs. Its pills are a little smaller than the page's others so the
@@ -860,6 +888,20 @@
   border-radius: 50%;
 }
 
+/* "2 episodes" on the card of a file that holds several, as high as its line. */
+.episode-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  --flex-gap: after svg;
+  box-sizing: border-box;
+  height: calc(26px * var(--text-scale));
+  padding: 0 12px 0 10px;
+  vertical-align: top;
+  border: 1px solid rgba(237, 237, 237, 0.4);
+  border-radius: 999px;
+}
+
 /* The code and title with the watched mark at the right end of the line. */
 .episode-heading {
   display: flex;
@@ -894,6 +936,12 @@
   line-height: calc(26px * var(--text-scale));
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+/* Two lines under the line that counts the episodes of the file. */
+.episode-synopsis-short {
+  height: calc(52px * var(--text-scale));
+  -webkit-line-clamp: 2;
 }
 
 .card-episode:focus .episode-synopsis {
@@ -1037,6 +1085,7 @@
   font-size: var(--fs-tab);
   line-height: calc(36px * var(--text-scale));
   white-space: pre-line;
+  overflow-wrap: break-word;
   transition: transform var(--transition);
   will-change: transform;
 }

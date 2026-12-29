@@ -22,6 +22,10 @@ The issue tracker is public. Never post:
 Check screenshots and photos too. A browser's address bar or a sign-in screen can show them. If you need an example address, write `https://silo.example.com`.
 :::
 
+## Start from the TV
+
+Open **Settings → This TV → Report a problem** and scan the QR code with your phone. The form opens with the app version, the TV model and the webOS version filled in. Nothing else is in the code.
+
 ## What the form asks
 
 | Field | Where to find it |
@@ -42,6 +46,10 @@ At the end you confirm that the report holds no server address, account name, e-
 ### From an error page
 
 A playback error shows a short line under the message, like `Remux · 3 · 1a2b3c4d`: the method, a code and a short session number. Type it into the report or take a photo of it. It is safe to share.
+
+### From the error log
+
+**Settings → This TV → Error log** lists the last unexpected errors in the app. Take a photo of the entries from the time of the problem.
 
 ### From the Info panel
 

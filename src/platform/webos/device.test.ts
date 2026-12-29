@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromeMajorFromUserAgent } from '../shared/deviceBasics';
-import { readDeviceInfo, readHdrConfig, readPanelSize, readPlatformVersion } from './device';
+import {
+  readDeviceInfo,
+  readHdrConfig,
+  readPanelSize,
+  readPlatformVersion,
+  readSystemVersion,
+} from './device';
 import { fake, installFakeBridge } from '../../test/fakeBridge';
 
 const SYSTEM_INFO = 'luna://com.webos.service.tv.systemproperty/getSystemInfo';
@@ -92,6 +98,38 @@ describe('readPlatformVersion', () => {
 
   it('is null without a reported version', () => {
     expect(readPlatformVersion()).toBeNull();
+  });
+});
+
+describe('readSystemVersion', () => {
+  function answer(body: unknown) {
+    installFakeBridge();
+    fake.responders.set(SYSTEM_INFO, () => JSON.stringify(body));
+  }
+
+  it('asks once, for the version of the system and that of the firmware alone', async () => {
+    answer({ returnValue: true, sdkVersion: '11.2.0', firmwareVersion: '43.22.79' });
+    expect(await readSystemVersion()).toEqual({
+      sdkVersion: '11.2.0',
+      firmwareVersion: '43.22.79',
+    });
+    expect(fake.calls).toEqual([
+      { uri: SYSTEM_INFO, params: { keys: ['sdkVersion', 'firmwareVersion'] } },
+    ]);
+  });
+
+  it('does without the firmware', async () => {
+    answer({ returnValue: true, sdkVersion: '11.2.0' });
+    expect(await readSystemVersion()).toEqual({ sdkVersion: '11.2.0', firmwareVersion: null });
+  });
+
+  it.each([
+    ['the call is refused', { returnValue: false, errorCode: -6 }],
+    ['only the firmware is told', { returnValue: true, firmwareVersion: '43.22.79' }],
+    ['the version is no string', { returnValue: true, sdkVersion: 11 }],
+  ])('is null when %s', async (_, body) => {
+    answer(body);
+    expect(await readSystemVersion()).toBeNull();
   });
 });
 

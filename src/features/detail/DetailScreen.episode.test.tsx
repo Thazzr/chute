@@ -425,6 +425,142 @@ describe('DetailScreen: the hero of an episode page', () => {
   });
 });
 
+describe('DetailScreen: the page of a file that holds several episodes', () => {
+  /** Episode 2 of the season with the later episodes of its file. */
+  const inOneFile =
+    (overrides: Partial<ReturnType<typeof episodeOf>> = {}): DetailServe['episodes'] =>
+    (season) => [
+      episodeOf(season, 1, { content_id: 'e1' }),
+      episodeOf(season, 2, {
+        content_id: 'e2',
+        title: 'The Second One',
+        episode_number_end: 4,
+        spanned_episodes: [
+          {
+            content_id: 'e3',
+            episode_number: 3,
+            title: 'The Third One',
+            overview: 'What happens in the third.',
+            machine_translated_fields: ['overview'],
+          },
+          { content_id: 'e4', episode_number: 4, title: '' },
+        ],
+        ...overrides,
+      }),
+    ];
+  const parts = () => screen.findByTestId('detail-parts');
+  const pills = async () => within(await parts()).getAllByRole('tab');
+  const chosen = async () =>
+    (await pills()).filter((pill) => pill.getAttribute('aria-selected') === 'true');
+
+  it('shows the range in the path and on the card, and how many episodes there are on both', async () => {
+    serveEpisode({}, { episodes: inOneFile() });
+    setup({ itemId: 'e2' });
+    await row();
+    expect(screen.getByTestId('detail-breadcrumb')).toHaveTextContent(/Season 1Episode 2–4$/);
+    expect(screen.getByTestId('detail-chips')).toHaveTextContent('3 episodes58mJan 20, 2008');
+    expect(screen.getAllByTestId('episode-title').map((el) => el.textContent)).toEqual([
+      'S01E01 · Episode 1.1',
+      'S01E02–E04 · The Second One',
+    ]);
+    const count = screen.getByTestId('episode-count');
+    expect(count).toHaveTextContent(/^3 episodes$/);
+    // The date and the runtime have the next line to themselves.
+    expect(count.closest('.card-sub')!.nextElementSibling).toBe(
+      screen.getAllByTestId('episode-meta')[1],
+    );
+    for (const place of [count, screen.getByTestId('detail-chips').firstElementChild!]) {
+      expect(place.querySelector('svg.lucide-layers')).not.toBeNull();
+    }
+  });
+
+  it('reaches the pills with the arrow keys and shows the description of the one chosen with OK', async () => {
+    serveEpisode({}, { episodes: inOneFile() });
+    setup({ itemId: 'e2' });
+    expect((await pills()).map((pill) => pill.textContent)).toEqual([
+      'E02 · The Second One',
+      'E03 · The Third One',
+      'E04',
+    ]);
+    await focusKeyIs('detail-play');
+    await pressKey(KEY.up);
+    await focusKeyIs('detail-part-e2');
+    await pressKey(KEY.right);
+    await focusKeyIs('detail-part-e3');
+    // The focus alone changes nothing.
+    expect(screen.getByTestId('detail-synopsis')).toHaveTextContent(
+      'What happens in this episode.',
+    );
+    await pressKey(KEY.enter);
+    await waitFor(() =>
+      expect(screen.getByTestId('detail-synopsis')).toHaveTextContent('What happens in the third.'),
+    );
+    expect(await chosen()).toEqual([(await pills())[1]]);
+    expect(screen.getByTestId('detail-translation')).toHaveTextContent('Translated by AI');
+    // The page stays that of its own episode, and its description comes back.
+    expect(screen.getByTestId('detail-title')).toHaveTextContent('The Second One');
+    await pressKey(KEY.left);
+    await pressKey(KEY.enter);
+    await waitFor(() =>
+      expect(screen.getByTestId('detail-synopsis')).toHaveTextContent(
+        'What happens in this episode.',
+      ),
+    );
+    expect(screen.queryByTestId('detail-translation')).toBeNull();
+  });
+
+  it('shows the series description for an episode of the file without one', async () => {
+    serveEpisode({}, { episodes: inOneFile() });
+    setup({ itemId: 'e2' });
+    fireEvent.click((await pills())[2]!);
+    await waitFor(() =>
+      expect(screen.getByTestId('detail-synopsis')).toHaveTextContent(SERIES_OVERVIEW),
+    );
+  });
+
+  it('hides the description of every episode of an unwatched file under spoiler protection', async () => {
+    serveEpisode({}, { episodes: inOneFile(), settings: { values: spoilerValues(false, true) } });
+    setup({ itemId: 'e2' });
+    await screen.findByTestId('detail-synopsis-hidden');
+    fireEvent.click((await pills())[1]!);
+    await waitFor(async () => expect(await chosen()).toEqual([(await pills())[1]]));
+    expect(screen.getByTestId('detail-synopsis-hidden')).toBeInTheDocument();
+    expect(screen.queryByTestId('detail-synopsis')).toBeNull();
+  });
+
+  it('keeps the date in the path where the series asks for that', async () => {
+    const dated = { episode_labels: 'air_date', air_date: '2026-11-20' } as const;
+    serveEpisode(dated, { episodes: inOneFile(dated) });
+    setup({ itemId: 'e2' });
+    await parts();
+    expect(screen.getByTestId('detail-breadcrumb')).toHaveTextContent(/Nov 20, 2026$/);
+  });
+
+  it('starts on the pill of a later episode when the page is its own', async () => {
+    serveEpisode(
+      {},
+      {
+        item: () => episodePage({ content_id: 'e3', episode_number: 3, title: 'The Third One' }),
+        episodes: inOneFile(),
+      },
+    );
+    setup({ itemId: 'e3' });
+    await parts();
+    expect((await chosen()).map((pill) => pill.textContent)).toEqual(['E03 · The Third One']);
+    expect(screen.getByTestId('detail-breadcrumb')).toHaveTextContent(/Episode 3$/);
+  });
+
+  it('shows no pills, no count and no range for a single episode', async () => {
+    serveEpisode();
+    setup({ itemId: 'e2' });
+    await row();
+    expect(screen.queryByTestId('detail-parts')).toBeNull();
+    expect(screen.queryByTestId('episode-count')).toBeNull();
+    expect(screen.getByTestId('detail-breadcrumb')).toHaveTextContent(/Episode 2$/);
+    expect(screen.getByTestId('detail-chips')).toHaveTextContent(/^58mJan 20, 2008$/);
+  });
+});
+
 describe('DetailScreen: the path of an episode page, round 2', () => {
   it("names the season by the episode's own number while the season list lacks it", async () => {
     serveEpisode({ season_number: 2 }, { seasons: [seasonOf(1)] });

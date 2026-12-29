@@ -80,24 +80,24 @@ describe('serviceTransport failures', () => {
     );
   });
 
-  it('wraps a proxy error, keeping the original as the cause', async () => {
-    const cause = new Error('connect refused');
+  it('wraps a proxy error without the host it names, keeping the original as the cause', async () => {
+    const cause = new Error('getaddrinfo ENOTFOUND silo.example.test');
     usePlatform(async () => {
       throw cause;
     });
     const error = await serviceTransport(new Request(URL_)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TypeError);
-    expect((error as Error).message).toBe('Network request failed: connect refused');
+    expect((error as Error).message).toBe('Network request failed');
     expect((error as Error).cause).toBe(cause);
   });
 
-  it('wraps a non-Error rejection by its string form', async () => {
+  it('wraps a non-Error rejection the same way', async () => {
     usePlatform(async () => {
       throw 'offline';
     });
     const error = await serviceTransport(new Request(URL_)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TypeError);
-    expect((error as Error).message).toBe('Network request failed: offline');
+    expect((error as Error).message).toBe('Network request failed');
     expect((error as Error).cause).toBe('offline');
   });
 });

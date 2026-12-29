@@ -1,10 +1,11 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Layers } from 'lucide-react';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import {
   Artwork,
   protectsEpisodeStill,
+  rangeTail,
   thumbhashColor,
   thumbhashPreview,
   useMediaUrl,
@@ -12,10 +13,14 @@ import {
   useNameEpisode,
 } from '../../ui/media';
 import { useTextScale } from '../../ui/textScale';
+import { PillRow } from '../library/PillRow';
 import { useProfileSetting } from '../settings/profileSettings';
 import {
   detailChips,
   episodeChips,
+  episodeCountText,
+  episodeParts,
+  episodeShort,
   heroCredits,
   isEpisodeDetail,
   isSeason,
@@ -26,6 +31,7 @@ import {
   pageTitle,
   seasonLabel,
   seasonSubtitle,
+  type Episode,
   type HeroSynopsis,
   type ItemDetail,
   type Season,
@@ -181,6 +187,9 @@ export function DetailHero({
   version,
   synopsis,
   episodeSeason,
+  row,
+  partId,
+  onPart,
 }: {
   detail: ItemDetail;
   actions: ReactNode;
@@ -199,6 +208,11 @@ export function DetailHero({
   synopsis: HeroSynopsis;
   /** An episode's season from the series' season list, for its label in the breadcrumb. */
   episodeSeason?: Season;
+  /** An episode page's entry in the season's list; it names the episodes of a file with several. */
+  row?: Episode;
+  /** The episode of such a file whose description shows, and how another is chosen. */
+  partId: string;
+  onPart: (contentId: string) => void;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -219,6 +233,7 @@ export function DetailHero({
   const chips = episode
     ? episodeChips(detail, lang, dateFormat, t, version)
     : detailChips(detail, seasons, t, loadedEpisodes, version);
+  const parts = row ? episodeParts(row) : [];
   const badges = qualityBadges(version);
   const ratings = season ? [] : ratingEntries(detail);
   const { credits, genres } = season ? { credits: [], genres: [] } : heroCredits(detail, t);
@@ -232,7 +247,13 @@ export function DetailHero({
     const { episode_number: number } = detail;
     const { label, byDate } = nameEpisode(
       detail,
-      number === undefined ? null : t('detail.episodeNumber', { episode: number }),
+      number === undefined
+        ? null
+        : t('detail.episodeNumber', { episode: number }) +
+            rangeTail(
+              row?.content_id === detail.content_id ? row.episode_number_end : undefined,
+              String,
+            ),
     );
     const parent = episodeSeason ?? { season_number: detail.season_number };
     crumbs = [
@@ -377,9 +398,15 @@ export function DetailHero({
               {subtitle}
             </p>
           ) : null}
-          {chips.length > 0 || badges.length > 0 ? (
+          {chips.length > 0 || badges.length > 0 || parts.length > 1 ? (
             <div className="detail-chiprow">
               <ul className="detail-chips" data-testid="detail-chips">
+                {parts.length > 1 ? (
+                  <li className="detail-chip detail-chip-count">
+                    <Layers size={22} aria-hidden="true" />
+                    {episodeCountText(parts.length, t)}
+                  </li>
+                ) : null}
                 {chips.map((chip) => (
                   <li key={chip} className="detail-chip">
                     {chip}
@@ -413,6 +440,23 @@ export function DetailHero({
           ) : null}
         </div>
         <div ref={textRef} className="detail-text detail-body" data-faded={faded}>
+          {parts.length > 1 ? (
+            <PillRow
+              focusKey="detail-parts"
+              keyPrefix="detail-part-"
+              className="detail-parts"
+              label={t('detail.episodeParts')}
+              items={parts.map((part) => ({
+                id: part.content_id,
+                label: [episodeShort(part.episode_number, t), part.title.trim()]
+                  .filter(Boolean)
+                  .join(' · '),
+              }))}
+              selected={partId}
+              onPick={onPart}
+              testId="detail-parts"
+            />
+          ) : null}
           {synopsis.text ? (
             <Synopsis
               text={synopsis.text}

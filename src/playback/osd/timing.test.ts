@@ -62,6 +62,13 @@ describe('titleBlock', () => {
     ).toEqual({ title: 'Show', detail: 'S1 · E2 — PILOT' });
   });
 
+  it('shows the range of a file that holds several episodes, and the date in its place', () => {
+    const heading = { title: 'Pilot', seriesTitle: 'Show', seasonNumber: 1, episodeNumber: 2 };
+    expect(titleBlock(heading, 'x', 2020, name, 3).detail).toBe('S1 · E2–E3 — PILOT');
+    const dated = { ...heading, episodeLabels: 'air_date', airDate: '2026-11-20' } as const;
+    expect(titleBlock(dated, 'x', 2020, name, 3).detail).toBe('NOV 20, 2026 — PILOT');
+  });
+
   it('shows the air date in place of the numbers where the series asks for that', () => {
     const heading = {
       title: 'Bulls at Wizards',

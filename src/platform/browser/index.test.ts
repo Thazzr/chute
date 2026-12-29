@@ -86,6 +86,7 @@ describe('browserPlatform', () => {
       atmos: false,
     });
     expect(browserPlatform.readPlatformVersion()).toBeNull();
+    expect(await browserPlatform.readSystemVersion()).toBeNull();
     expect(browserPlatform.readPanelSize()).toBeNull();
   });
 
@@ -97,11 +98,17 @@ describe('browserPlatform', () => {
     expect(browserPlatform.readChromeMajor()).toBeNull();
   });
 
-  it('claims no native playback route, not even on the engine and model of a C1', () => {
+  it('keeps glass and native playback off even on the engine and model of a C1', () => {
     window.webOSSystem = { deviceInfo: '{"modelName":"OLED65C1PUB"}' };
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome/79.0.3945.79');
+    expect(browserPlatform.drawsGlass()).toBe(false);
     expect(browserPlatform.nativeDolbyVisionHls()).toBe(false);
     expect(browserPlatform.nativeAudioSelection).toBe(false);
+    expect(
+      browserPlatform.canOmitTrueHd({
+        canPlayType: (mime) => (mime === 'audio/mp4; codecs="ac-3"' ? 'probably' : ''),
+      }),
+    ).toBe(false);
     delete window.webOSSystem;
   });
 

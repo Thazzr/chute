@@ -49,6 +49,18 @@ describe('webosPlatform', () => {
   });
 
   it.each([
+    ['OLED65C1PUB', 'Chrome/79.0.3945.79', true],
+    ['OLED65C2PUB', 'Chrome/79.0.3945.79', false],
+    [undefined, 'Chrome/79.0.3945.79', false],
+    ['OLED65C1PUB', 'Chrome/87.0.0.0', false],
+    ['OLED65C1PUB', 'Firefox/132.0', false],
+  ])('model %s with %s draws glass: %s', (modelName, agent, glass) => {
+    window.webOSSystem = { deviceInfo: JSON.stringify({ modelName }) };
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    expect(webosPlatform.drawsGlass()).toBe(glass);
+  });
+
+  it.each([
     ['OLED65C1PUB', 79, true],
     ['OLED55C1AUB', 79, true],
     ['OLED65C2PUB', 79, false],
@@ -60,6 +72,32 @@ describe('webosPlatform', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Chrome/${major}.0.0.0`);
     expect(webosPlatform.nativeDolbyVisionHls()).toBe(plays);
   });
+
+  it.each([
+    ['OLED55C1PUB', 79, 'probably', '', true],
+    ['OLED65C1PUB', 79, 'probably', '', true],
+    ['OLED55C2PUB', 79, 'probably', '', false],
+    ['OLED55G1PUA', 79, 'probably', '', false],
+    [undefined, 79, 'probably', '', false],
+    ['OLED55C1PUB', 87, 'probably', '', false],
+    ['OLED55C1PUB', 79, 'maybe', '', false],
+    ['OLED55C1PUB', 79, 'unknown', '', false],
+    ['OLED55C1PUB', 79, '', '', false],
+    ['OLED55C1PUB', 79, 'probably', 'maybe', false],
+    ['OLED55C1PUB', 79, 'probably', 'probably', false],
+    ['OLED55C1PUB', 79, 'probably', 'unknown', false],
+  ] as const)(
+    '%s on Chromium %s with AC-3 "%s" and TrueHD "%s" can omit TrueHD: %s',
+    (modelName, major, ac3, truehd, omits) => {
+      window.webOSSystem = { deviceInfo: JSON.stringify({ modelName }) };
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Chrome/${major}.0.0.0`);
+      const ac3Mime = 'audio/mp4; codecs="ac-3"';
+      const truehdMime = 'audio/mp4; codecs="mlpa"';
+      const canPlayType = vi.fn((mime: string) => (mime === ac3Mime ? ac3 : truehd));
+      expect(webosPlatform.canOmitTrueHd({ canPlayType })).toBe(omits);
+      if (omits) expect([...canPlayType.mock.calls].sort()).toEqual([[ac3Mime], [truehdMime]]);
+    },
+  );
 
   it('sends proxyFetch and proxyPing to the JS service through Luna', async () => {
     installFakeBridge();

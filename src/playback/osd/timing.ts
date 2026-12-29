@@ -67,13 +67,14 @@ export function bufferedUntil(
  * The title block under the scrubber. `title` is the series for an episode, else the title.
  * `detail` leads the small second line (the times follow it): "S1 · E2 — EPISODE TITLE" in capitals
  * for an episode (or its air date, see `NameEpisode`), the year for a movie; empty when there is
- * nothing to say.
+ * nothing to say. `last` is the last episode of a file that holds several.
  */
 export function titleBlock(
   heading: Heading | null,
   fallbackTitle: string,
   year: number | undefined,
   nameEpisode: NameEpisode,
+  last?: number,
 ): { title: string; detail: string } {
   const when = year ? String(year) : '';
   if (!heading?.seriesTitle) return { title: heading?.title ?? fallbackTitle, detail: when };
@@ -84,7 +85,7 @@ export function titleBlock(
       air_date: heading.airDate,
       episode_labels: heading.episodeLabels,
     },
-    episodeCode(heading),
+    episodeCode(heading, last),
   );
   const detail = [label, title].filter(Boolean).join(' — ');
   return { title: heading.seriesTitle, detail: detail.toUpperCase() };

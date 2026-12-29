@@ -58,7 +58,7 @@ export {
   useArtUrl,
 } from './spoilers';
 export { CardPrefsProvider, useNameEpisode, useSpoilerSettings } from './CardPrefs';
-export { useEpisodeNaming } from './episodeName';
+export { rangeTail, useEpisodeNaming } from './episodeName';
 export type { NameEpisode, NamedEpisode } from './episodeName';
 export type { SpoilerSettings } from './spoilers';
 export { thumbhashColor, thumbhashPreview } from './thumbhash';

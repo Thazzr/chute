@@ -1,8 +1,8 @@
 // The card overlay badges ("1080p", "DV", "EAC3", "BluRay", ...) the profile chose to see on its
 // cards: the registry of the ids Silo knows, the parser of the stored document
 // (`ui.card_overlays`, version 2) and the layout rules. Pure functions; the settings reads are in
-// `CardPrefs.tsx`. The TV draws every document in one look, so presets, styles, icons and
-// uploaded images in the document are ignored, and so is any id this registry does not draw.
+// `CardPrefs.tsx`. The TV draws every document in one look, so presets, styles and icons in the
+// document are ignored, and so is any id this registry does not draw.
 import type { Language, MessageKey } from '../../i18n';
 import { languageName } from '../../i18n/languages';
 import type { CatalogItem } from './cardInfo';
@@ -67,6 +67,8 @@ interface BadgeDef {
   accentOf?: (item: BadgeItem) => string;
   /** The badge's text for an item, or null when the item has no data for it. */
   text: (item: BadgeItem, context: BadgeContext) => string | null;
+  /** A rating without the mark of its source, for which a picture beside it stands. */
+  score?: (item: BadgeItem) => string | null;
 }
 
 const nonEmpty = (value: string | undefined): string | null => (value?.trim() ? value : null);
@@ -103,32 +105,54 @@ function runtimeText(minutes: number | undefined): string | null {
   return hours > 0 ? `${hours}h ${rest}m` : `${rest}m`;
 }
 
-const outOfTen = (mark: string, score: number | undefined): string | null =>
-  score === undefined ? null : `${mark} ${(Math.round(score * 10) / 10).toFixed(1)}`;
-const percent = (mark: string, score: number | undefined): string | null =>
-  score === undefined ? null : `${mark} ${Math.round(score)}%`;
+const outOfTen = (score: number | undefined): string | null =>
+  score === undefined ? null : (Math.round(score * 10) / 10).toFixed(1);
+const percent = (score: number | undefined): string | null =>
+  score === undefined ? null : `${Math.round(score)}%`;
 
-const SHOW_STATUS_KEYS: Record<string, MessageKey> = {
-  returning: 'card.status.returning',
-  'returning series': 'card.status.returning',
-  continuing: 'card.status.returning',
-  in_production: 'card.status.returning',
-  'in production': 'card.status.returning',
-  ended: 'card.status.ended',
-  cancelled: 'card.status.cancelled',
-  canceled: 'card.status.cancelled',
-  upcoming: 'card.status.upcoming',
-  planned: 'card.status.upcoming',
+/** A rating's text: the mark of its source, then the score. */
+function rating(
+  mark: string | ((t: Translate) => string),
+  score: (item: BadgeItem) => string | null,
+): Pick<BadgeDef, 'text' | 'score'> {
+  return {
+    score,
+    text: (item, { t }) => {
+      const value = score(item);
+      return value === null ? null : `${typeof mark === 'string' ? mark : mark(t)} ${value}`;
+    },
+  };
+}
+
+type ShowStatus = 'Returning' | 'Ended' | 'Cancelled' | 'Upcoming';
+
+const SHOW_STATUSES = new Map<string, ShowStatus>([
+  ['returning', 'Returning'],
+  ['returning series', 'Returning'],
+  ['continuing', 'Returning'],
+  ['in_production', 'Returning'],
+  ['in production', 'Returning'],
+  ['ended', 'Ended'],
+  ['cancelled', 'Cancelled'],
+  ['canceled', 'Cancelled'],
+  ['upcoming', 'Upcoming'],
+  ['planned', 'Upcoming'],
+]);
+
+const SHOW_STATUS_KEYS: Record<ShowStatus, MessageKey> = {
+  Returning: 'card.status.returning',
+  Ended: 'card.status.ended',
+  Cancelled: 'card.status.cancelled',
+  Upcoming: 'card.status.upcoming',
 };
+
+const knownStatus = (status: string | undefined) =>
+  SHOW_STATUSES.get(status?.trim().toLowerCase() ?? '');
 
 /** The known statuses in the app's language, any other value as the server sent it. */
 function showStatusText(status: string | undefined, t: Translate): string | null {
-  const value = status?.trim();
-  if (!value) return null;
-  const key = Object.prototype.hasOwnProperty.call(SHOW_STATUS_KEYS, value.toLowerCase())
-    ? SHOW_STATUS_KEYS[value.toLowerCase()]
-    : undefined;
-  return key ? t(key) : value;
+  const known = knownStatus(status);
+  return known ? t(SHOW_STATUS_KEYS[known]) : status?.trim() || null;
 }
 
 /** Nothing of the series or season is missing; null without data. */
@@ -239,28 +263,31 @@ const REGISTRY: readonly BadgeDef[] = [
     position: 'left-edge',
     enabled: false,
     accent: '#f5c518',
-    text: (item) => outOfTen('IMDb', item.rating_imdb),
+    ...rating('IMDb', (item) => outOfTen(item.rating_imdb)),
   },
   {
     id: 'rating_tmdb',
     position: 'left-edge',
     enabled: false,
     accent: '#01b4e4',
-    text: (item) => outOfTen('TMDB', item.rating_tmdb),
+    ...rating('TMDB', (item) => outOfTen(item.rating_tmdb)),
   },
   {
     id: 'rating_rt',
     position: 'left-edge',
     enabled: false,
     accent: '#fa320a',
-    text: (item) => percent('RT', item.rating_rt_critic),
+    ...rating('RT', (item) => percent(item.rating_rt_critic)),
   },
   {
     id: 'rating_rt_audience',
     position: 'left-edge',
     enabled: false,
     accent: '#fa6400',
-    text: (item, { t }) => percent(t('card.badge.rtAudience'), item.rating_rt_audience),
+    ...rating(
+      (t) => t('card.badge.rtAudience'),
+      (item) => percent(item.rating_rt_audience),
+    ),
   },
   {
     id: 'content_rating',
@@ -370,6 +397,32 @@ function glyphOf(id: string, item: BadgeItem): BadgeGlyph | null {
   return typeof glyph === 'function' ? glyph(item) : (glyph ?? null);
 }
 
+const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' ');
+
+/**
+ * The value a picture is chosen for: what the API sends, not the text on the badge. Only the
+ * badges listed here take a picture for a value.
+ */
+const VALUE_KEYS: Record<string, (item: BadgeItem) => string | null | undefined> = {
+  resolution: (item) => item.overlay_summary?.resolution,
+  hdr: (item) => item.overlay_summary?.hdr,
+  resolution_hdr: ({ overlay_summary: file }) => joined(file?.resolution, file?.hdr),
+  resolution_hdr_audio: ({ overlay_summary: file }) =>
+    joined(file?.resolution, file?.hdr, file?.audio),
+  audio: (item) => item.overlay_summary?.audio,
+  audio_channels: (item) => item.overlay_summary?.audio_channels,
+  video_codec: (item) => item.overlay_summary?.video_codec,
+  container: (item) => item.overlay_summary?.container,
+  aspect_ratio: (item) => item.overlay_summary?.aspect_ratio,
+  release_type: (item) => item.overlay_summary?.release_type,
+  edition: (item) => item.overlay_summary?.edition,
+  content_rating: (item) => item.content_rating,
+  original_language: (item) => item.original_language,
+  studio: (item) => firstName(item.studios),
+  network: (item) => firstName(item.networks),
+  show_status: (item) => knownStatus(item.show_status) ?? item.show_status,
+};
+
 /** A combined badge hides the badges whose information it already shows, widest first. */
 const COMBINED: readonly (readonly [string, readonly string[]])[] = [
   ['resolution_hdr_audio', ['resolution', 'hdr', 'audio', 'resolution_hdr']],
@@ -389,7 +442,21 @@ interface BadgeSetting {
   accent?: string;
   /** Overrides the preset's preference for this badge. */
   showIcon?: boolean;
+  /** The picture beside the text, by its `ref`. */
+  image?: string;
+  /** The pictures that replace the badge while it shows a value (`VALUE_KEYS`), by their `ref`. */
+  valueImages?: Readonly<Record<string, string>>;
 }
+
+/** A picture an administrator uploaded for badges. */
+export interface BadgePicture {
+  url: string;
+  /** Its width over its height. */
+  ratio: number;
+}
+
+/** The pictures the server lists, by their `ref`. A badge that names another one keeps its text. */
+export type BadgePictures = ReadonlyMap<string, BadgePicture>;
 
 /** A complete document: every id of the registry has its setting. */
 export interface BadgePrefs {
@@ -398,6 +465,8 @@ export interface BadgePrefs {
   /** Whether the document's preset draws glyphs on badges that do not say so themselves. */
   preferIcon: boolean;
   items: Readonly<Record<string, BadgeSetting>>;
+  /** The server's pictures; absent on a server without any. */
+  pictures?: BadgePictures;
   /** The badges the server defines itself, in their order; absent on a server without any. */
   server?: readonly ServerBadge[];
 }
@@ -422,6 +491,14 @@ function itemsOf(document: Record<string, unknown>): Record<string, unknown> {
   return isRecord(items) ? items : {};
 }
 
+/** The entries of a stored map of values to pictures that name one. */
+export const valueImagesOf = (stored: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(stored).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+
 function settingOf(def: BadgeDef, stored: unknown): BadgeSetting {
   const setting: BadgeSetting = { enabled: def.enabled, position: def.position };
   if (def.accent) setting.accent = def.accent;
@@ -433,6 +510,8 @@ function settingOf(def: BadgeDef, stored: unknown): BadgeSetting {
   else if (isPosition(stored.position)) setting.position = stored.position;
   if (isHexColour(stored.accentColor)) setting.accent = stored.accentColor;
   if (typeof stored.showIcon === 'boolean') setting.showIcon = stored.showIcon;
+  if (typeof stored.image === 'string') setting.image = stored.image;
+  if (isRecord(stored.valueImages)) setting.valueImages = valueImagesOf(stored.valueImages);
   return setting;
 }
 
@@ -496,6 +575,12 @@ export interface Badge {
   accent?: string;
   /** The generic glyph drawn before the text; only when the document asks for it. */
   glyph?: BadgeGlyph;
+  /** Drawn in the glyph's place. */
+  picture?: BadgePicture;
+  /** The text beside that picture where it differs: a rating without the mark of its source. */
+  score?: string;
+  /** Drawn in place of the whole badge. */
+  replacement?: BadgePicture;
 }
 
 export type CardBadges = Record<BadgePosition, Badge[]>;
@@ -529,20 +614,37 @@ export function cardBadges(item: BadgeItem, prefs: BadgePrefs, context: BadgeCon
     if (text === null || stack.length >= capOf(setting.position)) continue;
     const accent = setting.accent ?? def.accentOf?.(item);
     const glyph = (setting.showIcon ?? prefs.preferIcon) ? glyphOf(def.id, item) : null;
+    const pictureOf = (ref: string | undefined) => prefs.pictures?.get(ref ?? '');
+    const picture = pictureOf(setting.image);
+    const score = picture && def.score?.(item);
+    const replacement = pictureOf(setting.valueImages?.[VALUE_KEYS[def.id]?.(item) ?? '']);
     stack.push({
       id: def.id,
       text,
       ...(accent ? { accent } : {}),
       ...(glyph ? { glyph } : {}),
+      ...(picture ? { picture } : {}),
+      ...(score ? { score } : {}),
+      ...(replacement ? { replacement } : {}),
     });
   }
-  for (const { id, position, accent, text: textOf } of prefs.server ?? []) {
+  for (const { id, position, accent, draw } of prefs.server ?? []) {
     const stack = result[position];
-    const text = textOf(item);
-    if (text === null || stack.length >= capOf(position)) continue;
-    stack.push({ id, text, ...(accent ? { accent } : {}) });
+    const drawn = draw(item);
+    if (drawn === null || stack.length >= capOf(position)) continue;
+    stack.push({ id, ...drawn, ...(accent ? { accent } : {}) });
   }
   return result;
+}
+
+/**
+ * The height of a replacement picture, in text badges with the space under them. Alone or beside
+ * one more badge it is 1.6 of them high, about as in the web app; in a fuller stack the pictures
+ * share what the texts leave, so a full stack is never higher than one of text badges.
+ */
+export function pictureSteps(position: BadgePosition, stack: readonly Badge[]): number {
+  const pictures = stack.filter(({ replacement }) => replacement).length;
+  return Math.min(1.6, (capOf(position) - (stack.length - pictures)) / pictures);
 }
 
 /** The rating sources of an item in the order the badges list them: the first with a score is shown alone. */

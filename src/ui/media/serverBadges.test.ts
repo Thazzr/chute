@@ -12,6 +12,9 @@ const en = {
 type Entries = NonNullable<BadgeItem['custom_overlays']>;
 const top = serverBadge('top-250', { label: 'Top 250' });
 
+const picture = (ref: string) => ({ url: `https://silo.test/${ref}`, ratio: 2 });
+const PICTURES = new Map(['a.webp', 'b.webp'].map((ref) => [ref, picture(ref)]));
+
 /** The badges of a title that carries `entries`, with the profile's stored choices. */
 function badges(
   definitions: Parameters<typeof resolveServerBadges>[0],
@@ -19,7 +22,7 @@ function badges(
   choices?: unknown,
   item: Parameters<typeof catalogItem>[0] = {},
 ) {
-  const server = resolveServerBadges(definitions, parseServerBadgeChoices(choices));
+  const server = resolveServerBadges(definitions, parseServerBadgeChoices(choices), PICTURES);
   return cardBadges(
     catalogItem({ ...item, custom_overlays: entries }),
     { ...defaultBadgePrefs(), server },
@@ -90,6 +93,58 @@ describe("the server's badges", () => {
       [],
     );
     expect(text(plain, own({ image: 'b.webp' }))).toEqual(['Oscars']);
+  });
+
+  describe('with pictures', () => {
+    const shown = (definition: typeof top, entry: Partial<Entries[number]> = {}, choice?: object) =>
+      badges(
+        [{ ...definition, default_accent: undefined }],
+        [carries('top-250', entry)],
+        choice && { version: 1, items: { 'custom:top-250': choice } },
+      )['top-left'];
+    const id = 'custom:top-250';
+    const beside = { id, text: 'Top 250', picture: picture('a.webp') };
+
+    it('put the one picture beside the label, and in place of a badge that has no text', () => {
+      expect(shown({ ...top, image: 'a.webp' })).toEqual([beside]);
+      const bare = serverBadge('top-250', { name: 'IMDb Top 250', image: 'a.webp' });
+      const alone = { id, text: 'IMDb Top 250', replacement: picture('a.webp') };
+      expect(shown(bare)).toEqual([alone]);
+      // A title's own value is a text, so the picture stands beside it.
+      expect(shown(bare, { value: 'New' })).toEqual([{ ...beside, text: 'New' }]);
+    });
+
+    it('take the picture of what the title says, of its rank, of the label or of "match"', () => {
+      const pictured = (key: string, more: object = {}) => ({
+        ...top,
+        value_images: { [key]: 'b.webp' },
+        ...more,
+      });
+      const replaced = (text: string) => [{ id, text, replacement: picture('b.webp') }];
+      expect(shown(pictured('New'), { value: 'New' })).toEqual(replaced('New'));
+      const rank = { label_mode: 'rank' };
+      expect(shown(pictured('14', rank), { rank: 14 })).toEqual(replaced('Top 250 #14'));
+      expect(shown(pictured('Top 250'))).toEqual(replaced('Top 250'));
+      const bare = { label: undefined, name: 'IMDb Top 250' };
+      expect(shown(pictured('match', bare))).toEqual(replaced('IMDb Top 250'));
+      expect(shown(pictured('15', rank), { rank: 14 })).toEqual([{ id, text: 'Top 250 #14' }]);
+    });
+
+    it('keep the text where the server does not list the picture', () => {
+      const gone = { image: 'gone.webp', value_images: { 'Top 250': 'gone.webp' } };
+      expect(shown({ ...top, ...gone })).toEqual([{ id, text: 'Top 250' }]);
+    });
+
+    it("follow the profile's choice of both kinds", () => {
+      const definition = { ...top, image: 'a.webp', value_images: { 'Top 250': 'a.webp' } };
+      expect(shown(definition, {}, { valueImages: {} })).toEqual([beside]);
+      expect(shown(definition, {}, { image: 'b.webp', valueImages: {} })).toEqual([
+        { ...beside, picture: picture('b.webp') },
+      ]);
+      expect(shown(definition, {}, { image: null, valueImages: { 'Top 250': 'b.webp' } })).toEqual([
+        { id, text: 'Top 250', replacement: picture('b.webp') },
+      ]);
+    });
   });
 
   it('come after the built-in badges of their corner and share its three places', () => {

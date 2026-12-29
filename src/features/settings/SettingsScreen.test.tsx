@@ -203,7 +203,7 @@ describe('SettingsScreen sections', () => {
     expect(screen.queryByTestId('settings-language')).toBeNull();
   });
 
-  it('puts the five rows in the This TV section: launch, time display, rewind, still watching, less motion', async () => {
+  it('puts the five rows of pills in the This TV section: launch, time display, rewind, still watching, less motion', async () => {
     await setup();
     await showSection('This TV');
     expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
@@ -393,10 +393,13 @@ describe('SettingsScreen focus', () => {
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     await pressKey(KEY.down);
-    const last = group('settings-less-motion').getByRole('radio', { name: 'Off' });
-    await waitFor(() => expect(last).toHaveFocus());
+    const lessMotion = group('settings-less-motion').getByRole('radio', { name: 'Off' });
+    await waitFor(() => expect(lessMotion).toHaveFocus());
     await pressKey(KEY.down);
-    expect(last).toHaveFocus();
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('settings-log')).toHaveFocus());
+    await pressKey(KEY.down);
+    expect(screen.getByTestId('settings-log')).toHaveFocus();
   });
 
   it('Down and Up walk the rows in order, onto the selected pill of each', async () => {

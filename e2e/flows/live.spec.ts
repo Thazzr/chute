@@ -58,6 +58,9 @@ test('Live TV opens the timed guide, reads a program, and returns focus without 
   await expect(program).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(key(page, 'live:2:0')).toBeFocused();
+  // This channel's long name must not push its row off the time scale: it would tell a wrong time.
+  const left = async (id: string) => (await key(page, id).boundingBox())!.x;
+  expect(await left('live:2:0')).toBe(await left('live:1:0'));
   await page.keyboard.press('ArrowRight');
   await expect(key(page, 'live:2:1')).toBeFocused();
   const start = () => seen.filter(({ path }) => path === '/api/v2/tv/guide').at(-1)?.search;

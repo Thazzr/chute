@@ -705,15 +705,13 @@ export class PlaybackController {
     if (!this.audioMismatch && !direct?.validated_claims.includes(NATIVE_AUDIO_SELECTION))
       return true;
 
-    const inventory = this.versions.find(
-      (v) => v.fileId === plan.effective_media_file_id,
-    )?.audioTracks;
+    const version = this.versions.find((v) => v.fileId === plan.effective_media_file_id);
     const index = currentAudioIndex(plan);
     if (
       index !== undefined &&
-      inventory?.[index] &&
+      version?.audioTracks[index] &&
       audio.id === audioIdentity(plan, index).id &&
-      engine.selectAudioTrack?.(index, inventory)
+      engine.selectAudioTrack?.(index, version)
     )
       return true;
 

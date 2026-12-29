@@ -9,7 +9,15 @@ export interface LiveOptions {
 type TV = components['schemas'];
 const time = (at: number) => new Date(at).toISOString();
 const step = 30 * 60_000;
-const names = ['Harbor Films', 'City News', 'Travel', 'Field Notes', 'Family', 'Arena', 'Culture'];
+const names = [
+  'Harbor Films',
+  'City News and Weather Around the Clock', // Wider than the box of a channel.
+  'Travel',
+  'Field Notes',
+  'Family',
+  'Arena',
+  'Culture',
+];
 const shows = [
   'Northern Lights',
   'Morning Edition',

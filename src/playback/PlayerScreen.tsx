@@ -867,7 +867,7 @@ function PlayingView({
     seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
-  const block = titleBlock(heading, title, media.year, nameEpisode);
+  const block = titleBlock(heading, title, media.year, nameEpisode, neighbours.lastNumber);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
   /** The popover of the open menu, drawn above its button by the overlay. */
@@ -1060,6 +1060,7 @@ function PlayingView({
             duration={duration}
             settings={settings.values}
             nameEpisode={nameEpisode}
+            lastNumber={neighbours.lastNumber}
           />
         }
         onFocus={controls.setFocus}

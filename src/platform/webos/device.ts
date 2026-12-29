@@ -1,9 +1,11 @@
 import {
   chromeMajorFromUserAgent,
+  drawsGlass as engineDrawsGlass,
   readBasicDeviceInfo,
   readChromeMajor,
 } from '../shared/deviceBasics';
-import type { DeviceInfo, HdrConfig, Part } from '../types';
+import { CANDIDATES, type ProbeEnv } from '../shared/mediaProbe';
+import type { DeviceInfo, HdrConfig, Part, SystemVersion } from '../types';
 import { lunaCall } from './luna';
 
 function parseDeviceInfo(): Record<string, unknown> | null {
@@ -18,6 +20,8 @@ function parseDeviceInfo(): Record<string, unknown> | null {
     return null;
   }
 }
+
+const SYSTEM_INFO = 'luna://com.webos.service.tv.systemproperty/getSystemInfo';
 
 async function part(
   call: Promise<Record<string, unknown>>,
@@ -36,7 +40,7 @@ export async function readDeviceInfo(): Promise<DeviceInfo> {
   const chromeMajor = chromeMajorFromUserAgent(base.userAgent);
   const [systemInfo, configs] = await Promise.all([
     part(
-      lunaCall('luna://com.webos.service.tv.systemproperty/getSystemInfo', {
+      lunaCall(SYSTEM_INFO, {
         keys: ['modelName', 'firmwareVersion', 'UHD', 'sdkVersion'],
       }),
     ),
@@ -119,16 +123,51 @@ export function readModelName(): string | null {
   return typeof model === 'string' ? model : null;
 }
 
+function isC1WithChromium79(): boolean {
+  // Measured on the 55-inch C1. We assume the same chipset behavior for other C1 sizes.
+  return readChromeMajor() === 79 && /^OLED\d\dC1/.test(readModelName() ?? '');
+}
+
+/** The C1 sustained 54 fps as the bar slid over glass, versus 58 with the gradient (#46). */
+export function drawsGlass(): boolean {
+  return engineDrawsGlass() || isC1WithChromium79();
+}
+
 /**
  * Direct MKV fell back to HDR10 on the LG C1 (webOS 6.5.3). On the newer test TV (Chromium 132),
  * both direct MKV and hls.js played Dolby Vision (upstream #60).
  */
 export function nativeDolbyVisionHls(): boolean {
-  return readChromeMajor() === 79 && /^OLED\d\dC1/.test(readModelName() ?? '');
+  return isC1WithChromium79();
+}
+
+const AC3_MIME = CANDIDATES.find(({ id }) => id === 'ac3')?.mime;
+const TRUEHD_MIME = CANDIDATES.find(({ id }) => id === 'truehd')?.mime;
+
+export function canOmitTrueHd(env: ProbeEnv): boolean {
+  if (!isC1WithChromium79() || !AC3_MIME || !TRUEHD_MIME) return false;
+  // Only a literal empty reply rules out TrueHD. The general probe also maps unknown replies to ''.
+  return env.canPlayType(AC3_MIME) === 'probably' && env.canPlayType(TRUEHD_MIME) === '';
 }
 
 /** The webOS platform version from the launch-time device info, when present. */
 export function readPlatformVersion(): string | null {
   const reported = parseDeviceInfo()?.platformVersion;
   return typeof reported === 'string' ? reported : null;
+}
+
+/** The system's version and the firmware's; nothing else is asked for. */
+export async function readSystemVersion(): Promise<SystemVersion | null> {
+  try {
+    const { sdkVersion, firmwareVersion } = await lunaCall<Record<string, unknown>>(SYSTEM_INFO, {
+      keys: ['sdkVersion', 'firmwareVersion'],
+    });
+    if (typeof sdkVersion !== 'string' || !sdkVersion) return null;
+    return {
+      sdkVersion,
+      firmwareVersion: typeof firmwareVersion === 'string' ? firmwareVersion : null,
+    };
+  } catch {
+    return null;
+  }
 }

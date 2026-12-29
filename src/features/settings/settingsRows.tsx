@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   FocusGroup,
@@ -34,6 +34,16 @@ export function SaveFailed() {
     <p className="settings-error" role="alert">
       {t('settings.saveFailed')}
     </p>
+  );
+}
+
+/** Holds the dialog of a row. Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it. */
+export function OverScreen({ children }: { children: ReactNode }) {
+  return createPortal(
+    <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
+      {children}
+    </FocusGroup>,
+    document.body,
   );
 }
 
@@ -294,27 +304,23 @@ export function BitrateRow() {
       <p className="settings-hint">{t('settings.bitrate.hint')}</p>
       <ScopeLine scope="profile" />
       {writer.failed ? <SaveFailed /> : null}
-      {open
-        ? createPortal(
-            // Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it.
-            <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
-              <ChoiceDialog
-                testId="settings-bitrate-dialog"
-                label={t('settings.bitrate.title')}
-                title={t('settings.bitrate.title')}
-                choices={options.map((kbps) => ({
-                  key: keyOf(kbps),
-                  label: label(kbps),
-                  checked: kbps === writer.value,
-                  onSelect: () => pick(kbps),
-                }))}
-                initialKey={keyOf(writer.value)}
-                onClose={() => setOpen(false)}
-              />
-            </FocusGroup>,
-            document.body,
-          )
-        : null}
+      {open ? (
+        <OverScreen>
+          <ChoiceDialog
+            testId="settings-bitrate-dialog"
+            label={t('settings.bitrate.title')}
+            title={t('settings.bitrate.title')}
+            choices={options.map((kbps) => ({
+              key: keyOf(kbps),
+              label: label(kbps),
+              checked: kbps === writer.value,
+              onSelect: () => pick(kbps),
+            }))}
+            initialKey={keyOf(writer.value)}
+            onClose={() => setOpen(false)}
+          />
+        </OverScreen>
+      ) : null}
     </>
   );
 }
@@ -380,27 +386,23 @@ export function NextUpRow() {
       <p className="settings-hint">{t('settings.nextUp.hint')}</p>
       <ScopeLine scope="profile" />
       {failed ? <SaveFailed /> : null}
-      {open
-        ? createPortal(
-            // Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it.
-            <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
-              <ChoiceDialog
-                testId="settings-next-up-dialog"
-                label={t('settings.nextUp.title')}
-                title={t('settings.nextUp.title')}
-                choices={options.map((choice) => ({
-                  key: keyOf(choice),
-                  label: label(choice),
-                  checked: choice === current,
-                  onSelect: () => pick(choice),
-                }))}
-                initialKey={listed === undefined ? undefined : keyOf(listed)}
-                onClose={() => setOpen(false)}
-              />
-            </FocusGroup>,
-            document.body,
-          )
-        : null}
+      {open ? (
+        <OverScreen>
+          <ChoiceDialog
+            testId="settings-next-up-dialog"
+            label={t('settings.nextUp.title')}
+            title={t('settings.nextUp.title')}
+            choices={options.map((choice) => ({
+              key: keyOf(choice),
+              label: label(choice),
+              checked: choice === current,
+              onSelect: () => pick(choice),
+            }))}
+            initialKey={listed === undefined ? undefined : keyOf(listed)}
+            onClose={() => setOpen(false)}
+          />
+        </OverScreen>
+      ) : null}
     </>
   );
 }

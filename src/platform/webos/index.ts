@@ -1,16 +1,19 @@
-import { drawsGlass, readChromeMajor } from '../shared/deviceBasics';
+import { readChromeMajor } from '../shared/deviceBasics';
 import { mapKey } from '../shared/keys';
 import { probeDecodingInfo, probeDisplay, probeMedia } from '../shared/mediaProbe';
 import { openLocalSecretStore } from '../shared/secretStore';
 import { localKeyValueStore } from '../shared/storage';
 import type { Platform } from '../types';
 import {
+  canOmitTrueHd,
+  drawsGlass,
   nativeDolbyVisionHls,
   readDeviceInfo,
   readHdrConfig,
   readModelName,
   readPanelSize,
   readPlatformVersion,
+  readSystemVersion,
 } from './device';
 import { readNetworkTransport } from './network';
 import { onRelaunch, readLaunchParams } from './launchParams';
@@ -31,9 +34,11 @@ export const webosPlatform: Platform = {
   readChromeMajor,
   readModelName,
   readPlatformVersion,
+  readSystemVersion,
   readPanelSize,
   nativeDolbyVisionHls,
   nativeAudioSelection: true,
+  canOmitTrueHd,
   drawsGlass,
   readNetworkTransport,
   readLaunchParams,

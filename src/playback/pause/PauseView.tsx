@@ -31,6 +31,8 @@ interface ContentsProps {
    */
   settings: SettingValues;
   nameEpisode: NameEpisode;
+  /** The last episode of a file that holds several; undefined for one. */
+  lastNumber: number | undefined;
 }
 
 const dotted = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
@@ -63,6 +65,7 @@ const Contents = memo(function Contents({
   duration,
   settings,
   nameEpisode,
+  lastNumber,
 }: ContentsProps) {
   const t = useT();
   const lang = useLanguage();
@@ -77,6 +80,7 @@ const Contents = memo(function Contents({
         {
           seasonNumber: detail.season_number ?? 0,
           episodeNumber: detail.episode_number ?? 0,
+          episodeNumberEnd: lastNumber,
           title: detail.title,
         },
         { air_date: detail.air_date, episode_labels: detail.episode_labels },

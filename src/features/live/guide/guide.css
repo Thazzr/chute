@@ -7,9 +7,6 @@
   right: var(--safe-x);
 }
 .live-guide-tools,
-.live-guide-summary {
-}
-.live-guide-tools,
 .live-guide-tools .btn,
 .live-guide-hero,
 .live-guide-scale,
@@ -23,21 +20,25 @@
   display: flex;
   align-items: center;
 }
+/* Above the top bar (z-index 5) like the library's header, or the bar's fade dims the buttons. */
 .live-guide-tools {
+  position: relative;
+  z-index: 6;
   gap: 14px;
 }
 .live-guide-tools .btn {
   flex: none;
   justify-content: center;
-  max-width: 228px;
   gap: 12px;
   margin: 0;
   padding: 0 20px;
   font-size: var(--fs-card-title);
   font-weight: var(--fw-semibold);
-  border-radius: 40px;
 }
-.live-guide-tools svg,
+/* The name of a picked filter and a search text can be of any length. The app's own names fit. */
+.live-guide-tools .live-guide-label {
+  max-width: calc(240px * var(--text-scale));
+}
 .live-guide-options svg,
 .live-guide-station svg {
   flex: none;
@@ -117,7 +118,6 @@
 .live-guide-row button {
   box-sizing: border-box;
   flex: 1 1 0;
-  align-items: center;
   gap: 14px;
   height: 84px;
   min-width: var(--target);
@@ -166,6 +166,7 @@
 }
 .live-guide-station {
   box-sizing: border-box;
+  min-width: 0; /* Or a long name widens the box and pushes the programs off the time scale. */
   padding-right: 16px;
 }
 .live-guide-cells {
@@ -194,7 +195,6 @@
 }
 .live-guide-progress {
   position: absolute;
-  z-index: 2;
   left: 0;
   bottom: 0;
   height: 5px;
@@ -297,8 +297,9 @@
   .live-guide-tools .btn {
     padding: 0 9px;
     font-size: var(--fs-small);
-    max-width: 164px;
-    white-space: nowrap;
+  }
+  .live-guide-tools .live-guide-label {
+    max-width: 146px; /* Both labels at their longest still fit the row. */
   }
   .live-guide-row button {
     font-size: var(--fs-small);

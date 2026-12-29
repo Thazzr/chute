@@ -48,6 +48,12 @@ export interface HdrConfig {
   atmos: boolean;
 }
 
+/** The version of the TV's system, as its maker counts it, and that of the firmware it came with. */
+export interface SystemVersion {
+  sdkVersion: string;
+  firmwareVersion: string | null;
+}
+
 /** How the TV reaches the network, in the words the Silo speed-test result uses. */
 export type NetworkTransport = 'wifi' | 'ethernet' | 'other';
 
@@ -104,6 +110,11 @@ export interface Platform {
   readModelName?(): string | null;
   /** The platform's OS version for server-side diagnostics, or null when unknown. */
   readPlatformVersion(): string | null;
+  /**
+   * The version a viewer names in a report, or null when the TV does not tell. It takes a service
+   * call, since `readPlatformVersion` can give the firmware's number (seen on webOS 26).
+   */
+  readSystemVersion(): Promise<SystemVersion | null>;
   /** The physical panel in device pixels when the platform reports it, otherwise null. */
   readPanelSize(): { width: number; height: number } | null;
 
@@ -111,6 +122,8 @@ export interface Platform {
   nativeDolbyVisionHls(): boolean;
   /** Whether the TV's player can switch embedded audio tracks, given an engine that lists them. */
   readonly nativeAudioSelection: boolean;
+  /** Whether this player can leave a leading TrueHD track out of its native audio list. */
+  canOmitTrueHd(env: ProbeEnv): boolean;
   /** Whether what lies behind the top bar is blurred glass; otherwise a gradient takes its place. */
   drawsGlass(): boolean;
 

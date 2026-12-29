@@ -91,6 +91,8 @@ This section shows only when your server offers the speed test.
 - **Rewind on resume:** skips back a little when you resume. **Off** turns it off.
 - **Still watching?:** how many episodes start on their own in a row before the next one waits for you. **Never** switches it off.
 - **Less motion:** screens and focus change without sliding or fading.
+- **Report a problem:** a QR code that opens the [report form](../help/report-a-problem.md) on your phone, with the app version, the TV model and the webOS version filled in.
+- **Error log:** the last 20 unexpected errors in the app, with their time and app version. It stays on the TV.
 
 ## Settings that are not on the TV
 

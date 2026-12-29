@@ -1,11 +1,11 @@
 import { QueryClient } from '@tanstack/react-query';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { catalogItem, serverBadge } from '../../test/flowFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { Session } from '../../api/session';
-import { account } from '../../test/apiFixtures';
+import { account, BASE_URL } from '../../test/apiFixtures';
 import { serveSettings } from '../../test/settingsFixtures';
 import { holdAnswers, signedInSession } from '../../test/spoilerFixtures';
 import { CardBadges } from './CardBadges';
@@ -42,7 +42,16 @@ const stack = (position: string) => document.querySelector(`.badge-stack-${posit
 
 /** The document the server (or a profile) stores: version 2 with only the named ids changed. */
 const document2 = (
-  items: Record<string, { enabled?: boolean; position?: string; showIcon?: boolean }>,
+  items: Record<
+    string,
+    {
+      enabled?: boolean;
+      position?: string;
+      showIcon?: boolean;
+      image?: string;
+      valueImages?: Record<string, string>;
+    }
+  >,
 ) => ({
   version: 2,
   preset: 'classic',
@@ -406,6 +415,88 @@ describe('card badges', () => {
     expect(badge.style.backgroundImage).toContain('linear-gradient');
     // The plain badges carry no inline tint.
     expect(screen.getByText('1080p').closest('.badge')!.getAttribute('style')).toBeNull();
+  });
+});
+
+describe('the pictures chosen for badges', () => {
+  const image = (ref: string, width = 400) => ({
+    ref,
+    name: ref,
+    url: `/overlay-images/${ref}`,
+    width,
+    height: 200,
+  });
+  const pictureOf = (id: string) =>
+    document.querySelector<HTMLImageElement>(`[data-badge="${id}"] img`);
+
+  it('replace the badge of a value, or stand beside a text, on a poster and on a wide card', async () => {
+    serveSettings(server, {
+      values: {
+        'ui.card_overlays': document2({
+          resolution: { valueImages: { '1080p': 'fhd.webp' } },
+          audio: { image: 'speaker.webp', showIcon: true },
+        }),
+      },
+      overlayConfig: { images: [image('fhd.webp'), image('speaker.webp')] },
+    });
+    for (const draw of [poster, landscape]) {
+      const view = draw();
+      await waitFor(() => expect(badgeTexts()).toEqual(['', 'DV', 'EAC3', 'BluRay']));
+      expect(pictureOf('resolution')).toHaveAttribute('src', `${BASE_URL}/overlay-images/fhd.webp`);
+      expect(pictureOf('audio')).toHaveAttribute('src', `${BASE_URL}/overlay-images/speaker.webp`);
+      expect(document.querySelector('[data-badge="audio"] svg')).toBeNull();
+      expect(document.querySelectorAll('.card-badges img')).toHaveLength(2);
+      view.unmount();
+    }
+  });
+
+  it('give way to the text when they do not load, a rating with the mark of its source', async () => {
+    serveSettings(server, {
+      values: {
+        'ui.card_overlays': document2({
+          resolution: { valueImages: { '1080p': 'fhd.webp' } },
+          audio: { image: 'speaker.webp', valueImages: { EAC3: 'eac3.webp' } },
+          rating_imdb: { enabled: true, image: 'imdb.webp' },
+        }),
+      },
+      overlayConfig: {
+        images: ['fhd.webp', 'speaker.webp', 'eac3.webp', 'imdb.webp'].map((ref) => image(ref)),
+      },
+    });
+    poster(catalogItem({ ...movie, rating_imdb: 8.1 }));
+    await waitFor(() => expect(badgeTexts()).toEqual(['', 'DV', '', 'BluRay', '8.1']));
+    fireEvent.error(pictureOf('resolution')!);
+    fireEvent.error(pictureOf('rating_imdb')!);
+    fireEvent.error(pictureOf('audio')!);
+    // Behind the picture of the value comes the one beside the text.
+    expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay', 'IMDb 8.1']);
+    expect(pictureOf('audio')).toHaveAttribute('src', `${BASE_URL}/overlay-images/speaker.webp`);
+    fireEvent.error(pictureOf('audio')!);
+    expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay', 'IMDb 8.1']);
+    expect(document.querySelector('.card-badges img')).toBeNull();
+  });
+
+  it('are left out where the server lists them without an address or a size', async () => {
+    serveSettings(server, {
+      values: {
+        'ui.card_overlays': document2({ resolution: { valueImages: { '1080p': 'fhd.webp' } } }),
+      },
+      overlayConfig: { images: [image('fhd.webp', 0)] },
+    });
+    poster();
+    await waitFor(() => expect(badgeTexts()).toEqual(['1080p', 'DV', 'EAC3', 'BluRay']));
+  });
+
+  it("draw a badge of the server that is only a picture, and its name when that doesn't load", async () => {
+    const award = serverBadge('award', { image: 'award.webp', default_position: 'bottom-right' });
+    serveSettings(server, {
+      overlayConfig: { custom_overlays: [award], images: [image('award.webp')] },
+    });
+    poster(catalogItem({ ...movie, custom_overlays: [{ id: award.id }] }));
+    await waitFor(() => expect(pictureOf(award.id)).not.toBeNull());
+    expect(stack('bottom-right')).toHaveTextContent('');
+    fireEvent.error(pictureOf(award.id)!);
+    expect(stack('bottom-right')).toHaveTextContent('award');
   });
 });
 
