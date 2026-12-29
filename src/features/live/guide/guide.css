@@ -1,0 +1,353 @@
+.live-guide {
+  --station-width: 380px;
+  --guide-accent: var(--accent, #70d6c5);
+  position: absolute;
+  top: 150px;
+  left: var(--safe-x);
+  right: var(--safe-x);
+}
+.live-guide-tools,
+.live-guide-summary {
+}
+.live-guide-tools,
+.live-guide-tools .btn,
+.live-guide-hero,
+.live-guide-scale,
+.live-guide-station,
+.live-guide-row,
+.live-guide-row button,
+.live-guide-cells,
+.live-guide-skeleton > div,
+.live-guide-search,
+.live-guide-options .btn {
+  display: flex;
+  align-items: center;
+}
+.live-guide-tools {
+  gap: 14px;
+}
+.live-guide-tools .btn {
+  flex: none;
+  justify-content: center;
+  max-width: 228px;
+  gap: 12px;
+  margin: 0;
+  padding: 0 20px;
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-semibold);
+  border-radius: 40px;
+}
+.live-guide-tools svg,
+.live-guide-options svg,
+.live-guide-station svg {
+  flex: none;
+}
+.live-guide-tools .live-guide-earlier {
+  margin-left: auto;
+}
+.live-guide-tools .btn[aria-pressed='true']:not(:focus) {
+  background: var(--chrome-selected);
+  border-bottom-color: var(--guide-accent);
+}
+.live-guide-summary {
+  height: 145px;
+}
+.live-guide-hero {
+  height: 100%;
+  gap: 24px;
+}
+.live-guide-label,
+.live-guide-label > * {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.live-guide-hero strong {
+  font-size: var(--fs-row-title);
+}
+.live-guide-hero span,
+.live-guide-scale {
+  font-size: var(--fs-card-title);
+}
+.live-guide-hero small,
+.live-guide-row small {
+  font-size: var(--fs-small);
+  opacity: 0.75;
+}
+.live-guide-art {
+  position: relative;
+  width: 192px;
+  height: 108px;
+  flex: none;
+  will-change: transform;
+}
+.live-guide-scale {
+  height: 76px;
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+}
+.live-guide-time {
+  position: relative;
+  height: 34px;
+  flex: 1;
+}
+.live-guide-time span {
+  position: absolute;
+  padding-left: 18px;
+  border-left: 2px solid var(--hairline);
+}
+.live-guide-scale > span:first-child,
+.live-guide-station,
+.live-guide-skeleton > div > span:first-child {
+  flex: 0 0 var(--station-width);
+}
+.live-guide-grid {
+  position: relative;
+  height: 576px; /* Six 96 px rows, including their gutters. */
+  overflow: hidden;
+}
+.live-guide-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 96px;
+}
+.live-guide-row button {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 14px;
+  height: 84px;
+  min-width: var(--target);
+  position: relative;
+  overflow: hidden;
+  padding: 0 16px;
+  font: inherit;
+  font-size: var(--fs-card-title);
+  text-align: left;
+  color: var(--text);
+  background: var(--chrome);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.live-guide-row .live-guide-star {
+  flex: 0 0 var(--target);
+  justify-content: center;
+  background: none;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+.live-guide-star[aria-pressed='true'] {
+  color: var(--warning);
+}
+.live-guide-logo {
+  flex: 0 0 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  background: var(--surface-raised);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-bold);
+}
+.live-guide-logo[data-tone='dark'] {
+  background: var(--text);
+  color: var(--bg);
+}
+.live-guide-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.live-guide-station {
+  box-sizing: border-box;
+  padding-right: 16px;
+}
+.live-guide-cells {
+  flex: 1;
+  min-width: 0;
+}
+.live-guide-cells button[data-current='true'] {
+  background: var(--chrome-selected);
+}
+.live-guide-cells button[data-missing='true'] {
+  color: var(--text-secondary);
+}
+.live-guide-cells .live-guide-cell {
+  margin-right: 6px;
+}
+.live-guide-cells .live-guide-on-now {
+  padding: 0;
+}
+.live-guide-on-now .live-guide-art {
+  width: 146px;
+  height: 82px;
+}
+.live-guide-on-now .live-guide-label {
+  flex: 1;
+  padding: 0 18px;
+}
+.live-guide-progress {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  background: var(--guide-accent);
+}
+.live-guide-marker {
+  position: absolute;
+  top: 0;
+  left: var(--station-width);
+  right: 0;
+  pointer-events: none;
+}
+.live-guide-marker span {
+  position: absolute;
+  height: 100%;
+  width: 3px;
+  background: var(--guide-accent);
+  opacity: 0.55;
+}
+.live-guide-row button:focus,
+.live-guide-tools button:focus {
+  color: var(--focus-content);
+  background: var(--focus-fill);
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+/* The line of the current time is drawn after the rows and would cross the focused cell. */
+.live-guide-cell:focus {
+  z-index: 2;
+}
+.live-guide-skeleton {
+  padding-top: 76px;
+}
+.live-guide-skeleton > div {
+  height: 96px;
+  gap: 12px;
+}
+.live-guide-skeleton span {
+  height: 84px;
+  flex: 1;
+  background: var(--chrome);
+  border-radius: var(--radius-control);
+}
+.live-guide-message {
+  text-align: center;
+}
+.live-guide-status {
+  position: absolute;
+  bottom: 4px;
+  right: 0;
+  z-index: 3;
+  padding: 12px 18px;
+  font-size: var(--fs-small);
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+.live-guide-modal .dialog {
+  width: 960px;
+  overflow-wrap: anywhere;
+}
+.live-guide-modal h2,
+.live-guide-modal p {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.live-guide-modal .live-guide-synopsis {
+  -webkit-line-clamp: 8;
+}
+.live-guide-search {
+  gap: 32px;
+  align-items: flex-start;
+}
+.live-guide-search .btn {
+  flex: 1;
+  margin: 0;
+}
+.live-guide-options {
+  position: relative;
+  overflow: hidden;
+}
+.live-guide-options .btn {
+  position: absolute;
+  width: 100%;
+  justify-content: space-between;
+  margin: 0;
+}
+@media (max-width: 1500px) {
+  .live-guide {
+    left: 5vw;
+    right: 5vw;
+    --station-width: 320px;
+  }
+  .live-guide-tools {
+    gap: 6px;
+  }
+  .live-guide-tools .btn {
+    padding: 0 9px;
+    font-size: var(--fs-small);
+    max-width: 164px;
+    white-space: nowrap;
+  }
+  .live-guide-row button {
+    font-size: var(--fs-small);
+    padding: 0 8px;
+    gap: 8px;
+  }
+}
+@media (max-height: 1060px) {
+  .live-guide-grid {
+    height: 288px;
+  }
+  .live-guide-scale {
+    height: 54px;
+  }
+  .live-guide-skeleton {
+    padding-top: 54px;
+  }
+  .live-guide-summary {
+    height: 100px;
+  }
+  .live-guide-hero strong {
+    font-size: var(--fs-tab);
+  }
+  .live-guide-hero span {
+    font-size: var(--fs-small);
+  }
+  .live-guide-hero .live-guide-art {
+    width: 144px;
+    height: 81px;
+  }
+}
+@media (max-height: 850px) {
+  .live-guide-modal .dialog {
+    position: relative;
+    padding: 14px 32px;
+  }
+  .live-guide-modal .dialog h2 {
+    font-size: var(--fs-tab);
+    margin-bottom: 8px;
+  }
+  .live-guide-modal .search-field {
+    position: absolute;
+    right: 32px;
+    width: 350px;
+  }
+  .live-guide-search .btn {
+    margin-top: 96px;
+  }
+  .live-guide-modal .live-guide-synopsis {
+    -webkit-line-clamp: 6;
+  }
+}

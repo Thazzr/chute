@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -422,4 +423,21 @@ it('the script check itself finds an expression in a one-line and in a block scr
   const yaml =
     '- run: echo ${{ a }}\n- run: |\n    echo\n\n    ${{ b }}\n  env:\n    X: ${{ c }}\n';
   expect(expressionsInScripts(yaml)).toEqual(['- run: echo ${{ a }}', '${{ b }}']);
+});
+
+// `engines.node` in package.json keeps every workflow off Node before 24.24.0, in which a request
+// that one test gave up can fail a later one (issue #26). A `node-version` beside it would win.
+it('every setup-node step takes the version from package.json', () => {
+  const steps = readdirSync('.github', { recursive: true, encoding: 'utf-8' })
+    .filter((file) => /\.ya?ml$/.test(file))
+    .flatMap((file) =>
+      readYaml(file)
+        .split(/\n *- /)
+        .map((step) => ({ file, step })),
+    )
+    .filter(({ step }) => step.includes('actions/setup-node@'));
+  expect(steps.length).toBeGreaterThan(0);
+  for (const { file, step } of steps) {
+    expect(step.match(/node-version.*/g), file).toEqual(['node-version-file: package.json']);
+  }
 });

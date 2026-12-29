@@ -158,9 +158,9 @@ function setup(
 const tab = (name: string) => screen.getByRole('button', { name });
 const avatar = () => screen.getByRole('button', { name: /Profile menu for/ });
 const shown = () =>
-  (['home', 'movies', 'series', 'forYou', 'calendar', 'yourStuff', 'search'] as TabId[]).find(
-    (id) => screen.queryByTestId(`tab-${id}`) !== null,
-  );
+  (
+    ['home', 'movies', 'series', 'live', 'forYou', 'calendar', 'yourStuff', 'search'] as TabId[]
+  ).find((id) => screen.queryByTestId(`tab-${id}`) !== null);
 
 async function ready() {
   await waitFor(() => expect(tab('Home')).toHaveFocus());
@@ -1205,6 +1205,94 @@ describe('ShellScreen floating top bar', () => {
     expect(bar()).toHaveAttribute('data-hidden', 'false');
     await move(KEY.down);
     expect(bar()).toHaveAttribute('data-hidden', 'true');
+  });
+});
+
+describe('Live TV with the grouped top bar', () => {
+  const capabilities = ['tv', 'capabilities'];
+  const tvPath = BASE_URL + '/api/v2/tv/';
+
+  it('starts at Home when a remembered Live page is not allowed', async () => {
+    serve();
+    server.use(
+      http.get(tvPath + 'capabilities', () =>
+        HttpResponse.json({ state: 'available', allowed: false }),
+      ),
+    );
+    const memory = new ShellMemory();
+    memory.selectTab('live');
+    setup({ memory });
+    await ready();
+    expect(shown()).toBe('home');
+    expect(screen.queryByRole('button', { name: 'Live' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-live')).not.toBeInTheDocument();
+  });
+
+  it('preserves menu focus when Live appears and returns Home if access is revoked', async () => {
+    serve();
+    serveForYou(server);
+    let allowed = false;
+    server.use(
+      http.get(tvPath + 'capabilities', () => HttpResponse.json({ state: 'available', allowed })),
+      http.get(tvPath + 'guide', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const start = params.get('start')!;
+        const end = params.get('end')!;
+        return HttpResponse.json({
+          start,
+          end,
+          server_time: start,
+          timezone: 'UTC',
+          utc_offsets: [],
+          items: [
+            {
+              channel: { id: 'test', name: 'Test Channel', mode: 'live' },
+              cells: [
+                {
+                  start_at: start,
+                  end_at: end,
+                  status: 'program',
+                  program: {
+                    id: 'test-show',
+                    channel_id: 'test',
+                    title: 'Test programme',
+                    start_at: start,
+                    end_at: end,
+                  },
+                },
+              ],
+            },
+          ],
+        });
+      }),
+    );
+    const { queryClient } = setup();
+    await ready();
+    fireEvent.click(tab('Discover'));
+    const menu = await screen.findByRole('menu', { name: 'Discover' });
+    const menuItem = within(menu).getAllByRole('menuitem')[0]!;
+    await waitFor(() => expect(menuItem).toHaveFocus());
+    allowed = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: capabilities }));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('topbar').querySelector('[data-focus-key=shell-tab-live]'),
+      ).toBeInTheDocument(),
+    );
+    expect(menuItem).toHaveFocus();
+    await pressKey(KEY.back);
+    await act(async () => void (await setFocus('shell-tab-live')));
+    expect(shown()).toBe('home');
+    await pressKey(KEY.enter);
+    const cell = await screen.findByRole('button', { name: /^Test programme/ });
+    await act(async () => void (await setFocus('live:test:0')));
+    expect(cell).toHaveFocus();
+    allowed = false;
+    await act(() => queryClient.invalidateQueries({ queryKey: capabilities }));
+    await waitFor(() => expect(tab('Home')).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Live' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-live')).not.toBeInTheDocument();
+    expect(shown()).toBe('home');
   });
 });
 

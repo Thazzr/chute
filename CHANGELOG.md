@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.13.0] - 2026-12-29
+
+### Added
+
+- **cards**: Draw the badges a server defines itself
+- **shell**: Discover and Your Stuff open a menu in the top bar
+- **lists**: The bar's menu alone picks the list under Your Stuff
+
+### Changed
+
+- **roadmap**: Bring the open items up to date and name their issues
+- **readme**: Say what runs where, where the data goes and who writes the code
+- **development**: A picture of the app's layers
+- **lists**: A red history test names what read the list once too often
+- **roadmap**: Leave the roadmap to the maintainer
+- **roadmap**: Missing episodes and files that hold several
+- **roadmap**: Server badges, badge pictures and the first file
+- The bar's menus and the lists without a switch
+- **readme**: The lists are picked in the bar's menu
+- **shell**: Hold the rules of the bar's menus
+- The grouped top bar in the user guide and the roadmap
+
+### Fixed
+
+- **lists**: A removed title stays out of the list while the server is still answering
+- **player**: Find the previous and next episode of a file that holds several
+- **player**: Start a title within the profile's preferred quality
+
 ## [0.12.0] - 2026-12-29
 
 ### Added

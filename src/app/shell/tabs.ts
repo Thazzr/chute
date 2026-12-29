@@ -9,7 +9,8 @@ import { WatchTonightMemory } from '../../features/watchTonight/watchTonightMemo
 import { FocusIndexMemory } from '../../ui/media/scroll';
 
 /** The pages the shell can show. */
-export type TabId = 'home' | 'movies' | 'series' | 'forYou' | 'calendar' | 'yourStuff' | 'search';
+export type TabId =
+  'home' | 'movies' | 'series' | 'live' | 'forYou' | 'calendar' | 'yourStuff' | 'search';
 
 /** One line of a group's menu: the page it shows and, for the viewer's lists, the one it opens on. */
 export interface GroupEntry {
@@ -42,7 +43,7 @@ const GROUPS: Record<GroupId, readonly GroupEntry[]> = {
 };
 
 /** The tabs of the top bar, in their order. */
-export const BAR_TABS = ['home', 'movies', 'series', 'discover', 'yourStuff'] as const;
+export const BAR_TABS = ['home', 'movies', 'series', 'live', 'discover', 'yourStuff'] as const;
 /** What the bar can have selected: a tab, or the magnifier of the search. */
 export type BarTab = (typeof BAR_TABS)[number] | 'search';
 
@@ -59,6 +60,7 @@ export const TAB_LABELS: Record<BarTab, MessageKey> = {
   home: 'shell.tab.home',
   movies: 'shell.tab.movies',
   series: 'shell.tab.series',
+  live: 'shell.tab.live',
   discover: 'shell.tab.discover',
   yourStuff: 'shell.tab.yourStuff',
   search: 'shell.tab.search',

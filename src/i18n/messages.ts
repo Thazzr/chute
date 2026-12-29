@@ -14,6 +14,7 @@ import deHome from './de/home.json';
 import deLaunch from './de/launch.json';
 import deLibrary from './de/library.json';
 import deLists from './de/lists.json';
+import deLive from './de/live.json';
 import deMedia from './de/media.json';
 import dePassword from './de/password.json';
 import dePerson from './de/person.json';
@@ -47,6 +48,7 @@ import enHome from './en/home.json';
 import enLaunch from './en/launch.json';
 import enLibrary from './en/library.json';
 import enLists from './en/lists.json';
+import enLive from './en/live.json';
 import enMedia from './en/media.json';
 import enPassword from './en/password.json';
 import enPerson from './en/person.json';
@@ -88,6 +90,7 @@ export const de = {
   ...deLaunch,
   ...deLibrary,
   ...deLists,
+  ...deLive,
   ...deMedia,
   ...dePassword,
   ...dePerson,
@@ -124,6 +127,7 @@ export const en = {
   ...enLaunch,
   ...enLibrary,
   ...enLists,
+  ...enLive,
   ...enMedia,
   ...enPassword,
   ...enPerson,

@@ -1,6 +1,6 @@
 ---
 title: The remote
-order: 9
+order: 10
 ---
 
 # The remote
@@ -84,7 +84,7 @@ Not every LG remote has these keys. Where they exist:
 - **Pointer:** point at anything and click to activate it. Pointing gives it the focus.
 - **Cards:** a play disc appears under the pointer. Click the disc to play, click beside it to open the page. Hold the click for the card menu.
 - **Wheel:** moves through lists, rows and grids like **Up** and **Down**.
-- **In the player:** moving the pointer shows the bar. A click on the picture pauses or plays. A click on the timeline jumps to that point. A click outside an open menu closes it.
+- **In the player:** moving the pointer shows the bar. Right after **Back** it does not, so a second **Back** leaves the player even while your hand moves. A click on the picture pauses or plays. A click on the timeline jumps to that point. A click outside an open menu closes it.
 - Press any key and the pointer's highlight goes away, so the focus is clear again.
 
 ::: tip The stars on a title's page

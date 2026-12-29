@@ -7,6 +7,8 @@ import type { TimeRange } from '../engine/PlayerEngine';
 
 /** The overlay hides this long after the last key or pointer activity. */
 export const OSD_HIDE_MS = 5_000;
+/** The pointer opens no overlay for this long after Back: a hand on the remote always moves it. */
+export const POINTER_AFTER_BACK_MS = 1_500;
 /** Rapid skips add up and commit as one seek this long after the last press. */
 export const SKIP_COMMIT_MS = 200;
 /** A direction key held this long turns into scrubbing. */

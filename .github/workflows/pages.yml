@@ -79,7 +79,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: package.json
 
       # The newest run on main that still has the artifact: a cancelled run or one whose artifact has
       # expired is passed over. No npm ci: the tools have no dependencies.

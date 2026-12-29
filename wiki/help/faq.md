@@ -99,7 +99,7 @@ That is intended. Most settings belong to your profile and apply on all devices.
 
 ### Is there Live TV?
 
-Not yet. It is planned.
+Half of it. The [guide](../guide/live-tv.md) shows what is on; watching a channel is still to come.
 
 ### What else is planned but not there yet?
 
