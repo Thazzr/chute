@@ -1,37 +1,41 @@
-import { useState } from 'react';
 import { useItemDetail } from '../../features/detail/queries';
-import { PAUSE_VIEW_DELAY_MS } from '../osd/timing';
+import { PAUSE_VIEW_RETURN_MS } from '../osd/timing';
 import { useDelayedFlag } from '../osd/useDelayedFlag';
 
 /**
  * What the pause view tells, and whether it is up. The title's detail, and with an episode its
- * series', is read at the first pause and kept from then on. An episode waits for both answers and
- * does without its series' when that read fails; without the title's own there is no view.
+ * series', is read as soon as the first picture stands: the hidden view is filled with it, so that
+ * a pause only has to show what is there. An episode waits for both answers and does without its
+ * series' when that read fails; without the title's own there is no view.
  */
 export function usePauseView({
   contentId,
   seriesId,
-  known,
+  framed,
   paused,
   free,
+  seeking,
 }: {
   contentId: string;
   /** The series of an episode; undefined for any other title. */
   seriesId: string | undefined;
-  /** The profile's settings are known; they decide on the title art and an episode's description. */
-  known: boolean;
+  /**
+   * The first picture stands. The profile's settings, which decide on the title art and an
+   * episode's description, are known by then: the session's start waits for them.
+   */
+  framed: boolean;
   paused: boolean;
-  /** Only the bar stands over the picture: the space above it is free. */
+  /** The bar is up, and no menu, Info or end screen takes the space above it. */
   free: boolean;
+  /** A skip or a scrub is going on: its preview card takes that space. */
+  seeking: boolean;
 }) {
-  // Never taken back, so that the view stays mounted with its pictures from pause to pause.
-  const [asked, setAsked] = useState(false);
-  if (paused && known && !asked) setAsked(true);
-  const own = useItemDetail(contentId, asked);
-  const series = useItemDetail(seriesId ?? '', asked && seriesId !== undefined);
+  const own = useItemDetail(contentId, framed);
+  const series = useItemDetail(seriesId ?? '', framed && seriesId !== undefined);
   // A read that is not asked for yet can hold what the title's page has read.
-  const answered = asked && (seriesId === undefined || !series.isPending);
+  const answered = framed && (seriesId === undefined || !series.isPending);
   const detail = answered ? own.data : undefined;
-  const due = useDelayedFlag(paused && free, PAUSE_VIEW_DELAY_MS, 0);
-  return { shown: due && detail !== undefined, detail, series: series.data };
+  // Only a seek in the pause is waited out: one that was over before it does not hold the view up.
+  const rested = useDelayedFlag(!seeking, paused ? PAUSE_VIEW_RETURN_MS : 0, 0);
+  return { shown: paused && free && rested && detail !== undefined, detail, series: series.data };
 }

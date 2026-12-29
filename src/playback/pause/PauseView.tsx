@@ -124,7 +124,8 @@ const Contents = memo(function Contents({
 /**
  * What is paused, told above the player's bar: the title art, a line of facts, the description and
  * the first of the cast. Nothing in it takes the focus, and a click on it is one on the picture.
- * It is mounted from the start and hidden, so that it always fades in and keeps its pictures.
+ * It is mounted from the start and hidden, so that it always fades in, and its pictures are loaded
+ * before the first pause.
  */
 export function PauseView({
   visible,

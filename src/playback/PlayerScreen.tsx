@@ -854,15 +854,10 @@ function PlayingView({
   const pause = usePauseView({
     contentId,
     seriesId: media.isEpisode ? media.seriesId : undefined,
-    known: settings.known,
+    framed,
     paused,
-    free:
-      framed &&
-      controls.visible &&
-      !postRoll &&
-      panel.open === null &&
-      controls.scrub === null &&
-      !controls.skipPending,
+    free: controls.visible && !postRoll && panel.open === null,
+    seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
   const block = titleBlock(heading, title, media.year, nameEpisode, neighbours.lastNumber);
