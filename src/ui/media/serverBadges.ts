@@ -1,14 +1,16 @@
 // The badges a server defines itself ("Top 250"): their definitions come with the overlay config,
 // the profile's own choices for them are the document `ui.custom_card_overlays`, and a title names
-// the ones it carries. Pure functions, like the built-in badges beside them (`badges.ts`). The TV
-// draws no uploaded picture: the badge's label stands in for it.
+// the ones it carries. Pure functions, like the built-in badges beside them (`badges.ts`).
 import type { components } from '../../api/generated/schema';
 import {
   documentOf,
   isHexColour,
   isPosition,
   isRecord,
+  valueImagesOf,
+  type Badge,
   type BadgeItem,
+  type BadgePictures,
   type BadgePosition,
 } from './badges';
 
@@ -20,9 +22,10 @@ interface ServerBadgeChoice {
   position?: BadgePosition;
   /** Null takes the server's colour away. */
   accent?: string | null;
-  /** Whether the badge has a picture, and whether one stands for a title without a value. */
-  image?: boolean;
-  valueImage?: boolean;
+  /** The picture beside the label, by its `ref`; null takes the server's away. */
+  image?: string | null;
+  /** The pictures that replace the badge for a value, by their `ref`; they replace the server's. */
+  valueImages?: Record<string, string>;
 }
 
 export interface ServerBadgeChoices {
@@ -36,8 +39,8 @@ export interface ServerBadge {
   id: string;
   position: BadgePosition;
   accent?: string;
-  /** The badge's text on a title, or null when the title does not carry it. */
-  text: (item: BadgeItem) => string | null;
+  /** What the badge shows on a title, or null when the title does not carry it. */
+  draw: (item: BadgeItem) => Pick<Badge, 'text' | 'picture' | 'replacement'> | null;
 }
 
 function choiceOf(stored: Record<string, unknown>): ServerBadgeChoice {
@@ -46,8 +49,8 @@ function choiceOf(stored: Record<string, unknown>): ServerBadgeChoice {
     ...(typeof enabled === 'boolean' ? { enabled } : {}),
     ...(isPosition(position) ? { position } : {}),
     ...(accentColor === null || isHexColour(accentColor) ? { accent: accentColor } : {}),
-    ...(image === null || typeof image === 'string' ? { image: Boolean(image) } : {}),
-    ...(isRecord(valueImages) ? { valueImage: Boolean(valueImages.match) } : {}),
+    ...(image === null || typeof image === 'string' ? { image } : {}),
+    ...(isRecord(valueImages) ? { valueImages: valueImagesOf(valueImages) } : {}),
   };
 }
 
@@ -65,24 +68,47 @@ export function parseServerBadgeChoices(raw: unknown): ServerBadgeChoices | null
   return { order, items };
 }
 
+/** The pictures a profile sees on one badge, by their `ref`. */
+interface Images {
+  image: string | null | undefined;
+  valueImages: Readonly<Record<string, string>>;
+}
+
 /**
- * The text as in Silo's web app: what the server says of this one title, else its rank where the
- * definition asks for it, else the label. A badge that is only a picture there shows its name.
+ * The badge as in Silo's web app: its text is what the server says of this one title, else its rank
+ * where the definition asks for it, else the label. The same value chooses the picture that
+ * replaces the badge ("match" where there is none of them). A badge that is only a picture is that
+ * picture, and shows its name where the picture is missing.
  */
-function textOf(definition: Definition, pictured: boolean, item: BadgeItem): string | null {
+function draw(
+  definition: Definition,
+  { image, valueImages }: Images,
+  pictures: BadgePictures,
+  item: BadgeItem,
+): ReturnType<ServerBadge['draw']> {
   const entry = item.custom_overlays?.find(({ id }) => id === definition.id);
   if (!entry) return null;
-  if (entry.value) return entry.value;
   const { label, label_mode, name } = definition;
-  if (label_mode === 'rank' && entry.rank)
-    return label ? `${label} #${entry.rank}` : `#${entry.rank}`;
-  return label || (pictured ? name : null);
+  const rank = label_mode === 'rank' && entry.rank ? entry.rank : null;
+  const ranked = rank === null ? null : label ? `${label} #${rank}` : `#${rank}`;
+  const valueImage = valueImages[entry.value || String(rank ?? (label || 'match'))];
+  const text = entry.value || ranked || label || (image || valueImage ? name : null);
+  if (!text) return null;
+  const beside = pictures.get(image ?? '');
+  const alone = label_mode === 'static' && !entry.value && !label;
+  const replacement = pictures.get(valueImage ?? '') ?? (alone ? beside : undefined);
+  return {
+    text,
+    ...(beside && !alone ? { picture: beside } : {}),
+    ...(replacement ? { replacement } : {}),
+  };
 }
 
 /** The server's badges that this profile sees, in the order they are drawn in. */
 export function resolveServerBadges(
   definitions: readonly Definition[] | undefined,
   choices: ServerBadgeChoices | null,
+  pictures: BadgePictures,
 ): ServerBadge[] {
   const rank = new Map(choices?.order.map((id, index) => [id, index]));
   const rankOf = ({ id }: Definition) => rank.get(id) ?? rank.size;
@@ -93,15 +119,16 @@ export function resolveServerBadges(
       const position = choice.position ?? definition.default_position;
       if (!(choice.enabled ?? definition.default_enabled) || !isPosition(position)) return [];
       const accent = choice.accent === undefined ? definition.default_accent : choice.accent;
-      const pictured =
-        (choice.image ?? Boolean(definition.image)) ||
-        (choice.valueImage ?? Boolean(definition.value_images?.match));
+      const images = {
+        image: choice.image === undefined ? definition.image : choice.image,
+        valueImages: choice.valueImages ?? definition.value_images ?? {},
+      };
       return [
         {
           id: definition.id,
           position,
           ...(isHexColour(accent) ? { accent } : {}),
-          text: (item: BadgeItem) => textOf(definition, pictured, item),
+          draw: (item: BadgeItem) => draw(definition, images, pictures, item),
         },
       ];
     });

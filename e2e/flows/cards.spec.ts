@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
+import { plainPicture } from '../fake/media.ts';
 import { textFaults } from '../textFit.ts';
 import { pressPlayKey, startFakeSilo, stopFakeServers, type FakeOptions } from '../fakeSilo.ts';
 
@@ -590,6 +591,205 @@ test("cards: the server's own badges stand at their place on posters and wide ca
     await expect(card.locator('.badge')).toHaveCount(6);
   }
   expect(await textFaults(page)).toEqual([]);
+});
+
+test('cards: the pictures chosen for badges stand in full in every place, and one that does not load leaves the text', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ badges: true });
+  const image = (ref: string, width: number) => ({
+    ref,
+    name: ref,
+    url: `/overlay-images/${ref}`,
+    width,
+    height: 60,
+  });
+  await page.route('**/overlay-images/*', (route) => {
+    const width = /(\d+)\.svg$/.exec(route.request().url())?.[1];
+    return width
+      ? route.fulfill({
+          contentType: 'image/svg+xml',
+          body: plainPicture(Number(width), 60, 'rgb(20,120,220)'),
+        })
+      : route.fulfill({ status: 404 });
+  });
+  const valueImages = (value: string, ref: string) => ({
+    enabled: true,
+    valueImages: { [value]: ref },
+  });
+  await page.route('**/api/v2/settings/overlay-config*', async (route) => {
+    const response = await route.fetch();
+    const items = {
+      resolution: valueImages('2160p', 'uhd-120.svg'),
+      hdr: valueImages('DV', 'wide-600.svg'),
+      audio: valueImages('Atmos', 'atmos-180.svg'),
+      release_type: valueImages('BluRay', 'gone.webp'),
+      edition: valueImages('IMAX', 'deleted.svg'),
+      rating_imdb: { enabled: true, image: 'imdb-120.svg' },
+      rating_tmdb: { enabled: true, image: 'gone.webp' },
+      show_status: valueImages('Ended', 'wide-600.svg'),
+    };
+    const defaults = JSON.stringify({ version: 2, preset: 'classic', order: [], items });
+    const images = [
+      image('uhd-120.svg', 120),
+      image('wide-600.svg', 600),
+      image('atmos-180.svg', 180),
+      image('imdb-120.svg', 120),
+      image('gone.webp', 120),
+    ];
+    await route.fulfill({ response, json: { ...(await response.json()), defaults, images } });
+  });
+  const item = (id: string, file: object, more: object = {}) => ({
+    content_id: id,
+    title: id,
+    type: 'series',
+    overlay_summary: file,
+    ...more,
+  });
+  const full = { resolution: '2160p', hdr: 'DV', audio: 'Atmos', release_type: 'BluRay' };
+  const rails = { rating_imdb: 7.9, rating_tmdb: 8.1, show_status: 'ended' };
+  await page.route('**/api/v2/home/sections?*', async (route) => {
+    const response = await route.fetch();
+    const home = await response.json();
+    home.sections[0].items = [item('wide', full)];
+    home.sections[1].items = [
+      item('value', { resolution: '2160p' }),
+      item('corner', { ...full, edition: 'IMAX' }),
+      item('rails', {}, rails),
+    ];
+    await route.fulfill({ response, json: home });
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const card = (name: string) => page.getByRole('button', { name }).first();
+  await expect(card('value')).toBeVisible({ timeout: 10_000 });
+  await expect(card('value').getByTestId('card-badge')).toHaveText(['']);
+  await expect(card('value').locator('.badge-replacement')).toHaveCount(1);
+  for (const name of ['wide', 'corner'])
+    await expect(card(name).locator('.badge-stack-top-left .badge-replacement')).toHaveCount(3);
+  // The server does not list the picture of the edition, and answers that of the release with a 404.
+  await expect(card('corner').locator('.badge')).toHaveText(['BluRay', 'IMAX']);
+  await expect(card('rails').locator('.badge')).toHaveText(['7.9', 'TMDB 8.1']);
+  await expect(card('rails').locator('.badge-stack-right-edge .badge-replacement')).toHaveCount(1);
+
+  // Every badge lies whole on the art and clear of the others, whatever its picture measures.
+  const faults = await page.locator('.card-art').evaluateAll((arts) =>
+    arts.flatMap((art) => {
+      const outer = art.getBoundingClientRect();
+      const boxes = [...art.querySelectorAll('[data-testid="card-badge"]')].map((el) => ({
+        id: el.getAttribute('data-badge'),
+        box: el.getBoundingClientRect(),
+      }));
+      return boxes.flatMap(({ id, box }, i) => [
+        ...(box.width < 8 || box.height < 8 ? [`${id} has no size`] : []),
+        ...(box.left < outer.left - 1 ||
+        box.right > outer.right + 1 ||
+        box.top < outer.top ||
+        box.bottom > outer.bottom
+          ? [`${id} is cut`]
+          : []),
+        ...boxes
+          .slice(i + 1)
+          .filter(
+            ({ box: other }) =>
+              box.left < other.right &&
+              other.left < box.right &&
+              box.top < other.bottom &&
+              other.top < box.bottom,
+          )
+          .map((other) => `${id} covers ${other.id}`),
+      ]);
+    }),
+  );
+  expect(faults).toEqual([]);
+  // The picture beside a score has its room there too.
+  const [beside, score] = await card('rails')
+    .locator('.badge', { has: page.locator('.badge-picture') })
+    .evaluate((badge) =>
+      ['.badge-picture', '.badge-text'].map((part) => {
+        const { x, y, right, bottom } = badge.querySelector(part)!.getBoundingClientRect();
+        return { x, y, right, bottom };
+      }),
+    );
+  expect(beside!.right).toBeLessThanOrEqual(score!.x);
+  expect(beside!.y).toBeLessThan(score!.bottom);
+  expect(beside!.bottom).toBeGreaterThan(score!.y);
+  expect(await textFaults(page)).toEqual([]);
+});
+
+test('cards: the picture of a rating stays beside its score in large text, with a wide picture on the other edge', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ badges: true, largeText: true });
+  await page.route('**/overlay-images/*', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: plainPicture(600, 60, 'rgb(20,120,220)'),
+    }),
+  );
+  await page.route('**/api/v2/settings/overlay-config*', async (route) => {
+    const response = await route.fetch();
+    const image = 'wide.svg';
+    const items = {
+      rating_imdb: { enabled: true, image },
+      rating_rt: { enabled: true, image },
+      show_status: { enabled: true, valueImages: { Ended: image } },
+    };
+    const defaults = JSON.stringify({ version: 2, preset: 'classic', order: [], items });
+    const images = [
+      { ref: image, name: image, url: '/overlay-images/wide', width: 600, height: 60 },
+    ];
+    await route.fulfill({ response, json: { ...(await response.json()), defaults, images } });
+  });
+  await page.route('**/api/v2/home/sections?*', async (route) => {
+    const response = await route.fetch();
+    const home = await response.json();
+    home.sections[1].items = [
+      {
+        content_id: 'rails',
+        title: 'rails',
+        type: 'series',
+        rating_imdb: 7.9,
+        rating_rt_critic: 100,
+        show_status: 'ended',
+      },
+    ];
+    await route.fulfill({ response, json: home });
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const card = page.getByRole('button', { name: 'rails' }).first();
+  await expect(card.locator('.badge')).toHaveText(['7.9', '100%'], { timeout: 10_000 });
+  await expect(card.locator('.badge-replacement')).toHaveCount(1);
+  // One reading for the three, so that a page still moving cannot part them.
+  const rows = await card.locator('.badge').evaluateAll((badges) =>
+    badges.map((badge) => {
+      const box = (part: string) => {
+        const { x, y, right, bottom, width } = badge.querySelector(part)!.getBoundingClientRect();
+        return { x, y, right, bottom, width };
+      };
+      return {
+        body: box('.badge-body'),
+        picture: box('.badge-picture'),
+        score: box('.badge-text'),
+        whole:
+          badge.querySelector('.badge-text')!.scrollWidth <=
+          badge.querySelector('.badge-text')!.clientWidth,
+      };
+    }),
+  );
+  for (const { body, picture, score, whole } of rows) {
+    expect(whole).toBe(true);
+    expect(picture.width).toBeGreaterThanOrEqual(6);
+    expect(picture.y).toBeGreaterThanOrEqual(body.y);
+    expect(picture.bottom).toBeLessThanOrEqual(body.bottom);
+    expect(picture.x).toBeGreaterThanOrEqual(body.x);
+    expect(picture.right).toBeLessThanOrEqual(score.x);
+  }
 });
 
 test('cards: the library grid draws badges on its posters', async ({ page }) => {

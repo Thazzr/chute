@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   Building2,
   Check,
@@ -19,8 +19,11 @@ import { useLanguage, useT } from '../../i18n';
 import {
   BADGE_POSITIONS,
   cardBadges,
+  pictureSteps,
+  type Badge,
   type BadgeGlyph,
   type BadgeItem,
+  type BadgePicture,
   type BadgePosition,
 } from './badges';
 import type { CatalogItem } from './cardInfo';
@@ -70,29 +73,23 @@ export function CardBadges({
     badges[position].length > 0 ? (
       <span className={`badge-stack badge-stack-${position}`}>
         {badges[position].map((badge) => (
-          <span
+          <CardBadge
             key={badge.id}
-            className="badge"
-            data-testid="card-badge"
-            data-badge={badge.id}
-            style={
-              badge.accent
-                ? { backgroundImage: `linear-gradient(${badge.accent}47, ${badge.accent}47)` }
-                : undefined
-            }
-          >
-            <span className="badge-body">
-              {badge.glyph ? <GlyphIcon glyph={badge.glyph} /> : null}
-              <span className="badge-text">{badge.text}</span>
-            </span>
-          </span>
+            badge={badge}
+            steps={pictureSteps(position, badges[position])}
+          />
         ))}
       </span>
     ) : null;
   // How far the corners reach, for the rails between them (media.css).
+  const heightOf = (position: BadgePosition) =>
+    badges[position].reduce(
+      (sum, { replacement }) => sum + (replacement ? pictureSteps(position, badges[position]) : 1),
+      0,
+    );
   const reach = {
-    '--badges-top': badges['top-left'].length,
-    '--badges-foot': Math.max(badges['bottom-left'].length, badges['bottom-right'].length),
+    '--badges-top': heightOf('top-left'),
+    '--badges-foot': Math.max(heightOf('bottom-left'), heightOf('bottom-right')),
   } as CSSProperties;
   return (
     <span
@@ -108,6 +105,58 @@ export function CardBadges({
       <span className="badge-rails">
         {stack('left-edge')}
         {stack('right-edge')}
+      </span>
+    </span>
+  );
+}
+
+/** One badge. A picture that does not load gives way to what the badge shows without it. */
+function CardBadge({ badge, steps }: { badge: Badge; steps: number }) {
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const usable = (picture: BadgePicture | undefined) =>
+    picture && !failed.includes(picture.url) ? picture : undefined;
+  const image = (picture: BadgePicture, className: string) => (
+    <img
+      className={className}
+      src={picture.url}
+      alt=""
+      decoding="async"
+      style={{ '--picture-ratio': picture.ratio } as CSSProperties}
+      onError={() => setFailed((urls) => [...urls, picture.url])}
+    />
+  );
+  const replacement = usable(badge.replacement);
+  if (replacement) {
+    return (
+      <span
+        className="badge-replaced"
+        data-testid="card-badge"
+        data-badge={badge.id}
+        style={{ '--picture-steps': steps } as CSSProperties}
+      >
+        {image(replacement, 'badge-replacement')}
+      </span>
+    );
+  }
+  const picture = usable(badge.picture);
+  return (
+    <span
+      className="badge"
+      data-testid="card-badge"
+      data-badge={badge.id}
+      style={
+        badge.accent
+          ? { backgroundImage: `linear-gradient(${badge.accent}47, ${badge.accent}47)` }
+          : undefined
+      }
+    >
+      <span className={`badge-body${picture ? ' badge-body-pictured' : ''}`}>
+        {picture ? (
+          image(picture, 'badge-glyph badge-picture')
+        ) : badge.glyph ? (
+          <GlyphIcon glyph={badge.glyph} />
+        ) : null}
+        <span className="badge-text">{(picture && badge.score) ?? badge.text}</span>
       </span>
     </span>
   );

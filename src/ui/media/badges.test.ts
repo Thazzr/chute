@@ -5,6 +5,8 @@ import {
   cardBadges,
   defaultBadgePrefs,
   parseBadgePrefs,
+  pictureSteps,
+  type Badge,
   primaryRatingText,
   resolveBadgePrefs,
   type BadgePosition,
@@ -40,7 +42,16 @@ const texts = (item: CatalogItem, prefs: BadgePrefs, position: BadgePosition) =>
 
 /** A version 2 document that turns on exactly the given ids, at their default positions unless named. */
 function only(
-  items: Record<string, { position?: string; accentColor?: string; showIcon?: boolean }>,
+  items: Record<
+    string,
+    {
+      position?: string;
+      accentColor?: string;
+      showIcon?: boolean;
+      image?: unknown;
+      valueImages?: unknown;
+    }
+  >,
   order: string[] = [],
 ): BadgePrefs {
   const off = Object.fromEntries(
@@ -51,6 +62,112 @@ function only(
   );
   return parseBadgePrefs({ version: 2, preset: 'classic', order, items: { ...off, ...on } })!;
 }
+
+describe('pictures', () => {
+  const picture = { url: 'https://silo.test/a.webp', ratio: 2 };
+  const pictures = new Map([['a.webp', picture]]);
+  const badgesOf = (
+    item: Parameters<typeof catalogItem>[0],
+    items: Parameters<typeof only>[0],
+    context: typeof en | typeof de = en,
+  ) => Object.values(cardBadges(catalogItem(item), { ...only(items), pictures }, context)).flat();
+
+  it('replace a badge while it shows the value of the API that they are chosen for', () => {
+    const file = {
+      resolution: '2160p',
+      hdr: 'DV HDR10',
+      audio: 'Atmos',
+      audio_channels: '7.1',
+      video_codec: 'H.265',
+      container: 'mkv',
+      aspect_ratio: '2.39:1',
+      release_type: 'REMUX',
+      edition: "Director's Cut",
+    };
+    const item = {
+      overlay_summary: file,
+      content_rating: 'PG-13',
+      original_language: 'fr',
+      studios: ['Gaumont', 'Pathé'],
+      networks: ['HBO'],
+      show_status: 'Returning Series',
+    };
+    const keys = {
+      ...file,
+      resolution_hdr: '2160p DV HDR10',
+      resolution_hdr_audio: '2160p DV HDR10 Atmos',
+      content_rating: 'PG-13',
+      original_language: 'fr',
+      studio: 'Gaumont',
+      network: 'HBO',
+      show_status: 'Returning',
+    };
+    for (const [id, key] of Object.entries(keys)) {
+      // In German the text of a status or a language is another one.
+      for (const context of [en, de]) {
+        const [badge] = badgesOf(item, { [id]: { valueImages: { [key]: 'a.webp' } } }, context);
+        expect(badge, id).toMatchObject({ id, replacement: picture });
+      }
+      const [other] = badgesOf(item, { [id]: { valueImages: { other: 'a.webp' } } });
+      expect(other, id).not.toHaveProperty('replacement');
+    }
+  });
+
+  it('take the parts that a file has for a combined badge', () => {
+    const shown = (summary: object, id: string, key: string) =>
+      badgesOf({ overlay_summary: summary }, { [id]: { valueImages: { [key]: 'a.webp' } } })[0];
+    expect(shown({ resolution: '1080p' }, 'resolution_hdr', '1080p')).toHaveProperty('replacement');
+    expect(
+      shown({ resolution: '1080p', audio: 'TrueHD' }, 'resolution_hdr_audio', '1080p TrueHD'),
+    ).toHaveProperty('replacement');
+  });
+
+  it('stand beside the text, on a rating for the mark of its source', () => {
+    const image = 'a.webp';
+    expect(badgesOf({ overlay_summary: { audio: 'EAC3' } }, { audio: { image } })).toEqual([
+      { id: 'audio', text: 'EAC3', picture },
+    ]);
+    const item = { rating_imdb: 7.94, rating_rt_critic: 93 };
+    expect(badgesOf(item, { rating_imdb: { image }, rating_rt: { image } })).toEqual([
+      { id: 'rating_imdb', text: 'IMDb 7.9', accent: '#f5c518', picture, score: '7.9' },
+      { id: 'rating_rt', text: 'RT 93%', accent: '#fa320a', picture, score: '93%' },
+    ]);
+  });
+
+  it('leave the badge as it is where the server does not list them, or the document names none', () => {
+    const item = { overlay_summary: { resolution: '1080p' }, rating_imdb: 7.9 };
+    for (const [image, valueImages] of [
+      ['gone.webp', { '1080p': 'gone.webp' }],
+      [7, { '1080p': 7 }],
+      [null, 'a.webp'],
+    ]) {
+      const on = { image, valueImages };
+      expect(badgesOf(item, { resolution: on, rating_imdb: on })).toEqual([
+        { id: 'resolution', text: '1080p' },
+        { id: 'rating_imdb', text: 'IMDb 7.9', accent: '#f5c518' },
+      ]);
+    }
+  });
+
+  it('never make a stack higher than a full one of texts', () => {
+    const text = { id: 'a', text: 'a' };
+    const drawn = { ...text, replacement: picture };
+    for (const [position, cap] of [
+      ['top-left', 3],
+      ['right-edge', 4],
+    ] as const) {
+      expect(pictureSteps(position, [drawn])).toBe(1.6);
+      for (let pictures = 1; pictures <= cap; pictures += 1) {
+        for (let words = 0; words <= cap - pictures; words += 1) {
+          const stack = [...Array<Badge>(pictures).fill(drawn), ...Array<Badge>(words).fill(text)];
+          const steps = pictureSteps(position, stack);
+          expect(steps).toBeGreaterThanOrEqual(1);
+          expect(words + pictures * steps).toBeLessThanOrEqual(cap + 1e-9);
+        }
+      }
+    }
+  });
+});
 
 describe('parseBadgePrefs', () => {
   it('reads a full version 2 document: enabled, position, accent and order', () => {
@@ -98,7 +215,7 @@ describe('parseBadgePrefs', () => {
       order: ['hdr', 'imdb_top_250', 'invented', 7],
       items: {
         invented: { enabled: true, position: 'top-left', icon: 'x' },
-        hdr: { image: 'a.webp' },
+        hdr: { icon: 'x' },
       },
     })!;
     expect(prefs.order).toEqual(['hdr']);
