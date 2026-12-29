@@ -463,9 +463,15 @@ describe('DetailScreen: the page of a file that holds several episodes', () => {
       'S01E01 · Episode 1.1',
       'S01E02–E04 · The Second One',
     ]);
-    expect(screen.getAllByTestId('episode-count').map((el) => el.textContent)).toEqual([
-      '3 episodes',
-    ]);
+    const count = screen.getByTestId('episode-count');
+    expect(count).toHaveTextContent(/^3 episodes$/);
+    // The date and the runtime have the next line to themselves.
+    expect(count.closest('.card-sub')!.nextElementSibling).toBe(
+      screen.getAllByTestId('episode-meta')[1],
+    );
+    for (const place of [count, screen.getByTestId('detail-chips').firstElementChild!]) {
+      expect(place.querySelector('svg.lucide-layers')).not.toBeNull();
+    }
   });
 
   it('reaches the pills with the arrow keys and shows the description of the one chosen with OK', async () => {

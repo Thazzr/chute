@@ -193,6 +193,8 @@ export const episodesArea: Area = (options, { watched }) => ({
           overview: `Synopsis of ${season}.${n}.`,
           ...(n === 2 && held > 1
             ? {
+                air_date: '2001-01-12',
+                runtime: 88,
                 episode_number_end: held + 1,
                 spanned_episodes: Array.from({ length: held - 1 }, (_, i) => i + 3).map(
                   (later) => ({

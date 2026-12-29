@@ -344,6 +344,14 @@
   text-transform: uppercase;
 }
 
+/* How many episodes the file holds, after an icon. */
+.detail-chip-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  --flex-gap: after svg;
+}
+
 /* The badges are cornered where the chips are round, as on the web. */
 .detail-badge {
   letter-spacing: 0.06em;
@@ -880,12 +888,18 @@
   border-radius: 50%;
 }
 
-/* "2 episodes" on the card of a file that holds several, before the date. */
+/* "2 episodes" on the card of a file that holds several, as high as its line. */
 .episode-count {
-  margin-right: 12px;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  --flex-gap: after svg;
+  box-sizing: border-box;
+  height: calc(26px * var(--text-scale));
+  padding: 0 12px 0 10px;
+  vertical-align: top;
   border: 1px solid rgba(237, 237, 237, 0.4);
-  border-radius: 8px;
+  border-radius: 999px;
 }
 
 /* The code and title with the watched mark at the right end of the line. */
@@ -922,6 +936,12 @@
   line-height: calc(26px * var(--text-scale));
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+/* Two lines under the line that counts the episodes of the file. */
+.episode-synopsis-short {
+  height: calc(52px * var(--text-scale));
+  -webkit-line-clamp: 2;
 }
 
 .card-episode:focus .episode-synopsis {

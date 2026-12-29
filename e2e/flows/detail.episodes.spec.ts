@@ -232,6 +232,15 @@ test('a file that holds several episodes: its range in the grid, on its page and
     'S01F04 · Episode 1.4',
   ]);
   await expect(page.getByTestId('episode-count')).toHaveText(['2 Folgen']);
+  // The count has a line of its own: the date and the runtime under it are whole, and the caption is
+  // as high as the others.
+  const meta = page.getByTestId('episode-meta').nth(1);
+  await expect(meta).toHaveText(/^12\. Jan\. 2001\s+·\s+1 Std\. 28 Min\.$/);
+  expect(await meta.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const heights = await page
+    .locator('.card-episode .card-caption')
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+  expect(new Set(heights).size).toBe(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');

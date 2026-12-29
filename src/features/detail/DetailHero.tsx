@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Layers } from 'lucide-react';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import {
@@ -234,7 +234,6 @@ export function DetailHero({
     ? episodeChips(detail, lang, dateFormat, t, version)
     : detailChips(detail, seasons, t, loadedEpisodes, version);
   const parts = row ? episodeParts(row) : [];
-  if (parts.length > 1) chips.unshift(episodeCountText(parts.length, t));
   const badges = qualityBadges(version);
   const ratings = season ? [] : ratingEntries(detail);
   const { credits, genres } = season ? { credits: [], genres: [] } : heroCredits(detail, t);
@@ -399,9 +398,15 @@ export function DetailHero({
               {subtitle}
             </p>
           ) : null}
-          {chips.length > 0 || badges.length > 0 ? (
+          {chips.length > 0 || badges.length > 0 || parts.length > 1 ? (
             <div className="detail-chiprow">
               <ul className="detail-chips" data-testid="detail-chips">
+                {parts.length > 1 ? (
+                  <li className="detail-chip detail-chip-count">
+                    <Layers size={22} aria-hidden="true" />
+                    {episodeCountText(parts.length, t)}
+                  </li>
+                ) : null}
                 {chips.map((chip) => (
                   <li key={chip} className="detail-chip">
                     {chip}
