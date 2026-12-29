@@ -1,29 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { readFailures, type Failure } from '../../app/failure/record';
 import { FocusGroup, Focusable, setFocus, useBackHandler, useReturnFocus } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import { formatWallClock } from '../../i18n/clock';
 import { formatCalendarDate } from '../../i18n/dates';
-import { getPlatform } from '../../platform';
+import { getPlatform, type SystemVersion } from '../../platform';
 import { QrCode } from '../auth/SignInScreen';
 import { SynopsisDialog } from '../detail/SynopsisDialog';
 import { useProfileSetting } from './profileSettings';
 import { REPORT_FIELDS, reportDetails, reportUrl } from './report';
+import { OverScreen } from './settingsRows';
 
 export const REPORT_KEY = 'settings-report';
 export const FAILURE_LOG_KEY = 'settings-log';
 const CLOSE_KEY = 'report-close';
-
-/** A dialog of a settings row. Not inside the row: the pane is moved by a transform, which would carry it along. */
-const overScreen = (dialog: ReactNode) =>
-  createPortal(
-    <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
-      {dialog}
-    </FocusGroup>,
-    document.body,
-  );
 
 /** "Report a problem": a QR code to the bug form, for the phone, since a TV is no place to write one. */
 export function ReportRow() {
@@ -41,7 +32,11 @@ export function ReportRow() {
         {t('settings.report.title')}
       </Button>
       <p className="settings-hint">{t('settings.report.hint')}</p>
-      {open ? overScreen(<ReportDialog onClose={() => setOpen(false)} />) : null}
+      {open ? (
+        <OverScreen>
+          <ReportDialog onClose={() => setOpen(false)} />
+        </OverScreen>
+      ) : null}
     </>
   );
 }
@@ -53,7 +48,11 @@ function ReportDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void setFocus(CLOSE_KEY);
   }, []);
-  const details = reportDetails(getPlatform());
+  const [version, setVersion] = useState<SystemVersion | null>(null);
+  useEffect(() => {
+    void getPlatform().readSystemVersion().then(setVersion);
+  }, []);
+  const details = reportDetails(getPlatform(), version);
   return (
     <div className="dialog-backdrop">
       <FocusGroup
@@ -108,9 +107,11 @@ export function FailureLogRow() {
         </span>
       </Button>
       <p className="settings-hint">{t('settings.log.hint')}</p>
-      {open
-        ? overScreen(<FailureLogDialog failures={failures} onClose={() => setOpen(false)} />)
-        : null}
+      {open ? (
+        <OverScreen>
+          <FailureLogDialog failures={failures} onClose={() => setOpen(false)} />
+        </OverScreen>
+      ) : null}
     </>
   );
 }

@@ -4,7 +4,7 @@ import {
   readChromeMajor,
 } from '../shared/deviceBasics';
 import { CANDIDATES, type ProbeEnv } from '../shared/mediaProbe';
-import type { DeviceInfo, HdrConfig, Part } from '../types';
+import type { DeviceInfo, HdrConfig, Part, SystemVersion } from '../types';
 import { lunaCall } from './luna';
 
 function parseDeviceInfo(): Record<string, unknown> | null {
@@ -19,6 +19,8 @@ function parseDeviceInfo(): Record<string, unknown> | null {
     return null;
   }
 }
+
+const SYSTEM_INFO = 'luna://com.webos.service.tv.systemproperty/getSystemInfo';
 
 async function part(
   call: Promise<Record<string, unknown>>,
@@ -37,7 +39,7 @@ export async function readDeviceInfo(): Promise<DeviceInfo> {
   const chromeMajor = chromeMajorFromUserAgent(base.userAgent);
   const [systemInfo, configs] = await Promise.all([
     part(
-      lunaCall('luna://com.webos.service.tv.systemproperty/getSystemInfo', {
+      lunaCall(SYSTEM_INFO, {
         keys: ['modelName', 'firmwareVersion', 'UHD', 'sdkVersion'],
       }),
     ),
@@ -146,4 +148,20 @@ export function canOmitTrueHd(env: ProbeEnv): boolean {
 export function readPlatformVersion(): string | null {
   const reported = parseDeviceInfo()?.platformVersion;
   return typeof reported === 'string' ? reported : null;
+}
+
+/** The system's version and the firmware's; nothing else is asked for. */
+export async function readSystemVersion(): Promise<SystemVersion | null> {
+  try {
+    const { sdkVersion, firmwareVersion } = await lunaCall<Record<string, unknown>>(SYSTEM_INFO, {
+      keys: ['sdkVersion', 'firmwareVersion'],
+    });
+    if (typeof sdkVersion !== 'string' || !sdkVersion) return null;
+    return {
+      sdkVersion,
+      firmwareVersion: typeof firmwareVersion === 'string' ? firmwareVersion : null,
+    };
+  } catch {
+    return null;
+  }
 }

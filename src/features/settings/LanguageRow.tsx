@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { FocusGroup } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
 import { languageName } from '../../i18n/languages';
@@ -8,7 +6,7 @@ import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { languageOptions, listsRegionalLanguages, ORIGINAL_KEYWORD } from './languageChoices';
 import { useProfileSettingWriter } from './profileSettingWriter';
 import { useProfileSettings, useSettingsRevision } from './profileSettings';
-import { SaveFailed, ScopeLine } from './settingsRows';
+import { OverScreen, SaveFailed, ScopeLine } from './settingsRows';
 
 type LanguageSettingKey =
   'playback.audio_language' | 'catalog.metadata_language' | 'playback.subtitle_language';
@@ -138,35 +136,31 @@ export function LanguageRow({ id }: { id: LanguageRowId }) {
       <p className="settings-hint">{t(kind.hint)}</p>
       <ScopeLine scope="profile" />
       {writer.failed ? <SaveFailed /> : null}
-      {open
-        ? createPortal(
-            // Not inside the row: the pane is moved by a transform, which would carry a fixed dialog with it.
-            <FocusGroup focusKey="settings-dialogs" autoRestoreFocus={false}>
-              <ChoiceDialog
-                testId={`${id}-dialog`}
-                label={t(kind.title)}
-                title={t(kind.title)}
-                choices={[
-                  ...kind.specials.map((special) => ({
-                    key: specialKey(special),
-                    label: t(special.label),
-                    checked: special === current,
-                    onSelect: () => pick(special.value),
-                  })),
-                  ...options.map((option) => ({
-                    key: tagKey(option.tag),
-                    label: option.name,
-                    checked: option.tag === stored,
-                    onSelect: () => pick(option.tag),
-                  })),
-                ]}
-                initialKey={current ? specialKey(current) : tagKey(stored!)}
-                onClose={() => setOpen(false)}
-              />
-            </FocusGroup>,
-            document.body,
-          )
-        : null}
+      {open ? (
+        <OverScreen>
+          <ChoiceDialog
+            testId={`${id}-dialog`}
+            label={t(kind.title)}
+            title={t(kind.title)}
+            choices={[
+              ...kind.specials.map((special) => ({
+                key: specialKey(special),
+                label: t(special.label),
+                checked: special === current,
+                onSelect: () => pick(special.value),
+              })),
+              ...options.map((option) => ({
+                key: tagKey(option.tag),
+                label: option.name,
+                checked: option.tag === stored,
+                onSelect: () => pick(option.tag),
+              })),
+            ]}
+            initialKey={current ? specialKey(current) : tagKey(stored!)}
+            onClose={() => setOpen(false)}
+          />
+        </OverScreen>
+      ) : null}
     </>
   );
 }

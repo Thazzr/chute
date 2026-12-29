@@ -19,6 +19,7 @@ export const browserPlatform: Platform = {
   readHdrConfig: () => Promise.resolve({ ...NO_HDR }),
   readChromeMajor,
   readPlatformVersion: () => null,
+  readSystemVersion: () => Promise.resolve(null),
   readPanelSize: () => null,
   nativeDolbyVisionHls: () => false,
   nativeAudioSelection: false,

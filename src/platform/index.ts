@@ -23,6 +23,7 @@ export type {
   ProxyPingResponse,
   RemoteKey,
   ScreenInfo,
+  SystemVersion,
 } from './types';
 export { chromeMajorFromUserAgent } from './shared/deviceBasics';
 export { readProfileEntry, writeProfileEntry } from './shared/profileRecord';

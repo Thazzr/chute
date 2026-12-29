@@ -86,6 +86,7 @@ describe('browserPlatform', () => {
       atmos: false,
     });
     expect(browserPlatform.readPlatformVersion()).toBeNull();
+    expect(await browserPlatform.readSystemVersion()).toBeNull();
     expect(browserPlatform.readPanelSize()).toBeNull();
   });
 

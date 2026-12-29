@@ -3,11 +3,11 @@ import { screen, waitFor } from '@testing-library/react';
 import { encode } from 'uqr';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordFailure } from '../../app/failure/record';
-import { getPlatform, setPlatformForTests } from '../../platform';
+import { getPlatform, setPlatformForTests, type SystemVersion } from '../../platform';
 import { KEY, pressKey } from '../../test/keys';
 import { renderWithSilo } from '../../test/renderFlow';
 import { FailureLogRow, ReportRow } from './DiagnosticsRows';
-import { REPORT_FIELDS, reportUrl } from './report';
+import { REPORT_FIELDS, reportDetails, reportUrl } from './report';
 
 vi.mock('uqr', { spy: true });
 
@@ -38,19 +38,27 @@ it('shows a code to the bug form with version and model filled in, and says what
     manufacturer: 'LG',
     // eslint-disable-next-line no-restricted-syntax
     readModelName: () => 'OLED65C2 & more',
-    readPlatformVersion: () => '7.3.0',
+    // On webOS 26 this is the firmware, which is not what the form asks for.
+    readPlatformVersion: () => '43.22.79',
+    readSystemVersion: () => Promise.resolve({ sdkVersion: '11.2.0', firmwareVersion: '43.22.79' }),
   });
   renderWithSilo(<ReportRow />);
   await pressKey(KEY.enter);
   expect(screen.getByRole('dialog', { name: 'Report a problem' })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus());
   expect(vi.mocked(encode)).toHaveBeenLastCalledWith(
-    `https://github.com/Thazzr/chute/issues/new?template=bug_report.yml&app=${__APP_VERSION__}&tv=LG%20OLED65C2%20%26%20more&webos=7.3.0`,
+    `https://github.com/Thazzr/chute/issues/new?template=bug_report.yml&app=${__APP_VERSION__}&tv=LG%20OLED65C2%20%26%20more&webos=11.2.0%20(firmware%2043.22.79)`,
     expect.anything(),
   );
   expect(screen.getByText(`App version: ${__APP_VERSION__}`)).toBeInTheDocument();
   expect(screen.getByText('TV model: LG OLED65C2 & more')).toBeInTheDocument();
-  expect(screen.getByText('webOS version: 7.3.0')).toBeInTheDocument();
+  expect(screen.getByText('webOS version: 11.2.0 (firmware 43.22.79)')).toBeInTheDocument();
+});
+
+it('names the system alone without a firmware, and neither when the TV does not tell', () => {
+  const details = (version: SystemVersion | null) => reportDetails(getPlatform(), version).webos;
+  expect(details({ sdkVersion: '11.2.0', firmwareVersion: null })).toBe('11.2.0');
+  expect(details(null)).toBeNull();
 });
 
 it('lists the recorded failures with the newest first, and says so when there are none', async () => {
