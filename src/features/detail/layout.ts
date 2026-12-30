@@ -26,7 +26,16 @@ export const SAFE_TOP = 54;
 
 /** The blocks of the page the view snaps between, in page order. */
 export type DetailZone =
-  'hero' | 'seasons' | 'episodes' | 'extras' | 'trailers' | 'cast' | 'crew' | 'boxSet' | 'similar';
+  | 'hero'
+  | 'seasons'
+  | 'episodes'
+  | 'extras'
+  | 'trailers'
+  | 'cast'
+  | 'crew'
+  | 'boxSet'
+  | 'alsoIn'
+  | 'similar';
 /** The zones below the hero, which have a block of their own to scroll to. */
 export type DetailBlockZone = Exclude<DetailZone, 'hero'>;
 /** The measured top of each block below the hero inside the page (layout position, in px). */
@@ -111,9 +120,9 @@ export function fitSynopsisLines(fit: SynopsisFit): number {
 export function zoneOrder(kind: DetailKind): readonly DetailZone[] {
   switch (kind) {
     case 'item':
-      return ['hero', 'cast', 'extras', 'trailers', 'boxSet', 'similar'];
+      return ['hero', 'cast', 'extras', 'trailers', 'boxSet', 'alsoIn', 'similar'];
     case 'series':
-      return ['hero', 'seasons', 'episodes', 'extras', 'trailers', 'cast', 'similar'];
+      return ['hero', 'seasons', 'episodes', 'extras', 'trailers', 'cast', 'alsoIn', 'similar'];
     case 'season':
     case 'episode':
       return ['hero', 'episodes', 'cast', 'crew'];

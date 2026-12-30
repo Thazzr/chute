@@ -1,6 +1,6 @@
 import type { Area } from './area.ts';
 import { extrasOf } from './extras.ts';
-import { BASE_ITEM, LONG_STORY, trackedFiles } from './titles.ts';
+import { BASE_ITEM, collectionSection, LONG_STORY, trackedFiles } from './titles.ts';
 
 /** The detail pages of the movies and of the series. */
 export interface DetailOptions {
@@ -26,6 +26,11 @@ export interface DetailOptions {
    * their body), and every file has one downloaded subtitle.
    */
   pills?: boolean;
+  /**
+   * "Second Title" (m2) is in the library's collection "Space Saga", whose other titles come with
+   * the answer (`one`), or in it and in the personal "Rainy Days" (`several`).
+   */
+  alsoIn?: 'one' | 'several';
 }
 
 export const detailArea: Area = (options, context) => {
@@ -184,6 +189,22 @@ export const detailArea: Area = (options, context) => {
               : {}),
             ...(options.extras ? extrasOf(options) : {}),
           });
+        case 'GET /api/v2/catalog/items/m2/collections': {
+          if (!options.alsoIn) return send(200, { items: [], preview_items: [] });
+          const { collections } = collectionSection();
+          return send(
+            200,
+            options.alsoIn === 'several'
+              ? { items: collections, preview_items: [] }
+              : {
+                  items: collections.slice(0, 1),
+                  preview_items: [
+                    { content_id: 'f1', title: 'Saga One', type: 'movie', year: 2001 },
+                    { content_id: 'f3', title: 'Saga Three', type: 'movie', year: 2023 },
+                  ],
+                },
+          );
+        }
         case 'GET /api/v2/catalog/items/s1':
           return send(200, {
             ...BASE_ITEM,

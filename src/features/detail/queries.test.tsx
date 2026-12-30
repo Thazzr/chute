@@ -26,6 +26,7 @@ import {
   useItemDetail,
   useSeasonEpisodes,
   useSeasons,
+  useItemCollections,
   useSimilar,
 } from './queries';
 
@@ -365,6 +366,41 @@ describe('useSeasonEpisodes', () => {
     const { result } = renderHook(() => useSeasonEpisodes('ser1', 1), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(seen).toHaveLength(2);
+  });
+});
+
+describe('useItemCollections', () => {
+  const path = '/api/v2/catalog/items/m1/collections';
+
+  it('asks with the image query, under its key', async () => {
+    const seen = serve(path, { items: [], preview_items: [catalogItem({ content_id: 'x1' })] });
+    const { wrapper, client } = harness('p1');
+    const { result } = renderHook(() => useItemCollections('m1', true), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(paramsOf(seen[0]!.url)).toEqual(IMAGE_PARAMS);
+    expect(seen[0]!.profile).toBe('p1');
+    expect(result.current.data?.collections).toEqual([]);
+    expect(result.current.data?.items.map((i) => i.content_id)).toEqual(['x1']);
+    expect(client.getQueryData(['detail', 'collections', BASE_URL, 'p1', 'm1'])).toBe(
+      result.current.data,
+    );
+  });
+
+  it('sends nothing while disabled', async () => {
+    const seen = serve(path, { items: [], preview_items: [] });
+    const off = renderHook(() => useItemCollections('m1', false), { wrapper: harness().wrapper });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(off.result.current.fetchStatus).toBe('idle');
+    expect(seen).toHaveLength(0);
+  });
+
+  it('throws a SiloApiError and does not retry', async () => {
+    const seen = serve(path, 'fail');
+    const { wrapper } = harness();
+    const { result } = renderHook(() => useItemCollections('m1', true), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(SiloApiError);
+    expect(seen).toHaveLength(1);
   });
 });
 

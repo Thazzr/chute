@@ -24,6 +24,7 @@ import {
   librariesOfKind,
   orderedCollections,
   useBoxSetsAvailable,
+  useItemCollectionsAvailable,
   useBrowsePages,
   useBrowseWindow,
   useCatalogFilters,
@@ -444,43 +445,48 @@ describe('search capabilities', () => {
   });
 
   it('counts a capability as on only when the server says true', async () => {
+    const useAvailable = () => [
+      useExtendedRules(),
+      useBoxSetsAvailable(),
+      useItemCollectionsAvailable(),
+    ];
     serve(
       'get',
       '/api/v2/catalog/search/capabilities',
-      caps({ extended_query_rules: true, box_sets: true }),
+      caps({ extended_query_rules: true, box_sets: true, item_collections: true }),
     );
-    const on = renderHook(() => [useExtendedRules(), useBoxSetsAvailable()], {
+    const on = renderHook(useAvailable, {
       wrapper: harness().wrapper,
     });
-    await waitFor(() => expect(on.result.current).toEqual([true, true]));
+    await waitFor(() => expect(on.result.current).toEqual([true, true, true]));
 
     server.resetHandlers();
     serve('get', '/api/v2/catalog/search/capabilities', caps());
-    const absent = renderHook(() => [useExtendedRules(), useBoxSetsAvailable()], {
+    const absent = renderHook(useAvailable, {
       wrapper: harness().wrapper,
     });
     await tick();
-    expect(absent.result.current).toEqual([false, false]);
+    expect(absent.result.current).toEqual([false, false, false]);
 
     server.resetHandlers();
     serve(
       'get',
       '/api/v2/catalog/search/capabilities',
-      caps({ extended_query_rules: false, box_sets: false }),
+      caps({ extended_query_rules: false, box_sets: false, item_collections: false }),
     );
-    const off = renderHook(() => [useExtendedRules(), useBoxSetsAvailable()], {
+    const off = renderHook(useAvailable, {
       wrapper: harness().wrapper,
     });
     await tick();
-    expect(off.result.current).toEqual([false, false]);
+    expect(off.result.current).toEqual([false, false, false]);
 
     server.resetHandlers();
     serve('get', '/api/v2/catalog/search/capabilities', null, { fail: 500 });
-    const failed = renderHook(() => [useExtendedRules(), useBoxSetsAvailable()], {
+    const failed = renderHook(useAvailable, {
       wrapper: harness().wrapper,
     });
     await tick();
-    expect(failed.result.current).toEqual([false, false]);
+    expect(failed.result.current).toEqual([false, false, false]);
   });
 });
 

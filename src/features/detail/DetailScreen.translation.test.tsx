@@ -57,6 +57,7 @@ function setup(target: DetailTarget, queryClient: QueryClient = newQueryClient()
                     onOpenDetail={() => undefined}
                     onOpenPerson={() => undefined}
                     onOpenBoxSet={() => undefined}
+                    onOpenCollection={() => undefined}
                     onBack={() => nav.pop()}
                   />
                 ))}

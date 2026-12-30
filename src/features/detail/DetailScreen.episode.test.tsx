@@ -71,6 +71,7 @@ function setup(target: DetailTarget, options: { lang?: Language; queryClient?: Q
         }}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
+        onOpenCollection={() => undefined}
         onBack={nav.pop}
       />
     ) : (

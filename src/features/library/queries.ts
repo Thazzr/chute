@@ -288,6 +288,14 @@ export function useBoxSetsAvailable(): boolean {
   return useSearchCapabilities().data?.box_sets === true;
 }
 
+/**
+ * Whether the server answers which collections hold a title (`item_collections`); a server that
+ * cannot say counts as "no".
+ */
+export function useItemCollectionsAvailable(): boolean {
+  return useSearchCapabilities().data?.item_collections === true;
+}
+
 /** The facet values (genres, ratings, …) the library's titles have. */
 export function useCatalogFilters(libraryId: string, kind: LibraryKind) {
   const { client, baseUrl, session } = useSilo();

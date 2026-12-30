@@ -77,6 +77,7 @@ function setup(
         onOpenDetail={() => undefined}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
+        onOpenCollection={() => undefined}
         onBack={() => {
           onBack();
           nav.pop();

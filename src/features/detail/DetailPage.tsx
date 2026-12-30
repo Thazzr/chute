@@ -32,6 +32,7 @@ const BLOCK_ZONES: readonly DetailBlockZone[] = [
   'cast',
   'crew',
   'boxSet',
+  'alsoIn',
   'similar',
 ];
 

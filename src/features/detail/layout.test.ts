@@ -158,8 +158,16 @@ describe('the More Episodes row', () => {
 
 describe('zoneOrder', () => {
   // The web's order below the hero (docs/roadmap.md, Detail pages).
-  it("puts a movie's cast and crew first, then extras, trailers, the box set and similar titles", () => {
-    expect(zoneOrder('item')).toEqual(['hero', 'cast', 'extras', 'trailers', 'boxSet', 'similar']);
+  it("puts a movie's cast and crew first, then extras, trailers, the box set, the collections and similar titles", () => {
+    expect(zoneOrder('item')).toEqual([
+      'hero',
+      'cast',
+      'extras',
+      'trailers',
+      'boxSet',
+      'alsoIn',
+      'similar',
+    ]);
   });
 
   it("puts a series' seasons and episodes first, its cast and crew after the trailers", () => {
@@ -170,6 +178,7 @@ describe('zoneOrder', () => {
       'extras',
       'trailers',
       'cast',
+      'alsoIn',
       'similar',
     ]);
   });

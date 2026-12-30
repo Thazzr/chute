@@ -560,6 +560,7 @@ export function FlowApp({
             onOpenDetail={openDetail}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
+            onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onBack={nav.pop}
           />,
         );

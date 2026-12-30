@@ -157,6 +157,7 @@ export const catalogArea: Area = (options) => {
             revision: 'r',
             state: 'available',
             extended_query_rules: true,
+            item_collections: true,
             ...(options.boxSet ? { box_sets: true, people_media_scope: true } : {}),
           });
         case 'GET /api/v2/catalog/filters':

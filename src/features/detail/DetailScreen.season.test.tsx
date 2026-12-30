@@ -60,6 +60,7 @@ function setup(target: DetailTarget, options: { lang?: Language; queryClient?: Q
         onOpenDetail={(next) => nav.push({ name: 'detail', target: next })}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
+        onOpenCollection={() => undefined}
         onBack={nav.pop}
       />
     ) : (

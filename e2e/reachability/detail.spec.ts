@@ -16,6 +16,14 @@ setUpAudits();
 screenTest('movie detail', RICH, openMovie);
 screenTest('movie detail in large text', LARGE_TEXT, openMovie);
 screenTest(
+  'movie detail with its collections, in large text',
+  { ...LARGE_TEXT, alsoIn: 'several' },
+  async (page) => {
+    await openMovie(page);
+    await expect(page.getByTestId('row-also-in')).toBeVisible();
+  },
+);
+screenTest(
   'movie detail resume dialog',
   {},
   async (page) => {

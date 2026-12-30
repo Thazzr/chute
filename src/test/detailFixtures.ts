@@ -127,6 +127,8 @@ export interface DetailCalls {
   capabilities: number;
   /** The reads of a movie's box set: id and query string of each. */
   boxSets: { id: string; query: URLSearchParams }[];
+  /** The reads of the collections that hold a title: id and query string of each. */
+  collections: { id: string; query: URLSearchParams }[];
   /** The metadata-AI capability reads and the translate requests. */
   translation: TranslationCalls;
 }
@@ -141,10 +143,15 @@ export interface DetailServe {
     calls: DetailCalls,
   ) => S['Episode'][] | 'fail' | Promise<S['Episode'][] | 'fail'>;
   similar?: S['CatalogItem'][] | 'fail';
-  /** What the server's search capabilities say; no box sets unless `box_sets` is set. */
+  /**
+   * What the server's search capabilities say; no box sets unless `box_sets` is set, and no
+   * collections of a title unless `item_collections` is.
+   */
   capabilities?: Partial<S['CatalogSearchCapabilities']> | 'fail';
   /** The box set a movie page shows; `none` is the plain 200 without one, `fail` a 500. */
   boxSet?: S['CatalogBoxSetDetail'] | 'none' | 'fail';
+  /** The collections that hold the title; in none when omitted. */
+  collections?: S['CatalogItemCollections'] | 'fail';
   /** What the profile's settings say; the contract defaults (title art on) when omitted. */
   settings?: SettingsServe;
   /** What the server's metadata-AI capability says; translation is off when omitted. */
@@ -286,6 +293,7 @@ export function serveDetail(server: SetupServer, options: DetailServe = {}): Det
     similar: [],
     capabilities: 0,
     boxSets: [],
+    collections: [],
     translation: { posts: [], capabilities: 0 },
   };
   const fail = () => new HttpResponse(null, { status: 500 });
@@ -330,6 +338,11 @@ export function serveDetail(server: SetupServer, options: DetailServe = {}): Det
       const answer = options.boxSet ?? 'none';
       if (answer === 'fail') return fail();
       return HttpResponse.json(answer === 'none' ? {} : { box_set: answer });
+    }),
+    http.get(`${BASE_URL}/api/v2/catalog/items/:id/collections`, ({ params, request }) => {
+      calls.collections.push({ id: String(params.id), query: new URL(request.url).searchParams });
+      const answer = options.collections ?? { items: [], preview_items: [] };
+      return answer === 'fail' ? fail() : HttpResponse.json(answer);
     }),
   );
   return calls;

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
-import { openSecondTitle } from './support.ts';
+import { openSecondTitle, pressUntilFocused } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -600,4 +600,64 @@ test('detail page: the marker of the film on screen sits at the foot of its post
   expect(rects.ringAfterPicture).toBe(true);
   await expect(neighbour.locator('.card-current-ring')).toHaveCount(0);
   await expect(row.locator('.card-current-ring')).toHaveCount(1);
+});
+
+test('detail page: a movie in several collections shows a card for each; OK opens the collection, and Back lands on the card, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ alsoIn: 'several' });
+  await openSecondTitle(page, origin);
+  const row = page.getByTestId('row-also-in');
+  await expect(row.getByRole('heading', { name: 'Auch enthalten in', exact: true })).toBeVisible();
+  const saga = row.getByRole('button', { name: 'Space Saga, 1 Titel' });
+  const rainy = row.getByRole('button', { name: 'Rainy Days, 2 Titel, Benutzersammlung' });
+  const title = page.getByTestId('collection-title');
+  await pressUntilFocused(page, 'ArrowDown', saga);
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Space Saga');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(saga).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(rainy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Rainy Days');
+  await page.keyboard.press('Escape');
+  await expect(rainy).toBeFocused();
+});
+
+test('detail page: a movie in one collection shows its other titles; a title opens its page, Explore all the collection, and Back lands on the card, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ alsoIn: 'one' });
+  await openSecondTitle(page, origin);
+  const row = page.getByTestId('row-also-in');
+  await expect(row.getByRole('heading', { name: 'Space Saga', exact: true })).toBeVisible();
+  await expect(row.getByTestId('card-title')).toHaveText(['Saga One', 'Saga Three']);
+  const third = row.getByRole('button', { name: /Saga Three/ });
+  const explore = row.getByRole('button', { name: 'Alle entdecken: Space Saga' });
+  await pressUntilFocused(page, 'ArrowDown', row.getByRole('button', { name: /Saga One/ }));
+  await page.keyboard.press('ArrowRight');
+  await expect(third).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Saga Three');
+  await page.keyboard.press('Escape');
+  await expect(third).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(explore).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('collection-title')).toHaveText('Space Saga');
+  await page.keyboard.press('Escape');
+  await expect(explore).toBeFocused();
+});
+
+test('detail page: a movie in no collection has no such row', async ({ page }) => {
+  const { origin, seen } = await startFakeSilo({ boxSet: true });
+  await openSecondTitle(page, origin);
+  await expect(page.getByTestId('row-boxset')).toBeVisible();
+  await expect
+    .poll(() => seen.some(({ path }) => path === '/api/v2/catalog/items/m2/collections'))
+    .toBe(true);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('row-also-in')).toHaveCount(0);
 });

@@ -23,10 +23,11 @@ import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
+import type { CollectionTarget } from '../library/targets';
 import type { PersonTarget } from '../person/personMemory';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
-import { CARD_SIZE, CardPrefsProvider } from '../../ui/media';
+import { CARD_SIZE, CardPrefsProvider, type SectionCollection } from '../../ui/media';
 import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
 import { stubPixelRatio } from '../../test/pixelRatio';
 
@@ -45,7 +46,8 @@ type Screen =
   | { name: 'detail'; target: DetailTarget }
   | { name: 'player'; request: PlayRequest }
   | { name: 'person'; target: PersonTarget }
-  | { name: 'boxSet'; target: BoxSetTarget };
+  | { name: 'boxSet'; target: BoxSetTarget }
+  | { name: 'collection'; target: CollectionTarget };
 
 /**
  * The detail page on a screen stack with a stub player: Play and OK on an episode push the stub,
@@ -72,6 +74,10 @@ function setup(
       <div data-testid="boxset-stub">
         {current.target.boxSetId}|{current.target.libraryId}|{current.target.boxSetTitle}
       </div>
+    ) : current.name === 'collection' ? (
+      <div data-testid="collection-stub">
+        {current.target.collectionId}|{current.target.libraryId}|{current.target.title}
+      </div>
     ) : current.name === 'person' ? (
       <div data-testid="person-stub">
         {current.target.personId}|{current.target.personName}
@@ -87,6 +93,7 @@ function setup(
         onOpenDetail={(next) => nav.push({ name: 'detail', target: next })}
         onOpenPerson={(next) => nav.push({ name: 'person', target: next })}
         onOpenBoxSet={(next) => nav.push({ name: 'boxSet', target: next })}
+        onOpenCollection={(next) => nav.push({ name: 'collection', target: next })}
         onBack={() => {
           onBack();
           nav.pop();
@@ -968,6 +975,152 @@ describe('DetailScreen: the box set row of a movie', () => {
     await sleep(50);
     expect(calls.boxSets).toHaveLength(0);
     expect(screen.queryByTestId('row-boxset')).toBeNull();
+  });
+});
+
+describe('DetailScreen: the collections that hold the title', () => {
+  const similar = [catalogItem({ content_id: 'x1', title: 'Similar One' })];
+  const saga: SectionCollection = {
+    id: 'c1',
+    source: 'library',
+    library_id: 'lib-1',
+    title: 'Great Saga',
+    poster_url: '',
+    poster_is_collage: false,
+    item_count: 7,
+  };
+  const rainy: SectionCollection = {
+    ...saga,
+    id: 'u1',
+    source: 'user',
+    library_id: undefined,
+    title: 'Rainy Days',
+    item_count: 2,
+  };
+  const others = [
+    catalogItem({ content_id: 'o1', title: 'Saga One' }),
+    catalogItem({ content_id: 'o2', title: 'Saga Two' }),
+  ];
+  const capabilities = { item_collections: true };
+  const row = () => screen.findByTestId('row-also-in');
+  /** From Play down past the pills to the first card of the row; the movie has no cast. */
+  async function toRow(first: string) {
+    await focusKeyIs('detail-play');
+    await pressKey(KEY.down);
+    await focusKeyIs('detail-pill-subtitles');
+    await pressKey(KEY.down);
+    await focusKeyIs(first);
+  }
+
+  it('shows the other titles of the only collection under its name, before More like this', async () => {
+    const calls = serveDetail(server, {
+      capabilities,
+      collections: { items: [saga], preview_items: others },
+      similar,
+    });
+    setup({ itemId: 'm1' });
+    expect(within(await row()).getByRole('heading', { name: 'Great Saga' })).toBeInTheDocument();
+    expect(
+      within(await row())
+        .getAllByTestId('card-title')
+        .map((el) => el.textContent),
+    ).toEqual(['Saga One', 'Saga Two']);
+    expect(calls.collections.map(({ id }) => id)).toEqual(['m1']);
+    await screen.findByTestId('row-similar');
+    await toRow('card:also-in:o1');
+    await pressKey(KEY.down);
+    await focusKeyIs('card:similar:x1');
+    await pressKey(KEY.up);
+    await focusKeyIs('card:also-in:o1');
+  });
+
+  it('opens another title of it, and with Explore all the collection; Back returns onto the card', async () => {
+    serveDetail(server, {
+      item: (id) => itemDetail({ content_id: id, title: id === 'o2' ? 'Saga Two' : 'First Title' }),
+      capabilities,
+      collections: { items: [saga], preview_items: others },
+    });
+    setup({ itemId: 'm1' });
+    await row();
+    await toRow('card:also-in:o1');
+    await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(screen.getByTestId('detail-title')).toHaveTextContent('Saga Two'));
+    await pressKey(KEY.back);
+    await focusKeyIs('card:also-in:o2');
+    await pressKey(KEY.right);
+    await focusKeyIs('card:also-in:explore');
+    await pressKey(KEY.enter);
+    expect(await screen.findByTestId('collection-stub')).toHaveTextContent('c1|lib-1|Great Saga');
+    await pressKey(KEY.back);
+    await focusKeyIs('card:also-in:explore');
+  });
+
+  it('shows a card for each of several collections; OK opens it, and Back returns onto the card', async () => {
+    serveDetail(server, { capabilities, collections: { items: [saga, rainy], preview_items: [] } });
+    setup({ itemId: 'm1' });
+    expect(within(await row()).getByRole('heading', { name: 'Also in' })).toBeInTheDocument();
+    await toRow('card:also-in:library:c1');
+    await pressKey(KEY.right);
+    await focusKeyIs('card:also-in:user:u1');
+    await pressKey(KEY.enter);
+    // A personal collection has no library.
+    expect(await screen.findByTestId('collection-stub')).toHaveTextContent('u1||Rainy Days');
+    await pressKey(KEY.back);
+    await focusKeyIs('card:also-in:user:u1');
+  });
+
+  it('shows the card of the only collection when the title stands alone in it', async () => {
+    serveDetail(server, { capabilities, collections: { items: [saga], preview_items: [] } });
+    setup({ itemId: 'm1' });
+    expect(within(await row()).getByRole('heading', { name: 'Also in' })).toBeInTheDocument();
+    expect(within(await row()).getByRole('button', { name: /Great Saga/ })).toBeInTheDocument();
+  });
+
+  it('has no row for a title in no collection, or when the read fails', async () => {
+    for (const collections of [undefined, 'fail'] as const) {
+      const calls = serveDetail(server, { capabilities, collections, similar });
+      const { unmount } = setup({ itemId: 'm1' });
+      await screen.findByTestId('row-similar');
+      await waitFor(() => expect(calls.collections).toHaveLength(1));
+      await sleep(50);
+      expect(screen.queryByTestId('row-also-in')).toBeNull();
+      expect(document.querySelector('[data-zone="alsoIn"]')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('asks for a series, and for neither a season nor an episode', async () => {
+    for (const type of ['series', 'season', 'episode']) {
+      const calls = serveDetail(server, {
+        item: () => itemDetail({ content_id: 't1', type, title: 'A Title', versions: [] }),
+        capabilities,
+        collections: { items: [saga, rainy], preview_items: [] },
+      });
+      const { unmount } = setup({ itemId: 't1' });
+      await ready();
+      await sleep(50);
+      expect(calls.collections.map(({ id }) => id)).toEqual(type === 'series' ? ['t1'] : []);
+      expect(screen.queryAllByTestId('row-also-in')).toHaveLength(type === 'series' ? 1 : 0);
+      unmount();
+    }
+  });
+
+  it('is not asked for on a server that does not say it answers', async () => {
+    for (const older of [{}, { item_collections: false }, 'fail'] as const) {
+      const calls = serveDetail(server, {
+        capabilities: older,
+        collections: { items: [saga, rainy], preview_items: [] },
+        similar,
+      });
+      const { unmount } = setup({ itemId: 'm1' });
+      await screen.findByTestId('row-similar');
+      await waitFor(() => expect(calls.capabilities).toBeGreaterThan(0));
+      await sleep(50);
+      expect(calls.collections).toEqual([]);
+      expect(screen.queryByTestId('row-also-in')).toBeNull();
+      unmount();
+    }
   });
 });
 

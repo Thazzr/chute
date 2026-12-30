@@ -142,6 +142,28 @@ export function useSimilar(itemId: string, enabled: boolean) {
 }
 
 /**
+ * The collections that hold a movie or a series and, when there is only one, a few of its other
+ * titles (`items`, as the cache reads a row). A failure just hides the row.
+ */
+export function useItemCollections(itemId: string, enabled: boolean) {
+  const { client, baseUrl, session } = useSilo();
+  const profileId = session.get()?.profileId ?? '';
+  return useQuery({
+    queryKey: ['detail', 'collections', baseUrl, profileId, itemId],
+    meta: catalogRead('row', baseUrl, profileId),
+    enabled,
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET('/api/v2/catalog/items/{id}/collections', {
+        params: { path: { id: itemId }, query: detailImageQuery() },
+      });
+      if (!data) throw toApiError(error, response);
+      return { collections: data.items, items: data.preview_items };
+    },
+  });
+}
+
+/**
  * The subtitles Silo downloaded for a file (from its subtitle providers). They are not part of the
  * item, so they are read when the subtitle list opens (or when the saved choice is one of them);
  * a failure leaves the list without them.

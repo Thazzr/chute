@@ -118,6 +118,7 @@ async function setup(
         onOpenDetail={nothing}
         onOpenPerson={nothing}
         onOpenBoxSet={nothing}
+        onOpenCollection={nothing}
         onBack={nothing}
       />
     );

@@ -122,6 +122,7 @@ async function open(card: Card, first: Partial<Show> = {}, fails = false) {
       onOpenDetail={onOpenDetail}
       onOpenPerson={vi.fn()}
       onOpenBoxSet={vi.fn()}
+      onOpenCollection={vi.fn()}
       onBack={vi.fn()}
     />,
     { session: signedInSession() },

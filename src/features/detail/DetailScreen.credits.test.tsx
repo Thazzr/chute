@@ -60,6 +60,7 @@ function setup(target: DetailTarget, lang: Language = 'en') {
         onOpenDetail={(next) => nav.push({ name: 'detail', target: next })}
         onOpenPerson={(next) => nav.push({ name: 'person', target: next })}
         onOpenBoxSet={() => undefined}
+        onOpenCollection={() => undefined}
         onBack={() => nav.pop()}
       />
     ) : (

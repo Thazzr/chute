@@ -19,15 +19,18 @@ const collectionKey = (card: SectionCollection) => `${card.source}:${card.id}`;
 
 export interface CollectionRowProps extends RowPlace {
   collections: readonly SectionCollection[];
+  /** As in `Row`. */
+  inset?: number;
   /** Both must be stable, as the handlers of `CatalogRow`. */
   onOpen: (collection: SectionCollection) => void;
   onCardFocused?: (collection: SectionCollection) => void;
 }
 
 /**
- * A row of collections among the rows of Home or of a library, as posters of the usual size: the
- * number of titles in the corner, the name under it, and for a personal collection who made it. Its
- * collections are the whole row, so it has no "Explore all". Memoised like `CatalogRow`.
+ * A row of collections among the rows of Home, of a library or of a title's page, as posters of the
+ * usual size: the number of titles in the corner, the name under it, and for a personal collection
+ * who made it. Its collections are the whole row, so it has no "Explore all". Memoised like
+ * `CatalogRow`.
  */
 export const CollectionRow = memo(function CollectionRow({
   collections,
