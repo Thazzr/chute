@@ -170,6 +170,10 @@ describe('AppRoot routing', () => {
         json(profileCollection([profile({ id: 'p1' })])),
       ),
       http.get(`${BASE_URL}/api/v2/home/capabilities`, () => json(homeCapabilities())),
+      http.get(
+        `${BASE_URL}/api/v2/events/capabilities`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
       http.get(`${BASE_URL}/api/v2/home/sections`, () => json({ sections: [] })),
     );
     renderApp(<AppRoot launch={{}} registry={registry} storage={storage} device={testDevice} />);

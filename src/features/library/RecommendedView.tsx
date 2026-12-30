@@ -12,7 +12,6 @@ import {
   sectionCardShape,
   useActiveRow,
   useMeasures,
-  type CardShape,
   type CatalogItem,
   type SectionCollection,
 } from '../../ui/media';
@@ -21,7 +20,7 @@ import { HERO_KEY } from '../home/Carousel';
 import { useCatalogRows, type CatalogStackRow } from '../home/catalogRows';
 import { useDedupedSections } from '../home/dedupe';
 import { featuredSlides, firstFeatured } from '../home/featured';
-import { Hero, type Featured, type FocusedRowCard } from '../home/Hero';
+import { Hero, useFocusedRowCard, type Featured } from '../home/Hero';
 import { ROW_ITEM_LIMIT } from '../home/queries';
 import { useItemOpener } from '../home/useItemOpener';
 import type { LibraryMemory } from './libraryMemory';
@@ -90,6 +89,8 @@ export function libraryRows(
 
 const NO_SECTIONS: readonly LibrarySection[] = [];
 
+const lastRowKey = (library: UserLibrary, kind: LibraryKind) => `lastrow:${library.id}:${kind}`;
+
 /**
  * A library's Recommended view: the hero carousel of its first featured section (bleeding under
  * the pills, and showing the focused card while the focus is in the rows) over its other sections
@@ -147,9 +148,9 @@ export function RecommendedView({
     [sections, library, kind, titleOf, featuredId],
   );
   const { indices } = memory;
-  const lastRow = `lastrow:${library.id}:${kind}`;
+  const lastRow = lastRowKey(library, kind);
   const [activeRow, setFocusedRow] = useActiveRow(rows, () => indices.get(lastRow) ?? 0);
-  const [focusedCard, setFocusedCard] = useState<FocusedRowCard | null>(null);
+  const { focusedCard, cardFocused, collectionFocused } = useFocusedRowCard(rows);
   const { rowsHeight } = useMeasures();
   // Whether the focus is on something in the rows (not in the hero or above it).
   const [focusInRows, setFocusInRows] = useState(false);
@@ -164,14 +165,6 @@ export function RecommendedView({
   // and the first row is still where it starts. The top bar leaves with what moved.
   useBarAway(inRows && (featured !== null || offset > 0));
 
-  const cardFocused = useCallback(
-    (item: CatalogItem, shape: CardShape) => setFocusedCard({ item, shape }),
-    [],
-  );
-  const collectionFocused = useCallback(
-    (collection: SectionCollection) => setFocusedCard({ collection }),
-    [],
-  );
   const renderRow = useCatalogRows({
     onOpen: open,
     onPlay: play,

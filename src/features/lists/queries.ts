@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
+import { catalogRead } from '../../app/catalogReads';
 import { useSilo } from '../../app/SiloContext';
 import { gridImageQuery } from '../../ui/media';
 import { GRID_PAGE_SIZE } from '../home/queries';
@@ -43,6 +44,7 @@ export function useListPages(
       ? [...listKey(list, baseUrl, profileId), order, type]
       : [...serverOrderKey(list, baseUrl, profileId), type, waits],
     enabled: !waits,
+    meta: catalogRead('pages', baseUrl, profileId),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<ListPage> => {
       const askedAt = performance.now();

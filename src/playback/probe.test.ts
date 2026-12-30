@@ -37,4 +37,29 @@ describe('collectProfileProbe', () => {
     setPlatformForTests({ ...getPlatform(), readPanelSize: () => null });
     expect((await collectProfileProbe()).panel).toBeNull();
   });
+
+  it('tells the version of the system, not that of the firmware', async () => {
+    setPlatformForTests({
+      ...getPlatform(),
+      readSystemVersion: () =>
+        Promise.resolve({ sdkVersion: '11.2.0', firmwareVersion: '43.22.79' }),
+    });
+    expect((await collectProfileProbe()).osVersion).toBe('11.2.0');
+  });
+
+  it('tells no version when the TV does not', async () => {
+    setPlatformForTests({ ...getPlatform(), readSystemVersion: () => Promise.resolve(null) });
+    expect((await collectProfileProbe()).osVersion).toBeNull();
+  });
+
+  it('asks for the version without waiting for the HDR flags first', () => {
+    const readSystemVersion = vi.fn(() => Promise.resolve(null));
+    setPlatformForTests({
+      ...getPlatform(),
+      readHdrConfig: () => new Promise(() => {}),
+      readSystemVersion,
+    });
+    void collectProfileProbe();
+    expect(readSystemVersion).toHaveBeenCalledTimes(1);
+  });
 });

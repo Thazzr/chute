@@ -5,6 +5,7 @@ import type { ControlSocket } from '../playback/control/ControlChannel';
 
 const CONNECTING = 0;
 const OPEN = 1;
+const CLOSING = 2;
 const CLOSED = 3;
 
 export class FakeSocket implements ControlSocket {
@@ -12,10 +13,13 @@ export class FakeSocket implements ControlSocket {
   static instances: FakeSocket[] = [];
 
   readyState = CONNECTING;
+  protocol = '';
   /** What the client sent, as the raw text. */
   readonly sent: string[] = [];
   /** How often the client closed it. */
   closeCalls = 0;
+  /** Let the server's later drop supply the close code after the client starts closing. */
+  deferClose = false;
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
@@ -34,11 +38,13 @@ export class FakeSocket implements ControlSocket {
 
   close(): void {
     this.closeCalls += 1;
-    this.drop();
+    if (this.deferClose && this.readyState !== CLOSED) this.readyState = CLOSING;
+    else this.drop();
   }
 
   /** The handshake went through. */
-  open(): void {
+  open(protocol = this.protocols[0] ?? ''): void {
+    this.protocol = protocol;
     this.readyState = OPEN;
     this.onopen?.(new Event('open'));
   }
@@ -50,10 +56,10 @@ export class FakeSocket implements ControlSocket {
   }
 
   /** The connection ends, from either side. */
-  drop(): void {
+  drop(code = 1006): void {
     if (this.readyState === CLOSED) return;
     this.readyState = CLOSED;
-    this.onclose?.(new Event('close') as CloseEvent);
+    this.onclose?.(new CloseEvent('close', { code }));
   }
 
   fail(): void {

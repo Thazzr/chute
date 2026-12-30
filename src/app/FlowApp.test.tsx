@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '../api/generated/schema';
 import type { Session } from '../api/session';
 import { getPlatform, setPlatformForTests, type KeyValueStore } from '../platform';
 import { BASE_URL, account, problem, problemResponse, systemInfo } from '../test/apiFixtures';
@@ -12,6 +13,7 @@ import {
   branding,
   capability,
   catalogItem,
+  catalogPage,
   deviceStart,
   devicePoll,
   library,
@@ -31,7 +33,9 @@ import {
   serveDetail,
   serveUserActions,
 } from '../test/detailFixtures';
-import { homeCapabilities, homeSection, resumeEpisode } from '../test/homeFixtures';
+import { FakeSocket } from '../test/fakeSocket';
+import { homeCapabilities, homeSection, resumeEpisode, serveHome } from '../test/homeFixtures';
+import { serveLibrary, titles } from '../test/libraryFixtures';
 import { listed, serveLists } from '../test/listsFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import {
@@ -47,7 +51,7 @@ import {
 import { selectSection } from '../test/selectSection';
 import { serveLearnedLimit, serveSettings } from '../test/settingsFixtures';
 import { boxSetSummary, serveBoxSet } from '../test/boxSetFixtures';
-import { personMatch, serveSearch } from '../test/searchFixtures';
+import { episodeMatch, personMatch, serveSearch } from '../test/searchFixtures';
 import { servePerson } from '../test/personFixtures';
 import { restoreDelayPassed } from '../test/focusRestore';
 import { pressYellowKey } from '../test/hold';
@@ -61,7 +65,9 @@ import { FlowApp } from './FlowApp';
 import { createQueryClient } from './queryClient';
 import { ServerRegistry } from './servers';
 
-const server = setupServer();
+const server = setupServer(
+  http.get('*/api/v2/events/capabilities', () => new HttpResponse(null, { status: 404 })),
+);
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(async () => {
   // In this order: the stop of a player that is still open finds no handler after the reset, and the
@@ -179,6 +185,487 @@ function serveData(
   );
   return seen;
 }
+
+describe('live catalog artwork', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function show(state: 'hidden' | 'visible') {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(state === 'hidden');
+    fireEvent(document, new Event('visibilitychange'));
+  }
+
+  function events(channels = ['catalog'], allowed = true) {
+    const probes: Headers[] = [];
+    const tickets: Headers[] = [];
+    server.use(
+      // The shell also probes optional features that these servers don't offer.
+      http.get(
+        /\/api\/v2\/(playback|shuffles|tv|sections|settings|recommendations|calendar)\b/,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get('*/api/v2/events/capabilities', ({ request }) => {
+        probes.push(request.headers);
+        return HttpResponse.json({
+          revision: 'r1',
+          state: allowed ? 'available' : 'disabled',
+          allowed,
+          schema_version: 1,
+          subscribe_frame: true,
+          declared_channels: true,
+          subscribe_grace_period_seconds: 5,
+          max_requested_channels: 32,
+          channels,
+        } satisfies components['schemas']['EventsCapabilities']);
+      }),
+      http.post('*/api/v2/events/ws-ticket', ({ request }) => {
+        tickets.push(request.headers);
+        return HttpResponse.json({
+          ticket: `one-use-${tickets.length}`,
+          protocol: 'silo.events.v2',
+          expires_in: 30,
+          max_connection_seconds: 300,
+        } satisfies components['schemas']['EventsSocketTicket']);
+      }),
+    );
+    return { probes, tickets };
+  }
+
+  async function connect(count = 1, beforeAck?: ReturnType<typeof metadata>) {
+    await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(count));
+    const socket = FakeSocket.last();
+    act(() => {
+      socket.open();
+      socket.receive({ type: 'hello', available_channels: ['catalog'] });
+      if (beforeAck) socket.receive(beforeAck);
+      socket.receive({ type: 'subscribed', channels: ['catalog'] });
+    });
+    return socket;
+  }
+
+  it('renews a lost connection and closes it when the profile, server or session ends', async () => {
+    serveData(OTHER, [profile({ id: 'p2' })]);
+    const other = signedIn(OTHER, 'p2');
+    serveData(BASE_URL, [profile({ id: 'p1' }), profile({ id: 'p2', name: 'Sam' })]);
+    signedIn();
+    const { probes, tickets } = events();
+    flow();
+    await screen.findByTestId('server-list');
+    fireEvent.click(serverRow(BASE_URL));
+    const alex = await screen.findByRole('button', { name: /Alex/ });
+    expect(probes).toHaveLength(0);
+    fireEvent.click(alex);
+    await screen.findByTestId('home');
+    const first = await connect();
+    expect(probes[0]?.get('Authorization')).toBe('Bearer a');
+    expect(tickets[0]?.get('X-Profile-Id')).toBe('p1');
+    expect(tickets[0]?.get('Authorization')).toBe('Bearer a');
+    expect(first.url).toBe('wss://silo.example.test/api/v2/events/ws?channels=catalog');
+    expect(first.protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-1']);
+    vi.useFakeTimers();
+    first.drop();
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    vi.useRealTimers();
+    const again = await connect(2);
+    expect(again.protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-2']);
+    expect(tickets[1]?.get('X-Profile-Id')).toBe('p1');
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch profile' }));
+    await screen.findByTestId('profile-list');
+    expect(again.closeCalls).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: /Sam/ }));
+    const sam = await connect(3);
+    expect(tickets[2]?.get('X-Profile-Id')).toBe('p2');
+    fireEvent.click(await screen.findByRole('button', { name: /Profile menu for/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch server' }));
+    await screen.findByTestId('server-list');
+    fireEvent.click(serverRow(OTHER));
+    const next = await connect(4);
+    expect(sam.closeCalls).toBe(1);
+    expect(next.url).toBe('wss://other.example.test/api/v2/events/ws?channels=catalog');
+    expect(tickets[3]?.get('Authorization')).toBe('Bearer token-other');
+    const signedInProbes = probes.length;
+    act(() => other.signOut());
+    await screen.findByTestId('signin-screen');
+    expect(next.closeCalls).toBe(1);
+    expect(probes).toHaveLength(signedInProbes);
+    expect(tickets).toHaveLength(4);
+  });
+
+  const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+  it.each(['immediate', 'retried'])('renews on 4003 with a fresh ticket (%s)', async (renewal) => {
+    const { catalog } = serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    flow();
+    await screen.findByRole('button', { name: /Title of/ });
+    const first = await connect();
+    const before = catalog.length;
+    const retry = renewal === 'retried';
+    if (retry) {
+      const unavailable = () => new HttpResponse(null, { status: 503 });
+      server.use(http.post(`${BASE_URL}/api/v2/events/ws-ticket`, unavailable, { once: true }));
+    }
+    vi.useFakeTimers();
+    first.drop(4003);
+    await advance(100);
+    expect(FakeSocket.instances).toHaveLength(retry ? 1 : 2);
+    if (retry) await advance(5000);
+    const next = await connect(2);
+    expect(next.protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-2']);
+    await advance(12_000);
+    expect(catalog).toHaveLength(before + (retry ? 1 : 0));
+  });
+
+  it('catches up missed poster edits on reconnect and resume without another event', async () => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const film = catalogItem({ poster_url: '/img/original.webp' });
+    serveHome(server, { sections: [homeSection('recent', 1, { items: [film] })] });
+    flow();
+    const card = await screen.findByRole('button', { name: /First Title/ });
+    await pressKey(KEY.down);
+    const poster = () => card.querySelector('img')?.src;
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(poster()).toBe(`${BASE_URL}/img/original.webp`);
+    const first = await connect();
+    vi.useFakeTimers();
+    first.drop();
+    film.poster_url = '/img/offline.webp';
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    vi.useRealTimers();
+    const again = await connect(2);
+    await waitFor(() => expect(poster()).toBe(`${BASE_URL}/img/offline.webp`));
+    expect(card).toHaveFocus();
+
+    show('hidden');
+    expect(again.closeCalls).toBe(1);
+    film.poster_url = '/img/away.webp';
+    show('visible');
+    const resumed = await connect(3);
+    expect(resumed.protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-3']);
+    await waitFor(() => expect(poster()).toBe(`${BASE_URL}/img/away.webp`));
+    expect(card).toHaveFocus();
+  });
+
+  it('waits for a profile choice even when device approval supplies a profile proof', async () => {
+    serveData(BASE_URL, [profile({ id: 'p1', has_pin: true }), profile({ id: 'p2', name: 'Sam' })]);
+    const { probes, tickets } = events();
+    const approval = devicePoll({
+      status: 'approved',
+      tokens: tokenPair,
+      profile_id: 'p1',
+      profile_token: 'pvt_1',
+    });
+    server.use(
+      http.get(`${BASE_URL}/api/v2/auth/device/capability`, () => HttpResponse.json(capability)),
+      http.post(`${BASE_URL}/api/v2/auth/device/start`, () =>
+        HttpResponse.json(deviceStart({ interval: 1 }), { status: 201 }),
+      ),
+      http.post(`${BASE_URL}/api/v2/auth/device/poll`, () => HttpResponse.json(approval)),
+    );
+    await openSignIn();
+    const sam = await screen.findByRole('button', { name: /Sam/ });
+    expect(probes).toHaveLength(0);
+    expect(tickets).toHaveLength(0);
+    fireEvent.click(sam);
+    await connect();
+    expect(tickets[0]?.get('X-Profile-Id')).toBe('p2');
+    expect(tickets[0]?.has('X-Profile-Token')).toBe(false);
+  });
+
+  it.each(['access_changed', '4001'])('withdraws library access at once on %s', async (signal) => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    const { tickets } = events();
+    serveLibrary(server);
+    flow();
+    fireEvent.click(await screen.findByRole('button', { name: 'Movies' }));
+    await screen.findByTestId('row-lib-1/lib-1-rec');
+    const first = await connect();
+    const withdrawn = vi.fn(() => HttpResponse.json({ items: [] }));
+    server.use(http.get(`${BASE_URL}/api/v2/user/libraries`, withdrawn));
+    vi.useFakeTimers();
+    if (signal === 'access_changed') {
+      first.deferClose = true;
+      first.receive({ type: 'access_changed' });
+    } else first.drop(4001);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(withdrawn).toHaveBeenCalledTimes(1);
+    expect(tickets).toHaveLength(2);
+    const fresh = await connect(2);
+    expect(fresh.protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-2']);
+    if (signal === 'access_changed') first.drop(4001);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.getByTestId('library-none')).toBeInTheDocument();
+    expect(withdrawn).toHaveBeenCalledTimes(1);
+    expect(tickets).toHaveLength(2);
+    expect(fresh.closeCalls).toBe(0);
+  });
+
+  it.each([404, 500])('handles a %i on the open title after access changes', async (status) => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const film = itemDetail({ poster_url: '/img/movie.webp' });
+    let reply: typeof film | 'gone' | 'fail' = film;
+    const calls = serveDetail(server, { item: () => reply });
+    flow('', undefined, film.content_id);
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent(film.title);
+    const poster = () => screen.queryByTestId('detail-poster')?.querySelector('img')?.src;
+    expect(poster()).toBe(`${BASE_URL}/img/movie.webp`);
+    const socket = await connect();
+    const before = calls.items.length;
+    reply = status === 404 ? 'gone' : 'fail';
+    vi.useFakeTimers();
+    socket.receive({ type: 'access_changed' });
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(calls.items.length).toBeGreaterThan(before);
+    if (status === 404) {
+      expect(screen.queryByTestId('detail-title')).toBeNull();
+      expect(screen.queryByTestId('detail-poster')).toBeNull();
+      expect(screen.getByTestId('detail-gone')).toBeInTheDocument();
+    } else {
+      expect(screen.getByTestId('detail-title')).toHaveTextContent(film.title);
+      expect(poster()).toBe(`${BASE_URL}/img/movie.webp`);
+    }
+  });
+
+  it('respects a refused ticket’s Retry-After across hide and resume', async () => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    const { tickets } = events();
+    flow();
+    await screen.findByTestId('home');
+    const first = await connect();
+    const refuse = vi.fn(() => problemResponse('rate_limited', 429, { 'Retry-After': '10' }));
+    server.use(http.post(`${BASE_URL}/api/v2/events/ws-ticket`, refuse, { once: true }));
+    vi.useFakeTimers();
+    first.drop(4003);
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(refuse).toHaveBeenCalledOnce();
+    show('hidden');
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    show('visible');
+    await act(async () => vi.advanceTimersByTimeAsync(5999));
+    expect(tickets).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(tickets).toHaveLength(2);
+    expect((await connect(2)).protocols).toEqual(['silo.events.v2', 'silo.ticket.one-use-2']);
+  });
+
+  it('rejects a socket that negotiated the ticket instead of the events protocol', async () => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    flow();
+    await screen.findByTestId('home');
+    await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
+    const socket = FakeSocket.last();
+    socket.open('silo.ticket.one-use-1');
+    expect(socket.closeCalls).toBe(1);
+  });
+
+  it.each([
+    { channels: ['catalog'], allowed: false },
+    { channels: ['user_state'], allowed: true },
+  ])('keeps Home usable ($channels, allowed: $allowed)', async ({ channels, allowed }) => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    const { probes, tickets } = events(channels, allowed);
+    flow();
+    const card = await screen.findByRole('button', { name: /Title of/ });
+    await pressKey(KEY.down);
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(probes).toHaveLength(1);
+    expect(tickets).toHaveLength(0);
+    expect(FakeSocket.instances).toHaveLength(0);
+  });
+
+  function metadata(content_id: string, event_id: string, library_id?: string) {
+    return {
+      type: 'event',
+      channel: 'catalog',
+      event: 'catalog.item.changed',
+      event_id,
+      timestamp: new Date().toISOString(),
+      data: { change: 'metadata_updated', content_id, library_id },
+    };
+  }
+
+  it.each([
+    { page: 'Home', interval: 10_000, slow: 900 },
+    { page: 'Details', interval: 2000, slow: 3000 },
+  ])('paces $page reads through the last edit', async ({ page, interval, slow }) => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const home = page === 'Home';
+    const film = catalogItem({ poster_url: '/img/original.webp' });
+    const sections = [homeSection('recent', 1, { items: [film] })];
+    serveHome(server, { sections });
+    serveDetail(server, { item: () => itemDetail(film) });
+    flow('', undefined, home ? undefined : film.content_id);
+    const slot = home
+      ? await screen.findByRole('button', { name: /First Title/ })
+      : await screen.findByTestId('detail-poster');
+    const poster = () => slot.querySelector('img')?.src;
+    expect(poster()).toBe(`${BASE_URL}/img/original.webp`);
+    const socket = await connect();
+    vi.useFakeTimers();
+    const start = Date.now();
+    const reads: number[] = [];
+    const path = home ? 'home/sections' : `catalog/items/${film.content_id}`;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/${path}`, async () => {
+        reads.push(Date.now() - start);
+        // A running read cannot include edits made after the server took its snapshot.
+        const snapshot = HttpResponse.json(home ? { sections } : itemDetail(film));
+        await new Promise((resolve) => setTimeout(resolve, reads.length === 2 ? slow : 900));
+        return snapshot;
+      }),
+    );
+    function edit(version: number) {
+      film.poster_url = `/img/${version}.webp`;
+      socket.receive(metadata(film.content_id, `edit-${version}`));
+    }
+    socket.receive(metadata('absent', 'off-screen'));
+    for (let time = 0; time < interval; time += 500) {
+      edit(time);
+      await advance(500);
+    }
+    expect.soft(reads[0]).toBeLessThan(100);
+    expect.soft(poster()).toBe(`${BASE_URL}/img/0.webp`);
+    // The final edit lands during the second read, even when it outlasts the next sweep.
+    await advance(500);
+    edit(interval + 500);
+    await advance(slow);
+    expect.soft(poster()).toBe(`${BASE_URL}/img/${interval - 500}.webp`);
+    await advance(interval * 2);
+    expect(poster()).toBe(`${BASE_URL}/img/${interval + 500}.webp`);
+    expect(reads).toHaveLength(3);
+    // Sweep deadlines run from the first edit; the slow response runs from the server's read.
+    expect(reads[1]).toBeGreaterThanOrEqual(interval);
+    expect(reads[2]).toBeGreaterThanOrEqual(Math.max(interval * 2, reads[1]! + slow));
+  });
+
+  it('updates an episode card when only its series poster changes', async () => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const episode = episodeMatch({ series_poster_url: '/img/series.webp?v=1' });
+    serveHome(server, { sections: [homeSection('recent', 1, { items: [episode] })] });
+    flow();
+    const card = await screen.findByRole('button', { name: /Sagas of Old/ });
+    const poster = () => card.querySelector('img')?.src;
+    expect(poster()).toBe(`${BASE_URL}/img/series.webp?v=1`);
+    const socket = await connect();
+    episode.series_poster_url = '/img/series.webp?v=2';
+    socket.receive(metadata(episode.series_id!, 'series-edit'));
+    await waitFor(() => expect(poster()).toBe(`${BASE_URL}/img/series.webp?v=2`));
+  });
+
+  it.each(['Home', 'Browse', 'Search', 'Details'])('refreshes %s art in place', async (page) => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const film = catalogItem({ poster_url: '/img/title.webp?v=1', logo_url: '/img/logo.webp?v=1' });
+    const details = serveDetail(server, { item: () => itemDetail(film) });
+    const home = serveHome(server, { sections: [homeSection('recent', 1, { items: [film] })] });
+    const library = serveLibrary(server, {
+      browse: () => catalogPage([...titles('Film', 18), film, ...titles('More', 12)]),
+    });
+    const search = page === 'Search' ? serveSearch(server, { titles: () => [film] }) : null;
+    flow('', undefined, page === 'Details' ? film.content_id : undefined);
+    if (page === 'Browse') {
+      fireEvent.click(await screen.findByRole('button', { name: 'Movies' }));
+      await screen.findByRole('tab', { name: 'Library' });
+      await act(async () => void (await setFocus('lib-view:browse')));
+      await pressKey(KEY.enter);
+      await screen.findAllByText('Film 1');
+      for (let i = 0; i < 4; i++) await pressKey(KEY.down);
+    } else if (page === 'Search') {
+      fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+      fireEvent.click(await screen.findByTestId('osk-f'));
+      await screen.findByRole('button', { name: /First Title/ });
+      await act(async () => void (await setFocus(gridCardKey('search', film.content_id))));
+    } else if (page === 'Home') {
+      await screen.findByRole('button', { name: /First Title/ });
+      await pressKey(KEY.down);
+    }
+    const detail = page === 'Details';
+    const slot = detail
+      ? await screen.findByTestId('detail-poster')
+      : await screen.findByRole('button', { name: /First Title/ });
+    const focused = detail ? screen.getByTestId('detail-primary') : slot;
+    await waitFor(() => expect(focused).toHaveFocus());
+    const poster = () => slot.querySelector('img')?.src;
+    const logo = () => screen.getByTestId('hero-logo').getAttribute('src');
+    expect(poster()).toBe(`${BASE_URL}/img/title.webp?v=1`);
+    if (page === 'Home') {
+      await waitFor(() => expect(logo()).toBe(`${BASE_URL}/img/logo.webp?v=1`));
+    }
+    const offset = () => screen.queryByTestId('grid-track')?.style.transform;
+    const scroll = offset();
+    if (page === 'Browse') expect(scroll).toMatch(/translateY\(-[1-9]/);
+    const reads = () =>
+      home.lists.length +
+      home.rows.length +
+      home.capabilities +
+      library.browse.length +
+      library.filters.length +
+      (search?.titles.length ?? 0) +
+      details.items.length +
+      details.similar.length;
+    const before = reads();
+    const frame = metadata(film.content_id, 'first', page === 'Browse' ? 'lib-1' : undefined);
+    const socket = await connect(1, { ...frame, event_id: 'before-ack' });
+    vi.useFakeTimers();
+    socket.receive('not json');
+    socket.receive({ ...frame, event_id: 'wrong-channel', channel: 'user_state' });
+    socket.receive({ ...frame, event_id: 'unrelated', event: 'library.changed' });
+    socket.receive({ ...frame, event_id: 'other', data: { ...frame.data, content_id: 'absent' } });
+    if (page === 'Browse') {
+      socket.receive({
+        ...frame,
+        event_id: 'other-library',
+        data: { ...frame.data, library_id: 'lib-2' },
+      });
+    }
+    socket.receive({
+      ...frame,
+      event_id: 'files',
+      data: { ...frame.data, change: 'files_changed' },
+    });
+    await advance(10_000);
+    expect(reads()).toBe(before);
+    // Let the first read see its own version. The next twelve edits need one more read together.
+    film.poster_url = '/img/first.webp';
+    socket.receive(frame);
+    await advance(1000);
+    expect(poster()).toBe(`${BASE_URL}/img/first.webp`);
+    expect(reads()).toBe(before + 1);
+    film.poster_url = '/img/title.webp?v=2';
+    film.logo_url = '/img/logo.webp?v=2';
+    for (let i = 0; i < 12; i++) {
+      socket.receive({ ...frame, event_id: `edit-${i}` });
+    }
+    await advance(12_000);
+    vi.useRealTimers();
+    await waitFor(() => expect(poster()).toBe(`${BASE_URL}/img/title.webp?v=2`));
+    if (page === 'Home') {
+      await waitFor(() => expect(logo()).toBe(`${BASE_URL}/img/logo.webp?v=2`));
+    }
+    expect(reads()).toBe(before + 2);
+    expect(focused).toHaveFocus();
+    if (page === 'Browse') expect(offset()).toBe(scroll);
+  });
+});
 
 describe('FlowApp', () => {
   it('runs server, sign-in, profile and library in order and saves the server', async () => {
@@ -1615,6 +2102,28 @@ describe('FlowApp several servers', () => {
     fireEvent.keyDown(window, { keyCode: 461 });
     expect(await screen.findByRole('button', { name: /Title of/ })).toBeInTheDocument();
     expect(session.get()?.profileId).toBe('p1');
+  });
+
+  it.each([
+    ['Settings', 'settings-screen'],
+    ['Switch server', 'server-list'],
+  ])('Back from "%s" of the avatar menu lands on the avatar', async (entry, opened) => {
+    serveData();
+    serveSettings(server);
+    signedIn(BASE_URL, 'p1');
+    flow();
+    await screen.findByRole('button', { name: /Title of/ });
+    fireEvent.click(screen.getByRole('button', { name: /Profile menu for/ }));
+    const item = await screen.findByRole('menuitem', { name: entry });
+    fireEvent.mouseMove(item);
+    await waitFor(() => expect(item).toHaveFocus());
+    fireEvent.click(item);
+    await screen.findByTestId(opened);
+    await restoreDelayPassed();
+    await pressKey(KEY.back);
+    await screen.findByRole('button', { name: /Title of/ });
+    await restoreDelayPassed();
+    expect(screen.getByRole('button', { name: /Profile menu for/ })).toHaveFocus();
   });
 
   describe("the open profile's reads on the way over the server list", () => {

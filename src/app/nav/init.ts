@@ -5,6 +5,8 @@ import {
   ROOT_FOCUS_KEY,
   SpatialNavigation,
   destroy,
+  doesFocusableExist,
+  getCurrentFocusKey,
   init,
   setKeyMap,
   setFocus as libSetFocus,
@@ -88,7 +90,7 @@ export function destroyNavigation(): void {
   teardown = null;
 }
 
-export { getCurrentFocusKey, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation';
+export { getCurrentFocusKey, doesFocusableExist };
 
 /** Moves the focus from code (a screen opening, focus memory, the arrow handlers): it scrolls. */
 export function setFocus(focusKey: string): Promise<void> {
@@ -103,6 +105,22 @@ export function setFocus(focusKey: string): Promise<void> {
  */
 export function cancelFocusRestore(): void {
   void libSetFocus(ROOT_FOCUS_KEY);
+}
+
+/** A key no element has. */
+const NO_FOCUS_KEY = 'nothing';
+
+/**
+ * For the cleanup of a group that closes and has no element to give the focus to: the navigation
+ * holds none of the group's elements any more. The library keeps the key of the one that had the
+ * focus, and gives it the focus as soon as it mounts again, before the group has chosen its own.
+ * A focus that has gone elsewhere stays there.
+ */
+export function releaseFocus(groupKey: string): void {
+  const held = getCurrentFocusKey();
+  if (doesFocusableExist(held) && !isInside(held, groupKey)) return;
+  // Not through setFocus, which acts later: the group can mount again in this same commit.
+  SpatialNavigation.setCurrentFocusedKey(NO_FOCUS_KEY, {});
 }
 
 /** Moves the focus because the pointer hovers the element: the focus moves, nothing scrolls. */

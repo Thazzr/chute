@@ -207,11 +207,6 @@ export function ShellScreen({
 
   // The tab that has the focus first; later changes of the selection must not move it.
   const [initialTab] = useState(() => (missing.includes(memory.tab) ? 'home' : memory.tab));
-  // Back from Settings lands on the avatar; the flag is spent once the shell has shown.
-  const [avatarFirst] = useState(memory.returnToAvatar);
-  useEffect(() => {
-    memory.expectAvatarReturn(true);
-  }, [memory]);
   const [selected, setSelected] = useState<TabId>(initialTab);
   const selectedRef = useRef<TabId>(initialTab);
   // The open menu of the bar: a part of the avatar's, or a group's below its tab.
@@ -325,7 +320,6 @@ export function ShellScreen({
             missing={missing}
             selected={selected}
             initialTab={initialTab}
-            focusAvatar={avatarFirst}
             profileName={profileName}
             openMenu={typeof menu === 'string' ? 'avatar' : (menu?.group ?? null)}
             onTabPick={select}
@@ -395,10 +389,7 @@ export function ShellScreen({
               onSwitchServer={onSwitchServer}
               onSignOut={() => setSignOutOpen(true)}
               onOpenLaunch={() => setMenu('launch')}
-              onOpenSettings={() => {
-                memory.expectAvatarReturn();
-                onOpenSettings();
-              }}
+              onOpenSettings={onOpenSettings}
               onChooseLaunch={(mode) => {
                 onLaunchMode(mode);
                 setMenu('main');

@@ -49,7 +49,8 @@ import { KeepOkRepeats, Navigator, useNavigator, type NavApi } from './nav';
 import { NoticeProvider, QuietNotices } from './notice';
 import { ServerRegistry } from './servers';
 import { ShellMemory, ShellScreen } from './shell';
-import { SiloProvider } from './SiloContext';
+import { SiloProvider, useSilo } from './SiloContext';
+import { watchCatalog } from './watchCatalog';
 
 /** One entry of the screen stack. */
 type FlowScreen =
@@ -193,6 +194,18 @@ function SignedOutWatcher({ session, onEnd }: { session: Session | null; onEnd: 
   return null;
 }
 
+/** A saved profile or a proof from device approval can precede the viewer's choice. */
+function CatalogWatcher() {
+  const silo = useSilo();
+  const queryClient = useQueryClient();
+  const { current } = useNavigator<FlowScreen>();
+  const active = !['add', 'servers', 'signIn', 'password', 'profiles'].includes(current.name);
+  useEffect(() => {
+    if (active) return watchCatalog(silo, queryClient);
+  }, [active, silo, queryClient]);
+  return null;
+}
+
 /** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
 function RelaunchWatcher({
   onTitle,
@@ -315,18 +328,15 @@ export function FlowApp({
     };
     const openRequest = (target: RequestTarget) => nav.push({ name: 'requestTitle', ...target });
     // The server's branding is shown for the active server; without one there is nothing to ask.
-    const provide = (content: ReactNode, branded?: 'signIn') =>
-      origin && session ? (
-        <SiloProvider baseUrl={origin} session={session} device={device}>
-          <AccentTheme />
-          <ProfileSettingsSync />
-          {branded ? <BrandBackdrop /> : null}
-          {branded ? <BrandHeader withSubtitle /> : null}
-          {content}
-        </SiloProvider>
-      ) : (
-        content
-      );
+    const provide = (content: ReactNode, branded?: 'signIn') => (
+      <>
+        <AccentTheme />
+        <ProfileSettingsSync />
+        {branded ? <BrandBackdrop /> : null}
+        {branded ? <BrandHeader withSubtitle /> : null}
+        {content}
+      </>
+    );
 
     // Every screen of an open profile also sets the app's language, text size, text weight and
     // contrast from the profile's settings.
@@ -623,11 +633,14 @@ export function FlowApp({
 
   return (
     <NoticeProvider>
-      <Navigator initial={initial} renderScreen={renderScreen}>
-        <SignedOutWatcher session={session} onEnd={clearOffer} />
-        <ProfileLockedWatcher session={session} onLocked={clearOffer} />
-        <RelaunchWatcher onTitle={openLaunchedTitle} />
-      </Navigator>
+      <SiloProvider baseUrl={origin} session={session} device={device}>
+        <Navigator initial={initial} renderScreen={renderScreen}>
+          <SignedOutWatcher session={session} onEnd={clearOffer} />
+          <ProfileLockedWatcher session={session} onLocked={clearOffer} />
+          <RelaunchWatcher onTitle={openLaunchedTitle} />
+          {session ? <CatalogWatcher /> : null}
+        </Navigator>
+      </SiloProvider>
     </NoticeProvider>
   );
 }

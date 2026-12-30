@@ -1,18 +1,11 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
   Focusable,
   FocusGroup,
   doesFocusableExist,
   focusFromPointer,
   moveFocusTo,
+  releaseFocus,
   SelfFocusing,
   setFocus,
   type ArrowHandler,
@@ -28,22 +21,10 @@ import {
  * focus change ahead of it, so the OK that opened the menu would otherwise land on the row that
  * takes the focus and press it.
  */
-function FocusOnMount({
-  recall,
-  fallback,
-  onReady,
-}: {
-  recall(): string | null;
-  fallback: string;
-  onReady(): void;
-}) {
+function FocusOnMount({ recall, fallback }: { recall(): string | null; fallback: string }) {
   useEffect(() => {
-    // Read now, not in the timeout: the navigation gives the focus back to a row whose key it
-    // still holds from the menu that was open before (the same keys), and that row would then be
-    // remembered as the viewer's choice.
-    const remembered = recall();
     const timer = setTimeout(() => {
-      onReady();
+      const remembered = recall();
       void setFocus(remembered && doesFocusableExist(remembered) ? remembered : fallback);
     }, 0);
     return () => clearTimeout(timer);
@@ -53,39 +34,25 @@ function FocusOnMount({
   return null;
 }
 
-interface RowApi {
-  /** A row got the focus: remember it and keep it in view. */
-  focused(key: string): void;
-  /**
-   * The menu has taken its own focus. Until then a press on a row is the one that opened the menu
-   * (the navigation holds the focus key of a row of an earlier menu and gives it back on mount),
-   * and it must not act.
-   */
-  ready(): boolean;
-}
-const RowContext = createContext<RowApi | null>(null);
+/** A row got the focus: remember it and keep it in view. */
+const RowFocusedContext = createContext<((key: string) => void) | null>(null);
 
 /** A button of a menu that takes part in the navigation; `base` is the look it starts from. */
 function MenuButton({
   base,
   focusKey,
   onFocused,
-  onClick,
   className,
   ...rest
 }: FocusableProps & { base: string }) {
-  const api = useContext(RowContext);
+  const rowFocused = useContext(RowFocusedContext);
   return (
     <Focusable
       focusKey={focusKey}
       className={`${base}${className ? ` ${className}` : ''}`}
       onFocused={() => {
-        api?.focused(focusKey);
+        rowFocused?.(focusKey);
         onFocused?.();
-      }}
-      onClick={(event) => {
-        if (api && !api.ready()) return;
-        onClick?.(event);
       }}
       {...rest}
     />
@@ -143,22 +110,19 @@ export function MenuPopover({
   children,
 }: MenuPopoverProps) {
   const box = useRef<HTMLDivElement>(null);
-  const readyRef = useRef(false);
-  const markReady = useCallback(() => void (readyRef.current = true), []);
+  const groupKey = `player-menu-${testId}`;
+  useEffect(() => () => releaseFocus(groupKey), [groupKey]);
 
-  const api = useMemo<RowApi>(
-    () => ({
-      ready: () => readyRef.current,
-      focused(key) {
-        remember(key);
-        // The pointer never scrolls (origin.ts); a key press does, and nothing animates.
-        if (focusFromPointer()) return;
-        const row = Array.from(box.current?.querySelectorAll('[data-focus-key]') ?? []).find(
-          (el) => el.getAttribute('data-focus-key') === key,
-        );
-        row?.scrollIntoView?.({ block: 'nearest' });
-      },
-    }),
+  const rowFocused = useCallback(
+    (key: string) => {
+      remember(key);
+      // The pointer never scrolls (origin.ts); a key press does, and nothing animates.
+      if (focusFromPointer()) return;
+      const row = Array.from(box.current?.querySelectorAll('[data-focus-key]') ?? []).find(
+        (el) => el.getAttribute('data-focus-key') === key,
+      );
+      row?.scrollIntoView?.({ block: 'nearest' });
+    },
     [remember],
   );
 
@@ -186,9 +150,9 @@ export function MenuPopover({
 
   return (
     <SelfFocusing>
-      <RowContext.Provider value={api}>
+      <RowFocusedContext.Provider value={rowFocused}>
         <FocusGroup
-          focusKey={`player-menu-${testId}`}
+          focusKey={groupKey}
           boundary
           autoRestoreFocus={false}
           className="player-menu"
@@ -202,9 +166,9 @@ export function MenuPopover({
           <div key={entry} className="player-menu-scroll" ref={box}>
             {children}
           </div>
-          <FocusOnMount recall={recall} fallback={fallback} onReady={markReady} />
+          <FocusOnMount recall={recall} fallback={fallback} />
         </FocusGroup>
-      </RowContext.Provider>
+      </RowFocusedContext.Provider>
     </SelfFocusing>
   );
 }

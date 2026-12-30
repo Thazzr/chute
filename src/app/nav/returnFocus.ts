@@ -38,12 +38,38 @@ function giveBack(focusKeys: readonly string[], groups: readonly Element[]): voi
   }, 0);
 }
 
+/** The elements that the open overlays give the focus back to, the outermost overlay's first. */
+const openers = new Set<{ focusKey: string }>();
+
+/**
+ * The element that has the focus, or, while overlays are open, the one that has it once they are
+ * all closed: where Back lands after an overlay's entry has opened a screen.
+ */
+export function focusUnderOverlays(): string {
+  const [outermost] = openers;
+  return outermost?.focusKey ?? getCurrentFocusKey();
+}
+
+function useOpener(focusKey: string): void {
+  useEffect(() => {
+    const opener = { focusKey };
+    openers.add(opener);
+    return () => void openers.delete(opener);
+  }, [focusKey]);
+}
+
 /**
  * For the cleanup of an overlay: puts the focus on the first of the given elements that exists, and
  * keeps it there. When none exists the library's restore finds the focus a place.
  */
 export function returnFocusTo(...focusKeys: string[]): void {
   giveBack(focusKeys, []);
+}
+
+/** For an overlay that takes the focus and gives it to the same element whenever it closes. */
+export function useReturnFocusTo(focusKey: string): void {
+  useOpener(focusKey);
+  useEffect(() => () => returnFocusTo(focusKey), [focusKey]);
 }
 
 /**
@@ -55,6 +81,9 @@ export function returnFocusTo(...focusKeys: string[]): void {
 export function useReturnFocus(...fallbackKeys: string[]): void {
   // Read once, while the overlay is mounting: its own elements take the focus in effects.
   const [previous] = useState(focusPlace);
+  // Not the same as `previous` for an overlay that opens over another one or in its place.
+  const [opener] = useState(focusUnderOverlays);
+  useOpener(opener);
   // A ref: a fallback that changes while the overlay is open must not end the effect below early.
   const fallbacks = useRef(fallbackKeys);
   useEffect(() => {

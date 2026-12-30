@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import {
   CatalogRow,
-  type CardShape,
   type CatalogItem,
   type RowPlace,
   type SectionCollection,
@@ -25,7 +24,7 @@ interface CatalogRowHandlers {
   onOpenCollection?: (collection: SectionCollection) => void;
   /** OK held down on a card; must be stable, like the two below. */
   onHoldCard: (item: CatalogItem) => void;
-  onCardFocused?: (item: CatalogItem, shape: CardShape) => void;
+  onCardFocused?: (item: CatalogItem, rowId: string) => void;
   onCollectionFocused?: (collection: SectionCollection) => void;
 }
 

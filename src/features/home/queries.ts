@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { toApiError, type SiloClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
+import { catalogRead } from '../../app/catalogReads';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import { useT } from '../../i18n';
@@ -83,6 +84,7 @@ export function useHomeSections() {
 
   const query = useQuery({
     queryKey: ['home', 'sections', baseUrl, profileId],
+    meta: catalogRead('rows', baseUrl, profileId),
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/home/sections', {
         params: {
@@ -106,6 +108,7 @@ export function useFeaturedSection(sectionId: string | undefined) {
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['home', 'featured', baseUrl, profileId, sectionId],
+    meta: catalogRead('row', baseUrl, profileId),
     enabled: sectionId !== undefined,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/home/sections/{id}/items', {
@@ -301,6 +304,12 @@ export function useExplorePages(target: ExploreTarget) {
         };
   return useInfiniteQuery({
     queryKey: reader.queryKey,
+    meta: catalogRead(
+      'pages',
+      baseUrl,
+      profileId,
+      'library' in target ? target.library?.id : undefined,
+    ),
     staleTime: reader.staleTime,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => reader.read(pageParam),

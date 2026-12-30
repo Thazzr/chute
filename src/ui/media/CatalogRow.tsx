@@ -32,7 +32,7 @@ interface CatalogRowProps extends RowPlace {
   /** OK held down on a card, or the yellow key. */
   onHoldCard: (item: CatalogItem) => void;
   onExploreAll: (rowId: string, title: string) => void;
-  onCardFocused?: (item: CatalogItem, shape: CardShape) => void;
+  onCardFocused?: (item: CatalogItem, rowId: string) => void;
 }
 
 /**
@@ -64,8 +64,8 @@ export const CatalogRow = memo(function CatalogRow({
   );
   const rowFocused = useCallback(() => onRowFocused(rowIndex), [onRowFocused, rowIndex]);
   const cardFocused = useCallback(
-    (item: CatalogItem) => onCardFocused?.(item, shape),
-    [onCardFocused, shape],
+    (item: CatalogItem) => onCardFocused?.(item, rowId),
+    [onCardFocused, rowId],
   );
   const renderCard = useCallback(
     (item: CatalogItem, ctx: CardContext) =>

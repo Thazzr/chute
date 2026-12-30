@@ -47,11 +47,10 @@ export interface RequestTitleScreenProps extends RequestCardHandlers {
  * it, with the button that asks for it in the place of Play.
  */
 export function RequestTitleScreen({ target, onBack, ...body }: RequestTitleScreenProps) {
-  const query = useRequestTitle(target);
-  return query.data ? (
-    <RequestTitleBody {...query.data} {...body} mediaType={target.mediaType} />
-  ) : (
-    <DetailStandIn query={query} onBack={onBack} />
+  return (
+    <DetailStandIn query={useRequestTitle(target)} onBack={onBack}>
+      {(read) => <RequestTitleBody {...read} {...body} mediaType={target.mediaType} />}
+    </DetailStandIn>
   );
 }
 

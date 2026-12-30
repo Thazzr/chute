@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
+import { catalogRead } from '../../app/catalogReads';
 import { useSilo } from '../../app/SiloContext';
 import { BACKDROP_WIDTH, imageSlots } from '../../ui/media';
 import { retryUnlessMissing } from '../detail/queries';
@@ -51,6 +52,7 @@ export function useItemBoxSet(itemId: string, libraryId: string | undefined, ena
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['detail', 'boxset', baseUrl, profileId, itemId, libraryId ?? ''],
+    meta: catalogRead('row', baseUrl, profileId, libraryId),
     enabled,
     refetchOnMount: 'always',
     retry: false,

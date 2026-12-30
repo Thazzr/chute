@@ -98,11 +98,10 @@ export interface DetailScreenProps {
  * read again whenever it shows again, so the buttons follow what the player changed.
  */
 export function DetailScreen(props: DetailScreenProps) {
-  const detail = useItemDetail(props.target.itemId);
-  return detail.data ? (
-    <DetailBody key={detail.data.content_id} detail={detail.data} {...props} />
-  ) : (
-    <DetailStandIn query={detail} onBack={props.onBack} />
+  return (
+    <DetailStandIn query={useItemDetail(props.target.itemId)} onBack={props.onBack}>
+      {(detail) => <DetailBody key={detail.content_id} detail={detail} {...props} />}
+    </DetailStandIn>
   );
 }
 

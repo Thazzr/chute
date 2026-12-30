@@ -515,9 +515,13 @@ test('two servers: code sign-in on A, password sign-in on B, switching and remov
   // The row goes a moment before the dialog, which ignores Back until the removal is through.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(serverRow(page, 'Silo A')).toBeFocused();
-  // A is the one left: Back leaves the list for A's shell, still signed in.
+  // A is the one left: Back leaves the list for A's shell, still signed in, and lands on the avatar
+  // whose menu opened the list.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('server-name')).toHaveText('Silo A');
+  await expect(page.getByRole('button', { name: /Profilmenü für/ })).toBeFocused();
+  // Back on the bar leads to the Home tab.
+  await page.keyboard.press('Escape');
   // B's session is gone: adding B again asks for a sign-in instead of opening its shell.
   await openServerListFromShell(page);
   await page.getByRole('button', { name: 'Server hinzufügen' }).click();

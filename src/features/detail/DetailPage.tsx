@@ -164,18 +164,22 @@ export function DetailPage({
 }
 
 /**
- * What stands where a title's page will be: its skeleton while the title is read, a message with Back
- * for one that is gone, and Try again after any other failure.
+ * Stands in for a title's page, which `children` draws, for as long as there is none to show: its
+ * skeleton while the title is read, a message with Back for one that is gone, also when an earlier read
+ * still had it, and Try again after any other failure of the first read.
  */
-export function DetailStandIn({
-  query: { isPending, error, refetch },
+export function DetailStandIn<T>({
+  query: { data, isPending, error, refetch },
   onBack,
+  children,
 }: {
-  query: Pick<UseQueryResult<unknown, unknown>, 'isPending' | 'error' | 'refetch'>;
+  query: Pick<UseQueryResult<T, unknown>, 'data' | 'isPending' | 'error' | 'refetch'>;
   onBack: () => void;
+  children: (title: T) => ReactNode;
 }) {
   const t = useT();
   const gone = error instanceof SiloApiError && error.status === 404;
+  if (data !== undefined && !gone) return children(data);
   return (
     <main className="detail" data-testid="detail">
       {isPending ? (

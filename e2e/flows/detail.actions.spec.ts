@@ -238,6 +238,28 @@ test('detail page: Back from the More dialog returns the focus to More, from the
   await expect(page.getByTestId('detail-primary')).toBeFocused();
 });
 
+test('detail page: Back from the player lands on More when its menu started the title from the beginning', async ({
+  page,
+}) => {
+  // Two files and half the film played: the button resumes, and the start is in the More menu.
+  const { origin } = await startFakeSilo({ pills: true });
+  await openSecondTitle(page, origin);
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
+  const more = page.getByRole('button', { name: 'Weitere Aktionen' });
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Von vorne abspielen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('player')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(more).toBeFocused();
+  // The navigation moves the focus 300 ms after a menu went; it must not take it from More.
+  await page.waitForTimeout(400);
+  await expect(more).toBeFocused();
+});
+
 test('detail page: the action row shows a selection effect on the primary button and the stars, and its colours', async ({
   page,
 }) => {

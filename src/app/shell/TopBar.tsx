@@ -54,7 +54,6 @@ export function TopBar({
   missing,
   selected,
   initialTab,
-  focusAvatar = false,
   profileName,
   openMenu,
   onTabPick,
@@ -66,8 +65,6 @@ export function TopBar({
   selected: TabId;
   /** The page whose tab (or the magnifier) takes the focus when the shell opens. */
   initialTab: TabId;
-  /** The avatar, not a tab, takes the focus when the shell opens (coming back from Settings). */
-  focusAvatar?: boolean;
   profileName: string;
   /** Which menu of the bar is open. */
   openMenu: GroupId | 'avatar' | null;
@@ -93,7 +90,7 @@ export function TopBar({
     const current = focusKey === tabKey(selected);
     return {
       focusKey,
-      autoFocus: !focusAvatar && focusKey === tabKey(initialTab),
+      autoFocus: focusKey === tabKey(initialTab),
       'aria-current': current ? ('page' as const) : undefined,
       'data-selected': current,
     };
@@ -173,7 +170,6 @@ export function TopBar({
           <BarClock />
           <Focusable
             focusKey={AVATAR_KEY}
-            autoFocus={focusAvatar}
             className="bar-button"
             aria-label={t('shell.avatar', { name: profileName })}
             aria-haspopup="menu"

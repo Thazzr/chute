@@ -108,11 +108,10 @@ export interface Platform {
   readChromeMajor(): number | null;
   /** Model from launch-time device info, when available without a service call. */
   readModelName?(): string | null;
-  /** The platform's OS version for server-side diagnostics, or null when unknown. */
-  readPlatformVersion(): string | null;
   /**
-   * The version a viewer names in a report, or null when the TV does not tell. It takes a service
-   * call, since `readPlatformVersion` can give the firmware's number (seen on webOS 26).
+   * The version for a viewer's report and for the server, or null when the TV does not tell. It
+   * takes a service call: `platformVersion` of the launch-time device info can be the firmware's
+   * number (seen on webOS 26).
    */
   readSystemVersion(): Promise<SystemVersion | null>;
   /** The physical panel in device pixels when the platform reports it, otherwise null. */

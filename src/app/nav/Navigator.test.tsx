@@ -297,6 +297,81 @@ describe('Navigator focus memory', () => {
     expect(screen.getByText('card')).toHaveFocus();
   });
 
+  it.each([
+    ['one menu', false],
+    ['a menu that another one took the place of', true],
+  ])(
+    'restores the opener when the entry of %s opens a screen in the step that closes it',
+    async (_, replaced) => {
+      function Menu({ entry, onPick }: { entry: string; onPick: () => void }) {
+        useReturnFocus();
+        useEffect(() => {
+          void setFocus(entry);
+        }, [entry]);
+        return (
+          <FocusGroup focusKey={`${entry}-menu`} autoRestoreFocus={false}>
+            <Focusable focusKey={entry} onClick={onPick}>
+              {entry}
+            </Focusable>
+          </FocusGroup>
+        );
+      }
+      function Home() {
+        const [open, setOpen] = useState<'more' | 'versions' | null>(null);
+        const leave = () => {
+          setOpen(null);
+          nav().push({ name: 'list' });
+        };
+        return (
+          <main data-testid="home">
+            <Focusable focusKey="first" autoFocus>
+              first
+            </Focusable>
+            <Focusable focusKey="opener" onClick={() => setOpen('more')}>
+              opener
+            </Focusable>
+            {open === 'more' ? (
+              <Menu entry="more" onPick={replaced ? () => setOpen('versions') : leave} />
+            ) : null}
+            {open === 'versions' ? <Menu entry="version" onPick={leave} /> : null}
+          </main>
+        );
+      }
+      render(
+        <I18nProvider lang="en">
+          <Navigator<TestScreen>
+            initial={{ name: 'home' }}
+            renderScreen={(s) =>
+              s.name === 'home' ? (
+                <Home />
+              ) : (
+                <main data-testid="list">
+                  <Buttons prefix="list" count={1} />
+                </main>
+              )
+            }
+          >
+            <Capture />
+          </Navigator>
+        </I18nProvider>,
+      );
+      await waitFor(() => expect(screen.getByText('first')).toHaveFocus());
+      await pressKey(KEY.down);
+      await pressKey(KEY.enter);
+      await waitFor(() => expect(screen.getByText('more')).toHaveFocus());
+      await pressKey(KEY.enter);
+      if (replaced) {
+        await waitFor(() => expect(screen.getByText('version')).toHaveFocus());
+        await pressKey(KEY.enter);
+      }
+      await waitFor(() => expect(screen.getByText('list 0')).toHaveFocus());
+      await pressKey(KEY.back);
+      await waitFor(() => expect(shown()).toEqual(['home']));
+      await restoreDelayPassed();
+      expect(screen.getByText('opener')).toHaveFocus();
+    },
+  );
+
   it('restores the element even when it appears after the screen mounted (late data)', async () => {
     function Late() {
       const [ready, setReady] = useState(false);

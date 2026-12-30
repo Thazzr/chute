@@ -150,12 +150,6 @@ export function canOmitTrueHd(env: ProbeEnv): boolean {
   return env.canPlayType(AC3_MIME) === 'probably' && env.canPlayType(TRUEHD_MIME) === '';
 }
 
-/** The webOS platform version from the launch-time device info, when present. */
-export function readPlatformVersion(): string | null {
-  const reported = parseDeviceInfo()?.platformVersion;
-  return typeof reported === 'string' ? reported : null;
-}
-
 /** The system's version and the firmware's; nothing else is asked for. */
 export async function readSystemVersion(): Promise<SystemVersion | null> {
   try {

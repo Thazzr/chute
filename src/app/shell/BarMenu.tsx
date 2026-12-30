@@ -1,5 +1,5 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import { FocusGroup, returnFocusTo } from '../nav';
+import type { CSSProperties, ReactNode } from 'react';
+import { FocusGroup, useReturnFocusTo } from '../nav';
 
 /**
  * The surface of a menu that opens below the top bar, for the avatar and the tabs with entries. The
@@ -23,7 +23,7 @@ export function BarMenu({
   onClose: () => void;
   children: ReactNode;
 }) {
-  useEffect(() => () => returnFocusTo(openerKey), [openerKey]);
+  useReturnFocusTo(openerKey);
   return (
     <>
       <div className="menu-shade" />

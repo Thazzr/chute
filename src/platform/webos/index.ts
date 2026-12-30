@@ -12,7 +12,6 @@ import {
   readHdrConfig,
   readModelName,
   readPanelSize,
-  readPlatformVersion,
   readSystemVersion,
 } from './device';
 import { readNetworkTransport } from './network';
@@ -33,7 +32,6 @@ export const webosPlatform: Platform = {
   readHdrConfig,
   readChromeMajor,
   readModelName,
-  readPlatformVersion,
   readSystemVersion,
   readPanelSize,
   nativeDolbyVisionHls,

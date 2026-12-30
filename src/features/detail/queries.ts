@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { SiloApiError } from '../../api/problem';
+import { catalogRead } from '../../app/catalogReads';
 import { useSilo, type SiloContextValue } from '../../app/SiloContext';
 import { BACKDROP_WIDTH, imageSlots, slotWidth } from '../../ui/media';
 import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
@@ -47,6 +48,7 @@ export function itemDetailOptions(
   const profileId = session.get()?.profileId ?? '';
   return {
     queryKey: itemDetailKey(baseUrl, profileId, itemId),
+    meta: catalogRead('item', baseUrl, profileId),
     // The page comes back after the player: the watch state must be read again, not reused.
     refetchOnMount: 'always' as const,
     retry: retryUnlessMissing,
@@ -72,6 +74,7 @@ export function useSeasons(seriesId: string, enabled: boolean) {
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['detail', 'seasons', baseUrl, profileId, seriesId],
+    meta: catalogRead('items', baseUrl, profileId),
     enabled,
     refetchOnMount: 'always',
     retry: retryUnlessMissing,
@@ -93,6 +96,7 @@ export function useSeasonEpisodes(seriesId: string, season: number | undefined) 
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: seasonEpisodesKey(baseUrl, profileId, seriesId, season),
+    meta: catalogRead('items', baseUrl, profileId),
     enabled: season !== undefined,
     refetchOnMount: 'always',
     retry: retryUnlessMissing,
@@ -118,6 +122,7 @@ export function useSimilar(itemId: string, enabled: boolean) {
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['detail', 'similar', baseUrl, profileId, itemId],
+    meta: catalogRead('items', baseUrl, profileId),
     enabled,
     retry: false,
     queryFn: async () => {

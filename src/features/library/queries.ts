@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
+import { catalogRead } from '../../app/catalogReads';
 import { useSilo } from '../../app/SiloContext';
 import { featuredImageQuery, gridImageQuery, rowImageQuery } from '../../ui/media';
 import { GRID_PAGE_SIZE, useHomeCapabilities, useSectionLimit } from '../home/queries';
@@ -95,6 +96,7 @@ export function useLibrarySections(libraryId: string) {
   const limit = useSectionLimit();
   return useQuery({
     queryKey: ['library', 'sections', baseUrl, profileId, libraryId],
+    meta: catalogRead('rows', baseUrl, profileId, libraryId),
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/library/{id}/sections', {
         params: {
@@ -114,6 +116,7 @@ export function useLibraryFeaturedSection(libraryId: string, sectionId: string |
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['library', 'featured', baseUrl, profileId, libraryId, sectionId],
+    meta: catalogRead('row', baseUrl, profileId, libraryId),
     enabled: sectionId !== undefined,
     queryFn: async () => {
       const { data, error, response } = await client.GET(
@@ -152,6 +155,7 @@ export function useBrowsePages(libraryId: string, kind: LibraryKind, selection: 
   const { groupsJson, sort, ratings, keyParts } = browseRead(libraryId, kind, selection);
   return useInfiniteQuery({
     queryKey: ['library', 'browse', baseUrl, profileId, ...keyParts],
+    meta: catalogRead('pages', baseUrl, profileId, libraryId),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const { data, error, response } = await client.GET('/api/v2/catalog', {
@@ -204,6 +208,7 @@ export function useBrowseWindow(
   const results = useQueries({
     queries: pageIndices.map((page) => ({
       queryKey: [...listKey, windowCursor, page],
+      meta: catalogRead('items', baseUrl, profileId, libraryId),
       enabled: windowCursor !== undefined,
       placeholderData: () =>
         queryClient
@@ -423,6 +428,7 @@ export function useCollectionPages(libraryId: string | undefined, collectionId: 
   const profileId = session.get()?.profileId ?? '';
   return useInfiniteQuery({
     queryKey: ['library', 'collection-items', baseUrl, profileId, libraryId, collectionId],
+    meta: catalogRead('pages', baseUrl, profileId, libraryId),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const page = { limit: GRID_PAGE_SIZE, cursor: pageParam };

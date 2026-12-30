@@ -105,7 +105,7 @@ async function openList(page: Page, options: FakeOptions) {
     seen,
     row: (number: string) =>
       list.getByRole('menuitem', { name: new RegExp(`Episode ${number.replace('.', '\\.')}\\b`) }),
-    season: (n: number) => list.getByRole('button', { name: `Staffel ${n}` }),
+    season: (n: number) => list.getByRole('button', { name: `Staffel ${n}`, exact: true }),
     retry: list.getByRole('button', { name: 'Erneut versuchen' }),
     starts: () =>
       seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start').length,
@@ -241,4 +241,32 @@ test('player: the list of a long season opens on a late episode of a late season
   await row('8.2').click();
   await expect(list).toHaveCount(0);
   await expect.poll(starts).toBe(2);
+});
+
+test('player: the episode list opened again at once shows the season that plays, not the one it was left on', async ({
+  page,
+}) => {
+  // The rewatch is the first episode of season 12.
+  await page.route('**/api/v2/watch/e9', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), season_number: 12 } });
+  });
+  const { list, row, season } = await openList(page, { seasons: 12 });
+  await expect(row('12.1')).toBeFocused();
+  await expect(season(12)).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press('ArrowUp');
+  await expect(season(12)).toBeFocused();
+  for (let n = 11; n >= 1; n -= 1) {
+    await page.keyboard.press('ArrowLeft');
+    await expect(season(n)).toBeFocused();
+  }
+  await expect(season(12)).not.toBeInViewport();
+
+  // The navigation forgets a button that is gone by itself, but only after 300 ms.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(row('12.1')).toBeFocused();
+  await expect(season(12)).toBeInViewport({ ratio: 1 });
+  await expect(list).toHaveCount(1);
 });

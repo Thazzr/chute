@@ -20,20 +20,20 @@ export function SiloProvider({
   device,
   children,
 }: {
-  baseUrl: string;
-  session: Session;
+  baseUrl: string | null;
+  session: Session | null;
   device: DeviceIdentity;
   children: ReactNode;
 }) {
-  const value = useMemo<SiloContextValue>(
-    () => ({
+  const value = useMemo<SiloContextValue | null>(() => {
+    if (!baseUrl || !session) return null;
+    return {
       baseUrl,
       session,
       device,
       client: createSiloClient({ baseUrl, transport: currentTransport, session, device }),
-    }),
-    [baseUrl, session, device],
-  );
+    };
+  }, [baseUrl, session, device]);
   return <SiloContext.Provider value={value}>{children}</SiloContext.Provider>;
 }
 

@@ -14,7 +14,8 @@ import { FailureBoundary } from '../failure/FailureBoundary';
 import { FailedScreen } from '../failure/messages';
 import { ExitDialog } from './ExitDialog';
 import { ScreenFrame } from './ScreenFrame';
-import { getCurrentFocusKey, isInside, isTextField } from './init';
+import { isInside, isTextField } from './init';
+import { focusUnderOverlays } from './returnFocus';
 
 /** Stack operations a screen can call. `S` describes one screen (its name and parameters). */
 export interface NavApi<S> {
@@ -40,7 +41,10 @@ export interface NavApi<S> {
 interface Entry<S> {
   id: number;
   screen: S;
-  /** The focus key that was focused when another screen was pushed over this one. */
+  /**
+   * The focus key that was focused when another screen was pushed over this one; when a menu or a
+   * dialog opened that screen, the key of the element that had opened the menu.
+   */
   lastFocus: string | null;
 }
 
@@ -104,8 +108,9 @@ export interface NavigatorProps<S> {
 /**
  * The screen stack. Only the top screen is mounted; when a screen is left through `push`, the
  * focused element's key is stored with it, and when it becomes the top again that element gets
- * the focus back (Back lands on the card you came from). A screen that throws while drawing takes
- * down only itself: a message with a way on stands in its place.
+ * the focus back: Back lands on the card you came from, or on the button whose menu you left by. A
+ * screen that throws while drawing takes down only itself: a message with a way on stands in its
+ * place.
  */
 export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps<S>) {
   const nextId = useRef(1);
@@ -126,7 +131,7 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
     (screen: S) => {
       const current = stackRef.current;
       const top = current[current.length - 1]!;
-      const focused = getCurrentFocusKey();
+      const focused = focusUnderOverlays();
       const lastFocus = isInside(focused, `screen:${top.id}`) ? focused : null;
       commit([
         ...current.slice(0, -1),

@@ -97,7 +97,6 @@ export const isTabKey = (focusKey: string): boolean => focusKey.startsWith(TAB_K
  */
 export class ShellMemory {
   tab: TabId = 'home';
-  private avatarReturn = false;
   private readonly focus: Partial<Record<TabId, string>> = {};
   private readonly lastPages: Partial<Record<GroupId, TabId>> = {};
   /** The focused card of every Home row; the rows read it when they are shown again. */
@@ -118,16 +117,6 @@ export class ShellMemory {
   readonly watchTonight = new WatchTonightMemory();
   /** Where the focus was in the grids that open over the shell: a row's full list, a collection. */
   readonly grids = new FocusIndexMemory();
-
-  /** Whether the shell opens with the avatar focused (it does after the settings screen). */
-  get returnToAvatar(): boolean {
-    return this.avatarReturn;
-  }
-
-  /** Called when the settings screen opens over the shell: the next visit lands on the avatar. */
-  expectAvatarReturn(spent = false): void {
-    this.avatarReturn = !spent;
-  }
 
   selectTab(tab: TabId): void {
     if (tab !== this.tab) this.lists.endVisit();

@@ -6,7 +6,8 @@ import { supportsAudioSelection } from './engine/HtmlVideoEngine';
 /** Runs the capability probes the device profile is built from. */
 export async function collectProfileProbe(): Promise<ProfileProbe> {
   const platform = getPlatform();
-  const hdr = await platform.readHdrConfig();
+  // Side by side: the start of a playback waits for the slowest answer, not for their sum.
+  const [hdr, system] = await Promise.all([platform.readHdrConfig(), platform.readSystemVersion()]);
   return {
     media: platform.probeMedia(),
     display: platform.probeDisplay(),
@@ -16,7 +17,7 @@ export async function collectProfileProbe(): Promise<ProfileProbe> {
     isTv: platform.isTv,
     manufacturer: platform.manufacturer,
     appVersion: __APP_VERSION__,
-    osVersion: platform.readPlatformVersion(),
+    osVersion: system?.sdkVersion ?? null,
     nativeDolbyVisionHls: platform.nativeDolbyVisionHls(),
     hlsJs: Hls.isSupported(),
     nativeAudioSelection: platform.nativeAudioSelection && supportsAudioSelection(),

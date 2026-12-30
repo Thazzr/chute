@@ -1,21 +1,25 @@
 // The popover's focus claim: it comes one task after the mount, and not at all when the menu is
 // gone by then.
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../../api/session';
-import { getCurrentFocusKey, setFocus } from '../../app/nav';
+import { Focusable, getCurrentFocusKey, setFocus } from '../../app/nav';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
-import { MenuPopover, MenuRow } from './MenuPopover';
+import { MenuPopover, MenuRow, type MenuPopoverProps } from './MenuPopover';
 
 afterEach(() => cleanup());
 
-const popover = (recall: () => string | null) => (
+const popover = ({
+  recall = () => null,
+  remember = () => {},
+}: Partial<Pick<MenuPopoverProps, 'recall' | 'remember'>> = {}) => (
   <MenuPopover
     label="Menu"
     testId="t"
     rows={['row-a', 'row-b']}
     fallback="row-b"
-    remember={() => {}}
+    remember={remember}
     recall={recall}
     onSide={() => {}}
   >
@@ -30,7 +34,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 describe('the focus claim of a popover', () => {
   it('lands on the fallback row one task after it mounts', async () => {
     const recall = vi.fn(() => null);
-    renderWithSilo(popover(recall), { session: new Session(memoryStorage()) });
+    renderWithSilo(popover({ recall }), { session: new Session(memoryStorage()) });
     // Not in the same task: the key that opened the menu is still being handled.
     expect(getCurrentFocusKey()).not.toBe('row-b');
     await focusOn('row-b');
@@ -39,18 +43,14 @@ describe('the focus claim of a popover', () => {
   });
 
   it('prefers the remembered row when it exists', async () => {
-    renderWithSilo(
-      popover(() => 'row-a'),
-      { session: new Session(memoryStorage()) },
-    );
+    renderWithSilo(popover({ recall: () => 'row-a' }), { session: new Session(memoryStorage()) });
     await focusOn('row-a');
   });
 
   it('falls back when the remembered row is gone', async () => {
-    renderWithSilo(
-      popover(() => 'row-gone'),
-      { session: new Session(memoryStorage()) },
-    );
+    renderWithSilo(popover({ recall: () => 'row-gone' }), {
+      session: new Session(memoryStorage()),
+    });
     await focusOn('row-b');
   });
 
@@ -58,7 +58,7 @@ describe('the focus claim of a popover', () => {
     vi.useFakeTimers();
     try {
       const mounted = renderWithSilo(
-        popover(() => null),
+        popover(),
         // No card preferences: their queries keep timers of their own, and the count is the popover's.
         { session: new Session(memoryStorage()), cardPrefs: false },
       );
@@ -72,12 +72,50 @@ describe('the focus claim of a popover', () => {
 
 describe('the marker of a popover', () => {
   it('names it as an overlay that keeps the focus, for the reachability audit', () => {
-    renderWithSilo(
-      popover(() => null),
-      { session: new Session(memoryStorage()) },
-    );
+    renderWithSilo(popover(), { session: new Session(memoryStorage()) });
     // The selector is the one the audit uses (e2e/audit.ts).
     expect(document.querySelector('[data-focus-trap]')).toBe(screen.getByRole('dialog'));
+  });
+});
+
+describe('a menu that closes', () => {
+  it('leaves none of its rows with the navigation: opened again, it gives the focus to its own row alone', async () => {
+    const focused: string[] = [];
+    const remember = (key: string) => void focused.push(key);
+    const session = new Session(memoryStorage());
+    const first = renderWithSilo(popover({ remember }), { session });
+    await focusOn('row-b');
+    await setFocus('row-a');
+    await waitFor(() => expect(focused).toEqual(['row-b', 'row-a']));
+    first.unmount();
+    expect(getCurrentFocusKey()).not.toBe('row-a');
+
+    focused.length = 0;
+    renderWithSilo(popover({ remember }), { session });
+    await focusOn('row-b');
+    await wait(80);
+    expect(focused).toEqual(['row-b']);
+  });
+
+  it('leaves the focus where it went meanwhile', async () => {
+    let close = () => {};
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      close = () => setOpen(false);
+      return (
+        <>
+          {open ? popover() : null}
+          <Focusable focusKey="beside">Beside</Focusable>
+        </>
+      );
+    }
+    renderWithSilo(<Screen />, { session: new Session(memoryStorage()) });
+    await focusOn('row-b');
+    await setFocus('beside');
+    act(close);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await wait(80);
+    expect(getCurrentFocusKey()).toBe('beside');
   });
 });
 

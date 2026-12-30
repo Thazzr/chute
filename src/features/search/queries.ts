@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { SiloApiError } from '../../api/problem';
+import { catalogRead } from '../../app/catalogReads';
 import { useSilo } from '../../app/SiloContext';
 import { gridImageQuery } from '../../ui/media';
 import { GRID_PAGE_SIZE } from '../home/queries';
@@ -65,6 +66,7 @@ export function useSearchTitles(query: string, segment: Segment) {
   );
   const result = useInfiniteQuery({
     queryKey,
+    meta: catalogRead('pages', baseUrl, profileId),
     enabled: query !== '' && !capabilities.isPending,
     initialPageParam: undefined as string | undefined,
     placeholderData: keepPreviousData,

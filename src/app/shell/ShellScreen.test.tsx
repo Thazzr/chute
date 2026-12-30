@@ -541,9 +541,9 @@ describe('ShellScreen avatar menu', () => {
     expect(screen.getByTestId('avatar-menu')).toHaveAttribute('data-focus-trap');
   });
 
-  it('Settings opens the settings screen and the shell remembers to land on the avatar', async () => {
+  it('Settings opens the settings screen', async () => {
     serve();
-    const { onOpenSettings, memory } = setup();
+    const { onOpenSettings } = setup();
     await ready();
     await openMenu();
     await pressKey(KEY.down);
@@ -551,18 +551,6 @@ describe('ShellScreen avatar menu', () => {
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveFocus();
     await pressKey(KEY.enter);
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
-    expect(memory.returnToAvatar).toBe(true);
-  });
-
-  it('a shell opened with the avatar flag starts with the avatar focused', async () => {
-    serve();
-    const memory = new ShellMemory();
-    memory.expectAvatarReturn();
-    setup({ memory });
-    await screen.findByTestId('row-r1');
-    await waitFor(() => expect(avatar()).toHaveFocus());
-    expect(tab('Home')).not.toHaveFocus();
-    expect(memory.returnToAvatar).toBe(false);
   });
 
   it('names the profile and the server in its header', async () => {
@@ -998,18 +986,6 @@ describe('ShellScreen search', () => {
     memory.selectTab('search');
     setup({ memory });
     await waitFor(() => expect(tab('Search')).toHaveFocus());
-    expect(shown()).toBe('search');
-    expect(tab('Search')).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('is still shown, with the magnifier selected and the avatar focused, after the settings', async () => {
-    serve();
-    serveSearch(server, { capabilities: {} });
-    const memory = new ShellMemory();
-    memory.selectTab('search');
-    memory.expectAvatarReturn();
-    setup({ memory });
-    await waitFor(() => expect(avatar()).toHaveFocus());
     expect(shown()).toBe('search');
     expect(tab('Search')).toHaveAttribute('aria-current', 'page');
   });

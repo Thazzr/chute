@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { whenNavIdle } from '../../app/nav';
 import { useSilo } from '../../app/SiloContext';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
@@ -18,6 +18,7 @@ import {
 } from '../../ui/media';
 import { itemDetailOptions } from '../detail/queries';
 import { Carousel, HeroError } from './Carousel';
+import type { CatalogStackRow } from './catalogRows';
 import { heroMeta } from './heroMeta';
 
 /** How long the focus must rest on a card before the hero follows it. */
@@ -55,6 +56,28 @@ export function useRestedValue<T>(value: T | null, restMs: number): T | null {
 export type FocusedRowCard =
   | { item: CatalogItem; shape: CardShape; collection?: undefined }
   | { collection: SectionCollection; item?: undefined; shape?: undefined };
+
+/** Artwork can change without a focus move. The same title can appear in several different rows. */
+export function useFocusedRowCard(rows: readonly CatalogStackRow[]) {
+  const [focus, setFocus] = useState<
+    { rowId: string; contentId: string } | { collection: SectionCollection } | null
+  >(null);
+  const cardFocused = useCallback(
+    (item: CatalogItem, rowId: string) => setFocus({ rowId, contentId: item.content_id }),
+    [],
+  );
+  const collectionFocused = useCallback(
+    (collection: SectionCollection) => setFocus({ collection }),
+    [],
+  );
+  const focusedCard = useMemo((): FocusedRowCard | null => {
+    if (!focus || 'collection' in focus) return focus;
+    const row = rows.find(({ id }) => id === focus.rowId);
+    const item = row?.items.find(({ content_id }) => content_id === focus.contentId);
+    return row && item ? { item, shape: row.shape } : null;
+  }, [focus, rows]);
+  return { focusedCard, cardFocused, collectionFocused };
+}
 
 /** What the featured section of a screen gives the hero. */
 export type Featured =

@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromeMajorFromUserAgent } from '../shared/deviceBasics';
-import {
-  readDeviceInfo,
-  readHdrConfig,
-  readPanelSize,
-  readPlatformVersion,
-  readSystemVersion,
-} from './device';
+import { readDeviceInfo, readHdrConfig, readPanelSize, readSystemVersion } from './device';
 import { fake, installFakeBridge } from '../../test/fakeBridge';
 
 const SYSTEM_INFO = 'luna://com.webos.service.tv.systemproperty/getSystemInfo';
@@ -87,17 +81,6 @@ describe('readDeviceInfo', () => {
     const info = await readDeviceInfo();
     expect(info.deviceInfo).toBeNull();
     expect(info.platformVersion).toBe('79');
-  });
-});
-
-describe('readPlatformVersion', () => {
-  it('reads the launch-time platform version', () => {
-    window.webOSSystem = { deviceInfo: '{"platformVersion":"24.0.0"}' };
-    expect(readPlatformVersion()).toBe('24.0.0');
-  });
-
-  it('is null without a reported version', () => {
-    expect(readPlatformVersion()).toBeNull();
   });
 });
 
