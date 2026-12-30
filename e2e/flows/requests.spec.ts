@@ -50,17 +50,37 @@ test('Requests: a title of the library, a movie asked for and withdrawn, and a s
   await page.keyboard.press('Escape');
   await expect(focused).toContainText('Second Title');
 
-  // A missing movie is asked for at once: the pill then says so, and a second OK on it does nothing.
+  // OK on the pill of a missing movie asks first. Back and "Abbrechen" lead back to it, and nothing was sent.
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(send).toBeFocused();
   await expect(send).toHaveText('Film anfragen');
   await expect(page.getByTestId('detail-title')).toHaveText('The Seventh Allotment');
   await expect(page.getByTestId('detail-ratings')).toHaveText('TMDB 7.5');
+  const question = page.getByRole('dialog', { name: 'Film anfragen?' });
+  const answer = (name: string) => question.getByRole('button', { name, exact: true });
+  await page.keyboard.press('Enter');
+  await expect(question.getByText('The Seventh Allotment (2026)', { exact: true })).toBeVisible();
+  await expect(answer('Anfragen')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(send).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(answer('Anfragen')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(answer('Abbrechen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(send).toBeFocused();
+  await expect(question).toHaveCount(0);
+  expect(asked()).toEqual([]);
+
+  // "Anfragen" sends it: the pill then says so, and another OK on it does nothing.
+  await page.keyboard.press('Enter');
+  await expect(answer('Anfragen')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(notice).toHaveText('Anfrage gesendet');
   await expect(send).toHaveText('Angefragt');
   await expect(send).toBeFocused();
+  await expect(question).toHaveCount(0);
   await page.keyboard.press('Enter');
 
   // It is taken back after a question, and can be asked for again.

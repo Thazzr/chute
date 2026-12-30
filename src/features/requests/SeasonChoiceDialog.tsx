@@ -23,12 +23,15 @@ const seasonKey = (number: number) => `request-season:${number}`;
 export function SeasonChoiceDialog({
   title,
   seasons,
+  sending,
   onSend,
   onClose,
 }: {
   title: RequestDetail;
   /** The series' seasons in ascending order. */
   seasons: readonly RequestSeason[];
+  /** A request is on its way, and the button says that instead. */
+  sending: boolean;
   /** Gets the season numbers, or undefined when the server is to choose. */
   onSend: (seasons: number[] | undefined) => void;
   onClose: () => void;
@@ -85,7 +88,8 @@ export function SeasonChoiceDialog({
   }
 
   let label = t(nothing ? 'requests.seasons.none' : 'requests.series');
-  if (chosen.length > 0) {
+  if (sending) label = t('requests.sending');
+  else if (chosen.length > 0) {
     label = t(chosen.length === 1 ? 'requests.seasons.one' : 'requests.seasons.many', {
       seasons: seasonRanges(chosen),
     });

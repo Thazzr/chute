@@ -110,8 +110,8 @@ export function useRequestTitle({ mediaType, tmdbId }: RequestTarget) {
 
 /**
  * A change to a request. A notice says what came of it, and either way everything read about requests is
- * read again. The mutation stays pending until that is done, so its button is spent until the page
- * shows the new state.
+ * read again. A change that went through stays pending until that is done, so its button is spent until
+ * the page shows the new state; one that failed can be tried again at once.
  */
 function useRequestChange<V>(
   send: (variables: V) => Promise<{ error?: unknown; response: Response }>,
@@ -127,7 +127,10 @@ function useRequestChange<V>(
     },
     onSuccess: () => notify(t(texts.done)),
     onError: () => notify(t(texts.failed)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [ROOT] }),
+    onSettled: async (_, error) => {
+      const readAgain = queryClient.invalidateQueries({ queryKey: [ROOT] });
+      if (!error) await readAgain;
+    },
   });
 }
 

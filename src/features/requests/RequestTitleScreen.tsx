@@ -72,7 +72,7 @@ function RequestTitleBody({
   const seasons = useMemo(() => orderSeasons(title.seasons), [title.seasons]);
   const { requestable } = title.request;
 
-  const [dialog, setDialog] = useState<'synopsis' | 'seasons' | 'withdraw' | null>(null);
+  const [dialog, setDialog] = useState<'synopsis' | 'send' | 'seasons' | 'withdraw' | null>(null);
   const closeDialog = () => setDialog(null);
   // The other dialogs answer Back themselves.
   useBackHandler(dialog === 'synopsis' ? closeDialog : undefined);
@@ -80,6 +80,8 @@ function RequestTitleBody({
   const send = useSendRequest();
   const withdraw = useWithdrawRequest();
   const busy = send.isPending || withdraw.isPending;
+  // Only a dialog calls it: the page opens on the button that asks for the title, and a stray OK there
+  // must not start a download.
   const request = (seasons?: number[]) => {
     if (busy) return;
     send.mutate(
@@ -93,7 +95,8 @@ function RequestTitleBody({
         backdrop_path: title.backdrop_path,
         seasons,
       },
-      { onSuccess: () => setDialog((open) => (open === 'seasons' ? null : open)) },
+      // The dialog that sent it closes, not one that was opened since.
+      { onSuccess: () => setDialog((open) => (open === dialog ? null : open)) },
     );
   };
 
@@ -185,7 +188,7 @@ function RequestTitleBody({
           actions={
             <RequestActions
               title={title}
-              onRequest={seasons.length > 0 ? chooseSeasons : () => request()}
+              onRequest={seasons.length > 0 ? chooseSeasons : () => setDialog('send')}
               onWithdraw={withdrawId === null ? undefined : () => !busy && setDialog('withdraw')}
               onFocused={inHero}
             />
@@ -198,10 +201,32 @@ function RequestTitleBody({
       {dialog === 'synopsis' && title.overview ? (
         <SynopsisDialog title={title.title} text={title.overview} onClose={closeDialog} />
       ) : null}
+      {dialog === 'send' ? (
+        <ChoiceDialog
+          testId="request-send-dialog"
+          label={t(`requests.send.${mediaType}`)}
+          title={t(`requests.send.${mediaType}`)}
+          description={title.year ? `${title.title} (${title.year})` : title.title}
+          choices={[
+            {
+              key: 'request-send-confirm',
+              label: t(send.isPending ? 'requests.sending' : 'requests.send.confirm'),
+              onSelect: () => request(),
+            },
+            {
+              key: 'request-send-cancel',
+              label: t('requests.send.cancel'),
+              onSelect: closeDialog,
+            },
+          ]}
+          onClose={closeDialog}
+        />
+      ) : null}
       {dialog === 'seasons' ? (
         <SeasonChoiceDialog
           title={title}
           seasons={seasons}
+          sending={send.isPending}
           onSend={request}
           onClose={closeDialog}
         />
