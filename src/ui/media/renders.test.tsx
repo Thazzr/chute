@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { Profiler, useCallback, useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentFocusKey, setFocus } from '../../app/nav';
@@ -151,6 +151,29 @@ describe('focus moves redraw nothing that did not change', () => {
     const touched = [...commits].filter(([id]) => id.startsWith('card:')).map(([id]) => id);
     expect(touched.sort()).toEqual(['card:r1', 'card:r2', 'card:r3']);
     expect(commitsOf('card:')).toBeLessThanOrEqual(4);
+  });
+
+  it('the pointer coming and going draws its arrows, not the row or its cards', () => {
+    const getKey = vi.fn((item: CatalogItem) => item.content_id);
+    const renderCard = vi.fn(() => null);
+    renderWithSilo(
+      <Row
+        rowId="r"
+        title="Row r"
+        shape="poster"
+        items={items('r', 20)}
+        getKey={getKey}
+        renderCard={renderCard}
+      />,
+    );
+    getKey.mockClear();
+    renderCard.mockClear();
+    fireEvent.mouseMove(document.body);
+    expect(screen.getByTestId('page-on')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { keyCode: KEY.up });
+    expect(screen.queryByTestId('page-on')).toBeNull();
+    expect(getKey).not.toHaveBeenCalled();
+    expect(renderCard).not.toHaveBeenCalled();
   });
 
   it('a move inside the grid redraws at most the two cards whose autoFocus flag flips', async () => {

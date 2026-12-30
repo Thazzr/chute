@@ -1,13 +1,7 @@
 // Sizes of the detail page (docs/design.md). All values are CSS pixels on the 1920x1080 layout and
 // must match src/styles/detail.css. The page scrolls in steps from one section to the next; the
 // offsets come from the measured block tops, not from heights kept here.
-import {
-  CAPTION_HEIGHT,
-  CARD_GAP,
-  SCREEN_WIDTH,
-  type CardMetrics,
-  type GridMetrics,
-} from '../../ui/media';
+import { CAPTION_HEIGHT, type CardMetrics, type GridMetrics } from '../../ui/media';
 import type { DetailKind } from './info';
 
 /** Side inset of the detail pages. */
@@ -143,7 +137,6 @@ export const DETAIL_LOGO_WIDTH = 650;
 
 /** A season card: a 220x330 poster (the web's 140x210, scaled) with its label and episode count. */
 export const SEASON_CARD = { width: 220, height: 330 } as const;
-export const SEASON_STEP = SEASON_CARD.width + CARD_GAP;
 /** Space between the poster and its caption. */
 const SEASON_CAPTION_OFFSET = 22;
 /** The seasons row's cards: the poster, and under it the label (31) and the episode count (26). */
@@ -152,11 +145,6 @@ export const SEASON_CARDS: CardMetrics = {
   captionOffset: SEASON_CAPTION_OFFSET,
   captionHeight: CAPTION_HEIGHT,
 };
-
-/** Season cards that fit across the screen between the insets, the next one only partly. */
-export function seasonsVisible(): number {
-  return Math.floor((SCREEN_WIDTH - 2 * DETAIL_INSET + CARD_GAP) / SEASON_STEP);
-}
 
 /**
  * The episode grid: five columns of 324x182 stills (16:9) between the insets, 25 px apart. A card's

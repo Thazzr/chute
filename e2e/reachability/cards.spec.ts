@@ -82,7 +82,7 @@ screenTest(
   RICH,
   async (page) => {
     await openSeries(page);
-    await activate(page, page.getByTestId('season-rail').getByRole('button').first());
+    await activate(page, page.getByTestId('row-seasons').getByRole('button').first());
     await holdCard(page, page.getByTestId('episode-grid').getByRole('button').first());
   },
   '[data-testid="card-menu"]',

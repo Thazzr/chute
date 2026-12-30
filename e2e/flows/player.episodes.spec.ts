@@ -117,8 +117,8 @@ async function openList(page: Page, options: FakeOptions) {
       list.getByRole('menuitem', { name: new RegExp(`Episode ${number.replace('.', '\\.')}\\b`) }),
     season: (n: number) => list.getByRole('button', { name: `Staffel ${n}`, exact: true }),
     /** The pointer's arrows beside the line of seasons. */
-    back: list.getByTestId('player-seasons-back'),
-    on: list.getByTestId('player-seasons-on'),
+    back: list.getByTestId('page-back'),
+    on: list.getByTestId('page-on'),
     retry: list.getByRole('button', { name: 'Erneut versuchen' }),
     starts: () =>
       seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/playback/start').length,

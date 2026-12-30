@@ -26,10 +26,10 @@ test('Home to a series, a season, an episode and Back to each card, then play th
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
   // The server's play target (S1 E1) is on Play; the seasons are a row of cards, no grid.
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await expect(page.getByTestId('season-label')).toHaveText(['Staffel 1', 'Staffel 2']);
   await expect(page.getByTestId('season-count')).toHaveText(['2 Folgen', '2 Folgen']);
-  await expect(page.getByTestId('seasons-head-total')).toHaveText('2 insgesamt');
+  await expect(page.getByTestId('row-seasons')).toContainText('2 insgesamt');
   await expect(page.getByTestId('episode-grid')).toHaveCount(0);
 
   // Down to the first season, Right to the second, OK opens its page: the series title with the
@@ -67,7 +67,7 @@ test('Home to a series, a season, an episode and Back to each card, then play th
   await expect(page.getByRole('button', { name: /Episode 2.2/ })).toBeFocused();
   // Back again: the series page, and the second season card has the focus.
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await expect(page.getByRole('button', { name: /Staffel 2/ })).toBeFocused();
 
   // OK on the season again, then Play on the season page plays its first episode.
@@ -96,7 +96,7 @@ test('Season page to an episode page, its More Episodes row, a sibling and Back 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -188,7 +188,7 @@ async function openSeasonPage(page: Page, origin: string) {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -315,7 +315,7 @@ test('Season page to episode 1, then Weitere Folgen to episodes 2 and 3: Back le
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -345,7 +345,7 @@ test('Season page to episode 1, then Weitere Folgen to episodes 2 and 3: Back le
   await expect(page.getByRole('button', { name: /Episode 1.3/ })).toBeFocused();
   // Another Back: the series page, on the season's card.
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
 });
 
@@ -389,10 +389,10 @@ test('detail page: with many seasons the focused card stays fully on screen at b
 }) => {
   await openSeriesDetail(page, false, 12);
   await page.keyboard.press('ArrowDown');
-  const first = page.locator('[data-focus-key="season:1"]');
+  const first = page.locator('[data-focus-key="card:seasons:1"]');
   await expect(first).toBeFocused();
   for (let n = 2; n <= 12; n += 1) await page.keyboard.press('ArrowRight');
-  const last = page.locator('[data-focus-key="season:12"]');
+  const last = page.locator('[data-focus-key="card:seasons:12"]');
   await expect(last).toBeFocused();
   // Fully inside the screen (the focused poster is 5 % larger than its slot).
   await expect
@@ -409,6 +409,68 @@ test('detail page: with many seasons the focused card stays fully on screen at b
       return box.x >= 0 && box.x + box.width <= 1920;
     })
     .toBe(true);
+});
+
+test('detail page: the pointer alone reaches every season of a long row, and Back lands on the card it clicked', async ({
+  page,
+}) => {
+  await openSeriesDetail(page, false, 29);
+  const row = page.getByTestId('row-seasons');
+  const season = (n: number) => page.locator(`[data-focus-key="card:seasons:${n}"]`);
+  const back = row.getByTestId('page-back');
+  const on = row.getByTestId('page-on');
+  const place = async (n: number) => (await season(n).boundingBox())!.x;
+  const total = row.getByText('29 insgesamt');
+  const totalAt = await total.boundingBox();
+  const first = await place(1);
+  await expect(on).toHaveCount(0);
+
+  await page.mouse.move(960, 400);
+  await expect(back).toHaveCSS('opacity', '0.35');
+  expect(await total.boundingBox()).toEqual(totalAt);
+  for (const n of [7, 13, 19]) {
+    await on.click();
+    await expect.poll(() => place(n)).toBe(first);
+  }
+  await on.click();
+  await expect(on).toHaveCSS('opacity', '0.35');
+  await expect(season(29)).toBeInViewport();
+  await expect.poll(() => place(24)).toBe(first);
+  // The page's button kept the focus: no turn took it.
+  await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
+
+  await back.click();
+  await expect.poll(() => place(18)).toBe(first);
+  // The next page's first card peeks in: hovering it moves nothing.
+  await season(24).hover({ position: { x: 20, y: 40 } });
+  await expect(season(24)).toBeFocused();
+  await page.waitForTimeout(500);
+  expect(await place(18)).toBe(first);
+
+  // The focus in the row goes along, and the page stays under the cursor.
+  await back.click();
+  await expect(season(17)).toBeFocused();
+  await expect.poll(() => place(12)).toBe(first);
+  await page.waitForTimeout(500);
+  expect(await total.boundingBox()).toEqual(totalAt);
+
+  // Beside the play disc, which would play.
+  await season(14).click({ position: { x: 20, y: 40 } });
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 14');
+  await page.keyboard.press('Escape');
+  await expect(season(14)).toBeFocused();
+  await expect(season(14)).toBeInViewport();
+
+  // In a small window and the largest text a long title still ends before the arrows.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate("document.documentElement.style.setProperty('--text-scale', '1.25')");
+  await page.mouse.move(640, 360);
+  const title = row.getByTestId('row-title');
+  await title.evaluate((el) => (el.textContent = 'A long title '.repeat(20)));
+  const edges = await Promise.all([title, back, on, total].map((el) => el.boundingBox()));
+  const line = edges.flatMap((box) => [box!.x, box!.x + box!.width]);
+  expect(line).toEqual([...line].sort((a, b) => a - b));
+  expect(line.at(-1)).toBeLessThanOrEqual(1280);
 });
 
 test('detail page: scrolled down a long episode grid, no row above the viewport shows at its top edge', async ({

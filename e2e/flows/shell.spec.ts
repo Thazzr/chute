@@ -358,6 +358,37 @@ test('the Magic Remote pointer focuses a half-visible card at the right edge of 
     .not.toBe(before);
 });
 
+test('the pointer turns a row of Home by a page: the keys go on from a card in view, and a focus in the row goes along', async ({
+  page,
+}) => {
+  await openHome(page, { longRow: true });
+  const row = page.getByTestId('row-continue_watching');
+  // Five cards fit. The first is "Second Title", the others are "Extra 1" and so on.
+  const extra = (n: number) => row.getByRole('button', { name: new RegExp(`Extra ${n}\\b`) });
+  const place = async (n: number) => (await extra(n).boundingBox())!;
+  const first = (await row.getByRole('button', { name: /Second Title/ }).boundingBox())!;
+
+  await page.mouse.move(960, 500);
+  await row.getByTestId('page-on').click();
+  await expect.poll(() => place(5)).toEqual(first);
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(extra(5)).toBeFocused();
+  await expect(row.getByTestId('page-on')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  const rest = await place(5);
+  expect(rest.x).toBe(first.x);
+
+  await page.mouse.move(960, 500);
+  await row.getByTestId('page-on').click();
+  await expect(extra(10)).toBeFocused();
+  await expect.poll(() => place(10)).toEqual(rest);
+  await page.keyboard.press('ArrowRight');
+  await expect(extra(11)).toBeFocused();
+  await page.waitForTimeout(500);
+  expect(await place(10)).toEqual(rest);
+});
+
 test('the Magic Remote pointer over the Movies tab does not lift Home back to its carousel; keys still move the rows', async ({
   page,
 }) => {

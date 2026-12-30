@@ -21,7 +21,7 @@ test('player Info (blue key): two columns of readable rows, inside the safe area
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
   // The label no longer waits for the episodes (it follows the series' counts), so wait for the
   // pills and the strip before a key moves down to them.
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
 
@@ -156,7 +156,7 @@ test('player controls: a key opens the overlay on the scrubber, Up reaches Exit,
   const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
   await expect(play).toBeFocused();
   // The episodes tell Play what the watch state is; before that the player asks for itself.
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
 
@@ -530,7 +530,7 @@ test('player: OK with the overlay hidden and a click on the picture pause and re
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
   await armPlayState(page);
@@ -679,7 +679,7 @@ test('player: repeated stalls ask to lower the quality, Lower sends a quality_ch
   const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
   await expect(play).toBeFocused();
   // The episodes tell Play what the watch state is; before that the player asks for itself.
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
 
@@ -852,6 +852,36 @@ test('player: the end screen comes 30 s before the end, counts down after it and
   await expect(page.getByTestId('player-end-ondeck').locator('[data-focus-key]:focus')).toHaveCount(
     1,
   );
+  // The pointer's arrows stand clear of a focused card, and take the clicks above the cards alone.
+  await cards.nth(2).hover();
+  await expect(cards.nth(2)).toBeFocused();
+  await page.waitForTimeout(500);
+  const on = ondeck.getByTestId('page-on');
+  const circle = (await on.boundingBox())!;
+  expect(circle.y + circle.height).toBeLessThanOrEqual(
+    (await cards.nth(2).locator('.card-art').boundingBox())!.y,
+  );
+  const sectionTop = (await ondeck.boundingBox())!.y;
+  const arrowAt = (y: number, side = 0) =>
+    page.evaluate(
+      `document.elementFromPoint(${circle.x + circle.width / 2 + side}, ${sectionTop + y})
+        ?.closest('[data-testid="page-on"]') != null`,
+    );
+  // From the row's upper edge to the cards', 46 px below it, and 75 px wide.
+  for (const [y, side, taken] of [
+    [-1, 0, false],
+    [1, 0, true],
+    [45, 0, true],
+    [47, 0, false],
+    [20, 32, true],
+    [20, -41, true],
+    [20, -43, false],
+  ] as const) {
+    expect(await arrowAt(y, side), `${y}, ${side}`).toBe(taken);
+  }
+  await on.click();
+  await expect(on).toHaveCSS('opacity', '0.35');
+  await expect.poll(async () => (await boxOf(cards.nth(3)))[0]).toBe(1024 + 2 * (204 + 14));
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
@@ -963,7 +993,7 @@ test('player: the control channel shows a server message, follows an administrat
   await page.keyboard.press('Enter');
   const play = page.getByRole('button', { name: 'Ab Folge 1 starten' });
   await expect(play).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player')).toBeVisible();
   await armPlayState(page);

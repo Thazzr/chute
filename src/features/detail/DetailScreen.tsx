@@ -495,7 +495,7 @@ function DetailBody({
   } else if (series && seasonsQuery.isPending) {
     seasonsBlock = <SeasonRailSkeleton />;
   } else if (series && seasons.length > 1) {
-    seasonsStop = 'detail-seasons';
+    seasonsStop = rowFocusKey('seasons');
     seasonsBlock = (
       <SeasonRail
         seasons={seasons}

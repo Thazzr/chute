@@ -53,18 +53,6 @@
   min-width: 0;
 }
 
-.player-season-arrows {
-  display: flex;
-  flex: none;
-  gap: 8px;
-}
-
-/* No hand cursor: the reachability audit takes one for something the keys have to reach. */
-.player-season-arrow {
-  padding: 0;
-  cursor: default;
-}
-
 /* An episode that cannot play: dimmed, and its second line says why. */
 .player-menu-episode[aria-disabled='true'] .player-episode-thumb,
 .player-menu-episode[aria-disabled='true'] .player-menu-row-name {

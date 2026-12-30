@@ -171,6 +171,11 @@
   height: calc(100vh - 240px - 48px * var(--text-scale));
 }
 
+/* The column ends 24 px outside the safe area. */
+.search-results .row-head {
+  padding-right: 24px;
+}
+
 /* Four posters across the column: 236 x 354 instead of the browse grid's 260 x 390. */
 .search-results .card-grid {
   width: 236px;

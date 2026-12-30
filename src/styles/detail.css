@@ -789,8 +789,18 @@
   padding-bottom: 30px;
 }
 
-/* The heading line of the seasons row and of the episode grid (48 px at text scale 1): the title at
-   the left, "N total" at the right, on the same 100 px insets as the cards. */
+/* The row brings 10 of these 30 px itself (ROW_SPACING). */
+.detail-seasons-block .row-section {
+  margin-bottom: -10px;
+}
+
+/* "29 total" ends where the page's insets do, like the episode grid's. */
+.detail-seasons-block .row-head {
+  padding-right: 100px;
+}
+
+/* The heading line of the episode grid (48 px at text scale 1): the title at the left, "N total" at
+   the right, on the same 100 px insets as the cards. */
 .detail-section-head {
   display: flex;
   align-items: baseline;
@@ -807,25 +817,12 @@
   line-height: calc(48px * var(--text-scale));
 }
 
-.detail-section-total {
-  font-size: var(--fs-small);
-  line-height: calc(48px * var(--text-scale));
-  color: var(--text-secondary);
-}
-
-.detail-section-head-skeleton {
+.detail-season-skeleton .skeleton-title {
+  box-sizing: border-box;
   width: 240px;
-  height: calc(36px * var(--text-scale));
-  margin: 6px 0 0 100px;
-  background: var(--surface-raised);
-  border-radius: 8px;
 }
 
 /* The seasons row: 220 x 330 posters (SEASON_CARD) with a label and a count under them. */
-.detail-season-strip {
-  position: relative;
-}
-
 .card-season,
 .detail-season-skeleton .card-poster {
   width: 220px;

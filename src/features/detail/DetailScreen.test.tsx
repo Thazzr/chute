@@ -1276,10 +1276,10 @@ describe('DetailScreen: a series', () => {
     const calls = serveDetail(server, { item: () => series(), seasons, episodes });
     setup({ itemId: 's1' });
     await ready();
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(labels()).toEqual(['Specials', 'Season 1', 'Season 2']);
     expect(screen.getByRole('heading', { name: 'Seasons' })).toBeInTheDocument();
-    expect(screen.getByTestId('seasons-head-total')).toHaveTextContent('3 total');
+    expect(screen.getByTestId('row-seasons')).toHaveTextContent('3 total');
     expect(screen.queryByTestId('episode-grid')).toBeNull();
     expect(calls.seasons).toEqual(['s1']);
     // Only the episode "Play" needs is read: no season is listed on the series page.
@@ -1306,7 +1306,7 @@ describe('DetailScreen: a series', () => {
       episodes,
     });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(labels()).toEqual(['Season 1', 'The Rising', 'Season 3']);
     expect(screen.getAllByTestId('season-count').map((el) => el.textContent)).toEqual([
       '7 episodes',
@@ -1352,7 +1352,7 @@ describe('DetailScreen: a series', () => {
       episodes,
     });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     const badge = (name: RegExp) => within(card(name)).queryByTestId('card-badge');
     await waitFor(() => expect(badge(/Season 1/)).toHaveTextContent('Complete'));
     expect(badge(/Season 2/)).toHaveTextContent('5/8');
@@ -1369,7 +1369,7 @@ describe('DetailScreen: a series', () => {
       episodes,
     });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(
       within(card(/Season 1/))
         .getByTestId('art')
@@ -1381,40 +1381,40 @@ describe('DetailScreen: a series', () => {
   it('opens the page of a season on OK, and Back returns onto its card', async () => {
     const calls = serveDetail(server, { item, seasons, episodes });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     await pressKey(KEY.down);
-    await focusKeyIs('season:0');
+    await focusKeyIs('card:seasons:0');
     await pressKey(KEY.right);
     await pressKey(KEY.right);
-    await focusKeyIs('season:2');
+    await focusKeyIs('card:seasons:2');
     await pressKey(KEY.enter);
     expect(await screen.findByTestId('detail-breadcrumb')).toHaveTextContent('A Show');
     expect(calls.items).toContain('season-2');
     await pressKey(KEY.back);
-    await screen.findByTestId('season-rail');
-    await focusKeyIs('season:2');
+    await screen.findByTestId('row-seasons');
+    await focusKeyIs('card:seasons:2');
   });
 
   it('remembers a season far along a long row when the page comes back from its page', async () => {
     const many = Array.from({ length: 14 }, (_, i) => seasonOf(i + 1));
     serveDetail(server, { item, seasons: many, episodes });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     await pressKey(KEY.down);
-    await focusKeyIs('season:1');
+    await focusKeyIs('card:seasons:1');
     for (let n = 2; n <= 12; n += 1) await pressKey(KEY.right);
-    await focusKeyIs('season:12');
+    await focusKeyIs('card:seasons:12');
     await pressKey(KEY.enter);
     expect(await screen.findByTestId('detail-breadcrumb')).toHaveTextContent('A Show');
     await pressKey(KEY.back);
-    await screen.findByTestId('season-rail');
-    await focusKeyIs('season:12');
+    await screen.findByTestId('row-seasons');
+    await focusKeyIs('card:seasons:12');
   });
 
   it('opens a season on a click', async () => {
     serveDetail(server, { item, seasons, episodes });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     fireEvent.click(card(/Season 1/));
     expect(await screen.findByTestId('detail-breadcrumb')).toHaveTextContent('Season 1');
   });
@@ -1426,7 +1426,7 @@ describe('DetailScreen: a series', () => {
       episodes,
     });
     const { onPlay } = setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     fireEvent.keyDown(card(/Season 2/), { keyCode: 415 });
     expect(onPlay).toHaveBeenCalledTimes(1);
     expect(onPlay).toHaveBeenCalledWith({
@@ -1443,7 +1443,7 @@ describe('DetailScreen: a series', () => {
       episodes,
     });
     const { onPlay } = setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     fireEvent.keyDown(card(/Season 1/), { keyCode: 415 });
     fireEvent.keyDown(card(/Season 2/), { keyCode: 13 });
     expect(onPlay).not.toHaveBeenCalled();
@@ -1452,19 +1452,19 @@ describe('DetailScreen: a series', () => {
   it('goes from the actions down to the first season, along the row and back up', async () => {
     serveDetail(server, { item: () => series(), seasons, episodes });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     await focusKeyIs('detail-play');
     await pressKey(KEY.down);
-    await focusKeyIs('season:0');
+    await focusKeyIs('card:seasons:0');
     await pressKey(KEY.right);
-    await focusKeyIs('season:1');
+    await focusKeyIs('card:seasons:1');
     await pressKey(KEY.right);
-    await focusKeyIs('season:2');
+    await focusKeyIs('card:seasons:2');
     // The end of the row holds the focus.
     await pressKey(KEY.right);
-    await focusKeyIs('season:2');
+    await focusKeyIs('card:seasons:2');
     await pressKey(KEY.left);
-    await focusKeyIs('season:1');
+    await focusKeyIs('card:seasons:1');
     await pressKey(KEY.up);
     await waitFor(() => expect(inActions()).toBe(true));
   });
@@ -1472,10 +1472,10 @@ describe('DetailScreen: a series', () => {
   it('fades the hero and scrolls the page to the row once a season has the focus', async () => {
     serveDetail(server, { item: () => series(), seasons, episodes });
     setup({ itemId: 's1' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(screen.getByTestId('detail-seasons')).toHaveAttribute('data-faded', 'false');
     await pressKey(KEY.down);
-    await focusKeyIs('season:0');
+    await focusKeyIs('card:seasons:0');
     expect(screen.getByTestId('detail-hero').querySelector('.detail-text')).toHaveAttribute(
       'data-faded',
       'true',
@@ -1496,7 +1496,7 @@ describe('DetailScreen: a series', () => {
     expect(
       within(screen.getByTestId('seasons-skeleton')).getAllByTestId('card-skeleton').length,
     ).toBeGreaterThan(5);
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(screen.queryByTestId('seasons-skeleton')).toBeNull();
   });
 
@@ -1561,7 +1561,7 @@ describe('DetailScreen: a series', () => {
     expect(message).toHaveTextContent('The seasons could not be loaded.');
     serveDetail(server, { item: () => series(), seasons, episodes });
     fireEvent.click(within(message).getByRole('button', { name: 'Try again' }));
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
   });
 
   it('shows the cast of a series in the Cast & Crew strip, with More like this after it', async () => {
@@ -1598,7 +1598,7 @@ describe('DetailScreen: a series with one season', () => {
     const calls = serveDetail(server, { item: () => series(), seasons: only, episodes });
     setup({ itemId: 's1' });
     await screen.findByTestId('episode-grid');
-    expect(screen.queryByTestId('season-rail')).toBeNull();
+    expect(screen.queryByTestId('row-seasons')).toBeNull();
     expect(screen.queryByTestId('seasons-skeleton')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Episodes' })).toBeInTheDocument();
     expect(screen.getByTestId('episodes-head-total')).toHaveTextContent('3 total');
@@ -1616,7 +1616,7 @@ describe('DetailScreen: a series with one season', () => {
     serveDetail(server, { item: () => series(), seasons: [seasonOf(0)], episodes });
     setup({ itemId: 's1' });
     await screen.findByTestId('episode-grid');
-    expect(screen.queryByTestId('season-rail')).toBeNull();
+    expect(screen.queryByTestId('row-seasons')).toBeNull();
   });
 
   it('shows a skeleton of stills in the grid while the episodes load, then the grid', async () => {

@@ -1919,6 +1919,23 @@ html[data-high-contrast='true'] .player-btn-play[data-focused='true'] {
   overflow: hidden;
 }
 
+.player-end-row .row-head {
+  padding-right: 12px;
+}
+
+/* The 32 px of the title and the strip's 14 hold a smaller circle, clear of a focused card. */
+.player-end-row .row-arrows {
+  --arrow: 42px;
+  --arrow-icon: 24px;
+  --arrow-top: 0px;
+}
+
+/* Its target ends where the cards begin, and at the right where the row is cut. */
+.player-end-row .row-arrows .page-arrow::after {
+  right: -14px;
+  height: 46px;
+}
+
 /* A label of 32 px instead of the row's 48, which the column's height cannot spare. */
 .player-end-row .row-title {
   height: calc(32px * var(--text-scale));

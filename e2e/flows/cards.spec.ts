@@ -828,7 +828,7 @@ test('cards: the seasons of a started series show the check and the episodes lef
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   const first = page.getByRole('button', { name: /Staffel 1/ });
   const second = page.getByRole('button', { name: /Staffel 2/ });
   await expect(first.getByTestId('watch-status-done')).toBeVisible();

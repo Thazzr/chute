@@ -350,7 +350,7 @@ test('detail page: a season shows Besetzung and a Crew row of person cards; a ca
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
   // Down to the seasons row, OK on the first season opens its page.
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -415,7 +415,7 @@ test('detail page: a mouse resting on a card the page scrolls under never takes 
   await expect(page.getByTestId('detail-title')).toHaveText('A Show');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
   // Down from Play has nothing to land on while the seasons' skeleton stands in: the row comes first.
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -461,7 +461,7 @@ test('detail page: Down from the last row of a scrolling episode grid lands on B
   await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -499,7 +499,7 @@ test('detail page: a series scrolls to Extras and Trailer & mehr between its sea
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
   const top = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   // Down: the seasons, then the first row of extras.
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();

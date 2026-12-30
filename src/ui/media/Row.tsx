@@ -1,5 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FocusGroup, focusFromPointer, moveFocusTo, type ArrowDirection } from '../../app/nav';
+import {
+  FocusGroup,
+  focusFromPointer,
+  getCurrentFocusKey,
+  isInside,
+  moveFocusTo,
+  setFocusFromPointer,
+  type ArrowDirection,
+} from '../../app/nav';
+import { PageArrows } from '../PageArrows';
 import { ExploreAllCard } from './Cards';
 import {
   CARD_SIZE,
@@ -33,6 +42,8 @@ export interface CardContext {
 export interface RowProps<T> {
   rowId: string;
   title: string;
+  /** Said at the right end of the title's line ("12 total"). */
+  note?: string;
   shape: CardShape;
   items: readonly T[];
   getKey: (item: T) => string;
@@ -68,13 +79,15 @@ export interface RowProps<T> {
 
 /**
  * A titled horizontal list of cards. The focus moves card by card; the strip scrolls with a
- * transform so the focused card stays on screen; only the cards near the viewport are mounted.
+ * transform so the focused card stays on screen, or by a page with the pointer's arrows in the
+ * title's line; only the cards near the viewport are mounted.
  * Each row remembers its own focused card (also when the screen is covered), so Down and Up land
  * on the card you left.
  */
 function RowImpl<T>({
   rowId,
   title,
+  note,
   shape,
   items,
   getKey,
@@ -169,9 +182,26 @@ function RowImpl<T>({
     [count, rowId],
   );
 
-  // A list that got shorter: the last card stands in for one past the end.
-  const focusedItem = items[Math.min(focused, count - 1)];
-  const focusedKey = focusedItem === undefined ? EXPLORE_KEY : getKey(focusedItem);
+  const keyOf = (index: number) => {
+    const item = items[index];
+    return item === undefined ? EXPLORE_KEY : getKey(item);
+  };
+
+  const turn = (forward: boolean) => {
+    // The far card of the page to come: bringing it into view turns the row by all the cards that fit.
+    const far = effectiveScroll + (forward ? 2 * visible - 1 : -visible);
+    const first = nextScrollIndex(effectiveScroll, far, visible, count);
+    const nearest = Math.max(first, Math.min(focused, first + visible - 1));
+    setScroll(first);
+    setScrolledTo(nearest);
+    if (isInside(getCurrentFocusKey(), rowFocusKey(rowId))) {
+      void setFocusFromPointer(cardFocusKey(rowId, keyOf(nearest)));
+    } else {
+      setFocused(nearest);
+      memory?.set(rowId, nearest);
+    }
+  };
+
   const strip = { height: measures.stripHeight(size) };
   const indices = mounted
     ? mountedIndices(effectiveScroll, focused, visible, count, MOUNT_BEFORE, MOUNT_AFTER)
@@ -205,16 +235,29 @@ function RowImpl<T>({
       style={{ height: measures.rowHeight(size) }}
       aria-label={title}
     >
-      <h2 className="row-title" data-testid="row-title" style={{ paddingLeft: inset }}>
-        {title}
-      </h2>
+      <div className="row-head">
+        <h2 className="row-title" data-testid="row-title" style={{ paddingLeft: inset }}>
+          {title}
+        </h2>
+        {count > visible ? (
+          <div className="row-arrows">
+            <PageArrows
+              atStart={effectiveScroll === 0}
+              atEnd={effectiveScroll === count - visible}
+              onTurn={turn}
+            />
+          </div>
+        ) : null}
+        {note === undefined ? null : <span className="row-note">{note}</span>}
+      </div>
       {mounted ? (
         <FocusGroup
           focusKey={rowFocusKey(rowId)}
           enterable
-          saveLastFocusedChild
-          // A row that was unmounted and mounted again has forgotten its last focused card.
-          preferredChildFocusKey={cardFocusKey(rowId, focusedKey)}
+          // The row knows its card itself: the pointer's arrows change it without the focus.
+          saveLastFocusedChild={false}
+          // A list that got shorter: the last card stands in for one past the end.
+          preferredChildFocusKey={cardFocusKey(rowId, keyOf(Math.min(focused, count - 1)))}
           className="row-strip"
           style={strip}
           data-shape={shape}
@@ -228,7 +271,7 @@ function RowImpl<T>({
           >
             {indices.map((index) => {
               const item = items[index];
-              const key = item === undefined ? EXPLORE_KEY : getKey(item);
+              const key = keyOf(index);
               return (
                 <div
                   className="row-slot"

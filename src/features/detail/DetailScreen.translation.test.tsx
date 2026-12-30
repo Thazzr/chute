@@ -378,7 +378,7 @@ describe('DetailScreen: AI translation of a description', () => {
         await queryClient.invalidateQueries({ queryKey: ['detail', 'seasons'] });
       });
       await settle();
-      await until(() => expect(screen.getByTestId('season-rail')).toBeInTheDocument());
+      await until(() => expect(screen.getByTestId('row-seasons')).toBeInTheDocument());
       const reads = episodeReads(calls);
       await quiet(60);
       // Stopped, not failed: no more reads, no pill, no second request.

@@ -17,7 +17,7 @@ async function openShow(page: Page): Promise<void> {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
 }
 
 test('the start of a playback shows the loading cue without a gap until the first frame plays', async ({

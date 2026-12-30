@@ -69,7 +69,7 @@ export async function openSeriesDetail(
   await expect(page.getByRole('button', { name: 'Ab Folge 1 starten' })).toBeFocused();
   // The label no longer waits for the episodes (it follows the series' counts), so wait for the
   // seasons row (or the grid of a one-season series) before a key moves down to it.
-  await expect(page.getByTestId(seasons === 1 ? 'episode-grid' : 'season-rail')).toBeVisible();
+  await expect(page.getByTestId(seasons === 1 ? 'episode-grid' : 'row-seasons')).toBeVisible();
   return { seen };
 }
 

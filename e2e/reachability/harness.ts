@@ -218,7 +218,7 @@ export const openSeries = async (page: Page) => {
   );
   // The tall fake gives the series a logo in place of the title text.
   await expect(page.getByTestId('detail-primary')).toBeVisible();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
 };
 
 /** The same server for a profile that reads in extra large, bolder text and high contrast. */

@@ -694,16 +694,16 @@ describe('DetailScreen: the episode grid of a season page', () => {
         }),
       },
     );
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     await pressKey(KEY.down);
-    await focusKeyIs('season:1');
+    await focusKeyIs('card:seasons:1');
     await pressKey(KEY.right);
-    await focusKeyIs('season:2');
+    await focusKeyIs('card:seasons:2');
     await pressKey(KEY.enter);
     expect(await screen.findByTestId('detail-breadcrumb')).toHaveTextContent('A ShowSeason 2');
     await grid();
     // The seasons the series page read are still cached, but a season page shows no row of them.
-    expect(screen.queryByTestId('season-rail')).toBeNull();
+    expect(screen.queryByTestId('row-seasons')).toBeNull();
     expect(screen.queryByTestId('detail-seasons')).toBeNull();
     await pressKey(KEY.down);
     await pressKey(KEY.right);
@@ -713,8 +713,8 @@ describe('DetailScreen: the episode grid of a season page', () => {
     await pressKey(KEY.back);
     await focusKeyIs('gcard:episodes:season-2:e2');
     await pressKey(KEY.back);
-    await screen.findByTestId('season-rail');
-    await focusKeyIs('season:2');
+    await screen.findByTestId('row-seasons');
+    await focusKeyIs('card:seasons:2');
   });
 });
 
@@ -789,7 +789,7 @@ describe('DetailScreen: a season page, round 2', () => {
       episodes,
     });
     setup({ itemId: 's1' }, { lang: 'de' });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     expect(screen.getAllByTestId('season-label').map((el) => el.textContent)).toEqual([
       'Specials',
       'Staffel 1',

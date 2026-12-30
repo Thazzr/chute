@@ -10,17 +10,15 @@ import {
   SAFE_TOP,
   SEASON_CARD,
   SEASON_CARDS,
-  SEASON_STEP,
   SYNOPSIS_MIN_LINES,
   coverHeight,
   detailScrollOffset,
   fitSynopsisLines,
   isAbove,
   heroRowScrollOffset,
-  seasonsVisible,
   zoneOrder,
 } from './layout';
-import { SCREEN_WIDTH, rowVisibleCards } from '../../ui/media';
+import { SCREEN_WIDTH, rowStep, rowVisibleCards } from '../../ui/media';
 import { gridRowPitch, stripHeight } from '../../ui/media/measures';
 
 describe('coverHeight', () => {
@@ -131,8 +129,8 @@ describe('the seasons row and the episode grid', () => {
 
   it('draws season posters of 220 x 330, 260 px apart, six and a bit across', () => {
     expect(SEASON_CARD).toEqual({ width: 220, height: 330 });
-    expect(SEASON_STEP).toBe(260);
-    expect(seasonsVisible()).toBe(6);
+    expect(rowStep(SEASON_CARDS)).toBe(260);
+    expect(rowVisibleCards(SEASON_CARDS)).toBe(6);
     // Poster, 22 px, the 57 px caption and the 14 px padding above and below.
     expect(stripHeight(SEASON_CARDS, 1)).toBe(437);
   });

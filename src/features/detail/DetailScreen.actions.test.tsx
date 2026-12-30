@@ -1228,12 +1228,12 @@ describe('round 2: what the first tests left open', () => {
       });
       setup({ itemId: 's1' });
       await waitFor(() => expect(primary()).toBeDisabled());
-      await screen.findByTestId('season-rail');
+      await screen.findByTestId('row-seasons');
       await focusKeyIs('detail-watched');
       await pressKey(KEY.right);
       await focusKeyIs('detail-favorite');
       await pressKey(KEY.down);
-      await focusKeyIs('season:1');
+      await focusKeyIs('card:seasons:1');
       await pressKey(KEY.up);
       await focusKeyIs('detail-watched');
     });

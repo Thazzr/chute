@@ -1141,16 +1141,16 @@ describe('FlowApp', () => {
     await pressKey(KEY.down);
     fireEvent.keyDown(window, { keyCode: KEY.enter });
     fireEvent.keyUp(window, { keyCode: KEY.enter });
-    await screen.findByTestId('season-rail');
+    await screen.findByTestId('row-seasons');
     const focusIs = (key: string) => waitFor(() => expect(getCurrentFocusKey()).toBe(key));
     const focus = (key: string) => act(async () => void (await setFocus(key)));
 
     // Series page, season 1, its first episode.
     await waitFor(() =>
-      expect(document.querySelector('[data-focus-key="season:1"]')).not.toBeNull(),
+      expect(document.querySelector('[data-focus-key="card:seasons:1"]')).not.toBeNull(),
     );
-    await focus('season:1');
-    await focusIs('season:1');
+    await focus('card:seasons:1');
+    await focusIs('card:seasons:1');
     await pressKey(KEY.enter);
     await screen.findByTestId('episode-grid');
     const grid = (id: string) => gridCardKey('episodes:season-1', id);
@@ -1183,8 +1183,8 @@ describe('FlowApp', () => {
     await focusIs(grid('e13'));
     // Another Back: the series page (the hops added no page), on the season's card.
     fireEvent.keyDown(window, { keyCode: KEY.back });
-    await screen.findByTestId('season-rail');
-    await focusIs('season:1');
+    await screen.findByTestId('row-seasons');
+    await focusIs('card:seasons:1');
   });
 
   it.each<[string, (card: HTMLElement) => Promise<void> | void]>([

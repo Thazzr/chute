@@ -92,7 +92,7 @@ async function expectReadableBelowHero(page: Page) {
     const { getComputedStyle, innerHeight } = el.ownerDocument.defaultView!;
     return [
       ...el.querySelectorAll(
-        '.detail-section-title, .detail-section-total, .row-title, .episode-title, .card-sub',
+        '.detail-section-title, .row-note, .row-title, .episode-title, .card-sub',
       ),
     ]
       .map((text) => {
@@ -185,7 +185,7 @@ test('detail page: the backdrop stays, the page snaps to the seasons row', async
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();
   // The page has scrolled (400 ms) when the heading of the row sits on the safe line.
-  const head = page.getByTestId('seasons-head');
+  const head = page.getByTestId('row-seasons');
   await expect.poll(async () => Math.round((await head.boundingBox())!.y)).toBe(54);
   const pills = await page
     .locator('.detail-actions .detail-pill')
@@ -479,7 +479,7 @@ test('detail page: what shows below the hero of a season and of an episode is re
   await show.waitFor({ timeout: 10_000 });
   await show.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1');
@@ -552,7 +552,7 @@ test('detail page: a tall hero holds its content, the page scrolls smoothly to m
   // (a) On the hero the action pills end at least 40 px above the seasons row, and the hero is
   // taller than its 760 px minimum, so an absolutely placed column would have overflowed it.
   const seasonCard = page.getByRole('button', { name: /Staffel 1/ });
-  const seasonsHead = page.getByTestId('seasons-head');
+  const seasonsHead = page.getByTestId('row-seasons');
   const actions = (await box('.detail-actions'))!;
   const seasonsOnHero = (await seasonsHead.boundingBox())!;
   expect(actions.y + actions.height + 40).toBeLessThanOrEqual(seasonsOnHero.y);
@@ -708,7 +708,7 @@ test('detail page: going up animates the transform and never scrolls the clippin
   await page.keyboard.press('ArrowDown');
   await expect(seasonCard).toBeFocused();
   await expect
-    .poll(async () => Math.round((await page.getByTestId('seasons-head').boundingBox())!.y))
+    .poll(async () => Math.round((await page.getByTestId('row-seasons').boundingBox())!.y))
     .toBe(54);
 
   // Capture phase on the window, so the record is taken before the page's own scroll handler

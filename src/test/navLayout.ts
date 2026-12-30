@@ -57,7 +57,7 @@ function measure(node: HTMLElement): ReturnType<typeof rect> {
     return rect(2000 + cells.indexOf(node) * 120, level * 1000, 100, 100);
   }
   const row = node.closest<HTMLElement>(
-    '.topbar, .server-row, .row-strip, .detail-row, .detail-season-strip, .lib-pills, .settings-choices, .calendar-week, .calendar-days',
+    '.topbar, .server-row, .row-strip, .detail-row, .lib-pills, .settings-choices, .calendar-week, .calendar-days',
   );
   if (row) {
     const cells = all.filter((el) => row.contains(el));

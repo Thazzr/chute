@@ -90,7 +90,7 @@ async function walk(page: Page) {
     await page.keyboard.press('ArrowLeft');
   }
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   await expect(page.getByTestId('detail-primary')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: /Staffel 1/ })).toBeFocused();

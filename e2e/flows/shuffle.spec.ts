@@ -193,7 +193,7 @@ test('shuffle: a collection, a series and a season each start one of their own a
   // The series: Shuffle is in the More menu, and the More button gets the focus back.
   await press('ArrowDown', 'Enter');
   await expect(page.getByTestId('detail-primary')).toBeFocused();
-  await expect(page.getByTestId('season-rail')).toBeVisible();
+  await expect(page.getByTestId('row-seasons')).toBeVisible();
   const more = page.getByRole('button', { name: 'Weitere Aktionen' });
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
   await expect(more).toBeFocused();
