@@ -195,10 +195,16 @@ export const PosterCard = memo(function PosterCard({
 });
 
 /**
- * A small label on the picture of a card: top left ("start"), bottom right ("end") or centred at
- * the foot ("foot").
+ * A small label on the picture of a card: top left ("start"), top right ("corner"), bottom right
+ * ("end") or centred at the foot ("foot").
  */
-export function CardPill({ place, text }: { place: 'start' | 'end' | 'foot'; text: string }) {
+export function CardPill({
+  place,
+  text,
+}: {
+  place: 'start' | 'corner' | 'end' | 'foot';
+  text: string;
+}) {
   return (
     <span className={`card-pill card-pill-${place}`} data-testid={`card-pill-${place}`}>
       {text}

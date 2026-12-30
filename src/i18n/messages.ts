@@ -23,6 +23,7 @@ import dePlatform from './de/platform.json';
 import dePlayer from './de/player.json';
 import deProbe from './de/probe.json';
 import deProfiles from './de/profiles.json';
+import deRequests from './de/requests.json';
 import deSearch from './de/search.json';
 import deSection from './de/section.json';
 import deServer from './de/server.json';
@@ -57,6 +58,7 @@ import enPlatform from './en/platform.json';
 import enPlayer from './en/player.json';
 import enProbe from './en/probe.json';
 import enProfiles from './en/profiles.json';
+import enRequests from './en/requests.json';
 import enSearch from './en/search.json';
 import enSection from './en/section.json';
 import enServer from './en/server.json';
@@ -99,6 +101,7 @@ export const de = {
   ...dePlayer,
   ...deProbe,
   ...deProfiles,
+  ...deRequests,
   ...deSearch,
   ...deSection,
   ...deServer,
@@ -136,6 +139,7 @@ export const en = {
   ...enPlayer,
   ...enProbe,
   ...enProfiles,
+  ...enRequests,
   ...enSearch,
   ...enSection,
   ...enServer,

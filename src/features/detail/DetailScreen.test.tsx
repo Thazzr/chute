@@ -1003,11 +1003,11 @@ describe('DetailScreen: loading and errors', () => {
     expect(calls.items).toEqual(['gone']);
   });
 
-  it('says the title is no longer available on a 404 and Back leaves the page', async () => {
+  it('says the title is not available on a 404 and Back leaves the page', async () => {
     serveDetail(server, { item: () => 'gone' });
     const { onBack } = setup({ itemId: 'gone' });
     const message = await screen.findByTestId('detail-gone');
-    expect(message).toHaveTextContent('This title is no longer available');
+    expect(message).toHaveTextContent('This title is not available');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     await focusKeyIs('detail-retry');
     fireEvent.click(within(message).getByRole('button', { name: 'Back' }));

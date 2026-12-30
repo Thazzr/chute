@@ -131,6 +131,7 @@ function setup(
       onOpenDetail={onOpenDetail}
       onExploreSection={() => undefined}
       onWatchTonight={() => undefined}
+      onOpenRequest={() => undefined}
       onOpenCollection={() => undefined}
       onOpenPerson={() => undefined}
       onOpenBoxSet={() => undefined}

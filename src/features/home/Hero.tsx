@@ -18,8 +18,8 @@ import {
 } from '../../ui/media';
 import { itemDetailOptions } from '../detail/queries';
 import { Carousel, HeroError } from './Carousel';
+import type { CatalogStackRow } from './catalogRows';
 import { heroMeta } from './heroMeta';
-import type { StackRow } from './RowStack';
 
 /** How long the focus must rest on a card before the hero follows it. */
 export const HERO_REST_MS = 250;
@@ -58,7 +58,7 @@ export type FocusedRowCard =
   | { collection: SectionCollection; item?: undefined; shape?: undefined };
 
 /** Artwork can change without a focus move. The same title can appear in several different rows. */
-export function useFocusedRowCard(rows: readonly StackRow[]) {
+export function useFocusedRowCard(rows: readonly CatalogStackRow[]) {
   const [focus, setFocus] = useState<
     { rowId: string; contentId: string } | { collection: SectionCollection } | null
   >(null);

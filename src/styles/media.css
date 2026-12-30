@@ -179,7 +179,8 @@
 }
 
 /* A label on the picture (BOX SET and the film count on a box set card, THIS FILM on the current
-   film of a box set row). Dark and opaque enough to read on bright artwork. */
+   film of a box set row, where a title stands on the Requests page). Dark and opaque enough to read
+   on bright artwork. */
 .card-pill {
   position: absolute;
   z-index: 2;
@@ -201,6 +202,18 @@
 .card-pill-start {
   top: 10px;
   left: 10px;
+}
+
+/* It holds a word that must not be cut on a poster of 185 px, the longest being the German one for
+   Unavailable: so it lies closer around its text than the others, may be a little wider, and takes a
+   second line in larger text. */
+.card-pill-corner {
+  top: 8px;
+  right: 8px;
+  max-width: calc(100% - 12px);
+  padding: 2px 7px;
+  text-align: center;
+  white-space: normal;
 }
 
 .card-pill-end {
@@ -590,6 +603,12 @@
 
 .card:focus .card-sub {
   color: var(--text);
+}
+
+/* A title that cannot be requested: its picture is a little darker and paler, so the ones to ask for
+   stand out. The dark tile behind the picture shows through; a filter would cost the TV. */
+.card-quiet .art-img {
+  opacity: 0.8;
 }
 
 /* Skeletons: the same boxes as the real cards, in a plain raised colour. */

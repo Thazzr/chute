@@ -9,7 +9,7 @@ import {
   titleCountText,
   useMediaUrl,
   type CardContext,
-  type CatalogRowProps,
+  type RowPlace,
   type SectionCollection,
 } from '../../ui/media';
 import { useProfiles } from '../profiles/queries';
@@ -17,10 +17,7 @@ import { useProfiles } from '../profiles/queries';
 /** A library's collection and a personal one could share an id. */
 const collectionKey = (card: SectionCollection) => `${card.source}:${card.id}`;
 
-export interface CollectionRowProps extends Pick<
-  CatalogRowProps,
-  'rowId' | 'title' | 'memory' | 'mounted' | 'prefetchRow' | 'rowIndex' | 'onRowFocused'
-> {
+export interface CollectionRowProps extends RowPlace {
   collections: readonly SectionCollection[];
   /** Both must be stable, as the handlers of `CatalogRow`. */
   onOpen: (collection: SectionCollection) => void;

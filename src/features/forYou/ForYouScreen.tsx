@@ -1,14 +1,16 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { MoonStar } from 'lucide-react';
-import { FocusGroup, getCurrentFocusKey, setFocus } from '../../app/nav';
+import { FocusGroup, setFocus } from '../../app/nav';
 import { useRefreshNotice } from '../../app/notice';
+import { LoadError } from '../../app/shell/LoadError';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { tabKey } from '../../app/shell/tabs';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import { useSectionTitle } from '../../i18n/sectionTitle';
 import { RowSkeleton, type FocusIndexMemory } from '../../ui/media';
-import { RowStack, useRowStack, type StackRow } from '../home/RowStack';
+import { useCatalogRows, type CatalogStackRow } from '../home/catalogRows';
+import { RowStack, useRowStack } from '../home/RowStack';
 import { useItemOpener, type ItemHandlers } from '../home/useItemOpener';
 import type { ExploreTarget, RecommendationTarget } from '../library/targets';
 import { useWatchTonightOffered } from '../watchTonight/queries';
@@ -18,7 +20,7 @@ import { TasteCard } from './TasteCard';
 /** Rows built from the profile's own history; all others are the same for everyone. */
 const PERSONAL_TYPES = ['cluster', 'similar_users_liked'];
 
-interface ForYouRow extends StackRow {
+interface ForYouRow extends CatalogStackRow {
   type: string;
   /** What "Explore all" opens; null for a row without a full list. */
   target: RecommendationTarget | null;
@@ -39,24 +41,7 @@ function rowFrom(row: RecommendationRow, title: string): ForYouRow {
   };
 }
 
-const RETRY_KEY = 'for-you-retry';
 const WATCH_TONIGHT_KEY = 'for-you-watch-tonight';
-
-/** The first read failed. A viewer who waits on the tab lands on Retry; elsewhere the focus stays. */
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  const t = useT();
-  useEffect(() => {
-    if (getCurrentFocusKey() === tabKey('forYou')) void setFocus(RETRY_KEY);
-  }, []);
-  return (
-    <div className="home-message" role="alert" data-testid="for-you-error">
-      <p className="error">{t('forYou.error')}</p>
-      <Button focusKey={RETRY_KEY} onClick={onRetry}>
-        {t('common.retry')}
-      </Button>
-    </div>
-  );
-}
 
 export interface ForYouScreenProps extends ItemHandlers {
   /** Where each row's focus was when the page was last shown; it outlives this screen. */
@@ -90,6 +75,15 @@ export function ForYouScreen({
     [data, titleOf],
   );
   const { activeRow, offset, stack } = useRowStack(rows, memory);
+  const renderRow = useCatalogRows({
+    onOpen: open,
+    onPlay: play,
+    onHoldCard: menu,
+    onExploreAll: (id) => {
+      const target = rows.find((row) => row.id === id)?.target;
+      if (target) onExploreSection(target);
+    },
+  });
   const away = activeRow > 0;
   useBarAway(away);
 
@@ -102,7 +96,7 @@ export function ForYouScreen({
       </div>
     );
   } else if (!data) {
-    body = <LoadError onRetry={() => void refetch()} />;
+    body = <LoadError page="forYou" text={t('forYou.error')} onRetry={() => void refetch()} />;
   } else if (rows.length === 0) {
     body = (
       <div className="home-message" data-testid="for-you-empty">
@@ -122,13 +116,7 @@ export function ForYouScreen({
             ? `translateY(calc(${-offset}px - var(--for-you-head)))`
             : 'translateY(0px)',
         }}
-        onOpen={open}
-        onPlay={play}
-        onHoldCard={menu}
-        onExploreAll={(id) => {
-          const target = rows.find((row) => row.id === id)?.target;
-          if (target) onExploreSection(target);
-        }}
+        renderRow={renderRow}
       />
     );
   }

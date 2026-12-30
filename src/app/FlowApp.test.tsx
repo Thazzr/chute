@@ -2036,7 +2036,7 @@ describe('FlowApp launched on a title', () => {
     await backToHome();
   });
 
-  it('says that a title the server does not know is no longer available; both ways back lead to Home', async () => {
+  it('says that a title the server does not know is not available; both ways back lead to Home', async () => {
     serveDetail(server, { item: () => 'gone' });
     signedIn(BASE_URL, 'p1');
     flow('', undefined, 'elsewhere');

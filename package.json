@@ -1,6 +1,6 @@
 {
   "name": "chute",
-  "version": "0.14.0",
+  "version": "0.13.0",
   "description": "A client for Silo on LG webOS TVs, made for the remote control. Not an official Silo project.",
   "private": true,
   "type": "module",

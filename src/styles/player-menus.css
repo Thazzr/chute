@@ -403,13 +403,14 @@
 }
 
 .player-menu-control:focus,
-.player-menu-control:hover:not(:disabled) {
+.player-menu-control:hover:not(:disabled):not([data-dimmed='true']) {
   color: var(--focus-content);
   background: var(--focus-fill);
   border-color: var(--focus-ring);
 }
 
-.player-menu-control:disabled {
+.player-menu-control:disabled,
+.player-menu-control[data-dimmed='true'] {
   cursor: default;
   opacity: 0.35;
 }
