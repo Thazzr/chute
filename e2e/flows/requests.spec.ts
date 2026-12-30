@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pickEntry } from '../bar.ts';
+import { openGroup, pickEntry } from '../bar.ts';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { distIndexUrl } from '../paths.ts';
 import { pressUntilFocused } from './support.ts';
@@ -188,6 +188,29 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
     'Zurückgezogen 1',
   ]);
 
+  // What the states mean, from the button on the switch's left.
+  await press('ArrowLeft');
+  await press('ArrowLeft');
+  await expect(focused).toHaveText('Was heißt das?');
+  const meanings = page.getByRole('dialog', { name: 'Was heißt das?' });
+  for (const close of ['Escape', 'Enter']) {
+    await press('Enter');
+    await expect(meanings.getByRole('listitem')).toHaveText([
+      /^AngefragtWartet auf die Genehmigung/,
+      /^GenehmigtNoch nicht an den Download/,
+      /^In ArbeitAn den Download/,
+      /^Zum Teil daEin Teil/,
+      /^VerfügbarIn der Mediathek/,
+      /^AbgelehntDie Anfrage/,
+      /^ZurückgezogenZurückgezogen, bevor/,
+      /^FehlgeschlagenEtwas ist/,
+    ]);
+    await expect(focused).toHaveText('Schließen');
+    await press(close);
+    await expect(meanings).toHaveCount(0);
+    await expect(focused).toHaveText('Was heißt das?');
+  }
+
   // Down into the list, and Up out of it to the switch and the bar.
   await press('ArrowDown');
   await expectInView('The Long Ferry', 'Handlungsbedarf');
@@ -232,6 +255,19 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   ]);
   await expectInView('Winter Orchard', 'Zurückgezogen');
 
+  // The pointer reaches a row's button as well.
+  await page
+    .getByTestId('my-request')
+    .filter({ hasText: 'Quiet Machines' })
+    .getByText('Zurückziehen')
+    .click();
+  await expect(page.getByRole('dialog', { name: 'Anfrage zurückziehen?' })).toContainText(
+    'Quiet Machines',
+  );
+  await press('Escape');
+  await expect(focused).toHaveText('Zurückziehen');
+  await pressUntilFocused(page, 'ArrowDown', row('Winter Orchard'));
+
   // Back leads to the switch, over the top of the list, and Down to the row again.
   await press('Escape');
   await expect(view('Deine (8)')).toBeFocused();
@@ -264,4 +300,142 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await expect(groups.first()).toHaveText('Unterwegs 3');
   await expect(row('Quiet Machines')).toBeFocused();
   expect(await top()).toBe(426);
+});
+
+test('Requests of a barred profile: its own list alone, which stays when the last one goes', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo(
+    { requests: true, requested: true, barred: true },
+    page,
+  );
+  const focused = page.locator(':focus');
+  const row = (title: string) =>
+    page.getByTestId('my-request').getByRole('button', { name: title });
+  const press = (key: string) => page.keyboard.press(key);
+  const tab = page.getByRole('button', { name: 'Entdecken', exact: true });
+
+  await openRequests(page, origin);
+  await expect(page.getByText(/^Dieses Profil kann nichts anfragen\./)).toBeVisible();
+  await expect(page.getByTestId('request-group')).toHaveText([
+    'Handlungsbedarf 1',
+    'Unterwegs 1',
+    'In der Mediathek 1',
+  ]);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+
+  // OK opens what the library has, and nothing else.
+  await press('ArrowDown');
+  await expect(row('The Long Ferry')).toBeFocused();
+  await press('ArrowDown');
+  await expect(row('Winter Orchard')).toBeFocused();
+  await expect(row('Winter Orchard')).toHaveAttribute('aria-disabled', 'true');
+  await press('Enter');
+  await press('ArrowDown');
+  await expect(row('Second Title')).toBeFocused();
+  await press('Enter');
+  await expect(page.getByTestId('detail-primary')).toBeFocused();
+  await press('Escape');
+  await expect(row('Second Title')).toBeFocused();
+
+  // It can still be withdrawn.
+  await pressUntilFocused(page, 'ArrowUp', row('Winter Orchard'));
+  await press('ArrowRight');
+  await press('Enter');
+  await press('ArrowDown');
+  await press('Enter');
+  await expect(page.getByTestId('notice')).toHaveText('Anfrage zurückgezogen');
+  await expect(row('Winter Orchard')).toBeFocused();
+
+  // Back leads to the bar at once; Up goes there over the one button of the heading.
+  await press('Escape');
+  await expect(tab).toBeFocused();
+  await press('ArrowDown');
+  await pressUntilFocused(page, 'ArrowUp', row('The Long Ferry'));
+  await press('ArrowUp');
+  await expect(focused).toHaveText('Was heißt das?');
+  await press('ArrowUp');
+  await expect(tab).toBeFocused();
+
+  // With the last request gone the page stays, and its entry goes once the viewer has left it.
+  for (const id of [305, 307]) await page.request.delete(`${origin}/api/v2/requests/own-${id}`);
+  await press('ArrowDown');
+  await press('ArrowDown');
+  await expect(row('The Long Ferry')).toBeFocused();
+  await press('ArrowRight');
+  await press('Enter');
+  await press('ArrowDown');
+  await press('Enter');
+  await expect(page.getByTestId('my-requests-empty')).toHaveText(
+    'Hier wurde noch nichts angefragt.',
+  );
+  await expect(focused).toHaveText('Was heißt das?');
+  await press('ArrowUp');
+  await expect(tab).toBeFocused();
+  expect((await openGroup(page)).names).toContain('Anfragen');
+  await press('Escape');
+  await press('Escape');
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused();
+  for (let i = 0; i < 3; i += 1) await press('ArrowRight');
+  await expect(tab).toBeFocused();
+  expect((await openGroup(page)).names).not.toContain('Anfragen');
+  expect(seen.filter(({ path }) => /requests\/(discover|detail)/.test(path))).toEqual([]);
+});
+
+test('Requests, a long list: every step shows its row whole and moves the others with it, also after Back', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { origin } = await startFakeSilo({ requests: true, requested: 'many' }, page);
+  await openRequests(page, origin);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('my-requests')).toBeVisible();
+  // A slide at an even pace: a frame that moves a row further than its time allows is a jump.
+  await page.addStyleTag({ content: ':root { --transition: 100ms linear !important; }' });
+  await page.evaluate(`(() => {
+    const jumps = (window.jumps = []);
+    let last = new Map();
+    let then = performance.now();
+    const look = (now) => {
+      const seen = new Map();
+      for (const item of document.querySelectorAll('.request-item')) {
+        const { top, bottom } = item.getBoundingClientRect();
+        if (bottom <= 0 || top >= innerHeight) continue;
+        seen.set(item, top);
+        const moved = Math.abs(top - (last.get(item) ?? top));
+        // The longest step is 440 px.
+        if (moved > 4.4 * (now - then) + 20) {
+          jumps.push(item.textContent.slice(0, 20) + ': ' + moved + ' px in ' + (now - then) + ' ms');
+        }
+      }
+      last = seen;
+      then = now;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  })()`);
+  const row = (index: number) => page.locator(`[data-focus-key="request-open:own-${401 + index}"]`);
+  const step = async (key: string, index: number) => {
+    await page.keyboard.press(key);
+    await expect(row(index)).toBeFocused();
+    await expect
+      .poll(() => page.getByTestId('my-requests').evaluate((list) => list.getAnimations().length))
+      .toBe(0);
+    await expect(row(index)).toBeInViewport({ ratio: 1 });
+  };
+  const jumps = () => page.evaluate('window.jumps');
+
+  for (let index = 0; index < 60; index += 1) await step('ArrowDown', index);
+  expect(await jumps()).toEqual([]);
+
+  // After Back the rows above have not been drawn yet, and those with a reason are higher than their strips.
+  await step('ArrowUp', 58);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('request-actions')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row(58)).toBeInViewport({ ratio: 1 });
+  for (let index = 57; index >= 0; index -= 1) await step('ArrowUp', index);
+  expect(await jumps()).toEqual([]);
 });

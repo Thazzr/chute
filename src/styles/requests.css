@@ -34,7 +34,7 @@
   padding: 0;
 }
 
-/* A row that is not mounted: as high as it was, or, if it never was, as its poster makes it. */
+/* A row that is not mounted: as high as its poster makes it. */
 .request-strip {
   min-height: 216px;
 }
@@ -158,4 +158,46 @@
 .request-row:focus .request-title,
 .request-row:focus .request-state {
   color: var(--focus-content);
+}
+
+/* ---- The heading's right end, and what the states mean ---- */
+.requests-head {
+  display: flex;
+  flex: none;
+  gap: 24px;
+}
+
+/* The sentence of a barred profile is longer than the others. It gets the whole line, and in a small window
+   at the largest text a second one, for which the heading grows. */
+.requests .for-you-head {
+  height: auto;
+  min-height: var(--for-you-head);
+  padding-bottom: 12px;
+}
+
+.requests .for-you-head p {
+  max-width: none;
+}
+
+.request-meanings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request-meanings > li {
+  display: flex;
+  margin-bottom: 14px;
+}
+
+.request-meanings svg {
+  flex: none;
+  /* In the middle of the first line, which is 36 px high. */
+  margin: calc((36px * var(--text-scale) - 28px) / 2) 20px 0 0;
+}
+
+.request-meanings strong {
+  display: block;
+  color: var(--text);
+  font-weight: var(--fw-semibold);
 }

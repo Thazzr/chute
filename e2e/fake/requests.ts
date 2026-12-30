@@ -13,8 +13,13 @@ export interface RequestOptions {
    * TMDB's, so it needs the test's page (see `startFakeSilo`).
    */
   requests?: boolean;
-  /** The account has asked for titles before: its list has every group, and one title is downloading. */
-  requested?: boolean;
+  /**
+   * The account has asked for titles before: its list has every group, and one title is downloading. With
+   * `many` it is a long list of rows of different heights.
+   */
+  requested?: boolean | 'many';
+  /** The profile is barred from requests: it sees three it has made before, and is refused all else. */
+  barred?: boolean;
 }
 
 const FREE: S['RequestMediaState'] = {
@@ -110,6 +115,19 @@ const EARLIER: [Title, Partial<S['MediaRequest']>][] = [
   ],
 ];
 
+const MANY = Array.from({ length: 60 }, (_, index): (typeof EARLIER)[number] => [
+  title('movie', 401 + index, `Volume ${index + 1}`, 2020),
+  {
+    state: 'declined',
+    outcome: 'declined',
+    // None, or some three or nine lines of it.
+    outcome_reason: 'There is a longer cut of it, and that one comes in spring. '.repeat(
+      [24, 0, 7][index % 3]!,
+    ),
+  },
+]);
+const OF_BARRED = ['The Long Ferry', 'Winter Orchard', 'Second Title'];
+
 /**
  * Three seasons that have aired, one with a date in the future and one that is not announced yet. Of "Night
  * Bus Society" the library has the first one and a part of the second.
@@ -156,9 +174,11 @@ const ownRequest = (
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 /** The Requests page and the pages of its titles. */
-export const requestsArea: Area = ({ requests, requested }) => {
+export const requestsArea: Area = ({ requests, requested, barred }) => {
+  const earlier = requested === 'many' ? MANY : EARLIER;
   /** The account's own requests, the newest first. */
-  let own = requested ? EARLIER.map(([found, more]) => ownRequest(found, more)) : [];
+  let own = requested ? earlier.map(([found, more]) => ownRequest(found, more)) : [];
+  if (barred) own = own.filter((request) => OF_BARRED.includes(request.title));
   const activeRequest = (found: Title) =>
     own.find(({ tmdb_id, outcome }) => tmdb_id === found.tmdb_id && outcome === 'active');
   const now = (found: Title): Title => {
@@ -177,7 +197,7 @@ export const requestsArea: Area = ({ requests, requested }) => {
     };
   };
   const find = (id: string) =>
-    [...MOVIES, ...SERIES, ...EARLIER.map(([found]) => found)].find(({ tmdb_id }) =>
+    [...MOVIES, ...SERIES, ...earlier.map(([found]) => found)].find(({ tmdb_id }) =>
       id.endsWith(String(tmdb_id)),
     )!;
   /** A download's times are those of the read. */
@@ -241,8 +261,15 @@ export const requestsArea: Area = ({ requests, requested }) => {
       if (route === 'GET /api/v2/requests/status')
         return send(200, {
           requests_enabled: true,
-          allowed: true,
+          allowed: !barred,
           remove_failed_supported: true,
+        });
+      if (barred && (detail || /^(GET .*discover|POST .*requests)$/.test(route)))
+        return send(403, {
+          type: 'about:blank',
+          title: 'Forbidden',
+          status: 403,
+          code: 'forbidden',
         });
       if (route === 'GET /api/v2/requests/discover') {
         const row = (key: string, name: string, titles: Title[]): S['DiscoverSection'] => ({

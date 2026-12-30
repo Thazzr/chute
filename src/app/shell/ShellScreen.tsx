@@ -203,7 +203,7 @@ export function ShellScreen({
   const profiles = useProfiles();
   const signOut = useSignOut();
   const tv = useTVCapabilities();
-  const missing = useMissingPages(!!tv);
+  const missing = useMissingPages(!!tv, memory.tab);
 
   // The tab that has the focus first; later changes of the selection must not move it.
   const [initialTab] = useState(() => (missing.includes(memory.tab) ? 'home' : memory.tab));

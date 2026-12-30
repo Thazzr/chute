@@ -310,7 +310,9 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
     - a switch at the right end of the page's title line changes between the two views
     - one list in the web app's groups: needs attention, on the way, in the library, withdrawn. OK opens the title; a button at the row's end withdraws a request or removes a failed one, after a question
     - while something is being downloaded the list is read again every half minute
-    - ⬜ what the states mean, a profile that is barred from requests (it sees only the requests it made), and a list of a hundred requests on the TV
+    - "What do these mean?" explains the eight states
+    - a profile that is barred from requests has the entry only when it has made some, and sees only those, to look at and to withdraw
+    - ⬜ a list of a hundred requests on the TV
   - ⬜ "Explore all" for a row, and the rows of studios, networks and genres
   - ⬜ titles to request below the search results
   - ⬜ the watchlist's titles that are not in the library, and the setting that requests them

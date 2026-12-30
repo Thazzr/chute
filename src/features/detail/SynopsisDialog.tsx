@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Focusable,
   FocusGroup,
@@ -15,11 +15,11 @@ const CLOSE_KEY = 'synopsis-close';
 export const SYNOPSIS_STEP = 108;
 
 /**
- * The full text over a page (a synopsis, a biography). Close has the focus and the arrow keys
- * cannot leave the dialog; the page routes Back to `onClose`, and the focus returns to the button
- * that opened it. A text taller than the dialog scrolls with Up and Down, three lines a press: the
- * text is not focusable, so the dialog's arrow handler moves it (a transform, no layout), and a
- * soft fade at the top and the bottom says where more text follows.
+ * The full text over a page (a synopsis, a biography, a list of explanations). Close has the focus
+ * and the arrow keys cannot leave the dialog; the page routes Back to `onClose`, and the focus
+ * returns to the button that opened it. A text taller than the dialog scrolls with Up and Down,
+ * three lines a press: the text is not focusable, so the dialog's arrow handler moves it (a
+ * transform, no layout), and a soft fade at the top and the bottom says where more text follows.
  */
 export function SynopsisDialog({
   title,
@@ -27,7 +27,7 @@ export function SynopsisDialog({
   onClose,
 }: {
   title: string;
-  text: string;
+  text: ReactNode;
   onClose: () => void;
 }) {
   const t = useT();
@@ -39,7 +39,7 @@ export function SynopsisDialog({
 
   // --- Scrolling the text -----------------------------------------------------------------------
   const boxRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLParagraphElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   // How far the text can move: its height beyond the box. Measured, since the box's height
   // follows the window and the font.
@@ -100,14 +100,14 @@ export function SynopsisDialog({
           data-more-above={offset > 0}
           data-more-below={offset < max}
         >
-          <p
+          <div
             ref={textRef}
             className="synopsis-full"
             data-testid="synopsis-full"
             style={{ transform: `translateY(${-offset}px)` }}
           >
             {text}
-          </p>
+          </div>
         </div>
         <div className="dialog-actions">
           <Focusable focusKey={CLOSE_KEY} className="btn" onClick={onClose}>

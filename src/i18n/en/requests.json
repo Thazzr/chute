@@ -70,5 +70,15 @@
   "requests.remove": "Remove",
   "requests.remove.title": "Remove request?",
   "requests.remove.keep": "Keep",
-  "requests.remove.done": "Request removed"
+  "requests.remove.done": "Request removed",
+  "requests.barred.lead": "This profile cannot request anything. Here is what it has already requested.",
+  "requests.meanings": "What do these mean?",
+  "requests.meaning.pending": "Waiting for approval. You can still withdraw it.",
+  "requests.meaning.approved": "Approved, but not handed to the download yet. You can still withdraw it.",
+  "requests.meaning.processing": "Handed to the download.",
+  "requests.meaning.partial": "Some of the requested episodes are there.",
+  "requests.meaning.available": "In the library and ready to watch.",
+  "requests.meaning.declined": "The request was declined.",
+  "requests.meaning.cancelled": "Withdrawn before the download began.",
+  "requests.meaning.failed": "Something went wrong. If nothing arrived, you can remove it."
 }

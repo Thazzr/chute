@@ -47,14 +47,28 @@ function useRequestStatus() {
   });
 }
 
+/** Everything, or, for a profile that is barred from requests, only what it has requested before. */
+export type RequestAccess = 'all' | 'own';
+
 /**
- * Whether this profile may request titles here. Only the server's own yes counts, so there is no page before
- * its first answer. That answer holds while a later read fails, unless the server turns out to have no such
- * route.
+ * What this profile may do about requests here. Only the server's own yes counts, so it is null before its
+ * first answer. That answer holds while a later read fails, unless the server turns out to have no such route.
  */
-export function useRequestsOffered(): boolean {
+export function useRequestAccess(): RequestAccess | null {
   const { data, error } = useRequestStatus();
-  return data?.requests_enabled === true && data.allowed && !lacksRoute(error);
+  if (!data?.requests_enabled || lacksRoute(error)) return null;
+  return data.allowed ? 'all' : 'own';
+}
+
+/**
+ * Whether there is a Requests page for this profile. A barred one has it for the requests it has made, and
+ * keeps it while it is open (`open`), also when the last of them goes.
+ */
+export function useRequestsOffered(open: boolean): boolean {
+  const access = useRequestAccess();
+  const barred = access === 'own';
+  const { data: own = [] } = useMyRequests({ enabled: barred });
+  return access === 'all' || (barred && (open || own.length > 0));
 }
 
 /** Whether the server lets an account remove its own failed requests. */
@@ -84,13 +98,14 @@ const MINE_MOST = 100;
 const DOWNLOAD_POLL_MS = 30_000;
 
 /**
- * The newest requests of the account, 100 at most, from all its profiles. Whoever shows them (`shown`) has
- * them read again every half minute while something is being downloaded.
+ * The newest requests of the account, 100 at most, from all its profiles; a barred profile gets its own only.
+ * Whoever shows them (`shown`) has them read again every half minute while something is being downloaded.
  */
-export function useMyRequests(shown: boolean) {
+export function useMyRequests({ shown = false, enabled = true } = {}) {
   const { client, owner } = useReader();
   return useQuery({
     queryKey: [ROOT, 'mine', ...owner],
+    enabled,
     refetchInterval: ({ state }) =>
       shown && state.data?.some(({ download }) => download) ? DOWNLOAD_POLL_MS : false,
     queryFn: async () => {

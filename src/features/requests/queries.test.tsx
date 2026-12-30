@@ -22,6 +22,9 @@ afterAll(() => server.close());
 const says = (status: Parameters<typeof requestsStatus>[0]) => () =>
   HttpResponse.json(requestsStatus(status));
 const yes = says({});
+const downloading = mediaRequest({
+  download: { phase: 'paused', downloads: 1, updated_at: '2026-12-01T10:00:00.000Z' },
+});
 
 /** A client of its own, and what gives it to a hook. */
 function setup() {
@@ -46,7 +49,6 @@ it.each<[string, reads: (() => Response)[], offered: boolean]>([
   ['the first read fails', [refuses(500)], false],
   ['the route is missing', [refuses(404)], false],
   ['requests are switched off', [says({ requests_enabled: false })], false],
-  ['the profile may not request', [says({ allowed: false })], false],
 ])('whether requests are offered when %s', async (_, reads, offered) => {
   const answered = new Set<number>();
   let read = 0;
@@ -57,7 +59,7 @@ it.each<[string, reads: (() => Response)[], offered: boolean]>([
     }),
   );
   const { queryClient, wrapper } = setup();
-  const { result } = renderHook(useRequestsOffered, { wrapper });
+  const { result } = renderHook(() => useRequestsOffered(true), { wrapper });
   // Not before the first answer.
   expect(result.current).toBe(false);
   for (; read < reads.length; read += 1) {
@@ -70,6 +72,43 @@ it.each<[string, reads: (() => Response)[], offered: boolean]>([
   expect(answered.size).toBe(reads.length);
   expect(result.current).toBe(offered);
 });
+
+it.each<[string, allowed: boolean, mine: () => Response, offered: boolean, whileOpen: boolean]>([
+  ['that has made one', false, () => HttpResponse.json({ items: [downloading] }), true, true],
+  ['that has made none', false, () => HttpResponse.json({ items: [] }), false, true],
+  ['whose requests cannot be read', false, refuses(500), false, true],
+  ['that is not barred', true, () => HttpResponse.json({ items: [] }), true, true],
+])(
+  'whether a barred profile has the page, and keeps it while it is open: one %s',
+  async (_, allowed, mine, offered, whileOpen) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let asked = 0;
+    server.use(
+      http.get(`${REQUESTS}/status`, says({ allowed })),
+      http.get(`${REQUESTS}/mine`, () => {
+        asked += 1;
+        return mine();
+      }),
+    );
+    const { queryClient, wrapper } = setup();
+    const { result, rerender } = renderHook(({ open }) => useRequestsOffered(open), {
+      wrapper,
+      initialProps: { open: false },
+    });
+    await waitFor(() =>
+      expect(queryClient.getQueriesData({ queryKey: ['requests', 'status'] })[0]?.[1]).toBeTruthy(),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(result.current).toBe(offered);
+    // Asked of a barred profile only, and not again and again.
+    const once = asked;
+    expect(once > 0).toBe(!allowed);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(asked).toBe(once);
+    rerender({ open: true });
+    expect(result.current).toBe(whileOpen);
+  },
+);
 
 it("reads two pages of the account's requests at most, and again every half minute while they are shown and one is downloading", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -95,7 +134,7 @@ it("reads two pages of the account's requests at most, and again every half minu
   );
   const pages = ['50 from 0', '50 from 50'];
   const { wrapper } = setup();
-  const { result, rerender } = renderHook(({ shown }) => useMyRequests(shown).data, {
+  const { result, rerender } = renderHook(({ shown }) => useMyRequests({ shown }).data, {
     wrapper,
     initialProps: { shown: true },
   });

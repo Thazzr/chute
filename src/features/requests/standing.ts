@@ -21,24 +21,67 @@ export interface Standing {
   icon: LucideIcon;
 }
 
-const AVAILABLE: Standing = { word: 'requests.state.available', icon: Library };
-const STATES = new Map<string | undefined, Standing>([
-  ['approved', { word: 'requests.state.approved', icon: CircleCheck }],
-  ['processing', { word: 'requests.state.processing', icon: Hourglass }],
-  ['partially_available', { word: 'requests.partial', icon: Library }],
+/** The state of a request, with a sentence on what it means. */
+interface RequestStanding extends Standing {
+  meaning: MessageKey;
+}
+
+const PENDING: RequestStanding = {
+  word: 'requests.requested',
+  icon: Clock,
+  meaning: 'requests.meaning.pending',
+};
+const AVAILABLE: RequestStanding = {
+  word: 'requests.state.available',
+  icon: Library,
+  meaning: 'requests.meaning.available',
+};
+/** In the order in which they are explained. */
+const STATES = new Map<string | undefined, RequestStanding>([
+  ['pending', PENDING],
+  [
+    'approved',
+    {
+      word: 'requests.state.approved',
+      icon: CircleCheck,
+      meaning: 'requests.meaning.approved',
+    },
+  ],
+  [
+    'processing',
+    {
+      word: 'requests.state.processing',
+      icon: Hourglass,
+      meaning: 'requests.meaning.processing',
+    },
+  ],
+  [
+    'partially_available',
+    { word: 'requests.partial', icon: Library, meaning: 'requests.meaning.partial' },
+  ],
   ['available', AVAILABLE],
-  ['declined', { word: 'requests.state.declined', icon: CircleX }],
-  ['cancelled', { word: 'requests.state.cancelled', icon: Undo2 }],
-  ['failed', { word: 'requests.state.failed', icon: TriangleAlert }],
+  [
+    'declined',
+    { word: 'requests.state.declined', icon: CircleX, meaning: 'requests.meaning.declined' },
+  ],
+  [
+    'cancelled',
+    { word: 'requests.state.cancelled', icon: Undo2, meaning: 'requests.meaning.cancelled' },
+  ],
+  [
+    'failed',
+    { word: 'requests.state.failed', icon: TriangleAlert, meaning: 'requests.meaning.failed' },
+  ],
 ]);
+export const REQUEST_STATES: readonly RequestStanding[] = [...STATES.values()];
 const REASONS = new Map<string | undefined, MessageKey>([
   ['quota_exceeded', 'requests.reason.quotaExceeded'],
   ['blocked', 'requests.reason.blocked'],
 ]);
 
-/** Pending, or a state this version does not know: there is a request, that much is true. */
+/** A state this version does not know reads as pending: there is a request, that much is true. */
 export const requestStanding = (state: string | undefined): Standing =>
-  STATES.get(state) ?? { word: 'requests.requested', icon: Clock };
+  STATES.get(state) ?? PENDING;
 
 /**
  * How far the request of a title is, else that the library has it, else why it cannot be requested.

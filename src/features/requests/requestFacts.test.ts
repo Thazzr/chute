@@ -3,7 +3,13 @@ import type { components } from '../../api/generated/schema';
 import { translate, type MessageKey } from '../../i18n';
 import type { Params } from '../../i18n/translate';
 import { mediaRequest } from '../../test/requestsFixtures';
-import { askedSeasons, downloadInfo, groupRequests, historyText, seasonsThere } from './myRequests';
+import {
+  askedSeasons,
+  downloadInfo,
+  groupRequests,
+  historyText,
+  seasonsThere,
+} from './requestFacts';
 
 type S = components['schemas'];
 

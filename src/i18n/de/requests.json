@@ -70,5 +70,15 @@
   "requests.remove": "Entfernen",
   "requests.remove.title": "Anfrage entfernen?",
   "requests.remove.keep": "Behalten",
-  "requests.remove.done": "Anfrage entfernt"
+  "requests.remove.done": "Anfrage entfernt",
+  "requests.barred.lead": "Dieses Profil kann nichts anfragen. Hier siehst du, was es schon angefragt hat.",
+  "requests.meanings": "Was heißt das?",
+  "requests.meaning.pending": "Wartet auf die Genehmigung. Du kannst die Anfrage noch zurückziehen.",
+  "requests.meaning.approved": "Noch nicht an den Download übergeben. Du kannst die Anfrage noch zurückziehen.",
+  "requests.meaning.processing": "An den Download übergeben.",
+  "requests.meaning.partial": "Ein Teil der angefragten Folgen ist da.",
+  "requests.meaning.available": "In der Mediathek und bereit zum Ansehen.",
+  "requests.meaning.declined": "Die Anfrage wurde abgelehnt.",
+  "requests.meaning.cancelled": "Zurückgezogen, bevor der Download begann.",
+  "requests.meaning.failed": "Etwas ist schiefgegangen. Kam nichts an, kannst du die Anfrage entfernen."
 }

@@ -19,7 +19,13 @@ import { RowStack, useStackPlace } from '../home/RowStack';
 import { useProfileSetting } from '../settings/profileSettings';
 import { kindAndYear, openTitle, type RequestCardHandlers } from './cards';
 import { EndRequestDialog } from './EndRequestDialog';
-import { askedSeasons, downloadInfo, groupRequests, historyText, seasonsThere } from './myRequests';
+import {
+  askedSeasons,
+  downloadInfo,
+  groupRequests,
+  historyText,
+  seasonsThere,
+} from './requestFacts';
 import {
   useMyRequests,
   useRemovalOffered,
@@ -58,20 +64,23 @@ interface RowHandlers {
  * needs, so the list measures where the active one stands and slides by a transform.
  */
 export function MyRequests({
+  barred,
   atHead,
   memory,
   onDiscover,
   onOpenDetail,
   onOpenRequest,
 }: RequestCardHandlers & {
-  /** The switch over the list has the focus: the page shows its top. */
+  /** The profile can request nothing: there is no Discover, and no page to request a title from. */
+  barred: boolean;
+  /** The heading over the list has the focus: the page shows its top. */
   atHead: boolean;
   /** The row that had the focus when the list was last shown. */
   memory: FocusIndexMemory;
   onDiscover: () => void;
 }) {
   const t = useT();
-  const read = useMyRequests(true);
+  const read = useMyRequests({ shown: true });
   const { data, isPending, refetch, dataUpdatedAt, errorUpdatedAt } = read;
   useRefreshNotice(read, t('requests.yours.refreshFailed'));
 
@@ -101,15 +110,18 @@ export function MyRequests({
       {data.length === 0 ? (
         <div className="home-message" data-testid="my-requests-empty">
           <p className="note">{t('requests.yours.empty')}</p>
-          <Button focusKey="requests-to-discover" onClick={onDiscover}>
-            {t('requests.yours.discover')}
-          </Button>
+          {barred ? null : (
+            <Button focusKey="requests-to-discover" onClick={onDiscover}>
+              {t('requests.yours.discover')}
+            </Button>
+          )}
         </div>
       ) : (
         <RequestList
           requests={data}
           // The last answer, or the last time there was none: an estimate ends either way.
           now={Math.max(dataUpdatedAt, errorUpdatedAt)}
+          barred={barred}
           atHead={atHead}
           memory={memory}
           onOpen={onOpen}
@@ -133,12 +145,14 @@ export function MyRequests({
 function RequestList({
   requests,
   now,
+  barred,
   atHead,
   memory,
   ...handlers
 }: RowHandlers & {
   requests: readonly MyRequest[];
   now: number;
+  barred: boolean;
   atHead: boolean;
   memory: FocusIndexMemory;
 }) {
@@ -172,6 +186,7 @@ function RequestList({
           <RequestItem
             {...row}
             {...handlers}
+            opens={!barred || !!row.request.library_content_id}
             action={endAction(row.request, accountId, removes)}
             now={now}
             mounted={mounted}
@@ -187,15 +202,30 @@ function RequestList({
 /**
  * Slides the list so that its active row, with the heading over it, stands in the middle of the window, or
  * as near to it as the list's ends allow; the list's own padding keeps them inside the safe area. Only a
- * step to another row is animated: when the list changes above that row, the row stays where it is.
+ * step to another row is animated: when the list changes above that row, the row stays where it is. A step
+ * can change it too, because a row that is not drawn has the height of its strip: the slide then starts
+ * from where the rows in view are.
  */
 function useSlide(rows: readonly ListRow[], activeRow: number, away: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const stood = useRef('');
+  const stood = useRef<{ row: HTMLElement; top: number; stands: string } | null>(null);
   useLayoutEffect(() => {
     const list = ref.current!;
     const row = list.getElementsByClassName('request-item')[activeRow] as HTMLElement;
-    const place = (moves: boolean) => {
+    const stands = `${rows[activeRow]!.id}:${away}`;
+    const place = () => {
+      const before = stood.current;
+      stood.current = { row, top: row.offsetTop, stands };
+      // The list appears at its place: measuring it has given it a first one that it would slide from.
+      const moves = before !== null && before.stands !== stands;
+      const grown = moves && before.row.isConnected ? before.row.offsetTop - before.top : 0;
+      if (grown !== 0) {
+        const { m42: y } = new DOMMatrix(getComputedStyle(list).transform);
+        list.style.transition = 'none';
+        list.style.transform = `translateY(${y - grown}px)`;
+        // Read, so that the slide below starts there.
+        list.getBoundingClientRect();
+      }
       const room = window.innerHeight;
       const centred = (room - row.offsetHeight) / 2 - row.offsetTop;
       const top = Math.min(0, Math.max(room - list.offsetHeight, centred));
@@ -204,13 +234,10 @@ function useSlide(rows: readonly ListRow[], activeRow: number, away: boolean) {
       list.style.transition = moves ? '' : 'none';
       list.style.transform = transform;
     };
-    const stands = `${rows[activeRow]!.id}:${away}`;
-    // The list appears at its place: measuring it has given it a first one that it would slide from.
-    place(stood.current !== '' && stands !== stood.current);
-    stood.current = stands;
+    place();
     // jsdom has none. A row has its own height only once it is mounted.
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => place(false));
+    const observer = new ResizeObserver(place);
     observer.observe(list);
     return () => observer.disconnect();
   }, [rows, activeRow, away]);
@@ -220,6 +247,8 @@ function useSlide(rows: readonly ListRow[], activeRow: number, away: boolean) {
 type RequestLineProps = RowHandlers &
   Pick<RowPlace, 'rowIndex' | 'onRowFocused'> & {
     request: MyRequest;
+    /** Whether there is a page to open. The row takes the focus either way. */
+    opens: boolean;
     /** What the button at the row's end does; without one there is no button. */
     action: EndAction | null;
     now: number;
@@ -248,6 +277,7 @@ const openKey = (id: string) => `request-open:${id}`;
 
 function RequestLine({
   request,
+  opens,
   action,
   now,
   rowIndex,
@@ -259,53 +289,42 @@ function RequestLine({
   const focusKey = openKey(id);
   const noteFocus = useFocusHeir(focusKey);
   const rowFocused = useCallback(() => onRowFocused(rowIndex), [onRowFocused, rowIndex]);
-  const ref = useRef<HTMLDivElement>(null);
-  // Taken down, the row leaves its height to its strip, so that the rows under it stay where they are. Not
-  // as state: that would come a render after the list has measured where to slide.
-  useLayoutEffect(() => {
-    const strip = ref.current!.parentElement!;
-    strip.style.height = '';
-    return () => {
-      strip.style.height = `${strip.offsetHeight}px`;
-    };
-  }, []);
   return (
-    <div ref={ref}>
-      <FocusGroup
-        focusKey={rowFocusKey(id)}
-        enterable
-        saveLastFocusedChild={false}
-        preferredChildFocusKey={focusKey}
-        className="request-line"
-        data-testid="my-request"
+    <FocusGroup
+      focusKey={rowFocusKey(id)}
+      enterable
+      saveLastFocusedChild={false}
+      preferredChildFocusKey={focusKey}
+      className="request-line"
+      data-testid="my-request"
+    >
+      <Button
+        focusKey={focusKey}
+        className="request-row"
+        onFocused={() => {
+          noteFocus();
+          rowFocused();
+        }}
+        aria-disabled={!opens}
+        onClick={opens ? () => onOpen(request) : undefined}
       >
-        <Button
-          focusKey={focusKey}
-          className="request-row"
-          onFocused={() => {
-            noteFocus();
-            rowFocused();
-          }}
-          onClick={() => onOpen(request)}
-        >
-          <span className="request-poster">
-            <Artwork
-              src={tmdbPicture(request.poster_path, 'poster', slotWidth(POSTER_WIDTH, 1))}
-              title={request.title}
-            />
-          </span>
-          <RequestText request={request} now={now} />
-        </Button>
-        {action ? (
-          <EndButton
-            focusKey={`request-end:${id}`}
-            action={action}
-            onFocused={rowFocused}
-            onClick={() => onEnd(action, request)}
+        <span className="request-poster">
+          <Artwork
+            src={tmdbPicture(request.poster_path, 'poster', slotWidth(POSTER_WIDTH, 1))}
+            title={request.title}
           />
-        ) : null}
-      </FocusGroup>
-    </div>
+        </span>
+        <RequestText request={request} now={now} />
+      </Button>
+      {action ? (
+        <EndButton
+          focusKey={`request-end:${id}`}
+          action={action}
+          onFocused={rowFocused}
+          onClick={() => onEnd(action, request)}
+        />
+      ) : null}
+    </FocusGroup>
   );
 }
 
