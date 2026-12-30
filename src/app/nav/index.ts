@@ -7,7 +7,7 @@ export { HELD_STEP_MS, whenNavIdle } from './arrowPace';
 export { HOLD_OK_MS, KeepOkRepeats } from './hold';
 export { EDGE_MARGIN, NAV_RECT_ATTR, TRANSFORM_SCROLLED_ATTR } from './adapter';
 export { focusFromPointer } from './origin';
-export { usePointed } from './pointed';
+export { usePointed, usePointerInUse } from './pointed';
 export {
   focusPlace,
   returnFocusTo,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
-import { EDGE_MARGIN, getCurrentFocusKey, moveFocusTo } from '../../app/nav';
+import { getCurrentFocusKey, moveFocusTo } from '../../app/nav';
 import {
   episodeCaptionTitle,
   episodeWatched,
@@ -14,6 +14,7 @@ import { Artwork, protectsEpisodeStill, useEpisodeNaming, useMediaUrl } from '..
 import { holdsEpisode, isPlayable } from '../episodes/neighbours';
 import { useSpoilers } from '../upnext/nextSource';
 import { MenuControl, MenuPopover, MenuRow } from './MenuPopover';
+import { SeasonLine } from './SeasonLine';
 
 const seasonKey = (season: number) => `player-menu-season-${season}`;
 const RETRY_KEY = 'player-menu-episodes-retry';
@@ -38,18 +39,6 @@ function EpisodeSkeletons({ count = SKELETON_ROWS }: { count?: number }) {
       ))}
     </div>
   );
-}
-
-/**
- * Opens the row of seasons on the chosen one, which a late season's pill would otherwise be right
- * of, with the room the navigation keeps beside a focused pill, so Up does not move the row. A ref
- * of the row, stable, so it runs once per opening; from then on the focus scrolls it.
- */
-function showChosenSeason(row: HTMLDivElement | null) {
-  const pill = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-  if (!row || !pill) return;
-  const end = pill.offsetLeft - row.offsetLeft + pill.offsetWidth;
-  row.scrollLeft = end + EDGE_MARGIN - row.clientWidth;
 }
 
 /** The reads that failed, in one line, and the row that starts them again. */
@@ -230,12 +219,7 @@ export function EpisodesMenu({
       header={
         <>
           {heading}
-          <div
-            ref={showChosenSeason}
-            className="player-seasons"
-            role="group"
-            aria-label={t('detail.seasons')}
-          >
+          <SeasonLine label={t('detail.seasons')}>
             {ordered.map((season) => (
               <MenuControl
                 key={season.season_number}
@@ -247,7 +231,7 @@ export function EpisodesMenu({
                 {seasonLabel(season, t)}
               </MenuControl>
             ))}
-          </div>
+          </SeasonLine>
         </>
       }
       fallback={current ? episodeKey(current.content_id) : seasonKey(playing.season)}
