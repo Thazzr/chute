@@ -6,7 +6,7 @@
 
 export type CardShape = 'poster' | 'landscape' | 'person';
 
-/** The diameter of a person's round portrait (Search's people row, the cast rows). */
+/** The diameter of a person's round portrait (Search's people row). */
 export const PERSON_ART_SIZE = 128;
 /** How far a focused card's art grows (src/styles/media.css, detail.css and search.css draw 1.05). */
 export const CARD_FOCUS_SCALE = 1.05;

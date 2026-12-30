@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stubPixelRatio } from '../../test/pixelRatio';
-import { CARD_FOCUS_SCALE, CARD_SIZE, PERSON_ART_SIZE } from '../../ui/media';
+import { CARD_FOCUS_SCALE, CARD_SIZE } from '../../ui/media';
 import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
 import { SiloApiError } from '../../api/problem';
 import { Session } from '../../api/session';
@@ -114,7 +114,7 @@ describe('image query', () => {
       backdrop_width: 1920,
       logo_width: widen(DETAIL_LOGO_WIDTH, 1),
       still_width: widen(EPISODE_ROW_CARD.width),
-      photo_width: widen(PERSON_ART_SIZE),
+      photo_width: widen(CARD_SIZE.poster.width),
     });
   });
 });

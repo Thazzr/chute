@@ -193,7 +193,7 @@ describe('DetailScreen: a movie', () => {
     expect(query.get('poster_width')).toBe(widen(SEASON_CARD.width));
     expect(query.get('still_width')).toBe(widen(EPISODE_ROW_CARD.width));
     expect(query.get('logo_width')).toBe(widen(DETAIL_LOGO_WIDTH, 1));
-    expect(query.get('photo_width')).toBe(widen(128));
+    expect(query.get('photo_width')).toBe(widen(CARD_SIZE.poster.width));
     expect(query.get('backdrop_width')).toBe('1920');
   });
 
