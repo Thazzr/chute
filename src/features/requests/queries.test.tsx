@@ -47,7 +47,6 @@ it.each<[string, reads: (() => Response)[], offered: boolean]>([
   ['the server is out of reach later', [yes, () => HttpResponse.error()], true],
   ['the route is missing later', [yes, refuses(404)], false],
   ['the first read fails', [refuses(500)], false],
-  ['the route is missing', [refuses(404)], false],
   ['requests are switched off', [says({ requests_enabled: false })], false],
 ])('whether requests are offered when %s', async (_, reads, offered) => {
   const answered = new Set<number>();
@@ -71,6 +70,23 @@ it.each<[string, reads: (() => Response)[], offered: boolean]>([
   }
   expect(answered.size).toBe(reads.length);
   expect(result.current).toBe(offered);
+});
+
+it('asks a server without the route once, and offers no requests there', async () => {
+  let asked = 0;
+  server.use(
+    http.get(`${REQUESTS}/status`, () => {
+      asked += 1;
+      return problemResponse('not_found', 404);
+    }),
+  );
+  const { queryClient, wrapper } = setup();
+  const { result } = renderHook(() => useRequestsOffered(true), { wrapper });
+  await waitFor(() => expect(asked).toBe(1));
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await act(() => queryClient.refetchQueries());
+  expect(asked).toBe(1);
+  expect(result.current).toBe(false);
 });
 
 it.each<[string, allowed: boolean, mine: () => Response, offered: boolean, whileOpen: boolean]>([

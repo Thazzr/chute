@@ -115,7 +115,10 @@ export const liveArea: Area = ({ live }) => {
         case 'GET /api/v2/tv/on-now':
           return send(200, params.has('group') ? { ...now, items: now.items.slice(1) } : now);
         case 'GET /api/v2/tv/guide':
-          return send(200, lineup(Date.parse(params.get('start')!)).guide);
+          return send(200, {
+            ...lineup(Date.parse(params.get('start')!)).guide,
+            server_time: now.server_time,
+          });
         default:
           return false;
       }

@@ -11,7 +11,7 @@ it.each<[string | null, Partial<S['RequestMediaState']>, availability?: string]>
   ['Requested', { status: 'pending', state: 'pending' }],
   ['Approved', { status: 'approved', state: 'approved' }],
   ['Processing', { status: 'downloading', state: 'processing' }],
-  ['Partly there', { status: 'completed', state: 'partially_available' }],
+  ['Partly there', { status: 'completed', state: 'partially_available' }, 'available'],
   ['Available', { status: 'completed', state: 'available' }],
   ['Declined', { status: 'pending', state: 'declined' }],
   ['Withdrawn', { status: 'pending', state: 'cancelled' }],

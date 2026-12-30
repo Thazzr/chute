@@ -7,6 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.15.0] - 2026-12-30
+
+### Added
+
+- **detail**: Show the collections that hold a title
+
+### Changed
+
+- **roadmap**: Chute installed from the Awesome App Store on the TV
+- **player**: Read the plan's subtitle inventory without a guard
+- **player**: A season name that is too long for the line in every rendering
+- **settings**: Remember only that the defaults are shown
+- **rows**: Hold the edge cases of a row's page turn
+
+### Fixed
+
+- **live**: Keep Live TV while a read of its state fails
+- **tools**: Attach only to Chute's own page on the TV
+- **detail**: Ask for a title's collections only where the server answers
+- **player**: Reach every season of the episode list with the pointer
+- **rows**: Reach every card of a row with the pointer
+- **settings**: A server without the settings contract is asked once
+- **player**: Keep the arrows of the end screen's row off its cards
+
 ## [0.14.0] - 2026-12-30
 
 ### Added

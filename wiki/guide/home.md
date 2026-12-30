@@ -72,6 +72,8 @@ The same menu works on cards everywhere: in the libraries, in search and on titl
 
 Point at a card and a play disc appears on it. A click on the disc plays the title. A click beside the disc opens its page. Holding the click opens the card menu.
 
+Two arrows at the right end of a row's title turn a long row by a page. More in [The Magic Remote](remote.md#the-magic-remote).
+
 ## When Home is empty
 
 **Nothing to watch yet** means your libraries have no titles this profile can see. Which libraries a profile shows is set under **Home & Libraries** in the [settings](settings.md).

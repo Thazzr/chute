@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { components } from '../../api/generated/schema';
 import { translate, type MessageKey } from '../../i18n';
+import type { DateFormat } from '../../i18n/dates';
 import type { Params } from '../../i18n/translate';
 import { mediaRequest } from '../../test/requestsFixtures';
 import {
@@ -95,13 +96,14 @@ it('says of a request that is there in part how much of each season is', () => {
   expect(seasonsThere(mediaRequest({ season_progress }), t)).toBe('');
 });
 
-it.each<[string, Partial<S['MediaRequest']>]>([
+it.each<[string, Partial<S['MediaRequest']>, format?: DateFormat]>([
   ['Requested Dec 1', { updated_at: '2026-12-01T10:01:00.000Z' }],
   ['Requested Dec 1 · changed Dec 3', { updated_at: '2026-12-03T10:00:00.000Z' }],
   [
     'Requested Dec 1, 2025 · changed Dec 1 · through Kitchen Tablet',
     { created_at: '2025-12-01T10:00:00.000Z', requested_by_app: 'Kitchen Tablet' },
   ],
-])('says "%s" of a request', (text, request) => {
-  expect(historyText(mediaRequest(request), NOW, { t, lang: 'en', format: 'auto' })).toBe(text);
+  ['Requested 2026-12-01', {}, 'YYYY-MM-DD'],
+])('says "%s" of a request', (text, request, format = 'auto') => {
+  expect(historyText(mediaRequest(request), NOW, { t, lang: 'en', format })).toBe(text);
 });

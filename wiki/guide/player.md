@@ -50,6 +50,8 @@ A menu opens above its button. Choose an entry with **OK**. **Back** closes the 
 
 The seasons and episodes of the series, opened on the episode that plays. Choose another one to switch to it.
 
+When the seasons do not fit in one line, two arrows appear beside them as soon as you move the Magic Remote's pointer. A click turns the seasons by a page. With the keys, **Left** and **Right** reach every season.
+
 ### Audio
 
 The audio tracks, each with its language, format and channels. It shows when the title has two or more tracks. Your pick is remembered for the series or the movie.

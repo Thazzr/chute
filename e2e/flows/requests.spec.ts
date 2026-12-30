@@ -177,9 +177,16 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await openRequests(page, origin);
   await press('ArrowDown');
   await expect(view('Entdecken')).toBeFocused();
+  // Discover is left with its second row as its place.
+  const inPicked = page.getByTestId('row-picked').locator(':focus');
+  await expect(page.getByTestId('row-picked')).toBeVisible();
+  await press('ArrowDown');
+  await press('ArrowDown');
+  await expect(inPicked).toHaveCount(1);
+  await press('Escape');
+  await expect(view('Entdecken')).toBeFocused();
   await press('ArrowRight');
   await expect(view('Deine (8)')).toBeFocused();
-  await expect(page.getByTestId('row-picked')).toBeVisible();
   await press('Enter');
   await expect(groups).toHaveText([
     'Handlungsbedarf 2',
@@ -238,7 +245,14 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await press('Escape');
   await expect(row('Winter Orchard')).toBeFocused();
 
-  // Withdrawn after a question, the request moves to its new group and takes the focus along.
+  // Withdrawn after a question, the request moves to its new group and takes the focus along. Until the
+  // server has answered, OK asks no second time.
+  let answer = () => undefined as void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/cancel', async (route) => {
+    await answered;
+    await route.continue();
+  });
   await press('ArrowRight');
   await expect(focused).toHaveText('Zurückziehen');
   await press('Enter');
@@ -246,6 +260,10 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await expect(focused).toHaveText('Behalten');
   await press('ArrowDown');
   await press('Enter');
+  await expect(focused).toHaveText('Zurückziehen');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await press('Enter');
+  answer();
   await expect(notice).toHaveText('Anfrage zurückgezogen');
   await expect(groups).toHaveText([
     'Handlungsbedarf 2',
@@ -273,6 +291,18 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await expect(view('Deine (8)')).toBeFocused();
   await expect(page.locator('.for-you-head')).toHaveCSS('opacity', '1');
   await expect(row('The Long Ferry')).toBeInViewport({ ratio: 1 });
+  await press('ArrowDown');
+  await expectInView('Winter Orchard', 'Zurückgezogen');
+
+  // Each view has kept its own place.
+  await press('Escape');
+  await press('ArrowLeft');
+  await press('Enter');
+  await press('ArrowDown');
+  await expect(inPicked).toHaveCount(1);
+  await press('Escape');
+  await press('ArrowRight');
+  await press('Enter');
   await press('ArrowDown');
   await expectInView('Winter Orchard', 'Zurückgezogen');
 
@@ -397,13 +427,16 @@ test('Requests, a long list: every step shows its row whole and moves the others
   await page.evaluate(`(() => {
     const jumps = (window.jumps = []);
     let last = new Map();
-    let then = performance.now();
+    // Not the time now: the first frame can carry an earlier one.
+    let then = 0;
+    window.highest = Infinity;
     const look = (now) => {
       const seen = new Map();
-      for (const item of document.querySelectorAll('.request-item')) {
+      for (const [index, item] of document.querySelectorAll('.request-item').entries()) {
         const { top, bottom } = item.getBoundingClientRect();
         if (bottom <= 0 || top >= innerHeight) continue;
         seen.set(item, top);
+        window.highest = Math.min(window.highest, index);
         const moved = Math.abs(top - (last.get(item) ?? top));
         // The longest step is 440 px.
         if (moved > 4.4 * (now - then) + 20) {
@@ -430,12 +463,27 @@ test('Requests, a long list: every step shows its row whole and moves the others
   for (let index = 0; index < 60; index += 1) await step('ArrowDown', index);
   expect(await jumps()).toEqual([]);
 
-  // After Back the rows above have not been drawn yet, and those with a reason are higher than their strips.
+  // Back leads to the switch, and the rows under it are drawn; Down leads to the place in the list again.
   await step('ArrowUp', 58);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'Deine (60)' })).toBeFocused();
+  for (const index of [0, 1]) await expect(row(index)).toBeInViewport();
+  // The first one has failed, and this server removes none.
+  await expect(row(0)).toContainText('Fehlgeschlagen');
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+  await step('ArrowDown', 58);
+
+  // After Back from a title the list is at its place at once, without a slide from its top.
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('request-actions')).toBeVisible();
+  await page.evaluate('window.highest = Infinity');
   await page.keyboard.press('Escape');
   await expect(row(58)).toBeInViewport({ ratio: 1 });
+  await expect(row(58)).toBeFocused();
+  expect(await page.evaluate('window.highest')).toBeGreaterThan(50);
+
+  // The rows above have not been drawn yet, and those with a reason are higher than their strips.
+  await page.evaluate('window.jumps.length = 0');
   for (let index = 57; index >= 0; index -= 1) await step('ArrowUp', index);
   expect(await jumps()).toEqual([]);
 });

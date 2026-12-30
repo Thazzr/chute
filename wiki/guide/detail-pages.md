@@ -35,7 +35,7 @@ Press OK on a pill to change it. **Auto** follows your profile's settings. **Res
 
 ## Series, seasons and episodes
 
-A series page shows its seasons. Each season has a page of its own with its episodes.
+A series page shows its seasons. Each season has a page of its own with its episodes. When a series has more seasons than fit on the screen, **Left** and **Right** reach them all, and so do the two arrows beside "total" while you use the Magic Remote's pointer.
 
 ![A series page with the Resume button and the episodes of a season](/img/detail-series-episodes.webp)
 
@@ -50,6 +50,7 @@ A series page shows its seasons. Each season has a page of its own with its epis
 - **Trailers & More:** trailers, featurettes and other extras. A YouTube trailer opens in the TV's YouTube app. If the TV has none, the app says **YouTube isn't available on this TV.**
 - **More like this:** similar titles in your library.
 - A movie that belongs to a **box set** shows the set's other films.
+- **Also in:** the collections that hold this title, if your server can tell them. OK opens one.
 
 ## Theme music
 

@@ -47,7 +47,7 @@ export function LiveGuide({ initialFilter, capabilities }: Props) {
   const [time, setTime] = useState(Date.now);
   const [windowStart, setWindowStart] = useState(() => halfHour(Date.now()));
   const [following, setFollowing] = useState(true);
-  const [advance, setAdvance] = useState<{ start: number; channelId: string }>();
+  const [advance, setAdvance] = useState<{ start: number; channelId: string; last: boolean }>();
   const start = full ? windowStart : undefined;
   const query = useListings(selection.filter, favorites, search, start);
   const { rows, end } = useMemo(() => listings(query.data?.pages ?? []), [query.data]);
@@ -70,7 +70,15 @@ export function LiveGuide({ initialFilter, capabilities }: Props) {
   );
   const line = rows[active];
   const col =
-    destination >= 0 ? 0 : line && line.slots[column] ? column : line ? slotAt(line, now) : 0;
+    destination >= 0 && line
+      ? advance?.last
+        ? line.slots.length - 1
+        : 0
+      : line && line.slots[column]
+        ? column
+        : line
+          ? slotAt(line, now)
+          : 0;
   const slot = line?.slots[col];
   const hasFilter = Object.keys(selection.filter).length > 0;
   const favorite = useFavorite((channel) => {
@@ -120,7 +128,7 @@ export function LiveGuide({ initialFilter, capabilities }: Props) {
     target < 0 || query.isPending
       ? undefined
       : handoffRow?.slots.length
-        ? guideKey(handoffRow, 0)
+        ? guideKey(handoffRow, advance?.last ? handoffRow.slots.length - 1 : 0)
         : 'live-guide-retry';
   useEffect(() => {
     if (!advance || !handoff) return;
@@ -148,8 +156,10 @@ export function LiveGuide({ initialFilter, capabilities }: Props) {
     setColumn(-1);
     setScroll(0);
   }
-  function jump(at?: number, channelId?: string) {
-    setAdvance(at !== undefined && channelId !== undefined ? { start: at, channelId } : undefined);
+  function jump(at?: number, channelId?: string, last = false) {
+    setAdvance(
+      at !== undefined && channelId !== undefined ? { start: at, channelId, last } : undefined,
+    );
     setWindowStart(at ?? halfHour(now));
     setFollowing(at === undefined);
     setColumn(-1);
@@ -293,6 +303,14 @@ export function LiveGuide({ initialFilter, capabilities }: Props) {
             moveFocusTo('live-full');
             jump(next, row.id);
           }}
+          onRetreat={
+            windowStart > halfHour(now)
+              ? (row) => {
+                  moveFocusTo('live-full');
+                  jump(windowStart - SPAN, row.id, true);
+                }
+              : undefined
+          }
           onMore={() => {
             if (hasNextPage && !isFetching) void fetchNextPage();
           }}

@@ -83,6 +83,7 @@ Not every LG remote has these keys. Where they exist:
 
 - **Pointer:** point at anything and click to activate it. Pointing gives it the focus.
 - **Cards:** a play disc appears under the pointer. Click the disc to play, click beside it to open the page. Hold the click for the card menu.
+- **Long rows:** while you use the pointer, a row that is wider than the screen has two arrows at the right end of its title. A click turns the row by a page. Pointing alone never scrolls. The next key press takes the arrows away.
 - **Wheel:** moves through lists, rows and grids like **Up** and **Down**.
 - **In the player:** moving the pointer shows the bar. Right after **Back** it does not, so a second **Back** leaves the player even while your hand moves. A click on the picture pauses or plays. A click on the timeline jumps to that point. A click outside an open menu closes it.
 - Press any key and the pointer's highlight goes away, so the focus is clear again.

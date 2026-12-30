@@ -219,6 +219,35 @@ describe('Live TV guide', () => {
       );
     },
   );
+  it('moves left from a later window back to the previous last cell on the same channel', async () => {
+    const { render, start } = setup();
+    server.use(
+      http.get(base + 'guide', ({ request }) => {
+        const requested = Date.parse(new URL(request.url).searchParams.get('start')!);
+        const data = guide(requested, 2);
+        data.server_time = iso(start + HALF_HOUR / 2);
+        const item = data.items[1]?.cells[0]?.program;
+        if (item) item.title = requested === start ? 'Current channel 2' : 'Future channel 2';
+        if (requested !== start) data.items.reverse();
+        return HttpResponse.json(data);
+      }),
+    );
+    render();
+    await screen.findByRole('button', { name: /^Current channel 2/ });
+    await focus('live:2:1');
+    await pressKey(KEY.right);
+    await screen.findByRole('button', { name: /^Future channel 2/ });
+    await focused('live:2:0');
+    await pressKey(KEY.left);
+    await screen.findByRole('button', { name: /^Current channel 2/ });
+    await focused('live:2:1');
+    await pressKey(KEY.left);
+    await focused('live:2:0');
+    await pressKey(KEY.left);
+    await focused('live:2:-1');
+    await pressKey(KEY.left);
+    await focused('live:2:-2');
+  });
   it('restores the same channel when the next window is already cached', async () => {
     const { render, start } = setup();
     const next = start + SPAN;

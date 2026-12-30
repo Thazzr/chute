@@ -15,7 +15,7 @@ export interface RequestOptions {
   requests?: boolean;
   /**
    * The account has asked for titles before: its list has every group, and one title is downloading. With
-   * `many` it is a long list of rows of different heights.
+   * `many` it is a long list of rows of different heights, on a server that removes no failed request.
    */
   requested?: boolean | 'many';
   /** The profile is barred from requests: it sees three it has made before, and is refused all else. */
@@ -118,8 +118,9 @@ const EARLIER: [Title, Partial<S['MediaRequest']>][] = [
 const MANY = Array.from({ length: 60 }, (_, index): (typeof EARLIER)[number] => [
   title('movie', 401 + index, `Volume ${index + 1}`, 2020),
   {
-    state: 'declined',
-    outcome: 'declined',
+    ...(index === 0
+      ? { state: 'failed', outcome: 'failed' }
+      : { state: 'declined', outcome: 'declined' }),
     // None, or some three or nine lines of it.
     outcome_reason: 'There is a longer cut of it, and that one comes in spring. '.repeat(
       [24, 0, 7][index % 3]!,
@@ -262,7 +263,7 @@ export const requestsArea: Area = ({ requests, requested, barred }) => {
         return send(200, {
           requests_enabled: true,
           allowed: !barred,
-          remove_failed_supported: true,
+          remove_failed_supported: requested !== 'many',
         });
       if (barred && (detail || /^(GET .*discover|POST .*requests)$/.test(route)))
         return send(403, {

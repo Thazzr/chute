@@ -65,9 +65,18 @@ test('Live TV opens the timed guide, reads a program, and returns focus without 
   await expect(key(page, 'live:2:1')).toBeFocused();
   const start = () => seen.filter(({ path }) => path === '/api/v2/tv/guide').at(-1)?.search;
   const firstWindow = start();
+  const initialTicks = await page.locator('.live-guide-time').textContent();
   await page.keyboard.press('ArrowRight');
   await expect(key(page, 'live:2:0')).toBeFocused();
   expect(start()).not.toBe(firstWindow);
+  await expect(page.locator('.live-guide-time')).not.toHaveText(initialTicks!);
+  await page.keyboard.press('ArrowLeft');
+  await expect(key(page, 'live:2:1')).toBeFocused();
+  await expect(page.locator('.live-guide-time')).toHaveText(initialTicks!);
+  await page.keyboard.press('ArrowLeft');
+  await expect(key(page, 'live:2:0')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(key(page, 'live:2:-1')).toBeFocused();
   expect(calls()).toContain('GET guide');
   expect(calls().every((call) => call.startsWith('GET '))).toBe(true);
 });
