@@ -1,8 +1,14 @@
-/* ---- For You: the heading and the taste card over rows of posters ---- */
+/* ---- For You: the heading and the taste card over rows of posters. The Requests page shares the
+   heading and the way it leaves. ---- */
 /* The shell's content box clips the rows, so those that have moved up show to the window's edge. */
 .for-you {
   /* A fixed height: the rows move past it by this much from the second one on. */
   --for-you-head: calc(172px * var(--text-scale));
+}
+
+/* Only the heading and one line under it (GRID_HEAD_HEIGHT), at any window size. */
+.for-you.requests {
+  --for-you-head: calc(136px * var(--text-scale));
 }
 
 /* Above the top bar (z-index 5), whose fade would dim it, and gone with the bar the same way, like

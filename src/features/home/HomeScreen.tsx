@@ -16,17 +16,21 @@ import {
 import type { DetailTarget } from '../detail/detailMemory';
 import { collectionTarget, type CollectionTarget } from '../library/targets';
 import { HERO_KEY } from './Carousel';
+import { useCatalogRows, type CatalogStackRow } from './catalogRows';
 import { useDedupedSections } from './dedupe';
 import { featuredSlides, firstFeatured } from './featured';
 import { Hero, HeroSkeleton, useFocusedRowCard, type Featured, type FocusedRowCard } from './Hero';
 import { ROW_ITEM_LIMIT, useFeaturedSection, useHomeSections, type HomeSection } from './queries';
-import { RowStack, useRowStack, type StackRow } from './RowStack';
+import { RowStack, useRowStack } from './RowStack';
 import { useItemOpener } from './useItemOpener';
 
 /** With a featured carousel the first rows show under the hero, so they stay mounted. */
 const CAROUSEL_ROWS = 3;
 
-function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): StackRow | null {
+function rowFrom(
+  section: HomeSection,
+  titleOf: (section: HomeSection) => string,
+): CatalogStackRow | null {
   // The server cuts the rows already; the client holds the line when it did not.
   const items = section.items.slice(0, ROW_ITEM_LIMIT);
   const collections = section.collections?.length ? section.collections : undefined;
@@ -135,6 +139,16 @@ export function HomeScreen({
   const carouselMode = featured !== null && !inRows;
   const heroCard = carouselMode ? null : card;
 
+  const renderRow = useCatalogRows({
+    onOpen: open,
+    onPlay: play,
+    onHoldCard: menu,
+    onExploreAll: (id, title) => onExploreSection({ id, title }),
+    onOpenCollection: (collection) => onOpenCollection(collectionTarget(collection)),
+    onCardFocused: cardFocused,
+    onCollectionFocused: collectionFocused,
+  });
+
   let body;
   if (query.isPending) {
     body = (
@@ -197,13 +211,7 @@ export function HomeScreen({
             style={{ transform: `translateY(${carouselMode ? 0 : -offset}px)` }}
             // With a carousel the first rows show under the hero.
             keepFirst={featured !== null ? CAROUSEL_ROWS : 0}
-            onOpen={open}
-            onPlay={play}
-            onHoldCard={menu}
-            onExploreAll={(id, title) => onExploreSection({ id, title })}
-            onOpenCollection={(card) => onOpenCollection(collectionTarget(card))}
-            onCardFocused={cardFocused}
-            onCollectionFocused={collectionFocused}
+            renderRow={renderRow}
           />
         </div>
       </FocusGroup>

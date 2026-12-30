@@ -1,22 +1,5 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
-import { SiloApiError } from '../../api/problem';
-import {
-  FocusGroup,
-  focusFromPointer,
-  getCurrentFocusKey,
-  moveFocusTo,
-  stackArrows,
-  useBackHandler,
-} from '../../app/nav';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { getCurrentFocusKey, moveFocusTo, useBackHandler } from '../../app/nav';
 import { useNotify } from '../../app/notice';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
@@ -26,14 +9,12 @@ import {
   Row,
   cardFocusKey,
   gridFocusKey,
-  keepAtOrigin,
   rowFocusKey,
   protectsEpisodeOverview,
   useNameEpisode,
   useSpoilerSettings,
   type CatalogItem,
 } from '../../ui/media';
-import { useTextScale } from '../../ui/textScale';
 import { isPlayable } from '../../playback/episodes/neighbours';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import { useBoxSetsAvailable } from '../library/queries';
@@ -45,8 +26,8 @@ import { useItemOpener } from '../home/useItemOpener';
 import type { PersonTarget } from '../person/personMemory';
 import { ActionRow, PLAY_KEY, TRANSLATE_KEY, WATCHED_KEY } from './ActionRow';
 import { DetailBackdrop, DetailHero } from './DetailHero';
-import { DetailSkeleton } from './DetailSkeleton';
 import { episodeGridId, type DetailEntryMemory, type DetailTarget } from './detailMemory';
+import { DetailPage, DetailStandIn, useDetailScroll } from './DetailPage';
 import { EpisodeGrid, EpisodeGridSkeleton } from './EpisodeGrid';
 import { EPISODE_ROW_ID, EpisodeRow } from './EpisodeRow';
 import { castCrewStrip, castRow, crewRow } from './credits';
@@ -67,16 +48,7 @@ import {
   type ItemDetail,
   type Season,
 } from './info';
-import {
-  DETAIL_INSET,
-  detailScrollOffset,
-  heroRowScrollOffset,
-  isAbove,
-  zoneOrder,
-  type DetailBlockTops,
-  type DetailBlockZone,
-  type DetailZone,
-} from './layout';
+import { DETAIL_INSET, zoneOrder, type DetailZone } from './layout';
 import { useItemBoxSet } from '../boxset/queries';
 import {
   BOXSET_ROW_LIMIT,
@@ -116,17 +88,6 @@ export interface DetailScreenProps {
   onBack: () => void;
 }
 
-const BLOCK_ZONES: readonly DetailBlockZone[] = [
-  'seasons',
-  'episodes',
-  'extras',
-  'trailers',
-  'cast',
-  'crew',
-  'boxSet',
-  'similar',
-];
-
 /**
  * The detail page of any title, like the web's one route for every type: hero with the primary
  * actions, then the sections of its type in the web's order (a movie: cast and crew, extras,
@@ -137,38 +98,10 @@ const BLOCK_ZONES: readonly DetailBlockZone[] = [
  * read again whenever it shows again, so the buttons follow what the player changed.
  */
 export function DetailScreen(props: DetailScreenProps) {
-  const t = useT();
-  const detail = useItemDetail(props.target.itemId);
-  const gone = detail.error instanceof SiloApiError && detail.error.status === 404;
-
-  if (detail.data && !gone)
-    return <DetailBody key={detail.data.content_id} detail={detail.data} {...props} />;
-
-  let body;
-  if (detail.isPending) {
-    body = <DetailSkeleton />;
-  } else {
-    body = (
-      <div
-        className="detail-message"
-        role="alert"
-        data-testid={gone ? 'detail-gone' : 'detail-error'}
-      >
-        <p className="error">{t(gone ? 'detail.gone' : 'detail.error')}</p>
-        <Button
-          focusKey="detail-retry"
-          autoFocus
-          onClick={gone ? props.onBack : () => void detail.refetch()}
-        >
-          {t(gone ? 'detail.goneBack' : 'common.retry')}
-        </Button>
-      </div>
-    );
-  }
   return (
-    <main className="detail" data-testid="detail">
-      {body}
-    </main>
+    <DetailStandIn query={useItemDetail(props.target.itemId)} onBack={props.onBack}>
+      {(detail) => <DetailBody key={detail.content_id} detail={detail} {...props} />}
+    </DetailStandIn>
   );
 }
 
@@ -488,56 +421,9 @@ function DetailBody({
   );
 
   // --- Vertical scroll: the page moves to the section that holds the focus ----------------------
-  const [zone, setZone] = useState<DetailZone>('hero');
-  // The tops of the blocks below the hero are measured, not assumed: a tall hero (logo, four lines
-  // of synopsis, credits) pushes them down, and fonts or a longer synopsis change them later.
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [tops, setTops] = useState<DetailBlockTops>({});
-  // The pills row ends the hero: when it would end below the safe area, the page moves up while
-  // the focus is on it, and comes back when the focus returns to the buttons. Larger text can push
-  // the buttons themselves out of a low window, so there the page moves up for them too.
-  const [pillsBottom, setPillsBottom] = useState(0);
-  const [actionsBottom, setActionsBottom] = useState(0);
-  const largerText = useTextScale() > 1;
-  const [onPills, setOnPills] = useState(false);
-  const measure = useCallback(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    const next: DetailBlockTops = {};
-    for (const block of BLOCK_ZONES) {
-      const el = page.querySelector<HTMLElement>(`[data-zone="${block}"]`);
-      if (el) next[block] = el.offsetTop;
-    }
-    const bottomOf = (row: string) => {
-      const el = page.querySelector(row);
-      return el ? el.getBoundingClientRect().bottom - page.getBoundingClientRect().top : 0;
-    };
-    setPillsBottom(bottomOf('.detail-pills'));
-    setActionsBottom(bottomOf('.detail-actions'));
-    setTops((old) => (BLOCK_ZONES.every((block) => old[block] === next[block]) ? old : next));
-  }, []);
-  const offset =
-    zone === 'hero'
-      ? onPills
-        ? heroRowScrollOffset(pillsBottom, window.innerHeight)
-        : largerText
-          ? heroRowScrollOffset(actionsBottom, window.innerHeight)
-          : 0
-      : detailScrollOffset(zone, tops);
   const order = zoneOrder(kind);
-  const fade = (block: DetailZone) => (isAbove(block, zone, order) ? 'true' : 'false');
-  // A hovered element keeps the page where it is (nav/origin.ts): only keys change the zone.
-  const enter = useCallback((next: DetailZone) => {
-    if (!focusFromPointer()) setZone(next);
-  }, []);
-  const inHero = useCallback(() => {
-    enter('hero');
-    if (!focusFromPointer()) setOnPills(false);
-  }, [enter]);
-  const inPills = useCallback(() => {
-    enter('hero');
-    if (!focusFromPointer()) setOnPills(true);
-  }, [enter]);
+  const scroll = useDetailScroll(order);
+  const { fade, enter, inHero, inPills } = scroll;
   const inSeasons = useCallback(() => enter('seasons'), [enter]);
   const inEpisodes = useCallback(() => enter('episodes'), [enter]);
   const inExtras = useCallback(() => enter('extras'), [enter]);
@@ -670,29 +556,6 @@ function DetailBody({
     );
   }
 
-  // Which blocks exist below the hero: the observer is attached once per such set, and the tops
-  // are measured when it changes (blocks appear as their data arrives).
-  const blockSet = [
-    seasonsBlock ? 'seasons' : '',
-    episodesBlock ? 'episodes' : '',
-    extras.length > 0 ? 'extras' : '',
-    videos.length > 0 ? 'trailers' : '',
-    people.length > 0 ? 'cast' : '',
-    crew.length > 0 ? 'crew' : '',
-    boxSetFilms.length > 0 ? 'boxSet' : '',
-    similarItems.length > 0 ? 'similar' : '',
-  ].join('|');
-  useLayoutEffect(() => {
-    measure();
-    const page = pageRef.current;
-    if (!page || typeof ResizeObserver === 'undefined') return;
-    // Whenever a box changes size (fonts, a longer synopsis, the logo): measure again.
-    const observer = new ResizeObserver(measure);
-    observer.observe(page);
-    page.querySelectorAll('[data-zone], .detail-hero').forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [measure, blockSet]);
-
   // --- The blocks under the hero, in the order of the page's type --------------------------------
   const sections: Partial<Record<DetailZone, ReactNode>> = {
     seasons: seasonsBlock ? (
@@ -809,10 +672,7 @@ function DetailBody({
       ) : null,
   };
 
-  // Up and Down go from block to block in the page's order, by focus key: the library's spatial
-  // search compares layout positions, which a scrolling grid (its cards sit unscrolled) and a
-  // scrolled page do not match, so it would skip a block. Each block's own remembered child
-  // takes the focus; the hero above the first block and the end below the last are left to it.
+  // What Up and Down walk: the focus key of each block, in the page's order.
   const stopOf: Partial<Record<DetailZone, readonly (string | undefined)[]>> = {
     seasons: [seasonsStop],
     episodes: [episodesStop],
@@ -826,87 +686,64 @@ function DetailBody({
   const stops = order.flatMap((block) => stopOf[block] ?? []).filter((key) => key !== undefined);
 
   return (
-    <>
-      <main
-        className="detail"
-        data-testid="detail"
-        data-type={detail.type}
-        data-transform-scrolled="page"
-        onScroll={keepAtOrigin}
-      >
-        <DetailBackdrop detail={detail} scrolled={zone !== 'hero'} />
-        <div
-          ref={pageRef}
-          className="detail-page"
-          style={{ transform: `translateY(${-offset}px)` }}
-        >
-          <DetailHero
-            detail={detail}
-            faded={fade('hero') === 'true'}
-            translation={translationLine}
-            seasons={seasons}
-            loadedEpisodes={episodes?.length}
-            version={picks.version}
-            synopsis={synopsis}
-            row={row}
-            partId={partId}
-            onPart={setPartId}
-            episodeSeason={
-              episode
-                ? seasons.find((one) => one.season_number === detail.season_number)
-                : undefined
-            }
-            onMore={() => setSynopsisOpen(true)}
-            actions={
-              resolvingTarget ? null : (
-                <ActionRow
-                  detail={detail}
-                  kind={kind}
-                  playable={playable}
-                  resumeSeconds={resumeSeconds}
-                  totalSeconds={totalSeconds}
-                  stateKnown={stateKnown}
-                  onPlay={play}
-                  onShuffle={startShuffle}
-                  onFocused={inHero}
-                  onPillsFocused={inPills}
-                  pills={picks.pills}
-                  onTranslate={
-                    translateShown
-                      ? () => {
-                          // The pill leaves with the run: hand the focus over before it does.
-                          moveFocusTo(PLAY_KEY);
-                          translation.start();
-                        }
-                      : undefined
-                  }
-                />
-              )
-            }
-          />
-          <FocusGroup
-            focusKey="detail-blocks"
-            className="detail-blocks"
-            data-scrolled={zone !== 'hero'}
-            enterable={stops.length > 0}
-            // Entering from the hero always lands on the first block, not on the last one used.
-            saveLastFocusedChild={false}
-            preferredChildFocusKey={stops[0]}
-            onArrow={stackArrows(stops)}
-          >
-            {order.map((block) => (
-              <Fragment key={block}>{sections[block]}</Fragment>
-            ))}
-          </FocusGroup>
-        </div>
-        {synopsisOpen && synopsis.text ? (
-          <SynopsisDialog
-            title={season ? seasonLabel(detail, t) : pageTitle(described, nameEpisode)}
-            text={synopsis.text}
-            onClose={() => setSynopsisOpen(false)}
-          />
-        ) : null}
-      </main>
-    </>
+    <DetailPage
+      type={detail.type}
+      scroll={scroll}
+      backdrop={<DetailBackdrop detail={detail} scrolled={scroll.scrolled} />}
+      hero={
+        <DetailHero
+          detail={detail}
+          faded={scroll.scrolled}
+          translation={translationLine}
+          seasons={seasons}
+          loadedEpisodes={episodes?.length}
+          version={picks.version}
+          synopsis={synopsis}
+          row={row}
+          partId={partId}
+          onPart={setPartId}
+          episodeSeason={
+            episode ? seasons.find((one) => one.season_number === detail.season_number) : undefined
+          }
+          onMore={() => setSynopsisOpen(true)}
+          actions={
+            resolvingTarget ? null : (
+              <ActionRow
+                detail={detail}
+                kind={kind}
+                playable={playable}
+                resumeSeconds={resumeSeconds}
+                totalSeconds={totalSeconds}
+                stateKnown={stateKnown}
+                onPlay={play}
+                onShuffle={startShuffle}
+                onFocused={inHero}
+                onPillsFocused={inPills}
+                pills={picks.pills}
+                onTranslate={
+                  translateShown
+                    ? () => {
+                        // The pill leaves with the run: hand the focus over before it does.
+                        moveFocusTo(PLAY_KEY);
+                        translation.start();
+                      }
+                    : undefined
+                }
+              />
+            )
+          }
+        />
+      }
+      sections={sections}
+      stops={stops}
+    >
+      {synopsisOpen && synopsis.text ? (
+        <SynopsisDialog
+          title={season ? seasonLabel(detail, t) : pageTitle(described, nameEpisode)}
+          text={synopsis.text}
+          onClose={() => setSynopsisOpen(false)}
+        />
+      ) : null}
+    </DetailPage>
   );
 }

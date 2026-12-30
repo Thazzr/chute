@@ -8,26 +8,30 @@ import { useArtUrl } from './spoilers';
 
 const contentId = (item: CatalogItem) => item.content_id;
 
-export interface CatalogRowProps {
+/** What a screen that stacks rows tells each of them, whatever its cards are. */
+export interface RowPlace {
   rowId: string;
   title: string;
-  shape: CardShape;
-  items: readonly CatalogItem[];
-  /** The row ends with an "Explore all" card. */
-  hasMore: boolean;
   memory?: FocusIndexMemory;
   mounted: boolean;
   /** Not mounted yet but next in line: its first pictures are fetched ahead. */
   prefetchRow: boolean;
   /** Where the row sits on its screen; handed back to `onRowFocused`. */
   rowIndex: number;
-  /** The handlers below must be stable (the row is skipped while its props are the same). */
+  /** Must be stable, like every handler of a row (it is skipped while its props are the same). */
+  onRowFocused: (rowIndex: number) => void;
+}
+
+interface CatalogRowProps extends RowPlace {
+  shape: CardShape;
+  items: readonly CatalogItem[];
+  /** The row ends with an "Explore all" card. */
+  hasMore: boolean;
   onOpen: (item: CatalogItem) => void;
   onPlay: (item: CatalogItem) => void;
   /** OK held down on a card, or the yellow key. */
   onHoldCard: (item: CatalogItem) => void;
   onExploreAll: (rowId: string, title: string) => void;
-  onRowFocused: (rowIndex: number) => void;
   onCardFocused?: (item: CatalogItem, rowId: string) => void;
 }
 

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Square, SquareCheck } from 'lucide-react';
 import {
   FocusGroup,
   focusFromPointer,
@@ -24,12 +24,20 @@ export interface Choice {
   /** Small tags beside the label; an outlined one is the quieter kind. */
   badges?: readonly { text: string; outlined?: boolean }[];
   /**
-   * In a list of options: whether this is the current one (it shows a check). Left out for a row
-   * that is no option but does something else.
+   * In a list of options: whether this is the current one (it shows a check), or with `submit` one of
+   * the chosen ones. Left out for a row that is no option but does something else.
    */
   checked?: boolean;
+  /** It can have the focus, so that a viewer can read why, but it cannot be chosen. */
+  disabled?: boolean;
   /** A heading over this choice and the ones after it that share it. */
   section?: string;
+}
+
+/** The end of an option's row: the check of the current one, or a box where several can be chosen. */
+function Mark({ checked, box }: { checked: boolean; box: boolean }) {
+  const Icon = box ? (checked ? SquareCheck : Square) : checked ? Check : null;
+  return Icon ? <Icon className="detail-choice-check" size={32} aria-hidden="true" /> : null;
 }
 
 /**
@@ -45,6 +53,7 @@ export function ChoiceDialog({
   title,
   description,
   choices,
+  submit,
   initialKey,
   note,
   onClose,
@@ -55,6 +64,11 @@ export function ChoiceDialog({
   title?: string;
   description?: string;
   choices: readonly Choice[];
+  /**
+   * The button that takes any number of options at once, which makes them check boxes. It is the first
+   * choice, but stands above the list, so that it does not scroll away.
+   */
+  submit?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'>;
   /** The choice that has the focus when the dialog opens; the first one without it. */
   initialKey?: string;
   /** A line under the list (a list that is still loading, or has nothing to show). */
@@ -62,7 +76,8 @@ export function ChoiceDialog({
   onClose: () => void;
 }) {
   const groupKey = `detail-dialog-${testId}`;
-  const startKey = initialKey ?? choices[0]!.key;
+  const stops = submit ? [submit, ...choices] : choices;
+  const startKey = initialKey ?? stops[0]!.key;
   const list = useRef<HTMLDivElement>(null);
   const options = choices.some((choice) => choice.checked !== undefined);
 
@@ -81,8 +96,8 @@ export function ChoiceDialog({
   // search can take the focus out of the dialog.
   const onArrow: ArrowHandler = (direction, fromKey) => {
     if (direction !== 'up' && direction !== 'down') return false;
-    const at = choices.findIndex((choice) => choice.key === fromKey);
-    const target = choices[at + (direction === 'down' ? 1 : -1)];
+    const at = stops.findIndex((stop) => stop.key === fromKey);
+    const target = stops[at + (direction === 'down' ? 1 : -1)];
     return target === undefined ? false : moveFocusTo(target.key);
   };
 
@@ -111,10 +126,20 @@ export function ChoiceDialog({
       >
         {title ? <h2 id={`${testId}-title`}>{title}</h2> : null}
         {description ? <p className="dialog-description">{description}</p> : null}
+        {submit ? (
+          <Button
+            focusKey={submit.key}
+            className="dialog-choice-submit"
+            aria-disabled={submit.disabled}
+            onClick={submit.disabled ? undefined : submit.onSelect}
+          >
+            {submit.label}
+          </Button>
+        ) : null}
         <div
           ref={list}
           className="dialog-choice-list"
-          role={options ? 'radiogroup' : undefined}
+          role={options ? (submit ? 'group' : 'radiogroup') : undefined}
           aria-label={options ? (title ?? label) : undefined}
         >
           {choices.map((choice, index) => (
@@ -125,10 +150,11 @@ export function ChoiceDialog({
               <Button
                 focusKey={choice.key}
                 className="detail-choice"
-                role={choice.checked === undefined ? undefined : 'radio'}
+                role={choice.checked === undefined ? undefined : submit ? 'checkbox' : 'radio'}
                 aria-checked={choice.checked}
+                aria-disabled={choice.disabled}
                 onFocused={() => reveal(choice.key)}
-                onClick={choice.onSelect}
+                onClick={choice.disabled ? undefined : choice.onSelect}
               >
                 {choice.icon}
                 <span className="detail-choice-text">
@@ -148,9 +174,9 @@ export function ChoiceDialog({
                     <span className="detail-choice-description">{choice.description}</span>
                   ) : null}
                 </span>
-                {choice.checked ? (
-                  <Check className="detail-choice-check" size={32} aria-hidden="true" />
-                ) : null}
+                {choice.checked === undefined ? null : (
+                  <Mark checked={choice.checked} box={submit !== undefined} />
+                )}
               </Button>
             </Fragment>
           ))}

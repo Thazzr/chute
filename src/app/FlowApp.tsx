@@ -29,6 +29,8 @@ import { PersonMemory, type PersonTarget } from '../features/person/personMemory
 import { PersonScreen } from '../features/person/PersonScreen';
 import { ProfileLaunchPrefs } from '../features/profiles/launchPrefs';
 import { ProfilesScreen } from '../features/profiles/ProfilesScreen';
+import type { RequestTarget } from '../features/requests/queries';
+import { RequestTitleScreen } from '../features/requests/RequestTitleScreen';
 import { ServerScreen } from '../features/server/ServerScreen';
 import { ServerListScreen } from '../features/servers/ServerListScreen';
 import { SectionGridScreen } from '../features/home/SectionGridScreen';
@@ -74,6 +76,8 @@ type FlowScreen =
   | ({ name: 'person' } & PersonTarget)
   /** A box set of movies: the hero with Play, and its films. */
   | ({ name: 'boxSet' } & BoxSetTarget)
+  /** A movie or series the library does not have: what TMDB says of it, and the button to ask for it. */
+  | ({ name: 'requestTitle' } & RequestTarget)
   /**
    * The intent says how it starts; without one the player asks when there is something to resume.
    * `automatic`: a countdown opened it, not the viewer (see the player's still-watching gate).
@@ -322,6 +326,7 @@ export function FlowApp({
           : null,
       );
     };
+    const openRequest = (target: RequestTarget) => nav.push({ name: 'requestTitle', ...target });
     // The server's branding is shown for the active server; without one there is nothing to ask.
     const provide = (content: ReactNode, branded?: 'signIn') => (
       <>
@@ -478,6 +483,7 @@ export function FlowApp({
             onOpenDetail={openDetail}
             onExploreSection={(target) => nav.push({ name: 'sectionGrid', ...target })}
             onWatchTonight={() => nav.push({ name: 'watchTonight' })}
+            onOpenRequest={openRequest}
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
@@ -578,6 +584,16 @@ export function FlowApp({
               nav.push({ name: 'player', contentId: item.content_id, title: item.title, intent })
             }
             onOpenDetail={openDetail}
+            onBack={nav.pop}
+          />,
+        );
+      case 'requestTitle':
+        return provideCards(
+          <RequestTitleScreen
+            target={screen}
+            memory={detailMemory.of(screen).rows}
+            onOpenDetail={openDetail}
+            onOpenRequest={openRequest}
             onBack={nav.pop}
           />,
         );
