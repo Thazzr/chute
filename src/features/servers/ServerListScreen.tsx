@@ -12,7 +12,7 @@ import { useBrandingOf } from '../branding/queries';
 import { RemoveServerDialog } from './RemoveServerDialog';
 import { useRemoveServer } from './useRemoveServer';
 
-/** Plain http sends the sign-in over the network unprotected; the list says so. */
+/** Plain http sends the sign-in over the network unprotected; the list and the field for a new address say so. */
 export function isSecureOrigin(origin: string): boolean {
   return origin.startsWith('https:');
 }

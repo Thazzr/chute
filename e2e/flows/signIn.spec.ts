@@ -5,6 +5,30 @@ import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 
 test.afterAll(stopFakeServers);
 
+test('server entry: a plain HTTP address says that it is not encrypted, an HTTPS one does not, and Connect goes on, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ codePending: true });
+  const field = page.getByLabel('Serveradresse');
+  const plain = page.getByTestId('server-plain');
+  await page.goto(`${distIndexUrl}?server=https://silo.example.test`);
+  await expect(field).toBeFocused();
+  await expect(plain).toHaveCount(0);
+
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(field).toBeFocused();
+  await expect(plain).toContainText('unverschlüsselt');
+  // The viewer can change the address: with https:// the hint goes, with http:// it is back.
+  await field.fill(origin.replace('http:', 'https:'));
+  await expect(plain).toHaveCount(0);
+  await field.fill(origin);
+  await expect(plain).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Verbinden' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('user-code')).toBeVisible();
+});
+
 test('server entry, code sign-in, single profile and the first list, keyboard only', async ({
   page,
 }) => {

@@ -6,6 +6,7 @@ import { currentTransport } from '../../api/transport';
 import { FocusableInput } from '../../app/nav';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
+import { isSecureOrigin } from '../servers/ServerListScreen';
 
 type FailureReason = 'invalid' | Extract<ServerCheckResult, { ok: false }>['reason'];
 
@@ -51,6 +52,7 @@ export function ServerScreen({
     if (!connect.isPending) connect.mutate(value);
   };
 
+  const typed = normalizeServerUrl(value);
   const failure =
     connect.error instanceof ServerCheckError ? ERROR_KEYS[connect.error.reason] : null;
 
@@ -72,6 +74,11 @@ export function ServerScreen({
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
+        {typed && !isSecureOrigin(typed) ? (
+          <p role="status" className="note" data-testid="server-plain">
+            {t('server.plainHttp')}
+          </p>
+        ) : null}
         <Button focusKey="server-connect" type="submit" disabled={connect.isPending}>
           {t('server.connect')}
         </Button>

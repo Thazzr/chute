@@ -95,6 +95,27 @@ describe('ServerScreen', () => {
     expect(onConnected).not.toHaveBeenCalled();
   });
 
+  it('says that a plain HTTP address is unencrypted while it stands in the field, and lets the viewer go on', async () => {
+    const plain = 'http://silo.example.test:8096';
+    server.use(http.get(`${plain}/api/v2/system/info`, () => HttpResponse.json(systemInfo)));
+    const { onConnected } = setup(plain);
+    const input = screen.getByLabelText('Server address');
+    expect(screen.getByTestId('server-plain')).toHaveTextContent('not encrypted');
+    for (const other of [BASE_URL, 'silo.example.test', 'silo.example.test:8096']) {
+      await userEvent.clear(input);
+      expect(screen.queryByTestId('server-plain')).not.toBeInTheDocument();
+      await userEvent.type(input, other);
+      expect(screen.queryByTestId('server-plain')).not.toBeInTheDocument();
+    }
+    await userEvent.clear(input);
+    await userEvent.type(input, 'HTTP://silo.example.test:8096/');
+    expect(screen.getByTestId('server-plain')).toBeInTheDocument();
+    await pressKey(KEY.down);
+    expect(screen.getByRole('button', { name: 'Connect' })).toHaveFocus();
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(onConnected).toHaveBeenCalledWith(plain));
+  });
+
   it('says it is not a Silo server when the answer is not JSON', async () => {
     answer(
       () => new HttpResponse('<html>hello</html>', { headers: { 'Content-Type': 'text/html' } }),

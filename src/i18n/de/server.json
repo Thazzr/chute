@@ -2,6 +2,7 @@
   "server.title": "Mit Server verbinden",
   "server.hint": "Gib die Adresse deines Servers ein. Drück OK auf dem Eingabefeld, um die Tastatur zu öffnen.",
   "server.label": "Serveradresse",
+  "server.plainHttp": "Diese Verbindung ist unverschlüsselt: Wer im Netzwerk mitliest, sieht deine Anmeldung und was du schaust. Kann dein Server HTTPS, gib die Adresse mit https:// ein.",
   "server.connect": "Verbinden",
   "server.checking": "Server wird geprüft …",
   "server.error.invalid": "Das ist keine gültige Serveradresse. Prüf die Eingabe, zum Beispiel https://silo.example.test.",
