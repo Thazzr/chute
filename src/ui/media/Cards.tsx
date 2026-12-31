@@ -119,10 +119,21 @@ function PosterCaption({ item, subtitle }: { item: CatalogItem; subtitle?: strin
 }
 
 /** The caption of a wide card: the title, "Season 4 Episode 7 • Title", then the time left. */
-function WideCaption({ item, onDeck }: { item: CatalogItem; onDeck: boolean }) {
+function WideCaption({
+  item,
+  onDeck,
+  subtitle,
+}: {
+  item: CatalogItem;
+  onDeck: boolean;
+  subtitle?: string;
+}) {
   const t = useT();
   const nameEpisode = useNameEpisode();
-  const { episode, status } = (onDeck ? onDeckCaption : wideCaption)(item, t, nameEpisode);
+  const { episode, status } =
+    subtitle === undefined
+      ? (onDeck ? onDeckCaption : wideCaption)(item, t, nameEpisode)
+      : { episode: null, status: subtitle };
   return (
     <>
       <span className="card-title" data-testid="card-title">
@@ -271,7 +282,7 @@ export const BoxSetCard = memo(function BoxSetCard({
  * A wide card, 315x177, for Continue Watching and Next Up: a progress bar along the bottom edge
  * shows how far the profile got, and three lines under it say what it is and how much is left.
  * `onDeck` is the end screen's version: no badges and no watch state on the picture, and the lines
- * in the web's On Deck wording. It has no play disc either: OK anywhere on that card plays it.
+ * in the web's On Deck wording. Recommendations supply a subtitle in place of playback progress.
  */
 export const LandscapeCard = memo(function LandscapeCard({
   item,
@@ -282,12 +293,13 @@ export const LandscapeCard = memo(function LandscapeCard({
   onFocused,
   autoFocus,
   onDeck = false,
-}: CardProps & { onDeck?: boolean }) {
+  subtitle,
+}: CardProps & { onDeck?: boolean; subtitle?: string }) {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const art = landscapeArt(item);
   const play = onPlay ? () => onPlay(item) : undefined;
-  const fraction = watchedFraction(item);
+  const fraction = subtitle === undefined ? watchedFraction(item) : null;
   return (
     <CardFrame
       focusKey={focusKey}
@@ -319,7 +331,7 @@ export const LandscapeCard = memo(function LandscapeCard({
           ) : null}
         </>
       }
-      caption={<WideCaption item={item} onDeck={onDeck} />}
+      caption={<WideCaption item={item} onDeck={onDeck} subtitle={subtitle} />}
     />
   );
 });

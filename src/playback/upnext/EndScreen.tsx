@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Play, Shuffle, X } from 'lucide-react';
 import {
   FocusGroup,
@@ -26,6 +26,7 @@ import {
   type CatalogItem,
   type CardContext,
 } from '../../ui/media';
+import { useSimilar } from '../../features/detail/queries';
 import { useProfileSettingWriter } from '../../features/settings/profileSettingWriter';
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import { episodeLine, episodeMetaParts } from './episodeLine';
@@ -43,6 +44,7 @@ export const END_BACK_KEY = 'player-end-back';
 export const END_MINI_KEY = 'player-end-mini';
 const END_SCREEN_KEY = 'player-end';
 const ON_DECK_ROW = 'player-end-ondeck';
+const SIMILAR_ROW = 'player-end-similar';
 /**
  * The row's strip clips at both ends. Its first card starts this far inside the clip, so the focused
  * card's scale is not cut off; the style sheet shifts the row left by the same amount.
@@ -80,8 +82,10 @@ interface Props {
   onReturn(): void;
   /** Plays the next title: `automatic` from the countdown, else the viewer's start. */
   onPlayNext(automatic: boolean): void;
-  /** OK on a card under the mini player: plays that item. */
+  /** OK on an On Deck or Coming Up card plays that item. */
   onPlayItem(item: CatalogItem): void;
+  /** Only a series in episode order offers recommendations, even if a shuffle lost its controls. */
+  onOpenSimilar?(item: CatalogItem): void;
   /** The X and Back: stops playback and leaves the player. */
   onClose(): void;
 }
@@ -90,7 +94,7 @@ interface Props {
  * The post-roll screen, like the web's "Up next" page on a wide screen, from the moment the
  * profile's "Show Next Up" names (or the end of the stream): on the left the finishing title in a
  * mini player (the picture itself, which the player shrinks; this screen only frames it and takes
- * its focus) with On Deck or Coming Up under it, on the right the next title, Play now with its
+ * its focus) with On Deck, Coming Up or More like this under it, on the right the next title with its
  * countdown and the auto-play switch. The countdown runs to the end of the stream (see
  * `useCountdown`), only with auto-play on and the still-watching gate open; moving the focus does
  * not stop it. What comes next is the source's: the series' next episode, or a shuffle's pick, which
@@ -107,8 +111,22 @@ export function EndScreen(props: Props) {
   const onDeck = useOnDeck(seriesId);
   const { next, settled, finished, shuffle } = source;
   const hasDeck = onDeck.items.length > 0;
-  const rowId = hasDeck ? ON_DECK_ROW : 'player-end-comingup';
-  const items = hasDeck || onDeck.pending ? onDeck.items : source.comingUp;
+  const openSimilar =
+    !hasDeck && !onDeck.pending && settled && !next && seriesId ? props.onOpenSimilar : undefined;
+  const similar = useSimilar(seriesId ?? '', openSimilar !== undefined);
+  const recommendations = useMemo(() => {
+    if (!openSimilar || !similar.isSuccess) return [];
+    const seen = new Set([seriesId]);
+    return similar.data.filter((item) => {
+      const type = item.type.trim().toLowerCase();
+      if ((type !== 'movie' && type !== 'series') || seen.has(item.content_id)) return false;
+      seen.add(item.content_id);
+      return true;
+    });
+  }, [openSimilar, similar.isSuccess, similar.data, seriesId]);
+  const rowId = hasDeck ? ON_DECK_ROW : openSimilar ? SIMILAR_ROW : 'player-end-comingup';
+  const items =
+    hasDeck || onDeck.pending ? onDeck.items : openSimilar ? recommendations : source.comingUp;
 
   useBackHandler(onClose);
 
@@ -216,7 +234,7 @@ export function EndScreen(props: Props) {
           </Focusable>
           {items?.length ? (
             <CardPrefsProvider readOverlays={hasDeck}>
-              <EndRow rowId={rowId} items={items} onPlayItem={onPlayItem} />
+              <EndRow rowId={rowId} items={items} onOpen={openSimilar ?? onPlayItem} />
             </CardPrefsProvider>
           ) : onDeck.pending ? (
             <div className="player-end-row">
@@ -403,43 +421,51 @@ export function EndScreen(props: Props) {
   );
 }
 
-/** Both rows use the same wide cards and read preferences under their provider. */
+/** All three rows use the same wide cards and read preferences under their provider. */
 function EndRow({
   rowId,
   items,
-  onPlayItem,
+  onOpen,
 }: {
   rowId: string;
   items: readonly CatalogItem[];
-  onPlayItem(item: CatalogItem): void;
+  onOpen(item: CatalogItem): void;
 }) {
   const t = useT();
   const artUrl = useArtUrl('landscape');
+  const similar = rowId === SIMILAR_ROW;
   const renderCard = useCallback(
     (item: CatalogItem, ctx: CardContext) => (
       <LandscapeCard
         item={item}
         focusKey={ctx.focusKey}
         onFocused={ctx.onFocused}
-        onOpen={onPlayItem}
-        onPlay={onPlayItem}
+        onOpen={onOpen}
+        onPlay={similar ? undefined : onOpen}
+        subtitle={similar ? [item.year, item.genres?.[0]].filter(Boolean).join(' · ') : undefined}
         onDeck
       />
     ),
-    [onPlayItem],
+    [onOpen, similar],
   );
   return (
     <div
       className="player-end-row"
       data-testid={rowId}
       onKeyDown={(event) => {
-        // The card already played its own title. Don't also play the featured one.
+        // Play belongs to the card, never to the featured title while the row has focus.
         if (getPlatform().mapKey(event.nativeEvent) === 'play') event.stopPropagation();
       }}
     >
       <Row
         rowId={rowId}
-        title={t(rowId === ON_DECK_ROW ? 'player.upNext.onDeck' : 'player.upNext.comingUp')}
+        title={t(
+          similar
+            ? 'detail.similar'
+            : rowId === ON_DECK_ROW
+              ? 'player.upNext.onDeck'
+              : 'player.upNext.comingUp',
+        )}
         shape="landscape"
         metrics={ROW_CARDS}
         visibleCards={ROW_VISIBLE_CARDS}

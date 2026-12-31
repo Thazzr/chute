@@ -615,6 +615,7 @@ export function FlowApp({
               automatic={screen.automatic}
               shuffle={screen.shuffle}
               onExit={nav.pop}
+              onOpenDetail={(itemId) => nav.replace({ name: 'detail', itemId })}
               // Back from the new episode goes where Back from this one would have gone.
               onEpisode={(episode) =>
                 nav.replace({

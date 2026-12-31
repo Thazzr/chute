@@ -957,6 +957,47 @@ test('player: the end screen comes 30 s before the end, counts down and plays th
   await expect(page.getByTestId('home')).toBeVisible();
 });
 
+test('player: More like this opens the selected title’s details and Back returns to Home', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    rewatch: true,
+    seasons: 1,
+    episodeCount: 1,
+    upNext: {},
+  });
+  const headers = { 'Access-Control-Allow-Origin': '*' };
+  await page.route('**/api/v2/progress?*', (route) =>
+    route.fulfill({ headers, json: { items: [] } }),
+  );
+  const items = [
+    { content_id: 'm2', title: 'Second Title', type: 'movie' },
+    { content_id: 'f3', title: 'Saga Three', type: 'movie' },
+  ];
+  await page.route('**/api/v2/recommendations/similar/s1?*', (route) =>
+    route.fulfill({ headers, json: { items } }),
+  );
+  await playRewatchFromHome(page, origin);
+  await armVideo(page);
+  await moveTo(page, 2670);
+  await expect(page.getByTestId('player-end-back')).toBeFocused();
+  const choice = page.getByTestId('player-end').getByRole('button', { name: /Saga Three/ });
+  await expect(choice).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await expect(choice).toBeFocused();
+  await pressPlayKey(page);
+  await expect(choice).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Saga Three');
+  await expect(page.getByTestId('player')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('home')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
+  expect(seen.filter((e) => e.path === '/api/v2/playback/start')).toHaveLength(1);
+});
+
 test('player: Back on the end screen stops playback and leads to the episode page', async ({
   page,
 }) => {

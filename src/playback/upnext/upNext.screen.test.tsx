@@ -11,6 +11,7 @@ import { Session } from '../../api/session';
 import { BASE_URL, account, problemResponse } from '../../test/apiFixtures';
 import { episodeOf, rollup, seasonOf } from '../../test/detailFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
+import { catalogItem } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { onDeckEpisode, serveOnDeck, type OnDeckEntry } from '../../test/onDeckFixtures';
 import {
@@ -93,6 +94,8 @@ interface Options {
   settings?: Omit<Parameters<typeof serveSettings>[1] & object, 'values'>;
   onDeck?: OnDeckEntry[];
   holdList?: Promise<void>;
+  similar?: S['CatalogItem'][] | 'fail';
+  holdSimilar?: Promise<void>;
   /** The season's episode list is not found: there are no neighbours to read. */
   noEpisodes?: boolean;
   /** The season's episode list waits for this before it answers. */
@@ -134,7 +137,14 @@ async function mount(options: Options = {}) {
   });
   const settings = serveSettings(server, { ...options.settings, values: options.values });
   const deck = serveOnDeck(server, { entries: options.onDeck, list: options.holdList });
+  const similar: string[] = [];
   server.use(
+    http.get(`${BASE_URL}/api/v2/recommendations/similar/:id`, async ({ params }) => {
+      similar.push(String(params.id));
+      await options.holdSimilar;
+      if (options.similar === 'fail') return problemResponse('failed', 500);
+      return HttpResponse.json({ items: options.similar ?? [] });
+    }),
     http.get(`${BASE_URL}/api/v2/catalog/series/*`, ({ request }) => {
       const path = new URL(request.url).pathname;
       const match = /\/seasons(?:\/(\d+)\/episodes)?$/.exec(path);
@@ -215,10 +225,11 @@ async function mount(options: Options = {}) {
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
   };
-  return { calls, deck, settings, video, state, onExit, onEpisode, at, view };
+  return { calls, deck, similar, settings, video, state, onExit, onEpisode, at, view };
 }
 
 const endScreen = () => screen.queryByTestId('player-end');
+const similarKey = ['detail', 'similar', BASE_URL, 'p1', 'ser1'];
 
 describe('the end screen', () => {
   it('comes up 30 s before the end over the playing picture, and not a second earlier', async () => {
@@ -293,20 +304,80 @@ describe('the end screen', () => {
   });
 
   it('is never entered by a movie: its end closes the player', async () => {
-    const { at, video, state, onExit } = await mount({ watch: watchDetail() });
+    const { at, video, state, onExit, similar } = await mount({ watch: watchDetail() });
     at(5390);
     expect(endScreen()).toBeNull();
     state.ended = true;
     fireEvent.ended(video);
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
     expect(endScreen()).toBeNull();
+    expect(similar).toEqual([]);
   });
 
-  it('shows the finished state for the last episode', async () => {
-    const { at } = await mount({ watch: episodeWatch(1, 2) });
+  it.each(['empty', 'failed'])(
+    'hides cached recommendations after an empty or failed refresh (%s)',
+    async (result) => {
+      const { gate, release } = holdAnswers();
+      const { at, similar, view } = await mount({
+        watch: episodeWatch(1, 2),
+        similar: result === 'failed' ? 'fail' : [],
+        holdSimilar: gate,
+      });
+      vi.useRealTimers();
+      view.queryClient.setQueryData(similarKey, [catalogItem()]);
+      at(5380);
+      await waitFor(() => expect(similar).toEqual(['ser1']));
+      await release();
+      const finished = await screen.findByTestId('player-end-finished');
+      expect(screen.getByText("You've finished A Show")).toBeInTheDocument();
+      expect(within(finished).getByRole('button')).toHaveFocus();
+      expect(screen.queryByTestId('row-skeleton')).toBeNull();
+      expect(screen.queryByRole('region', { name: /More like this/i })).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it.each(['back', 'mini'])('keeps focus on %s when More like this arrives late', async (focus) => {
+    const list = holdAnswers();
+    const titles = holdAnswers();
+    const { at, similar } = await mount({
+      watch: episodeWatch(1, 2),
+      onDeck: [onDeckEpisode('x1', { series_id: 'ser1' })],
+      holdList: list.gate,
+      similar: [
+        catalogItem({ content_id: 'ser1', type: 'series', title: 'A Show' }),
+        catalogItem({ content_id: 'ser2', type: 'series', title: 'Another Show' }),
+        catalogItem({ content_id: 'ser2', type: 'series', title: 'Duplicate' }),
+        catalogItem({ content_id: 'e21', type: 'episode', title: 'Pilot' }),
+      ],
+      holdSimilar: titles.gate,
+    });
+    vi.useRealTimers();
     at(5380);
-    await waitFor(() => expect(screen.getByTestId('player-end-finished')).toBeInTheDocument());
-    expect(screen.getByText("You've finished A Show")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('player-end-back')).toHaveFocus());
+    expect(similar).toEqual([]);
+    await list.release();
+    await waitFor(() => expect(similar).toEqual(['ser1']));
+    if (focus === 'mini') await pressKey(KEY.left);
+    const control = screen.getByTestId(`player-end-${focus}`);
+    expect(control).toHaveFocus();
+    await titles.release();
+    const row = await screen.findByRole('region', { name: /More like this/i });
+    expect(within(row).getByRole('button')).toHaveTextContent('Another Show');
+    expect(control).toHaveFocus();
+  });
+
+  it('waits for the last On Deck detail and skips recommendations when it gives another choice', async () => {
+    const { gate, release } = holdAnswers();
+    const { at, deck, similar } = await mount({
+      watch: episodeWatch(1, 2),
+      onDeck: [{ ...onDeckEpisode('x2'), holdDetail: gate }],
+    });
+    at(5380);
+    await until(() => deck.details.includes('x2'));
+    await release();
+    expect(await screen.findByRole('region', { name: /On Deck/i })).toHaveTextContent('Show x2');
+    expect(similar).toEqual([]);
   });
 
   it('shows the finished state, not a skeleton for good, when the season list cannot be read', async () => {
@@ -324,17 +395,19 @@ describe('the end screen', () => {
     const hold = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { at, video, state } = await mount({ holdEpisodes: hold });
+    const { at, video, state, similar } = await mount({ holdEpisodes: hold });
     at(5380);
     expect(screen.getByTestId('player-end-loading')).toBeInTheDocument();
     expect(screen.queryByTestId('player-end-finished')).toBeNull();
     at(5385);
     if (afterTheEnd) endStream(video, state);
     advance(30_000);
+    await waitFor(() => expect(screen.queryByTestId('row-skeleton')).toBeNull());
     release();
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toBeInTheDocument());
     expect(screen.queryByTestId('player-end-loading')).toBeNull();
     expect(screen.getByTestId('player-end-startsin')).toHaveTextContent(count);
+    expect(similar).toEqual([]);
   });
 
   it('has the keys: OK is Play now (not a pause), and the picture is not clickable through it', async () => {
@@ -371,7 +444,7 @@ describe('the end screen', () => {
 
   it('offers the next three playable episodes after the featured one when On Deck comes back empty', async () => {
     const { gate, release } = holdAnswers();
-    const { at, onEpisode } = await mount({
+    const { at, onEpisode, similar } = await mount({
       watch: episodeWatch(1, 3),
       episodes: [
         episodeOf(1, 1),
@@ -416,13 +489,15 @@ describe('the end screen', () => {
     expect(cards[1]).toHaveFocus();
     await pressKey(KEY.enter);
     expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e21', title: 'Episode 2.1' }]]);
+    expect(similar).toEqual([]);
   });
 
-  it('plays the single Coming Up card once with the remote’s Play key when only the current series is on deck', async () => {
-    const { at, onEpisode } = await mount({
+  it('plays the single Coming Up card once with the remote’s Play key despite cached recommendations', async () => {
+    const { at, onEpisode, view } = await mount({
       episodes: [...STILLS, episodeOf(1, 3)],
       onDeck: [onDeckEpisode('x1', { series_id: 'ser1' })],
     });
+    view.queryClient.setQueryData(similarKey, [catalogItem()]);
     at(5380);
     const row = await screen.findByRole('region', { name: /Coming Up/i });
     const card = within(row).getByRole('button');
@@ -530,7 +605,7 @@ describe('the end screen', () => {
 
   it('does not let the controls act on a key while it shows', async () => {
     vi.useRealTimers();
-    const { at, state } = await mount({
+    const { at, state, similar } = await mount({
       onDeck: [],
     });
     vi.useRealTimers();
@@ -540,6 +615,7 @@ describe('the end screen', () => {
     expect(screen.getByTestId('player-end-close')).toHaveFocus();
     await waitFor(() => expect(screen.queryByTestId('row-skeleton')).toBeNull());
     expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
+    expect(similar).toEqual([]);
     expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
     expect(state.pause).not.toHaveBeenCalled();
   });
