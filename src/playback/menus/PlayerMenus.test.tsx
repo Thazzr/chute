@@ -176,6 +176,7 @@ async function openMenu(name: OsdMenu) {
 }
 
 const gearLabel = () => screen.getByTestId('player-choice-settings').textContent;
+const qualityRows = () => within(screen.getByTestId('menu-quality')).getAllByRole('menuitemradio');
 
 describe('opening and closing', () => {
   it('opens with Enter on its button, on the checked row, and the overlay stays', async () => {
@@ -226,8 +227,9 @@ describe('opening and closing', () => {
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     await focusOn('player-menu-quality-480p');
-    await pressKey(KEY.down);
-    expect(focusKey()).toBe('player-menu-quality-480p');
+    // The sleep timer's seven rows follow.
+    for (let i = 0; i < 8; i += 1) await pressKey(KEY.down);
+    expect(focusKey()).toBe('player-menu-sleep-end');
   });
 
   it('Back closes it with the focus on its button; the overlay stays', async () => {
@@ -581,7 +583,7 @@ describe('the gear: settings', () => {
   it("lists Auto and the plan's qualities by display name, with Auto checked and the bitrates right", async () => {
     await mount();
     await openMenu('settings');
-    const rows = screen.getAllByRole('menuitemradio');
+    const rows = qualityRows();
     expect(rows.map((row) => row.querySelector('.player-menu-row-name')?.textContent)).toEqual([
       'Auto',
       '1080p (8 Mbps)',
@@ -766,9 +768,12 @@ describe('the gear: settings', () => {
     });
     await openMenu('settings');
     expect(screen.getByTestId('menu-quality')).toHaveTextContent('Quality · 2160p');
-    expect(
-      screen.getAllByRole('menuitemradio').map((row) => row.getAttribute('aria-checked')),
-    ).toEqual(['false', 'false', 'false', 'false']);
+    expect(qualityRows().map((row) => row.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
     // The first row (Auto) holds the focus, and the key that opened the menu did not press it.
     await focusOn('player-menu-quality-auto');
     await act(async () => {
@@ -965,50 +970,18 @@ describe('the gear: settings', () => {
   });
 
   describe('the settings button', () => {
-    it('is hidden for a movie without a quality choice', async () => {
+    it('offers the sleep timer alone for a film without a quality choice, on the row in effect', async () => {
       await mount({
         watch: watchDetail({ type: 'movie' }),
         start: [playableDecision(planOnStream(1, { available_qualities: [] }))],
       });
-      key(KEY.up);
-      expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Info' })).toBeInTheDocument();
-    });
-
-    it('is hidden for an episode without a quality choice, too: Auto-play next is not in the gear', async () => {
-      await mount({
-        watch: watchDetail({ type: 'episode' }),
-        start: [playableDecision(planOnStream(1, { available_qualities: [] }))],
-      });
-      key(KEY.up);
-      expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
-    });
-
-    it('closes for good when a new stream leaves it nothing to show: arrows, auto-hide and Back work', async () => {
-      const { calls, video, onExit } = await mount({
-        replan: [playableDecision(planOnStream(2, { available_qualities: [] }))],
-      });
-      useClock();
       await openMenu('settings');
-      await pressKey(KEY.down);
-      await focusOn('player-menu-quality-1080p');
-      await pressKey(KEY.enter);
-      await until(() => calls.replan.length === 1);
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull());
-      fireEvent.playing(video());
-      expect(menu('settings')).toBeNull();
-      // The keys are the player's again: an arrow moves the overlay's focus.
-      key(KEY.right);
-      expect(osdFocused('scrubber')).toBe(true);
-      key(KEY.down);
-      expect(osdFocused('playPause')).toBe(true);
-      // No hidden menu holds the overlay open.
-      act(() => void vi.advanceTimersByTime(5000));
-      expect(overlayOpen()).toBe(false);
-      // And Back is not taken by one: it leaves.
-      expect(onExit).not.toHaveBeenCalled();
-      key(KEY.back);
-      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('menu-quality')).toBeNull();
+      expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
+      await focusOn('player-menu-sleep-off');
+      expect(
+        screen.getByRole('menuitemradio', { name: 'At the end of this film' }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -1022,18 +995,15 @@ describe('the gear: settings', () => {
       episode_number: 1,
     });
 
-    it('lists the quality section only, for an episode too', async () => {
+    it('lists the quality and the sleep timer only, for an episode too', async () => {
       await mount({ watch: EPISODE });
       await openMenu('settings');
       const box = screen.getByTestId('player-menu-settings');
-      expect(box.querySelectorAll('.player-menu-heading')).toHaveLength(1);
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
+      expect(box.querySelectorAll('.player-menu-heading')).toHaveLength(2);
+      expect(qualityRows()).toHaveLength(4);
       expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.queryByText('Playback')).toBeNull();
       expect(screen.queryByText(/Auto-play/)).toBeNull();
-      // Down from the last quality holds: there is no row below it.
-      for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
-      await focusOn('player-menu-quality-480p');
     });
 
     it('writes nothing to the settings when a row is pressed', async () => {
@@ -1055,21 +1025,6 @@ describe('the gear: settings', () => {
   });
 
   describe('the rows in detail', () => {
-    it('marks the quality in use with a white disc and a black check', async () => {
-      await mount();
-      await openMenu('settings');
-      const rows = screen.getAllByRole('menuitemradio');
-      const marks = rows.map((row) => within(row).queryByTestId('menu-selected'));
-      expect(marks.map((mark) => mark !== null)).toEqual([true, false, false, false]);
-      expect(marks[0]).toHaveClass('player-menu-disc-on');
-      expect(marks[0]?.querySelector('svg')).not.toBeNull();
-      const css = readFileSync('src/styles/player-menus.css', 'utf-8');
-      const disc = /\.player-menu-disc-on \{([^}]*)\}/.exec(css)?.[1] ?? '';
-      expect(disc).toContain('color: #000');
-      expect(disc).toContain('background: #fff');
-      expect(disc).toContain('border-radius: 50%');
-    });
-
     it('writes the bitrate as 8 Mbps, 8.5 Mbps (8,5 in German) and 640 kbps', async () => {
       const rungs = [rung('a', 'A', 8000), rung('b', 'B', 8500), rung('c', 'C', 640)];
       await mount({

@@ -251,17 +251,17 @@ const menuButtons = () =>
   );
 
 describe('the buttons', () => {
-  it('are absent for a file with one audio track and no subtitle', async () => {
+  it('are only the gear and Info for a file with one audio track and no subtitle', async () => {
     await mount({
       watch: watchDetail({ versions: [watchVersion({ audio_tracks: [AUDIO[0]!] })] }),
       start: [playableDecision({ ...plan(1), subtitle: { mode: 'none', inventory: [] } })],
     });
-    expect(menuButtons()).toEqual(['info']);
+    expect(menuButtons()).toEqual(['settings', 'info']);
   });
 
   it('are Audio and Subtitles, before the others, when the file has a choice', async () => {
     await mount();
-    expect(menuButtons()).toEqual(['audio', 'subtitles', 'info']);
+    expect(menuButtons()).toEqual(['audio', 'subtitles', 'settings', 'info']);
     // The overlay is hidden until a key shows it: the buttons are still there by name.
     expect(screen.getByRole('button', { name: 'Audio', hidden: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Subtitles', hidden: true })).toBeInTheDocument();
@@ -271,7 +271,7 @@ describe('the buttons', () => {
     await mount({
       watch: watchDetail({ versions: [watchVersion({ audio_tracks: [AUDIO[0]!] })] }),
     });
-    expect(menuButtons()).toEqual(['subtitles', 'info']);
+    expect(menuButtons()).toEqual(['subtitles', 'settings', 'info']);
   });
 
   it('are in German too', async () => {

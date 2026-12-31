@@ -570,7 +570,9 @@ describe('buttons', () => {
     tap(K.right);
     tap(K.right);
     expect(focused('skipForward')).toBe(true);
-    // A movie without chapters or a quality choice has only Info after the transport buttons.
+    // A movie without chapters or a choice of tracks has the gear and Info after them.
+    tap(K.right);
+    expect(focused('settings')).toBe(true);
     tap(K.right);
     expect(focused('info')).toBe(true);
     tap(K.right);

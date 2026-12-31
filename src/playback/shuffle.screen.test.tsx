@@ -20,6 +20,7 @@ import { serveSettings } from '../test/settingsFixtures';
 import { film, serveShuffle, shuffleOf } from '../test/shuffleFixtures';
 import { PlayerScreen } from './PlayerScreen';
 import { clearInstallationCache } from './session/startSession';
+import type { SleepTimer } from './sleepTimer';
 import { recordAutoAdvance, resetStillWatchingStreak } from './upnext/stillWatching';
 
 const server = setupServer();
@@ -57,6 +58,7 @@ async function mount(
     /** The server does not know the settings contract. */
     noSettings?: boolean;
     automatic?: boolean;
+    sleep?: SleepTimer;
   } = {},
 ) {
   const watch = options.watch ?? watchDetail();
@@ -84,6 +86,7 @@ async function mount(
       intent={{ kind: 'beginning' }}
       shuffle={SHUFFLE}
       automatic={options.automatic}
+      sleep={options.sleep}
       onExit={onExit}
       onEpisode={onEpisode}
     />,
@@ -253,6 +256,15 @@ describe('Play Next Up in a shuffle', () => {
     window.localStorage.setItem('chute.settings.stillWatchingThreshold', '1');
     recordAutoAdvance();
     const { end, shuffles } = await mount({ automatic: true });
+    end();
+    await offers('Film m2');
+    expect(screen.queryByTestId('player-end-countdown')).toBeNull();
+    seconds(60);
+    expect(shuffles.asked).toEqual(['GET sh1']);
+  });
+
+  it('waits for the viewer with the sleep timer at the end of the film', async () => {
+    const { end, shuffles } = await mount({ sleep: 'end' });
     end();
     await offers('Film m2');
     expect(screen.queryByTestId('player-end-countdown')).toBeNull();

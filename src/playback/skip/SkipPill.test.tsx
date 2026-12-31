@@ -185,6 +185,7 @@ describe('the skip pill in ask mode', () => {
     tap(K.down); // scrubber
     tap(K.down); // play/pause
     tap(K.right); // forward
+    tap(K.right); // the gear
     tap(K.right); // info, the last button
     expect(document.querySelector('[data-focus-key="info"]')).toHaveAttribute(
       'data-focused',

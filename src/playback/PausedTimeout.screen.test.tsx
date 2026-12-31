@@ -22,6 +22,7 @@ import { PlayerScreen } from './PlayerScreen';
 import { setResumeRewind } from './resumeRewind';
 import { PROGRESS_INTERVAL_MS } from './session/ProgressReporter';
 import { clearInstallationCache } from './session/startSession';
+import type { SleepTimer } from './sleepTimer';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -92,7 +93,7 @@ function ended(answer: Exclude<Answer, null>): Response {
   );
 }
 
-async function open(options: { seekable?: boolean } = {}) {
+async function open(options: { seekable?: boolean; sleep?: SleepTimer } = {}) {
   const sessions = [1, 2, 3, 4, 5, 6].map((n) =>
     playableDecision(planOf(n, options.seekable ?? true), `session-${n}`),
   );
@@ -130,6 +131,7 @@ async function open(options: { seekable?: boolean } = {}) {
       intent={{ kind: 'beginning', quality: '720p' }}
       onExit={onExit}
       onEpisode={vi.fn()}
+      sleep={options.sleep}
     />,
     { session },
   );
@@ -220,8 +222,8 @@ describe('the paused-timeout notice', () => {
 });
 
 describe('continuing after a paused timeout', () => {
-  async function timedOut(): Promise<Ctx> {
-    const ctx = await open();
+  async function timedOut(sleep?: SleepTimer): Promise<Ctx> {
+    const ctx = await open({ sleep });
     ctx.ends.progress = TIMED_OUT;
     await pauseAt(ctx, 754);
     await noticeShown();
@@ -254,6 +256,16 @@ describe('continuing after a paused timeout', () => {
     expect(ctx.video()).toHaveAttribute('autoplay');
     expect(ctx.onExit).not.toHaveBeenCalled();
     expect(ctx.calls.stop).toHaveLength(0);
+  });
+
+  it('plays on past a sleep timer whose time was up meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const ctx = await timedOut({ minutes: 15, until: Date.now() + 15 * 60_000 });
+    act(() => void vi.advanceTimersByTime(15 * 60_000));
+    key(PLAY);
+    await expectContinued(ctx, 2);
+    fireEvent.playing(ctx.video());
+    expect(fakeVideo(ctx.video()).pause).not.toHaveBeenCalled();
   });
 
   it('runs the new session heartbeat with its own sequence', async () => {

@@ -102,7 +102,14 @@
   opacity: 0.7;
 }
 
-/* What became of a download: above the dialog, which the viewer may have opened again. */
-.subtitle-notice {
+/* What became of a download, or that the sleep timer paused: above a dialog, which may be open over
+   the player. */
+.player-passing-notice {
   z-index: 11;
+}
+
+/* The sleep timer's pause brings up the pause view, which stands where a notice does. */
+.player-passing-notice[data-top='true'] {
+  top: var(--safe-y);
+  bottom: auto;
 }
