@@ -26,6 +26,8 @@ Press any arrow key to show the bar. It hides again after five seconds without a
 
 Pause, and the app tells you what you are watching: the title, the year or the episode, the description and the cast. **Back** hides it together with the bar and leaves the plain picture; any arrow key brings both back.
 
+![A paused film: its title art, the year, the description and the cast above the player's bar](/img/player-paused.webp)
+
 ## Skipping and seeking
 
 With the focus on the timeline:
