@@ -11,7 +11,7 @@ import { EpisodeCard } from './EpisodeCard';
 import type { Episode } from './info';
 import { GapCard, type Gaps } from './GapCard';
 import { DETAIL_INSET, EPISODE_ROW_CARD } from './layout';
-import { entryStill, type SeasonEntry } from './seasonEntries';
+import { entryStill, placeInSeason, type SeasonEntry } from './seasonEntries';
 
 const entryKey = (entry: SeasonEntry) => entry.key;
 
@@ -71,6 +71,7 @@ export const EpisodeRow = memo(function EpisodeRow({
       ),
     [currentId, gaps, onOpen, onPlay, onHold],
   );
+  const follow = useCallback((card: SeasonEntry) => placeInSeason(entries, card), [entries]);
   return (
     <Row
       rowId={EPISODE_ROW_ID}
@@ -82,6 +83,7 @@ export const EpisodeRow = memo(function EpisodeRow({
       memory={memory}
       // A current episode that is not in the list (a stale list, -1) leaves the row on its first card.
       initialIndex={currentIndex}
+      follow={follow}
       inset={DETAIL_INSET}
       artUrl={artUrl}
       onRowFocused={onRowFocused}

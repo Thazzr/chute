@@ -43,7 +43,7 @@ function renderRow(episodes: Episode[]) {
   return renderWithSilo(
     <EpisodeGrid
       gridId="episodes:s1"
-      entries={seasonEntries(episodes, [], new Set())}
+      entries={seasonEntries(episodes, [], new Set(), 0)}
       gaps={{ posterUrl: undefined, requestable: false, requested: false, onOpen: () => undefined }}
       startKey={undefined}
       onOpen={() => undefined}

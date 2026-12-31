@@ -107,6 +107,9 @@ export function GapCard({
       art={
         <>
           <GapArt still={url(entryStill(entry, spoilers))} poster={url(gaps.posterUrl)} />
+          {gaps.requested && kind !== 'upcoming' ? (
+            <CardPill place="end" text={t('requests.requested')} />
+          ) : null}
           <span className="gap-marks">
             <span className="card-pill gap-pill">
               <Icon size={20} aria-hidden="true" />
@@ -114,9 +117,6 @@ export function GapCard({
             </span>
             {kind === 'stack' ? <span className="card-pill">{dates}</span> : null}
           </span>
-          {gaps.requested && kind !== 'upcoming' ? (
-            <CardPill place="end" text={t('requests.requested')} />
-          ) : null}
         </>
       }
       caption={

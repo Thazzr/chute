@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
+import { today } from '../person/info';
 import { useSeasonRequestState, useSendRequest, type NewRequest } from '../requests/queries';
 import { ChoiceDialog } from './ChoiceDialog';
 import type { DetailEntryMemory } from './detailMemory';
 import type { Gaps } from './GapCard';
 import type { Episode, ItemDetail } from './info';
 import { useUnavailableEpisodes } from './queries';
-import { seasonEntries, type GapEntry } from './seasonEntries';
+import { dayNumber, seasonEntries, type GapEntry } from './seasonEntries';
 
 const NONE: readonly never[] = [];
 
@@ -54,6 +55,8 @@ export function useSeasonEntries({
     return () => clearTimeout(timer);
   }, [lacksGaps, loading, memory]);
   const [unfolded, setUnfolded] = useState(memory.unfolded);
+  // Read with every draw: a page left open past midnight must not go on promising a day that has come.
+  const day = dayNumber(today());
   const entries = useMemo(
     () =>
       episodes && !loading
@@ -64,9 +67,10 @@ export function useSeasonEntries({
               episode_labels,
             })),
             unfolded,
+            day,
           )
         : NONE,
-    [episodes, loading, withoutGaps, unavailable.episodes, episode_labels, unfolded],
+    [episodes, loading, withoutGaps, unavailable.episodes, episode_labels, unfolded, day],
   );
 
   const { data: state } = useSeasonRequestState(
@@ -109,7 +113,7 @@ export function useSeasonEntries({
             key: 'request-season-confirm',
             label: t(send.isPending ? 'requests.sending' : 'requests.send.confirm'),
             onSelect: () => {
-              if (!send.isPending) send.mutate(asked, { onSuccess: close });
+              if (!send.isPending) send.mutate(asked, { onSettled: close });
             },
           },
           { key: 'request-season-cancel', label: t('requests.send.cancel'), onSelect: close },

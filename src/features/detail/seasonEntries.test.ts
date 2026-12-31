@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { episodeOf } from '../../test/detailFixtures';
 import type { Episode } from './info';
-import { entryStill, seasonEntries } from './seasonEntries';
+import { today } from '../person/info';
+import { dayNumber, entryStill, placeInSeason, seasonEntries } from './seasonEntries';
 
-const NOW = new Date(2026, 2, 10, 23, 30);
+const TODAY = dayNumber(today(new Date(2026, 2, 10, 23, 30)));
 const episode = (n: number, more: Partial<Episode> = {}) =>
   episodeOf(1, n, { content_id: `e${n}`, air_date: '2026-03-01', ...more });
 const episodes = (...numbers: number[]) => numbers.map((n) => episode(n));
 
 /** The list in short: `3`, `-4` for a missing one, `+5:2` for one that airs in two days, `[6-9]` for a stack. */
 function drawn(listed: Episode[], unavailable: Episode[], unfolded: string[] = []) {
-  return seasonEntries(listed, unavailable, new Set(unfolded), NOW)
+  return seasonEntries(listed, unavailable, new Set(unfolded), TODAY)
     .map((entry) => {
       const n = entry.episode.episode_number;
       if (entry.kind === 'listed') return `${n}`;
@@ -46,10 +47,50 @@ describe('seasonEntries', () => {
     expect(drawn([], [...episodes(1, 2, 3, 5, 6), upcoming])).toBe('-1 -2 -3 +4:22 -5 -6');
   });
 
-  it('keeps an unfolded run open, also when a file for its first episode arrives', () => {
+  it('keeps an unfolded run open, also when it loses its first episode or gets one before it', () => {
     const unfolded = ['e2', 'e3', 'e4', 'e5', 'e6'];
     expect(drawn(episodes(1), episodes(2, 3, 4, 5, 6), unfolded)).toBe('1 -2 -3 -4 -5 -6');
     expect(drawn(episodes(1, 2), episodes(3, 4, 5, 6), unfolded)).toBe('1 2 -3 -4 -5 -6');
+    expect(drawn([], episodes(1, 2, 3, 4, 5, 6), unfolded)).toBe('-1 -2 -3 -4 -5 -6');
+  });
+});
+
+describe('placeInSeason', () => {
+  const read = (listed: Episode[], unavailable: Episode[]) =>
+    seasonEntries(listed, unavailable, new Set(), TODAY);
+  const holding = episode(3, {
+    spanned_episodes: [{ content_id: 'e4', episode_number: 4, title: 'Four' }],
+  });
+
+  it.each([
+    ['a card that moved', read([episode(9)], []), read(episodes(1, 2, 9), []), 2],
+    [
+      'a stack that lost its first episode',
+      read([], episodes(4, 5, 6, 7, 8)),
+      read(episodes(4), episodes(5, 6, 7, 8)),
+      1,
+    ],
+    [
+      'a stack that has become single cards',
+      read([], episodes(4, 5, 6, 7)),
+      read(episodes(1, 7), episodes(4, 5, 6)),
+      1,
+    ],
+    [
+      'a missing one that is in a stack now',
+      read([], episodes(4)),
+      read(episodes(1), episodes(2, 3, 4, 5)),
+      1,
+    ],
+    [
+      'a missing one whose file holds others too',
+      read([], episodes(4)),
+      read([episode(1), holding], []),
+      1,
+    ],
+    ['a card that is gone', read([], episodes(4)), read(episodes(1, 2), []), -1],
+  ])('finds %s', (_, before, after, place) => {
+    expect(placeInSeason(after, before[0]!)).toBe(place);
   });
 });
 

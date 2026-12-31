@@ -5,6 +5,7 @@ import { CardSkeleton, GridHead } from './Skeletons';
 import { DEFAULT_GRID, type GridMetrics } from './layout';
 import { useMeasures } from './measures';
 import { prefetchImage } from './prefetch';
+import { useListPlace } from './useListPlace';
 import { useNextPage } from './useNextPage';
 import {
   FocusIndexMemory,
@@ -69,6 +70,8 @@ export interface GridProps<T> {
   memory?: FocusIndexMemory;
   /** The card the focus starts on when `memory` holds none. */
   initialIndex?: number;
+  /** Finds a card of the last list in `items`, so that the focus stays on it when the list changes (`useListPlace`). */
+  follow?: (card: T) => number;
   /** The picture URL of a card; the rows just beyond the window are fetched ahead. Must be stable. */
   artUrl?: (item: T) => string | null;
   /** Columns, card size and spacing; the browse grid's six 260x390 posters unless given. Must be stable. */
@@ -105,6 +108,7 @@ export function Grid<T>({
   onLoadMore,
   memory,
   initialIndex = 0,
+  follow,
   artUrl,
   layout = DEFAULT_GRID,
   onWindow,
@@ -117,15 +121,15 @@ export function Grid<T>({
   const rowPitch = measures.gridRowPitch(layout);
   const loadAhead = columns * 3;
   const count = items.length;
-  const [focused, setFocused] = useState(() =>
-    Math.max(0, Math.min(memory?.get(gridId) ?? initialIndex, count - 1)),
-  );
+  // Its lines are grid rows.
+  const [{ focused, scrolledTo, scroll }, move] = useListPlace(items, columns, follow, () => {
+    const index = Math.max(0, Math.min(memory?.get(gridId) ?? initialIndex, count - 1));
+    const row = Math.floor(index / columns);
+    return { focused: index, scrolledTo: row, scroll: row };
+  });
   const totalRows = Math.ceil(count / columns) + (loadingMore ? 1 : 0);
   const focusedRow = Math.floor(focused / columns);
-  // The grid row the viewport last scrolled to; a hovered card does not move it (nav/origin.ts).
-  const [scrolledRow, setScrolledRow] = useState(() => focusedRow);
-  const [scrollRow, setScrollRow] = useState(() => focusedRow);
-  const effectiveScroll = nextScrollIndex(scrollRow, scrolledRow, 1, totalRows);
+  const effectiveScroll = nextScrollIndex(scroll, scrolledTo, 1, totalRows);
   // A grid scrolled off its first row has left the top of the page, so the shell's top bar leaves.
   useBarAway(effectiveScroll > 0);
 
@@ -137,8 +141,7 @@ export function Grid<T>({
     setHandledJump(jumpTo);
     if (jumpTo) {
       const row = Math.floor(jumpTo.index / columns);
-      setScrolledRow(row);
-      setScrollRow(row);
+      move(() => ({ scrolledTo: row, scroll: row }));
     }
   }
   useEffect(() => {
@@ -156,16 +159,20 @@ export function Grid<T>({
   // so the cards, which are memoised, are not redrawn by a focus move.
   const focusIndex = useCallback(
     (index: number) => {
-      setFocused(index);
-      if (!focusFromPointer()) {
-        setScrolledRow(Math.floor(index / columns));
-        setScrollRow((current) =>
-          nextScrollIndex(current, Math.floor(index / columns), 1, totalRows),
-        );
-      }
+      const row = Math.floor(index / columns);
+      const hovered = focusFromPointer();
+      move(({ scroll }) =>
+        hovered
+          ? { focused: index }
+          : {
+              focused: index,
+              scrolledTo: row,
+              scroll: nextScrollIndex(scroll, row, 1, totalRows),
+            },
+      );
       memory?.set(gridId, index);
     },
-    [columns, gridId, memory, totalRows],
+    [columns, gridId, memory, move, totalRows],
   );
 
   const rows = mountedIndices(

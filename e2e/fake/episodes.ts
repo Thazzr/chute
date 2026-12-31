@@ -30,9 +30,11 @@ export interface EpisodeOptions {
   emptySeason?: number;
   /**
    * The library has only episodes 2, 3 and 9 of each season: 1 and 4 to 8 are missing, 10 airs in five days. The
-   * server offers to request the season, and says so once it has been.
+   * server offers to request the season, and says so once it has been. With `requested` the first season has
+   * been from the start. With `refused` a request fails, and a second one because someone else has asked for
+   * the season meanwhile.
    */
-  gaps?: boolean;
+  gaps?: boolean | 'requested' | 'refused';
 }
 
 type S = components['schemas'];
@@ -47,15 +49,27 @@ function localDate(days: number): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** Those of the long run air over the turn of a year, which makes the longest range of dates. */
+const airDates = () =>
+  [
+    [1, '2008-02-01'],
+    [4, '2008-12-24'],
+    [5, '2008-12-31'],
+    [6, '2009-01-28'],
+    [7, '2009-02-22'],
+    [8, '2009-09-28'],
+    [10, localDate(5)],
+  ] as const;
+
 /** The first one has a still of its own, the others the picture of their series. */
 const unavailableEpisodes = (season: number): S['Episode'][] =>
-  [1, 4, 5, 6, 7, 8, 10].map((n) => ({
+  airDates().map(([n, air_date]) => ({
     content_id: `e${season}${n}`,
     season_number: season,
     episode_number: n,
     title: `Episode ${season}.${n}`,
     runtime: 45,
-    air_date: n === 10 ? localDate(5) : `2008-02-0${n}`,
+    air_date,
     still_url: `/img/still-${season}${n}.png`,
     still_is_episode_still: n === 1,
   }));
@@ -80,9 +94,10 @@ const SEASON_CREW = [
 ];
 
 /** What the server says of the gaps of a season, and the request for it. */
-function gapRoutes() {
+function gapRoutes(gaps: EpisodeOptions['gaps']) {
   /** The seasons that have been requested. */
-  const requested = new Set<number>();
+  const requested = new Set<number>(gaps === 'requested' ? [1] : []);
+  let refusals = 0;
   return ({ route, path, body, send }: FakeRequest): boolean => {
     if (route === 'GET /api/v2/capabilities/unavailable-episodes')
       return send(200, {
@@ -91,8 +106,9 @@ function gapRoutes() {
         state: 'available',
       } satisfies S['UnavailableEpisodesCapability']);
     if (route === 'POST /api/v2/requests') {
+      if (gaps === 'refused' && refusals++ === 0) return send(503, { status: 503 });
       (JSON.parse(body) as S['MediaRequestCreate']).seasons?.forEach((n) => requested.add(n));
-      return send(201, {});
+      return gaps === 'refused' ? send(409, { status: 409 }) : send(201, {});
     }
     const [, id, read] = /^\/api\/v2\/catalog\/items\/season-(\d+)\/([a-z-]+)$/.exec(path) ?? [];
     const season = Number(id);
@@ -338,7 +354,7 @@ const listsAndPages: Area = (options, { watched }) => ({
 });
 
 export const episodesArea: Area = (options, context) => {
-  const gaps = options.gaps ? gapRoutes() : () => false;
+  const gaps = options.gaps ? gapRoutes(options.gaps) : () => false;
   const { answer } = listsAndPages(options, context);
   return { answer: (request) => gaps(request) || answer(request) };
 };

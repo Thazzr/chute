@@ -24,6 +24,7 @@ import { shuffleCapability } from '../../test/shuffleFixtures';
 import { expectSynopsisReturnsTo } from '../../test/synopsisFocus';
 import { DetailMemory, type DetailTarget } from './detailMemory';
 import { DetailScreen, type PlayRequest } from './DetailScreen';
+import type { Episode } from './info';
 import { CardPrefsProvider } from '../../ui/media';
 
 // The page of a season (the web's season page) and the grid of its episodes.
@@ -37,14 +38,17 @@ const focusKeyIs = (focusKey: string) => waitFor(() => expect(getCurrentFocusKey
 type Screen = { name: 'detail'; target: DetailTarget } | { name: 'player'; request: PlayRequest };
 
 /** The detail page on a screen stack with a stub player; OK on a card opens the next page. */
-function setup(target: DetailTarget, options: { lang?: Language; queryClient?: QueryClient } = {}) {
+function setup(
+  target: DetailTarget,
+  options: { lang?: Language; queryClient?: QueryClient; profileId?: string } = {},
+) {
   const session = new Session(memoryStorage());
   session.set({
     accessToken: 'a',
     refreshToken: 'r',
     expiresAt: Date.now() + 3600_000,
     user: account,
-    profileId: 'p1',
+    profileId: options.profileId ?? 'p1',
   });
   const memory = new DetailMemory();
   const onPlay = vi.fn<(request: PlayRequest) => void>();
@@ -749,6 +753,182 @@ describe('DetailScreen: the episode grid of a season page', () => {
     await pressKey(KEY.back);
     await screen.findByTestId('row-seasons');
     await focusKeyIs('card:seasons:2');
+  });
+});
+
+describe('DetailScreen: a season with episodes that have no file', () => {
+  const numbers = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const upTo = (missing: number[], air_date = '2008-01-20') =>
+    missing.map((n) => episodeOf(1, n, { content_id: `e${n}`, title: `Title ${n}`, air_date }));
+
+  /** Serves a season that has the `listed` episodes and lacks the `gaps`; both can change on the server. */
+  function serveGaps(
+    lists: { listed: number[]; gaps: Episode[] },
+    requestState: () => Response = () =>
+      HttpResponse.json({
+        state: 'none',
+        season_number: 1,
+        requested_by_viewer: false,
+        following: false,
+      }),
+  ) {
+    serveDetail(server, {
+      item: (id) =>
+        id === 'season-1'
+          ? season()
+          : season({ content_id: id, type: 'episode', episode_number: Number(id.slice(1)) }),
+      seasons: [seasonOf(1)],
+      episodes: () => upTo(lists.listed),
+    });
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/unavailable-episodes`, () =>
+        HttpResponse.json({ allowed: true, revision: 'r1', state: 'available' }),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/items/season-1/unavailable-episodes`, () =>
+        HttpResponse.json({ items: lists.gaps }),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/items/season-1/request-state`, requestState),
+    );
+    const queryClient = newQueryClient();
+    const readAgain = async (listed: number[], gaps: number[]) => {
+      Object.assign(lists, { listed, gaps: upTo(gaps) });
+      await act(async () => {
+        await queryClient.invalidateQueries({ queryKey: ['detail'] });
+        // The focus of a card that is gone moves on in a task of its own.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+    return { queryClient, readAgain };
+  }
+  const drawn = () =>
+    [...document.querySelectorAll('.card-episode, .card-gap')].map((card) =>
+      card
+        .getAttribute('data-focus-key')!
+        .replace(/^(gcard:episodes:season-1|card:more-episodes):/, ''),
+    );
+
+  /** Where the focused card stands in its scrolled list. */
+  const standsAt = () => {
+    const { style, parentElement: track } = document.activeElement!.parentElement!;
+    const scrolled = Number(/-?\d+/.exec(track!.style.transform)![0]);
+    return scrolled + parseFloat(style.top || style.left);
+  };
+
+  it.each([
+    ['the grid of the season', 'season-1', GRID_KEY],
+    ['the row of an episode', 'e22', (id: string) => `card:more-episodes:${id}`],
+  ])(
+    'keeps the focus on its card in %s when files arrive, however far that moves it, also after the player',
+    async (_, itemId, keyOf) => {
+      const { queryClient, readAgain } = serveGaps({
+        listed: [21, 22, ...numbers(24, 40)],
+        gaps: upTo([...numbers(1, 20), 23]),
+      });
+      const { onPlay } = setup({ itemId }, { queryClient });
+      await waitFor(() =>
+        expect(drawn().slice(0, 5)).toEqual(['stack:e1', 'e21', 'e22', 'e23', 'e24']),
+      );
+      await waitFor(() => expect(getCurrentFocusKey()).toMatch(/^detail-(play|watched)$/));
+      await pressKey(KEY.down);
+      for (let n = 0; n < 2 && getCurrentFocusKey() !== keyOf('e23'); n += 1)
+        await pressKey(KEY.right);
+      await readAgain(numbers(21, 40), numbers(1, 20));
+      expect(getCurrentFocusKey()).toBe(keyOf('e23'));
+      expect(document.activeElement).toHaveClass('card-episode');
+      const before = standsAt();
+      // The list of the gaps is one read behind.
+      await readAgain(numbers(1, 40), [20, 23]);
+      expect(getCurrentFocusKey()).toBe(keyOf('e23'));
+      expect(standsAt()).toBe(before);
+      expect(drawn().filter((id) => id === 'e23' || id === 'e20')).toEqual(['e20', 'e23']);
+
+      fireEvent.keyDown(document.activeElement!, { keyCode: 415 });
+      expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({ contentId: 'e23' }));
+      await pressKey(KEY.back);
+      await focusKeyIs(keyOf('e23'));
+      await pressKey(KEY.left);
+      await focusKeyIs(keyOf('e22'));
+    },
+  );
+
+  it('keeps the focus on a stack that changes its size, and never folds again what was unfolded', async () => {
+    const { queryClient, readAgain } = serveGaps({ listed: [1, 2, 10], gaps: upTo(numbers(4, 9)) });
+    setup({ itemId: 'season-1' }, { queryClient });
+    await grid();
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await pressKey(KEY.right);
+    await focusKeyIs(GRID_KEY('stack:e4'));
+    await readAgain([1, 2, 10], numbers(3, 9));
+    expect(getCurrentFocusKey()).toBe(GRID_KEY('stack:e3'));
+    await readAgain([1, 2, 3, 10], numbers(4, 9));
+    expect(getCurrentFocusKey()).toBe(GRID_KEY('stack:e4'));
+
+    await pressKey(KEY.enter);
+    await focusKeyIs(GRID_KEY('e4'));
+    await readAgain([1, 2, 3, 4, 10], numbers(5, 9));
+    expect(getCurrentFocusKey()).toBe(GRID_KEY('e4'));
+    expect(drawn()).toEqual(numbers(1, 10).map((n) => `e${n}`));
+  });
+
+  it.each([
+    ['the first card while no episode has a file', [], [1, 2], 'e1'],
+    ['the first episode that is there once one has arrived', [2], [1], 'e2'],
+  ])('is entered on %s', async (_, listed, gaps, id) => {
+    const { queryClient, readAgain } = serveGaps({ listed: [], gaps: upTo([1, 2]) });
+    setup({ itemId: 'season-1' }, { queryClient });
+    await grid();
+    await focusKeyIs('detail-watched');
+    await readAgain(listed, gaps);
+    await pressKey(KEY.down);
+    await focusKeyIs(GRID_KEY(id));
+  });
+
+  it('no longer promises an episode for tomorrow once midnight has passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 10, 23, 50) });
+    onTestFinished(() => void vi.useRealTimers());
+    const { queryClient } = serveGaps({ listed: [1], gaps: upTo([2], '2026-03-11') });
+    setup({ itemId: 'season-1' }, { queryClient });
+    await grid();
+    expect(cardOf(/Title 2/)).toHaveTextContent('tomorrow');
+    vi.setSystemTime(new Date(2026, 2, 11, 0, 5));
+    await pressKey(KEY.down);
+    expect(cardOf(/Title 2/)).toHaveTextContent('Airs today');
+    expect(cardOf(/Title 2/)).not.toHaveTextContent('tomorrow');
+  });
+
+  it('offers nothing to a profile that may not request, whatever the one before it could', async () => {
+    const queryClient = new QueryClient();
+    const states = {
+      p1: {
+        state: 'requestable',
+        season_number: 1,
+        requested_by_viewer: false,
+        following: false,
+        request: { media_type: 'series', tmdb_id: 1, title: 'A Show', seasons: [1] },
+      },
+      p2: { state: 'none', season_number: 1, requested_by_viewer: false, following: false },
+    } as const;
+    let answered = 0;
+    serveGaps({ listed: [1], gaps: upTo([2]) }, () => HttpResponse.json(states.p1));
+    const first = setup({ itemId: 'season-1' }, { queryClient });
+    await waitFor(() => expect(cardOf(/Title 2/)).toHaveTextContent('Request'));
+    first.unmount();
+    serveGaps({ listed: [1], gaps: upTo([2]) }, () => {
+      answered += 1;
+      return HttpResponse.json(states.p2);
+    });
+    setup({ itemId: 'season-1' }, { queryClient, profileId: 'p2' });
+    await grid();
+    expect(cardOf(/Title 2/)).not.toHaveTextContent('Request');
+    await waitFor(() => expect(answered).toBe(1));
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await focusKeyIs(GRID_KEY('e2'));
+    await pressKey(KEY.enter);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(cardOf(/Title 2/)).not.toHaveTextContent('Request');
   });
 });
 

@@ -164,6 +164,15 @@ export const textFaults = (page: Page) =>
           faults.push('a grid is lower than its rows');
       }
     }
+    const meet = (a: Box, b: Box) => {
+      const both = cut(a, b);
+      return both.right - both.left > 1 && both.bottom - both.top > 1;
+    };
+    for (const art of body.querySelectorAll<Element>('.card-art')) {
+      const pills = boxes('.card-pill', art);
+      if (pills.some((pill, index) => pills.slice(index + 1).some((other) => meet(pill, other))))
+        faults.push('the pills of a card lie over each other');
+    }
     for (const layer of body.querySelectorAll<Element>('.card-badges')) {
       const art = layer.closest('.card-art')!;
       const taken = boxes('.card-progress, .watch-status, .card-pill', art);
@@ -184,8 +193,7 @@ export const textFaults = (page: Page) =>
         shown += 1;
         if (seen.right - seen.left < box.width - 1 || seen.bottom - seen.top < box.height - 1)
           faults.push(`${name} is cut`);
-        const under = taken.map((other) => cut(box, other));
-        if (under.some((both) => both.right - both.left > 1 && both.bottom - both.top > 1))
+        if (taken.some((other) => meet(box, other)))
           faults.push(`${name} touches another badge or mark`);
         taken.push(box);
       }

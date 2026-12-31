@@ -1041,14 +1041,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+}
+
+/* In the middle, but clear of the pill in the corner: the dates of a long run can take two lines. */
+.gap-marks::before,
+.gap-marks::after {
+  flex: 1 0 0;
+  content: '';
+}
+
+.card-pill-end + .gap-marks::after {
+  min-height: calc(18px + 26px * var(--text-scale));
 }
 
 .gap-marks .card-pill {
+  flex: none;
   position: static;
   text-align: center;
   white-space: normal;
+}
+
+.gap-marks .card-pill + .card-pill {
+  margin-top: 8px;
 }
 
 .gap-marks .gap-pill {

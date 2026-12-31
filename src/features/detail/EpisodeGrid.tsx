@@ -11,10 +11,12 @@ import { EpisodeCard } from './EpisodeCard';
 import type { Episode } from './info';
 import { GapCard, type Gaps } from './GapCard';
 import { EPISODE_GRID } from './layout';
-import { entryStill, type SeasonEntry } from './seasonEntries';
+import { entryStill, placeInSeason, type SeasonEntry } from './seasonEntries';
 
 const noop = () => undefined;
 const entryKey = (entry: SeasonEntry) => entry.key;
+const firstListed = (entries: readonly SeasonEntry[]) =>
+  entries.findIndex(({ kind }) => kind === 'listed');
 
 /** Rows the loading stand-in draws. */
 const SKELETON_ROWS = 2;
@@ -56,7 +58,8 @@ function gridHeight(rows: number, rowPitch: number): CSSProperties {
 /**
  * The episodes of a season as a grid of stills, five across, like the web's. OK opens an episode's
  * page, the Play key plays it, a held OK opens its menu. Only the rows near the viewport are mounted; the grid scrolls with a
- * transform, and it starts on the card with `startKey`.
+ * transform, and it starts on the card with `startKey`, or before the viewer has been in it on the first
+ * episode that is there.
  */
 export function EpisodeGrid({
   gridId,
@@ -118,7 +121,14 @@ export function EpisodeGrid({
         gridId={gridId}
         items={entries}
         getKey={entryKey}
-        initialIndex={entries.findIndex(({ key }) => key === startKey)}
+        initialIndex={
+          startKey === undefined
+            ? firstListed(entries)
+            : entries.findIndex(({ key }) => key === startKey)
+        }
+        follow={(card) =>
+          startKey === undefined ? firstListed(entries) : placeInSeason(entries, card)
+        }
         hasMore={false}
         loadingMore={false}
         answeredAt={0}

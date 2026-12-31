@@ -558,7 +558,7 @@ function DetailBody({
           gridId={episodeGridId(detail.content_id)}
           entries={entries}
           gaps={gaps}
-          startKey={memory.gridCard ?? episodes?.[0]?.content_id}
+          startKey={memory.gridCard}
           onOpen={openEpisode}
           onPlay={playEpisode}
           onHold={holdEpisode}
