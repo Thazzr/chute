@@ -306,8 +306,13 @@ test('Requests, Yours: the list by groups, a title and back, one request withdra
   await press('ArrowDown');
   await expectInView('Winter Orchard', 'Zurückgezogen');
 
-  // One that failed is removed, and its neighbour has the focus.
+  // One that failed is removed right after a look at its page, and its neighbour has the focus, not the row
+  // that is drawn at the list's end in its place.
   await pressUntilFocused(page, 'ArrowUp', row('The Long Ferry'));
+  await press('Enter');
+  await expect(page.getByTestId('request-actions')).toBeVisible();
+  await press('Escape');
+  await expect(row('The Long Ferry')).toBeFocused();
   await press('ArrowRight');
   await expect(focused).toHaveText('Entfernen');
   await press('Enter');
