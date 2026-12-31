@@ -196,7 +196,7 @@ Released in v0.4.0 (2026-11-13). Shuffle and the subtitle search moved to Phase 
   - 🟨 the menus like the web player's: audio rows with codec, channel and default badges and a detail line (the active track in blue); subtitle rows with format and source badges and the label line, in the web's source order; the subtitle delay in one row (−, value, +, Reset); chapters with the server's thumbnails; the gear with quality and bitrates only; the clock hides while a menu is open, since the menus open over it
   - 🟨 "Auto-play next episode" left the gear for the settings screen, in a new profile section "Playback": the web player has no toggle for it; it is saved for the profile, and this TV's own value is dropped, as the web app does
   - 🟨 the subtitle appearance as the web's dialog, saved for the profile on all devices as the web app does
-- ❌ Sleep timer: dropped (user decision 2026-11-10). LG TVs have a sleep timer of their own, and the progress reported every 10 s keeps the resume point when the TV turns off. Confirmed on 2026-12-26, when the features of another webOS client were held against this one.
+- ✅ Sleep timer (user decision 2026-12-31, #294; it had been dropped on 2026-11-10 and 2026-12-26, because LG TVs have one of their own): in the player's gear menu, 15 to 90 minutes or the end of the title. It pauses, so the place in the title is kept and the TV stays on; it goes along from episode to episode and ends with the player. Silo's web app has none. Tried by the user on the TV on 2026-12-31
 
 ## Hardening – store permissions and measured times (before Phase 4)
 
