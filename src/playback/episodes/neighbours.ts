@@ -77,28 +77,24 @@ export function neighbourList<T extends NeighbourEpisode>(
   current: readonly T[],
   next: readonly T[] = [],
 ) {
-  const list = [];
-  for (const entry of [...current, ...next]) {
-    if (isPlayable(entry)) list.push({ contentId: entry.content_id, entry });
-  }
-  return list;
+  return [...current, ...next].filter(isPlayable);
 }
 
 /** The entries before and after the one that holds the episode with these numbers; none when it is not in the list. */
 export function neighboursOf(
-  list: readonly { entry: NeighbourEpisode }[],
+  list: readonly NeighbourEpisode[],
   seasonNumber: number,
   episodeNumber: number,
 ): Neighbours & { nextIndex?: number } {
   const index = list.findIndex(
-    ({ entry }) =>
+    (entry) =>
       entry.season_number === seasonNumber &&
       holdsEpisode(entry.episode_number, entry.episode_number_end, episodeNumber),
   );
   if (index < 0) return NO_NEIGHBOURS;
-  const row = list[index]!.entry;
-  const previous = list[index - 1]?.entry;
-  const next = list[index + 1]?.entry;
+  const row = list[index]!;
+  const previous = list[index - 1];
+  const next = list[index + 1];
   return {
     lastNumber: row.episode_number === episodeNumber ? row.episode_number_end : undefined,
     previous: previous ? toRef(previous) : null,

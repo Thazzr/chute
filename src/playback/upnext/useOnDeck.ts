@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
@@ -62,8 +62,12 @@ export function useOnDeck(seriesId: string | undefined): {
       }),
     [entries, details, seriesId],
   );
-  // A cached empty list can still be refreshing when the end screen opens again.
-  return { items, pending: list.fetchStatus !== 'idle' || pending };
+  // Wait for fresh reads on each opening, even with an empty cache entry. Once the fallback
+  // can take focus, a background refresh must not replace it with a skeleton.
+  const [settledEmpty, setSettledEmpty] = useState(false);
+  const fetching = list.fetchStatus !== 'idle' || pending;
+  if (!settledEmpty && !fetching && items.length === 0) setSettledEmpty(true);
+  return { items, pending: !settledEmpty && fetching };
 }
 
 /**

@@ -435,6 +435,66 @@ describe('the end screen', () => {
     expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e13', title: 'Episode 1.3' }]]);
   });
 
+  describe('Coming Up on refresh', () => {
+    async function showRow() {
+      const current = onDeckEpisode('x1', { series_id: 'ser1' });
+      const mounted = await mount({
+        episodes: [...STILLS, episodeOf(1, 3), episodeOf(1, 4)],
+        onDeck: [current],
+      });
+      vi.useRealTimers();
+      mounted.at(5380);
+      const row = await screen.findByRole('region', { name: /Coming Up/i });
+      return { ...mounted, current, row };
+    }
+
+    it.each(['progress', 'detail'])('keeps the selected card through a %s read', async (read) => {
+      const { view, current, row, onEpisode } = await showRow();
+      const card = within(row).getAllByRole('button')[1]!;
+      await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+      await pressKey(KEY.left);
+      await pressKey(KEY.down);
+      await pressKey(KEY.right);
+      expect(card).toHaveFocus();
+
+      async function openSelected() {
+        await pressKey(KEY.enter);
+        expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e14', title: 'Episode 1.4' }]]);
+      }
+
+      const { gate, release } = holdAnswers();
+      const refresh = serveOnDeck(server, {
+        list: gate,
+        entries: [{ ...current, holdDetail: gate }],
+      });
+      const pending = view.queryClient.invalidateQueries({ queryKey: [read] });
+      try {
+        await act(() =>
+          until(() =>
+            read === 'progress' ? refresh.lists.length > 0 : refresh.details.includes('x1'),
+          ),
+        );
+        expect.soft(card).toHaveFocus();
+        if (read === 'progress') await openSelected();
+      } finally {
+        await release();
+        await act(() => pending);
+      }
+      if (read === 'detail') {
+        expect.soft(card).toHaveFocus();
+        await openSelected();
+      }
+    });
+
+    it('gives way to On Deck when another series becomes eligible', async () => {
+      const { view } = await showRow();
+      serveOnDeck(server, { entries: [onDeckEpisode('x2')] });
+      await act(() => view.queryClient.invalidateQueries({ queryKey: ['progress'] }));
+      expect(await screen.findByRole('region', { name: /On Deck/i })).toHaveTextContent('Show x2');
+      expect(screen.queryByRole('region', { name: /Coming Up/i })).toBeNull();
+    });
+  });
+
   it('fills Coming Up past repeated IDs of the current, featured and already offered episodes', async () => {
     const { at } = await mount({
       episodes: [1, 2, 1, 2, 5, 6, 5, 8].map((id, index) =>
