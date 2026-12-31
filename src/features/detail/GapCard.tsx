@@ -128,7 +128,7 @@ export function GapCard({
             <span className="gap-tag">
               {t(kind === 'upcoming' ? 'card.status.upcoming' : 'detail.missing.tag')}
             </span>
-            {note}
+            <span className="gap-note">{note}</span>
           </span>
         </>
       }

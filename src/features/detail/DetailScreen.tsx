@@ -168,6 +168,8 @@ function DetailBody({
   const { entries, gaps, ...gapState } = useSeasonEntries({
     season: season ? detail : (singleSeason ?? episodeSeason),
     finding: episode && seasonsQuery.isLoading,
+    seriesId,
+    number: listedNumber,
     episodes,
     episode_labels,
     seriesTitle: playTitle,

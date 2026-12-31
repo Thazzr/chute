@@ -1080,8 +1080,14 @@
   vertical-align: -4px;
 }
 
+/* In the largest text the day an episode airs takes a line of its own under the tag. */
 .gap-line {
   margin-top: 6px;
+  white-space: normal;
+}
+
+.gap-note {
+  display: inline-block;
 }
 
 .gap-tag {

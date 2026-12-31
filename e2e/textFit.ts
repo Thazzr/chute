@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test';
 /**
  * The faults of the text on the screen now, each as one line: text cut off by a box, text that runs
  * out of its own box, and two texts drawn over each other. An ellipsis is no fault, except in the word
- * in the corner of a card, and neither is what a scrolling area cuts at its edge. Then those of the
+ * in the corner of a card and in the line that says when an episode airs, and neither is what a scrolling
+ * area cuts at its edge. Then those of the
  * rows and grids, which are placed by arithmetic and not by the text: a card that hangs out of its row,
  * grid rows that close up, and a page that scrolls to somewhere else than the start of what has the
  * focus. Last the badges on the pictures: each is whole or not there, and nothing lies over it.
@@ -75,7 +76,7 @@ export const textFaults = (page: Page) =>
           seen = cut(seen, box);
           inScroller = inScroller || at.matches(SCROLLS);
           if (inScroller) continue;
-          if (style.textOverflow === 'ellipsis' && !at.matches('.card-pill-corner'))
+          if (style.textOverflow === 'ellipsis' && !at.matches('.card-pill-corner, .gap-line'))
             line.right = Math.min(line.right, box.right);
           if (line.top < box.bottom - 1 && line.bottom > box.bottom + 1)
             faults.push(`${name} is cut at the bottom of ${at.className}`);

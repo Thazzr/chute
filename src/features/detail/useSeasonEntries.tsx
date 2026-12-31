@@ -24,6 +24,8 @@ const GAPS_WAIT_MS = 3000;
 export function useSeasonEntries({
   season,
   finding,
+  seriesId,
+  number,
   episodes,
   episode_labels,
   seriesTitle,
@@ -32,6 +34,9 @@ export function useSeasonEntries({
   season: Pick<ItemDetail, 'content_id' | 'poster_url'> | undefined;
   /** The season is still being looked up. */
   finding: boolean;
+  /** The series and the number `episodes` was read with. */
+  seriesId: string;
+  number: number | undefined;
   /** The season's own list, once it is there. */
   episodes: readonly Episode[] | undefined;
   episode_labels: ItemDetail['episode_labels'];
@@ -39,7 +44,7 @@ export function useSeasonEntries({
   memory: DetailEntryMemory;
 }) {
   const t = useT();
-  const unavailable = useUnavailableEpisodes(season?.content_id, finding);
+  const unavailable = useUnavailableEpisodes(season?.content_id, finding, seriesId, number);
   const [withoutGaps, setWithoutGaps] = useState(memory.withoutGaps);
   const loading = unavailable.loading && !withoutGaps;
   const lacksGaps = episodes !== undefined && unavailable.episodes === undefined;
