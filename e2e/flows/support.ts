@@ -42,6 +42,15 @@ export async function pressUntilFocused(page: Page, key: string, target: Locator
   await expect(target).toBeFocused();
 }
 
+/** Presses a key and holds it on: every further `down` of it is a repeat, like the remote's. */
+export async function hold(page: Page, key: string) {
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(60);
+  }
+  await page.keyboard.up(key);
+}
+
 export async function openSeriesDetail(
   page: Page,
   tall = false,

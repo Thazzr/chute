@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HELD_STEP_MS } from '../../app/nav';
 import { Session } from '../../api/session';
 import type { components } from '../../api/generated/schema';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -145,6 +146,13 @@ async function mount(options: MountOptions = {}) {
 }
 
 const key = (keyCode: number) => fireEvent.keyDown(window, { keyCode });
+/** The remote's repeats of a key that is still down. */
+async function holdOn(keyCode: number) {
+  for (let i = 0; i < 3; i += 1) {
+    fireEvent.keyDown(window, { keyCode, repeat: true });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, HELD_STEP_MS + 5)));
+  }
+}
 const menu = (id: OsdMenu) => screen.queryByTestId(`player-menu-${id}`);
 const info = () => screen.queryByTestId('player-info');
 const overlayOpen = () => screen.getByTestId('player-osd').getAttribute('data-visible') === 'true';
@@ -270,6 +278,34 @@ describe('opening and closing', () => {
     expect(menu('chapters')).toBeNull();
     expect(osdFocused('settings')).toBe(true);
     expect(menu('settings')).toBeNull();
+  });
+
+  it('a held key walks on in the list, and one that opens or closes a menu does only that, until the next press', async () => {
+    const { onExit } = await mount({ watch: withChapters() });
+    await openMenu('chapters');
+    await focusOn('player-menu-chapter-0');
+    key(KEY.down);
+    await holdOn(KEY.down);
+    await focusOn('player-menu-chapter-2');
+
+    // No keyup comes between any of these presses.
+    key(KEY.left);
+    await waitFor(() => expect(menu('chapters')).toBeNull());
+    await holdOn(KEY.left);
+    expect(osdFocused('skipForward')).toBe(true);
+    key(KEY.left);
+    expect(osdFocused('playPause')).toBe(true);
+
+    key(406);
+    await holdOn(406);
+    expect(info()).not.toBeNull();
+    key(KEY.back);
+    await holdOn(KEY.back);
+    expect(info()).toBeNull();
+    expect(overlayOpen()).toBe(true);
+    key(KEY.back);
+    expect(overlayOpen()).toBe(false);
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it('only one menu is open at a time: a click on another button switches', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isPressSpent } from '../../app/nav';
 import { getPlatform } from '../../platform';
 import type { PlayerEngine } from '../engine/PlayerEngine';
 import { isPopover, type OsdMenu } from '../menus/usePanelState';
@@ -155,11 +156,6 @@ export function usePlayerControls(args: Args): PlayerControls {
   useEffect(() => {
     latest.current = { args, skip, scrub, osd, focus };
   });
-  // Whether the press being delivered began while the keys were not the controls' (the end screen, a
-  // dialog or a popover had them). Such a press may give them back (OK on the mini player, or on a
-  // row that closes its menu), and React has re-rendered by the time it reaches the controls: it
-  // must not act a second time.
-  const beganElsewhere = useRef(false);
   const held = useRef<Held | null>(null);
   // Tap or hold on the scrubber. Once any keyup has been seen since the player opened, the remote
   // delivers keyups and a direction key is decided by them (KEYUP RULE): a keyup within HOLD_MS
@@ -317,10 +313,6 @@ export function usePlayerControls(args: Args): PlayerControls {
   }, [hideOsd, closeMenu]);
 
   useEffect(() => {
-    const onKeyStart = () => {
-      const { args: a } = latest.current;
-      beganElsewhere.current = a.locked || isPopover(a.panel.open);
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       const key = getPlatform().mapKey(e);
       if (!key || key === 'back') return;
@@ -354,10 +346,11 @@ export function usePlayerControls(args: Args): PlayerControls {
         }
         return;
       }
-      // Also for a press that began elsewhere: the browser would click the button that has just
-      // taken the focus.
+      // Also for a spent press: the browser would click the button that has just taken the focus.
       e.preventDefault();
-      if (beganElsewhere.current) return;
+      // It gave the keys back to the controls (OK on the mini player, or on a row that closes its
+      // menu), and React has re-rendered by the time it gets here.
+      if (isPressSpent()) return;
       // The player owns these keys. A press that opens a menu must not also reach the menu's first
       // row, which takes the focus a moment later: the navigation would count it as OK there.
       e.stopImmediatePropagation();
@@ -541,12 +534,9 @@ export function usePlayerControls(args: Args): PlayerControls {
         s.add(pendingHold.direction < 0 ? -a.skipBackSeconds : a.skipForwardSeconds);
       }
     };
-    // In the capture phase, so it runs before anything that acts on the press.
-    window.addEventListener('keydown', onKeyStart, true);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
-      window.removeEventListener('keydown', onKeyStart, true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };

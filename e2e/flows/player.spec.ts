@@ -5,6 +5,7 @@ import { textFaults } from '../textFit.ts';
 import {
   armPlayState,
   armVideo,
+  hold,
   moveTo,
   playRewatchFromHome,
   pressUntilFocused,
@@ -568,7 +569,7 @@ test('player: OK with the overlay hidden and a click on the picture pause and re
   await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
 });
 
-test('player: OK on a chapter seeks there and closes the menu for good, keyboard only', async ({
+test('player: OK, held on, opens the Chapters menu or seeks to a chapter and closes it, once per press, keyboard only', async ({
   page,
 }) => {
   const { origin } = await startFakeSilo({ playerTracks: true });
@@ -597,15 +598,13 @@ test('player: OK on a chapter seeks there and closes the menu for good, keyboard
   for (let i = 0; i < 8 && !(await button.evaluate((el) => el.matches(':focus'))); i += 1) {
     await page.keyboard.press('ArrowRight');
   }
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   const menu = page.getByTestId('player-menu-chapters');
   await expect(menu.locator(':focus')).toHaveCount(1);
-  await page.evaluate('new Promise((resolve) => setTimeout(resolve))');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: /Chapter 2/ })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   await expect.poll(() => page.evaluate("document.querySelector('video').currentTime")).toBe(1800);
-  // A menu that the same press opened again would stay.
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
 });
@@ -922,15 +921,15 @@ test('player: the end screen comes 30 s before the end, counts down and plays th
   await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(mini).toBeFocused();
-  // The video has no media here; its play and pause are counted. One OK is one action: the return
-  // must not also toggle the playback it returns to.
+  // The video has no media here; its play and pause are counted. One OK is one action, held on too:
+  // the return must not also toggle the playback it returns to.
   await page.evaluate(`(() => {
     const video = document.querySelector('video');
     window.__toggles = 0;
     video.play = () => { window.__toggles += 1; return Promise.resolve(); };
     video.pause = () => { window.__toggles += 1; };
   })()`);
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   await expect(page.getByTestId('player-end')).toHaveCount(0);
   await page.waitForTimeout(1000);
   expect(await page.evaluate('window.__toggles')).toBe(0);

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { pressPlayKey, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { distIndexUrl } from '../paths.ts';
-import { armVideo, openSecondTitle } from './support.ts';
+import { armVideo, hold, openSecondTitle } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -37,9 +37,20 @@ test('subtitle search: on a title without subtitles a result is found, downloade
   await page.keyboard.press('ArrowDown');
   const entry = page.getByRole('menuitem', { name: 'Untertitel suchen…' });
   await expect(entry).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Sprache: Deutsch' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Suchen', exact: true })).toBeFocused();
+  // Held on, OK opens the dialog and its list of languages, and neither searches nor chooses.
+  await hold(page, 'Enter');
+  const search = page.getByRole('button', { name: 'Suchen', exact: true });
+  const language = page.getByRole('button', { name: 'Sprache: Deutsch' });
+  await expect(search).toBeFocused();
+  expect(seen.filter((e) => e.path.endsWith('/subtitles/search'))).toEqual([]);
+  await page.keyboard.press('ArrowLeft');
+  await expect(language).toBeFocused();
+  await hold(page, 'Enter');
+  await expect(page.getByTestId('subtitle-search-languages')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(language).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(search).toBeFocused();
   await page.keyboard.press('Enter');
 
   // The last of the twelve is reached and scrolled into the dialog.

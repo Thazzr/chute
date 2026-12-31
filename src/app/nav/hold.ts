@@ -3,7 +3,8 @@
 // library or a focused button sees it. Two let the repeats of their own presses through: a screen that
 // reads them itself (`KeepOkRepeats`: the player), and an element that asks for them (`repeatOk`:
 // the Delete of the search keyboard and of the PIN pad). A text field keeps Enter to itself
-// (`guardTextField` in init.ts runs first).
+// (`guardTextField` in init.ts runs first). And where the keys pass from one part of a screen to
+// another (`useKeyHandover`), the press that did it is over, OK or any other key.
 //
 // The rest is OK held on an element: one press machine for the whole app. An element with an `onHold`
 // (Focusable.tsx) registers here; the window's listeners look up the focused one (a key) or the one
@@ -56,6 +57,11 @@ let pressRepeats = false;
  * not: the next press of the button or of a key, which every other click begins with, ends the wait.
  */
 let clickSpent = false;
+/**
+ * The key press under way has handed the keys to something else (`useKeyHandover`): it has done what
+ * it does, and its repeats reach nothing. The next press ends that, with or without a keyup before.
+ */
+let pressSpent = false;
 
 function forget(): void {
   clearTimeout(waiting?.timer);
@@ -81,6 +87,11 @@ function swallow(e: Event): void {
 
 function onKeyDown(e: KeyboardEvent): void {
   clickSpent = false;
+  if (!e.repeat) pressSpent = false;
+  else if (pressSpent) {
+    swallow(e);
+    return;
+  }
   const key = getPlatform().mapKey(e);
   if (key !== 'enter' && key !== 'yellow') return;
   const focusKey = getCurrentFocusKey();
@@ -176,6 +187,25 @@ export function KeepOkRepeats() {
   }, []);
   return null;
 }
+
+/**
+ * For a screen whose parts take the keys from each other (the player: its controls, the menus, the
+ * dialogs, the end screen). `holder` names the part that has them. When it changes, and when the
+ * screen comes or goes, the press under way is over, whichever key it is: held on, it would act on
+ * the part that has the keys now, and a held OK would open and close a menu in turn.
+ */
+export function useKeyHandover(holder: string | null): void {
+  // A layout effect: it counts for the rest of the very press that caused the change.
+  useLayoutEffect(() => {
+    pressSpent = true;
+    return () => {
+      pressSpent = true;
+    };
+  }, [holder]);
+}
+
+/** The press being delivered has handed the keys over: who has them now must not act on it too. */
+export const isPressSpent = (): boolean => pressSpent;
 
 /** The element lost the focus or is gone: its press ends in nothing, neither a tap nor a hold. */
 export function dropHold(focusKey: string): void {
