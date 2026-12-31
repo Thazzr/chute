@@ -7,10 +7,10 @@ import { renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
 import { holdAnswers, signedInSession, spoilerValues } from '../../test/spoilerFixtures';
 import { PORTRAIT_HASH, stubCanvas } from '../../test/thumbhashFixtures';
-import { FocusIndexMemory } from '../../ui/media';
 import { prefetchImage } from '../../ui/media/prefetch';
 import { EpisodeGrid } from './EpisodeGrid';
 import type { Episode } from './info';
+import { seasonEntries } from './seasonEntries';
 
 vi.mock('../../ui/media/prefetch', () => ({ prefetchImage: vi.fn() }));
 
@@ -43,8 +43,9 @@ function renderRow(episodes: Episode[]) {
   return renderWithSilo(
     <EpisodeGrid
       gridId="episodes:s1"
-      episodes={episodes}
-      memory={new FocusIndexMemory()}
+      entries={seasonEntries(episodes, [], new Set())}
+      gaps={{ posterUrl: undefined, requestable: false, requested: false, onOpen: () => undefined }}
+      startKey={undefined}
       onOpen={() => undefined}
       onPlay={() => undefined}
       onHold={() => undefined}

@@ -67,6 +67,7 @@ import { SynopsisDialog } from './SynopsisDialog';
 import { TrailersRow } from './TrailersRow';
 import { useDescriptionTranslation } from './useDescriptionTranslation';
 import { usePicks } from './usePicks';
+import { useSeasonEntries } from './useSeasonEntries';
 import { useThemeMusic } from './useThemeMusic';
 
 /** What the player needs to start a title; an intent other than `ask` skips its resume prompt. */
@@ -161,6 +162,18 @@ function DetailBody({
     [seasonList, episode_labels],
   );
 
+  const episodeSeason = episode
+    ? seasons.find((one) => one.season_number === detail.season_number)
+    : undefined;
+  const { entries, gaps, ...gapState } = useSeasonEntries({
+    season: season ? detail : (singleSeason ?? episodeSeason),
+    finding: episode && seasonsQuery.isLoading,
+    episodes,
+    episode_labels,
+    seriesTitle: playTitle,
+    memory,
+  });
+
   // The episode "Play" plays: a series' target (the server's), else the first of its play season;
   // a season's first listed episode.
   const targetId = series ? detail.play_content_id : undefined;
@@ -238,12 +251,10 @@ function DetailBody({
   const openSibling = useCallback(
     (card: Episode) => {
       // The page of a sibling starts in the row, so the viewer can walk on through the season.
-      if (card.content_id !== detail.content_id) {
-        const index = episodes?.findIndex((episode) => episode.content_id === card.content_id);
-        onOpenDetail({ itemId: card.content_id, fromSibling: { index: index ?? 0 } });
-      }
+      if (card.content_id !== detail.content_id)
+        onOpenDetail({ itemId: card.content_id, fromSibling: true });
     },
-    [detail.content_id, episodes, onOpenDetail],
+    [detail.content_id, onOpenDetail],
   );
   const playEpisode = useCallback(
     (episode: Episode) => {
@@ -450,6 +461,13 @@ function DetailBody({
   const { fade, enter, inHero, inPills } = scroll;
   const inSeasons = useCallback(() => enter('seasons'), [enter]);
   const inEpisodes = useCallback(() => enter('episodes'), [enter]);
+  const inGrid = useCallback(
+    (key: string) => {
+      memory.setGridCard(key);
+      inEpisodes();
+    },
+    [memory, inEpisodes],
+  );
   const inExtras = useCallback(() => enter('extras'), [enter]);
   const inTrailers = useCallback(() => enter('trailers'), [enter]);
   const inCast = useCallback(() => enter('cast'), [enter]);
@@ -462,8 +480,8 @@ function DetailBody({
   // visit: the flag lives in the entry's memory, because the page mounts again when it comes back
   // from the player, and the restored button must keep the focus then. A viewer who moved off the
   // buttons the page landed on before the row arrived keeps the focus too.
-  const showsSiblings = episode && episodes !== undefined && episodes.length > 1;
-  const startInRow = target.fromSibling !== undefined;
+  const showsSiblings = episode && entries.length > 1;
+  const startInRow = target.fromSibling === true;
   useEffect(() => {
     if (!startInRow || !showsSiblings || !memory.takeStartInRow()) return;
     const current = getCurrentFocusKey();
@@ -525,9 +543,9 @@ function DetailBody({
           </Button>
         </div>
       );
-    } else if (!episodes && episodesQuery.isLoading) {
+    } else if (episodesQuery.isLoading || gapState.loading) {
       grid = <EpisodeGridSkeleton />;
-    } else if (!episodes || episodes.length === 0) {
+    } else if (entries.length === 0) {
       grid = (
         <p className="note detail-section-message" data-testid="episodes-empty">
           {t('detail.episodesEmpty')}
@@ -538,12 +556,13 @@ function DetailBody({
       grid = (
         <EpisodeGrid
           gridId={episodeGridId(detail.content_id)}
-          episodes={episodes}
-          memory={memory.rows}
+          entries={entries}
+          gaps={gaps}
+          startKey={memory.gridCard ?? episodes?.[0]?.content_id}
           onOpen={openEpisode}
           onPlay={playEpisode}
           onHold={holdEpisode}
-          onFocused={inEpisodes}
+          onFocused={inGrid}
         />
       );
     }
@@ -569,7 +588,8 @@ function DetailBody({
         data-faded={fade('episodes')}
       >
         <EpisodeRow
-          episodes={episodes}
+          entries={entries}
+          gaps={gaps}
           currentId={detail.content_id}
           memory={memory.rows}
           onOpen={openSibling}
@@ -769,9 +789,7 @@ function DetailBody({
           row={row}
           partId={partId}
           onPart={setPartId}
-          episodeSeason={
-            episode ? seasons.find((one) => one.season_number === detail.season_number) : undefined
-          }
+          episodeSeason={episodeSeason}
           onMore={() => setSynopsisOpen(true)}
           actions={
             resolvingTarget ? null : (
@@ -804,6 +822,7 @@ function DetailBody({
       sections={sections}
       stops={stops}
     >
+      {gapState.dialog}
       {synopsisOpen && synopsis.text ? (
         <SynopsisDialog
           title={season ? seasonLabel(detail, t) : pageTitle(described, nameEpisode)}

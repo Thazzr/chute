@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
-import { SiloApiError } from '../../api/problem';
+import { lacksRoute, SiloApiError } from '../../api/problem';
 import { catalogRead } from '../../app/catalogReads';
 import { useSilo, type SiloContextValue } from '../../app/SiloContext';
 import { BACKDROP_WIDTH, imageSlots, slotWidth } from '../../ui/media';
@@ -114,6 +114,53 @@ export function useSeasonEpisodes(seriesId: string, season: number | undefined) 
       return data.items;
     },
   });
+}
+
+/**
+ * The episodes of a season the library has no file for. They only add to the season's list, so without
+ * the server's yes, or when a read fails, there are none. `loading` holds until that is settled;
+ * `finding` says that the season itself is still being looked up. The capability is asked on every page,
+ * so that a season opened from its series' page need not wait for it.
+ */
+export function useUnavailableEpisodes(seasonId: string | undefined, finding: boolean) {
+  const { client, baseUrl, session } = useSilo();
+  const profileId = session.get()?.profileId ?? '';
+  const capability = useQuery({
+    queryKey: ['capabilities', 'unavailable-episodes', baseUrl, profileId],
+    staleTime: 30 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        '/api/v2/capabilities/unavailable-episodes',
+        {},
+      );
+      if (data) return data;
+      const problem = toApiError(error, response);
+      // An answer too: a failure would be asked again, and waited for, on every page.
+      if (lacksRoute(problem)) return null;
+      throw problem;
+    },
+  });
+  const offered = capability.data?.state === 'available' && capability.data.allowed;
+  const list = useQuery({
+    queryKey: ['detail', 'unavailable-episodes', baseUrl, profileId, seasonId],
+    meta: catalogRead('items', baseUrl, profileId),
+    enabled: offered && seasonId !== undefined,
+    refetchOnMount: 'always',
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        '/api/v2/catalog/items/{id}/unavailable-episodes',
+        { params: { path: { id: seasonId ?? '' }, query: detailImageQuery() } },
+      );
+      if (!data) throw toApiError(error, response);
+      return data.items;
+    },
+  });
+  return {
+    episodes: offered ? list.data : undefined,
+    loading: capability.isLoading || (offered && (finding || list.isLoading)),
+  };
 }
 
 /** Titles like this one; it starts once the page itself is shown, and a failure just hides the row. */

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DetailEntryMemory,
-  DetailMemory,
-  episodeGridId,
-  restoreViewedEpisode,
-} from './detailMemory';
+import { DetailEntryMemory, DetailMemory, restoreViewedEpisode } from './detailMemory';
 
 describe('DetailMemory', () => {
   it('gives the same memory to the same stack entry and a fresh one to another', () => {
@@ -29,16 +24,16 @@ describe('DetailEntryMemory', () => {
 describe('restoreViewedEpisode', () => {
   it("moves the page's episode grid to the viewed episode and names its card", () => {
     const below = new DetailEntryMemory();
-    below.rows.set(episodeGridId('season-1'), 0);
-    expect(restoreViewedEpisode(below, 'season-1', 'e3', 2)).toBe('gcard:episodes:season-1:e3');
-    expect(below.rows.get('episodes:season-1')).toBe(2);
+    below.setGridCard('e1');
+    expect(restoreViewedEpisode(below, 'season-1', 'e3')).toBe('gcard:episodes:season-1:e3');
+    expect(below.gridCard).toBe('e3');
   });
 
   it('leaves a page without an episode grid alone', () => {
     const below = new DetailEntryMemory();
     below.rows.set('detail-seasons', 1);
-    expect(restoreViewedEpisode(below, 's1', 'e3', 2)).toBeNull();
-    expect(below.rows.get('episodes:s1')).toBeUndefined();
+    expect(restoreViewedEpisode(below, 's1', 'e3')).toBeNull();
+    expect(below.gridCard).toBeUndefined();
     expect(below.rows.get('detail-seasons')).toBe(1);
   });
 });

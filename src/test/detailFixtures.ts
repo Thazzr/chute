@@ -333,6 +333,10 @@ export function serveDetail(server: SetupServer, options: DetailServe = {}): Det
         ...options.capabilities,
       });
     }),
+    http.get(
+      `${BASE_URL}/api/v2/capabilities/unavailable-episodes`,
+      () => new HttpResponse(null, { status: 404 }),
+    ),
     http.get(`${BASE_URL}/api/v2/catalog/items/:id/box-set`, ({ params, request }) => {
       calls.boxSets.push({ id: String(params.id), query: new URL(request.url).searchParams });
       const answer = options.boxSet ?? 'none';

@@ -1,17 +1,19 @@
 import { memo, useCallback, useMemo } from 'react';
 import { useT } from '../../i18n';
 import {
-  protectsEpisodeStill,
   Row,
   useMediaUrl,
   useSpoilerSettings,
+  type CardContext,
   type FocusIndexMemory,
 } from '../../ui/media';
 import { EpisodeCard } from './EpisodeCard';
 import type { Episode } from './info';
+import { GapCard, type Gaps } from './GapCard';
 import { DETAIL_INSET, EPISODE_ROW_CARD } from './layout';
+import { entryStill, type SeasonEntry } from './seasonEntries';
 
-const episodeId = (episode: Episode) => episode.content_id;
+const entryKey = (entry: SeasonEntry) => entry.key;
 
 export const EPISODE_ROW_ID = 'more-episodes';
 
@@ -22,7 +24,8 @@ export const EPISODE_ROW_ID = 'more-episodes';
  * remembers the card the focus was on (`memory`), also while another page covers this one.
  */
 export const EpisodeRow = memo(function EpisodeRow({
-  episodes,
+  entries,
+  gaps,
   currentId,
   memory,
   onOpen,
@@ -30,7 +33,8 @@ export const EpisodeRow = memo(function EpisodeRow({
   onHold,
   onRowFocused,
 }: {
-  episodes: readonly Episode[];
+  entries: readonly SeasonEntry[];
+  gaps: Gaps;
   currentId: string;
   memory: FocusIndexMemory;
   onOpen: (episode: Episode) => void;
@@ -43,26 +47,29 @@ export const EpisodeRow = memo(function EpisodeRow({
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const artUrl = useCallback(
-    (episode: Episode) => (protectsEpisodeStill(episode, spoilers) ? null : url(episode.still_url)),
+    (entry: SeasonEntry) => url(entryStill(entry, spoilers)),
     [spoilers, url],
   );
   const currentIndex = useMemo(
-    () => episodes.findIndex((episode) => episode.content_id === currentId),
-    [episodes, currentId],
+    () => entries.findIndex(({ key }) => key === currentId),
+    [entries, currentId],
   );
   const renderCard = useCallback(
-    (episode: Episode, ctx: { focusKey: string; onFocused: () => void }) => (
-      <EpisodeCard
-        episode={episode}
-        focusKey={ctx.focusKey}
-        current={episode.content_id === currentId}
-        onOpen={onOpen}
-        onPlay={onPlay}
-        onHold={onHold}
-        onFocused={ctx.onFocused}
-      />
-    ),
-    [currentId, onOpen, onPlay, onHold],
+    (entry: SeasonEntry, { focusKey, onFocused }: CardContext) =>
+      entry.kind === 'listed' ? (
+        <EpisodeCard
+          episode={entry.episode}
+          focusKey={focusKey}
+          current={entry.key === currentId}
+          onOpen={onOpen}
+          onPlay={onPlay}
+          onHold={onHold}
+          onFocused={onFocused}
+        />
+      ) : (
+        <GapCard entry={entry} gaps={gaps} focusKey={focusKey} onFocused={onFocused} />
+      ),
+    [currentId, gaps, onOpen, onPlay, onHold],
   );
   return (
     <Row
@@ -70,8 +77,8 @@ export const EpisodeRow = memo(function EpisodeRow({
       title={t('detail.moreEpisodes')}
       shape="landscape"
       metrics={EPISODE_ROW_CARD}
-      items={episodes}
-      getKey={episodeId}
+      items={entries}
+      getKey={entryKey}
       memory={memory}
       // A current episode that is not in the list (a stale list, -1) leaves the row on its first card.
       initialIndex={currentIndex}

@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, delay, http } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Session } from '../../api/session';
 import { getCurrentFocusKey, Navigator, type NavApi } from '../../app/nav';
 import { NoticeProvider } from '../../app/notice';
@@ -565,6 +565,40 @@ describe('DetailScreen: the episode grid of a season page', () => {
     expect(within(skeleton).getAllByTestId('card-skeleton')).toHaveLength(10);
     await grid();
     expect(screen.queryByTestId('episode-skeleton')).toBeNull();
+  });
+
+  it('waits three seconds for the episodes without a file, then leaves them out, also when they come later', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    serveSeason();
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/unavailable-episodes`, () =>
+        HttpResponse.json({ allowed: true, revision: 'r1', state: 'available' }),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/items/:id/unavailable-episodes`, async () => {
+        await answered;
+        return HttpResponse.json({ items: [episodeOf(1, 4, { air_date: '2008-02-01' })] });
+      }),
+    );
+    const queryClient = newQueryClient();
+    setup({ itemId: 'season-1' }, { queryClient });
+    // The season's own episodes are there.
+    await waitFor(() =>
+      expect(screen.getByTestId('episodes-head-total')).toHaveTextContent('3 total'),
+    );
+    expect(screen.getByTestId('episode-skeleton')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await grid();
+    answer();
+    await waitFor(() =>
+      expect(
+        queryClient.getQueriesData({ queryKey: ['detail', 'unavailable-episodes'] })[0]?.[1],
+      ).toHaveLength(1),
+    );
+    expect(screen.getAllByTestId('episode-title')).toHaveLength(3);
+    expect(screen.queryByTestId('gap-title')).toBeNull();
   });
 
   it('says that the season has no episodes yet, in both languages', async () => {

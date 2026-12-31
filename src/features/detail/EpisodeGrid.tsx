@@ -2,19 +2,19 @@ import { useCallback, type CSSProperties } from 'react';
 import {
   CardSkeleton,
   Grid,
-  protectsEpisodeStill,
   useMeasures,
   useMediaUrl,
   useSpoilerSettings,
-  type FocusIndexMemory,
   type GridCardContext,
 } from '../../ui/media';
 import { EpisodeCard } from './EpisodeCard';
 import type { Episode } from './info';
+import { GapCard, type Gaps } from './GapCard';
 import { EPISODE_GRID } from './layout';
+import { entryStill, type SeasonEntry } from './seasonEntries';
 
 const noop = () => undefined;
-const episodeId = (episode: Episode) => episode.content_id;
+const entryKey = (entry: SeasonEntry) => entry.key;
 
 /** Rows the loading stand-in draws. */
 const SKELETON_ROWS = 2;
@@ -56,66 +56,73 @@ function gridHeight(rows: number, rowPitch: number): CSSProperties {
 /**
  * The episodes of a season as a grid of stills, five across, like the web's. OK opens an episode's
  * page, the Play key plays it, a held OK opens its menu. Only the rows near the viewport are mounted; the grid scrolls with a
- * transform, and the focused card is remembered (`memory` under `gridId`) while another screen
- * covers the page.
+ * transform, and it starts on the card with `startKey`.
  */
 export function EpisodeGrid({
   gridId,
-  episodes,
-  memory,
+  entries,
+  gaps,
+  startKey,
   onOpen,
   onPlay,
   onHold,
   onFocused,
 }: {
   gridId: string;
-  episodes: readonly Episode[];
-  memory: FocusIndexMemory;
+  entries: readonly SeasonEntry[];
+  gaps: Gaps;
+  startKey: string | undefined;
   onOpen: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
   onHold: (episode: Episode) => void;
-  /** Any card got the focus (the page scrolls to this section). */
-  onFocused: () => void;
+  /** The card with this key got the focus (the page scrolls to this section). */
+  onFocused: (key: string) => void;
 }) {
   const url = useMediaUrl();
   const spoilers = useSpoilerSettings();
   const rowPitch = useMeasures().gridRowPitch(EPISODE_GRID);
   // The picture ahead of the focus is fetched, unless it is a protected still.
   const artUrl = useCallback(
-    (episode: Episode) => (protectsEpisodeStill(episode, spoilers) ? null : url(episode.still_url)),
+    (entry: SeasonEntry) => url(entryStill(entry, spoilers)),
     [spoilers, url],
   );
   const renderCard = useCallback(
-    (episode: Episode, ctx: GridCardContext) => (
-      <EpisodeCard
-        episode={episode}
-        focusKey={ctx.focusKey}
-        onOpen={onOpen}
-        onPlay={onPlay}
-        onHold={onHold}
-        onFocused={() => {
-          ctx.onFocused();
-          onFocused();
-        }}
-      />
-    ),
-    [onOpen, onPlay, onHold, onFocused],
+    (entry: SeasonEntry, ctx: GridCardContext) => {
+      const { focusKey } = ctx;
+      const focused = () => {
+        ctx.onFocused();
+        onFocused(entry.key);
+      };
+      return entry.kind === 'listed' ? (
+        <EpisodeCard
+          episode={entry.episode}
+          focusKey={focusKey}
+          onOpen={onOpen}
+          onPlay={onPlay}
+          onHold={onHold}
+          onFocused={focused}
+        />
+      ) : (
+        <GapCard entry={entry} gaps={gaps} focusKey={focusKey} onFocused={focused} />
+      );
+    },
+    [gaps, onOpen, onPlay, onHold, onFocused],
   );
   return (
     <div
       className="detail-episode-grid"
       data-testid="episode-grid"
-      style={gridHeight(Math.ceil(episodes.length / EPISODE_GRID.columns), rowPitch)}
+      style={gridHeight(Math.ceil(entries.length / EPISODE_GRID.columns), rowPitch)}
     >
       <Grid
         gridId={gridId}
-        items={episodes}
-        getKey={episodeId}
+        items={entries}
+        getKey={entryKey}
+        initialIndex={entries.findIndex(({ key }) => key === startKey)}
         hasMore={false}
         loadingMore={false}
         answeredAt={0}
         onLoadMore={noop}
-        memory={memory}
         artUrl={artUrl}
         layout={EPISODE_GRID}
         // A row that has scrolled out must not show its captions at the top of the viewport.

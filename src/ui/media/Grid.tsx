@@ -67,6 +67,8 @@ export interface GridProps<T> {
   answeredAt: number;
   onLoadMore: () => void;
   memory?: FocusIndexMemory;
+  /** The card the focus starts on when `memory` holds none. */
+  initialIndex?: number;
   /** The picture URL of a card; the rows just beyond the window are fetched ahead. Must be stable. */
   artUrl?: (item: T) => string | null;
   /** Columns, card size and spacing; the browse grid's six 260x390 posters unless given. Must be stable. */
@@ -102,6 +104,7 @@ export function Grid<T>({
   answeredAt,
   onLoadMore,
   memory,
+  initialIndex = 0,
   artUrl,
   layout = DEFAULT_GRID,
   onWindow,
@@ -115,7 +118,7 @@ export function Grid<T>({
   const loadAhead = columns * 3;
   const count = items.length;
   const [focused, setFocused] = useState(() =>
-    Math.min(memory?.get(gridId) ?? 0, Math.max(0, count - 1)),
+    Math.max(0, Math.min(memory?.get(gridId) ?? initialIndex, count - 1)),
   );
   const totalRows = Math.ceil(count / columns) + (loadingMore ? 1 : 0);
   const focusedRow = Math.floor(focused / columns);
