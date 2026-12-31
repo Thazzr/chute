@@ -12,6 +12,7 @@ export interface OnDeckEntry {
   entry: S['ProgressEntry'];
   /** The item's detail; 'fail' answers its read with a server error. */
   detail: S['CatalogItemDetail'] | 'fail';
+  holdDetail?: Promise<void>;
 }
 
 /** An in-progress episode of another series: its progress entry and its detail. */
@@ -60,11 +61,12 @@ export function serveOnDeck(server: SetupServer, options: OnDeckServe = {}): OnD
       if (options.list) await options.list;
       return HttpResponse.json(progressCollection(entries.map((e) => e.entry)));
     }),
-    http.get(`${BASE_URL}/api/v2/catalog/items/:id`, ({ params }) => {
+    http.get(`${BASE_URL}/api/v2/catalog/items/:id`, async ({ params }) => {
       const id = String(params.id);
       calls.details.push(id);
       const found = entries.find((e) => e.entry.media_item_id === id);
       if (!found || found.detail === 'fail') return new HttpResponse(null, { status: 500 });
+      if (found.holdDetail) await found.holdDetail;
       return HttpResponse.json(found.detail);
     }),
   );

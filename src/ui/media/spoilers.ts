@@ -25,8 +25,9 @@ export function episodeRowUnwatched(episode: EpisodeWatchData): boolean {
   return !data.played && !data.is_in_progress && !((data.position_seconds ?? 0) > 0);
 }
 
-/** A card is unwatched unless it is marked played or has a saved position. */
-export function cardUnwatched(item: CatalogItem): boolean {
+/** A season row can report a started episode even without a saved position. */
+export function cardUnwatched(item: CatalogItem & { episodeUnwatched?: boolean }): boolean {
+  if (item.episodeUnwatched !== undefined) return item.episodeUnwatched;
   return item.user_state?.played !== true && !((item.position_seconds ?? 0) > 0);
 }
 

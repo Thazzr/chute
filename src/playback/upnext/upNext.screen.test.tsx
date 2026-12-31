@@ -8,8 +8,8 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
-import { BASE_URL, account } from '../../test/apiFixtures';
-import { episodeOf, seasonOf } from '../../test/detailFixtures';
+import { BASE_URL, account, problemResponse } from '../../test/apiFixtures';
+import { episodeOf, rollup, seasonOf } from '../../test/detailFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import { KEY, pressKey } from '../../test/keys';
 import { onDeckEpisode, serveOnDeck, type OnDeckEntry } from '../../test/onDeckFixtures';
@@ -28,6 +28,7 @@ import {
 } from '../../test/playbackFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings } from '../../test/settingsFixtures';
+import { holdAnswers, spoilerValues } from '../../test/spoilerFixtures';
 import { PORTRAIT_HASH, stubCanvas } from '../../test/thumbhashFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
@@ -35,7 +36,11 @@ import { isStillWatchingGated, recordAutoAdvance, resetStillWatchingStreak } fro
 
 type S = components['schemas'];
 
-const server = setupServer();
+const server = setupServer(
+  http.get(`${BASE_URL}/api/v2/subtitles/providers/status`, () =>
+    problemResponse('not_found', 404),
+  ),
+);
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
 
@@ -80,12 +85,14 @@ const episodeWatch = (
 
 interface Options {
   watch?: S['WatchDetail'];
-  /** The episodes of season 1; the second one is the next. */
+  /** The episodes of season 1, and of season 2 when the series continues. */
   episodes?: S['Episode'][];
+  nextSeason?: S['Episode'][];
   values?: Record<string, unknown>;
   /** Further settings-server options (the manifest revision, a failing read). */
   settings?: Omit<Parameters<typeof serveSettings>[1] & object, 'values'>;
   onDeck?: OnDeckEntry[];
+  holdList?: Promise<void>;
   /** The season's episode list is not found: there are no neighbours to read. */
   noEpisodes?: boolean;
   /** The season's episode list waits for this before it answers. */
@@ -125,14 +132,18 @@ async function mount(options: Options = {}) {
       features: ['playback_plan_v3', 'sequenced_progress_v1'],
     }),
   });
-  serveSettings(server, { ...options.settings, values: options.values });
-  const deck = serveOnDeck(server, { entries: options.onDeck });
+  const settings = serveSettings(server, { ...options.settings, values: options.values });
+  const deck = serveOnDeck(server, { entries: options.onDeck, list: options.holdList });
   server.use(
     http.get(`${BASE_URL}/api/v2/catalog/series/*`, ({ request }) => {
       const path = new URL(request.url).pathname;
       const match = /\/seasons(?:\/(\d+)\/episodes)?$/.exec(path);
       if (!match) return new HttpResponse(null, { status: 404 });
-      if (match[1] === undefined) return HttpResponse.json({ items: [seasonOf(1)] });
+      if (match[1] === undefined) {
+        const items = options.nextSeason ? [seasonOf(1), seasonOf(2)] : [seasonOf(1)];
+        return HttpResponse.json({ items });
+      }
+      if (match[1] === '2') return HttpResponse.json({ items: options.nextSeason });
       if (options.holdEpisodes)
         return options.holdEpisodes.then(() =>
           HttpResponse.json({ items: options.episodes ?? STILLS }),
@@ -204,7 +215,7 @@ async function mount(options: Options = {}) {
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
   };
-  return { calls, deck, video, state, onExit, onEpisode, at, view };
+  return { calls, deck, settings, video, state, onExit, onEpisode, at, view };
 }
 
 const endScreen = () => screen.queryByTestId('player-end');
@@ -228,10 +239,15 @@ describe('the end screen', () => {
     expect(osd).toHaveAttribute('data-visible', 'false');
   });
 
-  it('counts down with the playhead and plays the next episode by itself when the stream ends', async () => {
-    const { at, video, state, onEpisode } = await mount();
+  it('counts down with the playhead and starts the next episode at the end without waiting for the row', async () => {
+    const { gate, release } = holdAnswers();
+    const { at, video, state, onEpisode, deck } = await mount({
+      episodes: [...STILLS, episodeOf(1, 3)],
+      onDeck: [{ ...onDeckEpisode('x2'), holdDetail: gate }],
+    });
     at(5375);
     expect(screen.getByTestId('player-end-startsin')).toHaveTextContent('Starts in 25s');
+    await until(() => deck.details.includes('x2'));
     at(5390);
     // The picture stands still from here on, and so does the count.
     advance(30_000);
@@ -244,6 +260,7 @@ describe('the end screen', () => {
       title: 'Episode 1.2',
       automatic: true,
     });
+    await release();
   });
 
   it('counts to the length the stream has now, where the plan names none', async () => {
@@ -352,24 +369,119 @@ describe('the end screen', () => {
     expect(second.onExit).toHaveBeenCalledTimes(1);
   });
 
-  it('plays an On Deck item as the viewer’s start, and leaves the current series out of the row', async () => {
-    vi.useRealTimers();
+  it('offers the next three playable episodes after the featured one when On Deck comes back empty', async () => {
+    const { gate, release } = holdAnswers();
     const { at, onEpisode } = await mount({
+      watch: episodeWatch(1, 3),
+      episodes: [
+        episodeOf(1, 1),
+        episodeOf(1, 2, { episode_number_end: 3 }),
+        episodeOf(1, 4),
+        episodeOf(1, 5, { files: [{ file_id: 'f', file_size: 1, hdr: false, unreadable: true }] }),
+        episodeOf(1, 6, { still_url: '/img/secret.png' }),
+      ],
+      nextSeason: [
+        episodeOf(2, 1, { still_url: '/img/seen.png', user_data: rollup({ played: true }) }),
+        episodeOf(2, 2, {
+          still_url: '/img/started.png',
+          user_data: rollup({ played: false, is_in_progress: true }),
+        }),
+        episodeOf(2, 3),
+      ],
+      values: spoilerValues(true, true),
+      holdList: gate,
+    });
+    vi.useRealTimers();
+    at(5380);
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+    await pressKey(KEY.left);
+    expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
+    await release();
+    const row = await screen.findByRole('region', { name: /Coming Up/i });
+    expect(screen.getByTestId('player-end-mini')).toHaveFocus();
+    const cards = within(row).getAllByRole('button');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent('Episode 1.6');
+    expect(cards[1]).toHaveTextContent('Episode 2.1');
+    expect(cards[2]).toHaveTextContent('Episode 2.2');
+    expect(within(cards[0]!).getByTestId('art-protected')).toBeInTheDocument();
+    expect(cards[1]!.querySelector('img')).toHaveAttribute(
+      'src',
+      expect.stringContaining('seen.png'),
+    );
+    expect(cards[2]!.querySelector('img')?.src).toEqual(expect.stringContaining('started.png'));
+    expect(row).not.toHaveTextContent('Synopsis of 1.6');
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    expect(cards[1]).toHaveFocus();
+    await pressKey(KEY.enter);
+    expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e21', title: 'Episode 2.1' }]]);
+  });
+
+  it('plays the single Coming Up card once with the remote’s Play key when only the current series is on deck', async () => {
+    const { at, onEpisode } = await mount({
+      episodes: [...STILLS, episodeOf(1, 3)],
+      onDeck: [onDeckEpisode('x1', { series_id: 'ser1' })],
+    });
+    at(5380);
+    const row = await screen.findByRole('region', { name: /Coming Up/i });
+    const card = within(row).getByRole('button');
+    expect(card).toHaveTextContent('Episode 1.3');
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+    await pressKey(KEY.left);
+    await pressKey(KEY.down);
+    expect(card).toHaveFocus();
+    await pressKey(PLAY_KEY, card);
+    expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e13', title: 'Episode 1.3' }]]);
+  });
+
+  it('fills Coming Up past repeated IDs of the current, featured and already offered episodes', async () => {
+    const { at } = await mount({
+      episodes: [1, 2, 1, 2, 5, 6, 5, 8].map((id, index) =>
+        episodeOf(1, index + 1, { content_id: `e1${id}` }),
+      ),
+    });
+    at(5380);
+    const row = await screen.findByRole('region', { name: /Coming Up/i });
+    const cards = within(row).getAllByRole('button');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent('Episode 1.5');
+    expect(cards[1]).toHaveTextContent('Episode 1.6');
+    expect(cards[2]).toHaveTextContent('Episode 1.8');
+  });
+
+  it('waits for a slow On Deck card instead of showing Coming Up, and plays it as the viewer’s start', async () => {
+    vi.useRealTimers();
+    const { gate, release } = holdAnswers();
+    const { at, deck, onEpisode } = await mount({
+      episodes: [...STILLS, episodeOf(1, 3)],
       onDeck: [
         onDeckEpisode('x1', { series_id: 'ser1', series_title: 'A Show', title: 'Same' }),
-        onDeckEpisode('x2', { series_id: 'other', series_title: 'Other Show', title: 'Pilot' }),
+        {
+          ...onDeckEpisode('x2', {
+            series_id: 'other',
+            series_title: 'Other Show',
+            title: 'Pilot',
+          }),
+          holdDetail: gate,
+        },
       ],
     });
     vi.useRealTimers();
     at(5380);
+    await until(() => deck.details.includes('x2'));
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+    await pressKey(KEY.left);
+    expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
+    await release();
     const row = await screen.findByTestId('player-end-ondeck');
+    expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
     expect(
       within(row)
         .getAllByTestId('card-title')
         .map((c) => c.textContent),
     ).toEqual(['Other Show']);
-    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
-    await pressKey(KEY.left);
+    expect(screen.getByTestId('player-end-mini')).toHaveFocus();
     await pressKey(KEY.down);
     await waitFor(() =>
       expect(within(row).getByRole('button', { name: /Other Show/ })).toHaveFocus(),
@@ -426,6 +538,8 @@ describe('the end screen', () => {
     await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
     await pressKey(KEY.up);
     expect(screen.getByTestId('player-end-close')).toHaveFocus();
+    await waitFor(() => expect(screen.queryByTestId('row-skeleton')).toBeNull());
+    expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
     expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
     expect(state.pause).not.toHaveBeenCalled();
   });
@@ -535,20 +649,33 @@ describe('the mini player', () => {
 
   it('is not entered by the last 30 s again after the return, but by the stream’s end', async () => {
     vi.useRealTimers();
-    const { at, video, state } = await mount();
+    const { at, video, state, settings, view } = await mount({
+      episodes: [...STILLS, episodeOf(1, 3)],
+    });
+    // Keep the empty list across the return to the picture so reopening tests a refresh.
+    view.queryClient.setQueryDefaults(['progress'], { gcTime: Infinity });
     vi.useRealTimers();
     at(5380);
-    fireEvent.click(await screen.findByTestId('player-end-mini'));
+    await screen.findByRole('region', { name: /Coming Up/i });
+    await waitFor(() => expect(screen.getByTestId('player-end-play')).toHaveFocus());
+    await pressKey(KEY.left);
+    await pressKey(KEY.enter);
     expect(endScreen()).toBeNull();
+    expect(settings.overlayConfig).toHaveLength(0);
     at(100);
     at(5385);
     at(5399);
     expect(endScreen()).toBeNull();
+    const { gate, release } = holdAnswers();
+    serveOnDeck(server, { list: gate, entries: [onDeckEpisode('x2')] });
     state.ended = true;
     fireEvent.ended(video);
     await waitFor(() => expect(endScreen()).not.toBeNull());
     expect(player()).toHaveAttribute('data-end', 'ended');
     expect(screen.getByTestId('player-end-startsin')).toHaveTextContent('Starts in 10s');
+    expect(screen.queryByText(/^Coming Up$/i)).toBeNull();
+    await release();
+    expect(await screen.findByRole('region', { name: /On Deck/i })).toHaveTextContent('Show x2');
   });
 
   it('keeps the player’s own layers away while the end screen shows: no subtitles', async () => {

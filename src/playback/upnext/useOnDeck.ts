@@ -15,8 +15,12 @@ const ON_DECK_LIMIT = 20;
  * One function for every render: a combine whose reference changes is run again, and its fresh
  * array would make the row redraw its cards on each tick of the end screen's countdown.
  */
-const dataOf = (results: { data?: components['schemas']['CatalogItemDetail'] }[]) =>
-  results.map((result) => result.data);
+const dataOf = (
+  results: { data?: components['schemas']['CatalogItemDetail']; fetchStatus: string }[],
+) => ({
+  details: results.map((result) => result.data),
+  pending: results.some((result) => result.fetchStatus !== 'idle'),
+});
 
 /**
  * What the profile is in the middle of, for the end screen's "On Deck" row, without the series
@@ -45,7 +49,7 @@ export function useOnDeck(seriesId: string | undefined): {
     },
   });
   const entries = list.data;
-  const details = useQueries({
+  const { details, pending } = useQueries({
     queries: (entries ?? []).map((entry) => itemDetailOptions(silo, entry.media_item_id)),
     combine: dataOf,
   });
@@ -58,7 +62,8 @@ export function useOnDeck(seriesId: string | undefined): {
       }),
     [entries, details, seriesId],
   );
-  return { items, pending: list.isPending };
+  // A cached empty list can still be refreshing when the end screen opens again.
+  return { items, pending: list.fetchStatus !== 'idle' || pending };
 }
 
 /**
