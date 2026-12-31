@@ -1051,6 +1051,19 @@ describe('the sleep timer', () => {
     expect(onEpisode).toHaveBeenCalledTimes(1);
   });
 
+  it('follows the latest choice, and runs on through a pause of the viewer', async () => {
+    const { video, state } = await mount();
+    choose('60 minutes');
+    choose('15 minutes');
+    act(() => video.pause());
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(15 * MINUTE - 1000);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(1000);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+  });
+
   it('is only off when its time is up in a pause: Play plays on', async () => {
     const { video, state } = await mount();
     choose('15 minutes');

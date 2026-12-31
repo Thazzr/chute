@@ -258,14 +258,18 @@ describe('continuing after a paused timeout', () => {
     expect(ctx.calls.stop).toHaveLength(0);
   });
 
-  it('plays on past a sleep timer whose time was up meanwhile', async () => {
+  it.each([
+    ['plays on past a sleep timer whose time was up meanwhile', 15, 0],
+    ['is paused by a sleep timer that still runs, when its time is up', 30, 1],
+  ])('%s', async (_name, minutes, pauses) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
-    const ctx = await timedOut({ minutes: 15, until: performance.now() + 15 * 60_000 });
+    const ctx = await timedOut({ minutes, until: performance.now() + minutes * 60_000 });
     act(() => void vi.advanceTimersByTime(15 * 60_000));
     key(PLAY);
     await expectContinued(ctx, 2);
     fireEvent.playing(ctx.video());
-    expect(fakeVideo(ctx.video()).pause).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(15 * 60_000));
+    expect(fakeVideo(ctx.video()).pause).toHaveBeenCalledTimes(pauses);
   });
 
   it('runs the new session heartbeat with its own sequence', async () => {

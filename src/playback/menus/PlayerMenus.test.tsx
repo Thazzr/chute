@@ -979,9 +979,11 @@ describe('the gear: settings', () => {
       expect(screen.queryByTestId('menu-quality')).toBeNull();
       expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
       await focusOn('player-menu-sleep-off');
-      expect(
-        screen.getByRole('menuitemradio', { name: 'At the end of this film' }),
-      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'At the end of this film' }));
+      key(KEY.enter);
+      await focusOn('player-menu-sleep-end');
+      expect(screen.getByRole('menuitemradio', { checked: true })).toHaveTextContent('end of this');
+      expect(screen.getByText('Sleep timer')).toBeInTheDocument();
     });
   });
 
