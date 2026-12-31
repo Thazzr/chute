@@ -1,5 +1,5 @@
 // Pure helpers (and the in-page helper's source) for scripts/tv-times.mjs: argument parsing, the
-// helper that presses the keys and times the steps in the page, the pass runner, the summary, the
+// helper that presses the keys, mutes the app and times the steps in the page, the pass runner, the summary, the
 // comparison of two runs and the result file. Everything that talks to the TV is injected, so it
 // can be tested without one.
 //
@@ -8,104 +8,37 @@
 // connection. The keys are synthetic keyboard events (isTrusted is false) with the key codes the
 // app maps; a press is keydown, then keyup 60 ms later.
 //
-// The medians are held against budgets (scripts/tv-times-budgets.json): the exit code says
-// whether one is exceeded, and the result file records per value whether it was within budget.
+// The medians are held against budgets (scripts/tv-times-budgets.json, scripts/tv-budgets-lib.mjs):
+// the exit code says whether one is exceeded, and the result file records per value whether it was
+// within budget.
 //
 // The tool starts playback and reports progress to the server like a viewer does, so run it with
 // the dev profile only. The result file holds only numbers, booleans and fixed words, never a
 // URL, a title or an id.
+import { budgetsField } from './tv-budgets-lib.mjs';
 import {
-  LABEL_PATTERN,
-  MAX_PASSES,
   cell,
   formatChange,
   formatStat,
   hashText,
+  parseToolArgs,
   renderTable,
   statOf,
 } from './tv-measure-lib.mjs';
 
-export const TIMES_DEFAULTS = { passes: 3, waitSec: 60 };
-
 export const USAGE =
   'Usage: npm run tv:times -- --label <name> [--passes <1-9>] [--no-launch] [--compare <file>] [--out <file>] [--device <name>] [--wait <s>] [--budgets <file> | --no-budgets]\nExit codes: 0 ok, 1 a step or the run failed, 2 usage error, 3 a median is over its budget.';
-
-const VALUE_FLAGS = [
-  '--label',
-  '--passes',
-  '--compare',
-  '--out',
-  '--device',
-  '--wait',
-  '--budgets',
-];
-
-/** The exit code of a run in which a median is over its budget (1 is a failure, 2 a usage error). */
-export const EXIT_OVER_BUDGET = 3;
 
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} [env]
  */
 export function parseTimesArgs(argv, env = {}) {
-  const result = {
-    label: null,
-    passes: TIMES_DEFAULTS.passes,
-    launch: true,
-    compare: null,
-    out: null,
-    device: env.WEBOS_DEVICE || 'tv',
-    waitSec: TIMES_DEFAULTS.waitSec,
-    checkBudgets: true,
-    budgets: null,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) throw new Error(`Unexpected argument "${arg}"`);
-    if (arg === '--no-launch') {
-      result.launch = false;
-      continue;
-    }
-    if (arg === '--no-budgets') {
-      result.checkBudgets = false;
-      continue;
-    }
-    if (!VALUE_FLAGS.includes(arg)) throw new Error(`Unknown option ${arg}`);
-    const value = argv[++i];
-    if (value === undefined) throw new Error(`${arg} needs a value`);
-    if (arg === '--label') {
-      if (!LABEL_PATTERN.test(value)) {
-        throw new Error(`--label may only use A-Z a-z 0-9 . _ - , got "${value}"`);
-      }
-      result.label = value;
-    } else if (arg === '--passes') {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < 1 || n > MAX_PASSES) {
-        throw new Error(`--passes needs a whole number from 1 to ${MAX_PASSES}, got "${value}"`);
-      }
-      result.passes = n;
-    } else if (arg === '--wait') {
-      const n = Number(value);
-      if (!Number.isFinite(n) || n <= 0) {
-        throw new Error(`--wait needs a positive number of seconds, got "${value}"`);
-      }
-      result.waitSec = n;
-    } else if (arg === '--budgets') result.budgets = value;
-    else if (arg === '--compare') result.compare = value;
-    else if (arg === '--out') result.out = value;
-    else result.device = value;
-  }
+  const result = parseToolArgs(argv, env, { defaults: { passes: 3 } });
   if (result.label === null) throw new Error('--label is required');
-  if (!result.checkBudgets && result.budgets !== null) {
-    throw new Error('--budgets and --no-budgets exclude each other');
-  }
   result.out ??= `perf-results/tv-times-${result.label}.json`;
   return result;
 }
-
-/** The ares-launch arguments that close the app, and those that start it without parameters. */
-export const closeArgs = (device, appId) => ['-d', device, '--close', appId];
-export const launchArgs = (device, appId) => ['-d', device, appId];
 
 // ---- The helper in the page ----
 
@@ -137,6 +70,17 @@ const HELPER_BODY = `(function () {
   var PLAYER = '[data-testid="player"], [data-testid="player-loading"]';
   var TITLE_PAGE = '[data-testid="detail"], [data-testid="detail-skeleton"]';
   var DIALOG = '[data-testid="resume-dialog"], [data-testid="resume-prompt"]';
+
+  // The tool plays without sound. Every element of the app gets its address through this setter:
+  // the player's video, which starts by its autoplay attribute, and the title page's theme song,
+  // which is not in the document. A wrapped play() would miss the first, an event the second.
+  var src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+  Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+    set: function (address) {
+      this.muted = true;
+      src.set.call(this, address);
+    }
+  });
 
   ['loadstart', 'loadedmetadata', 'playing', 'seeked'].forEach(function (type) {
     document.addEventListener(type, function (e) {
@@ -484,118 +428,30 @@ export function describeFailure({ step, screen }) {
 
 // ---- Budgets ----
 
-/** The measured values that have a budget, in the order of the table. */
-export const BUDGET_KEYS = [
-  'scriptMs',
-  'dataMs',
-  'homeMs',
-  'openMs',
-  'playMs',
-  'seekedMs',
-  'resumedMs',
-];
-const BUDGET_FIELDS = ['device', 'measured'];
+/** The budgets of tv:times (see tv-budgets-lib.mjs): the most milliseconds a step may take. */
+export const TIMES_BUDGETS = {
+  file: 'tv-times-budgets.json',
+  keys: ['scriptMs', 'dataMs', 'homeMs', 'openMs', 'playMs', 'hlsPlayMs', 'seekedMs', 'resumedMs'],
+  optional: ['hlsPlayMs'],
+  unit: 'ms',
+  missed: 'over',
+};
 
 /**
- * Parses the budgets file: { device, measured, <value name>: ms, ... } with exactly the keys above
- * (a missing or unknown key is refused, so a typo cannot disable a budget). Every error names the
- * file. Returns { device, measured, budgets } with budgets as { name: ms }.
- * @returns {{ device: string, measured: string, budgets: Record<string, number> }}
+ * Budget name -> its median, null when no pass measured it. The first frame has a budget per
+ * delivery, both for a resumed start, the case a viewer meets most: a pass without the resume
+ * question measures something else and does not count.
  */
-export function parseBudgetsFile(text, file) {
-  const refuse = (problem) => {
-    throw new Error(`Budgets file ${file}: ${problem}`);
+export function budgetMedians(passes) {
+  const firstFrame = (delivery) =>
+    statOf(
+      passes.map(({ play }) => (play?.delivery === delivery && play.resumed ? play.playMs : null)),
+    ).median;
+  return {
+    ...Object.fromEntries(summarizeTimes(passes).metrics.map((m) => [m.name, m.median])),
+    playMs: firstFrame('direct'),
+    hlsPlayMs: firstFrame('hls'),
   };
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return refuse('not valid JSON');
-  }
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-    return refuse('not a JSON object');
-  }
-  const known = [...BUDGET_FIELDS, ...BUDGET_KEYS];
-  const unknown = Object.keys(data).find((key) => !known.includes(key));
-  if (unknown !== undefined) return refuse(`unknown key "${unknown}"`);
-  const missing = known.find((key) => !(key in data));
-  if (missing !== undefined) return refuse(`missing key "${missing}"`);
-  const badField = BUDGET_FIELDS.find((key) => typeof data[key] !== 'string');
-  if (badField !== undefined) return refuse(`"${badField}" must be a text`);
-  /** @type {Record<string, number>} */
-  const budgets = {};
-  for (const key of BUDGET_KEYS) {
-    const ms = data[key];
-    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) {
-      return refuse(`"${key}" must be a number of milliseconds, 0 or more`);
-    }
-    budgets[key] = ms;
-  }
-  return { device: data.device, measured: data.measured, budgets };
-}
-
-/**
- * Reads and parses the budgets file; `readText(file)` throws when it cannot be read.
- * @returns {{ device: string, measured: string, budgets: Record<string, number> }}
- */
-export function loadBudgets(file, readText) {
-  let text;
-  try {
-    text = readText(file);
-  } catch (error) {
-    throw new Error(`Budgets file ${file}: cannot be read (${error.code ?? error.message})`, {
-      cause: error,
-    });
-  }
-  return parseBudgetsFile(text, file);
-}
-
-// The first-frame budget was measured on a resumed direct play, the case a viewer meets most; a
-// pass that started HLS or had no resume question measures something else and does not count.
-const countsForBudget = (pass, name) =>
-  name !== 'playMs' || (pass.play?.delivery === 'direct' && pass.play?.resumed === true);
-
-/**
- * Per budgeted value the median over the passes in which it was measured, held against its budget.
- * verdict: 'ok' (a median exactly at the budget is ok), 'over' (overMs says by how much) or
- * 'not measured' (no pass measured it; that is never over).
- */
-export function checkBudgets(passes, budgets) {
-  const metrics = BUDGET_KEYS.map((name) => {
-    const group = METRICS.find((metric) => metric[0] === name);
-    const values = passes
-      .filter((pass) => countsForBudget(pass, name))
-      .map((pass) => valueOf(pass, group));
-    return { name, median: statOf(values).median, budgetMs: budgets[name] };
-  });
-  return metrics.map((m) => {
-    if (m.median === null) return { ...m, verdict: 'not measured', overMs: null };
-    if (m.median <= m.budgetMs) return { ...m, verdict: 'ok', overMs: null };
-    return { ...m, verdict: 'over', overMs: Math.ceil(m.median - m.budgetMs) };
-  });
-}
-
-/** The budget table: value, median, budget and the verdict. */
-export function formatBudgetTable(checks, { device, measured }) {
-  const rows = [
-    ['value', 'median', 'budget', 'verdict'],
-    ...checks.map((c) => [
-      c.name,
-      cell(c.median),
-      String(c.budgetMs),
-      c.verdict === 'over' ? `over by ${c.overMs} ms` : c.verdict,
-    ]),
-  ];
-  return [`Budgets (ms; ${device}, measured ${measured})`, renderTable(rows)].join('\n');
-}
-
-/**
- * The exit code: a failed run is 1 whatever the budgets say, otherwise 3 when a median is over
- * its budget (`checks` is null when the budgets are not checked), otherwise 0.
- */
-export function exitCodeOf({ failed, checks }) {
-  if (failed) return 1;
-  return checks?.some((c) => c.verdict === 'over') ? EXIT_OVER_BUDGET : 0;
 }
 
 // ---- Comparison and result file ----
@@ -630,24 +486,8 @@ export function parseTimesResultFile(text) {
   return data;
 }
 
-/**
- * `checks` (from checkBudgets, or null when the budgets were not checked) becomes `budgets`:
- * per value the budget in ms and whether the median was within it (null: not measured).
- */
+/** `checks` comes from checkBudgets, or is null when the budgets were not checked. */
 export function buildTimesResult({ label, date, info, args, passes, checks }) {
-  const budgets = checks
-    ? {
-        budgets: Object.fromEntries(
-          checks.map((c) => [
-            c.name,
-            {
-              budgetMs: c.budgetMs,
-              withinBudget: c.verdict === 'not measured' ? null : c.verdict === 'ok',
-            },
-          ]),
-        ),
-      }
-    : {};
   return {
     tool: 'tv:times',
     label,
@@ -657,7 +497,7 @@ export function buildTimesResult({ label, date, info, args, passes, checks }) {
     window: info.window,
     options: { passes: args.passes, launch: args.launch, waitSec: args.waitSec },
     passes,
-    ...budgets,
+    ...budgetsField(checks),
   };
 }
 

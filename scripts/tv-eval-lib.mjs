@@ -230,6 +230,23 @@ function openSocket(url) {
   });
 }
 
+// A launch right after the close can still meet the old app.
+const CLOSE_SETTLE_MS = 3000;
+
+/** Closes the app on the device and launches it again, without launch parameters. */
+export async function relaunchApp({ root, device, appId }, spawn = spawnSync) {
+  const script = resolve(root, 'node_modules', '@webos-tools', 'cli', 'bin', 'ares-launch.js');
+  const ares = (...args) =>
+    spawn(process.execPath, [script, '-d', device, ...args], { cwd: root, encoding: 'utf-8' });
+  // A close of an app that is not running fails; that is fine.
+  ares('--close', appId);
+  await sleep(CLOSE_SETTLE_MS);
+  const launched = ares(appId);
+  if (launched.status !== 0) {
+    throw new Error(`ares-launch failed:\n${launched.stdout}${launched.stderr}`);
+  }
+}
+
 /**
  * Starts ares-inspect for the app on the device and returns { child, connect }. `connect()` waits
  * for the inspector URL and the app's page and returns { cdp, socket }

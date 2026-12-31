@@ -1,31 +1,30 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_READY_EXPRESSION } from './tv-measure-lib.mjs';
+import {
+  EXIT_BUDGET_MISSED,
+  checkBudgets,
+  exitCodeOf,
+  formatBudgetTable,
+  loadBudgets,
+  parseBudgetsFile,
+} from './tv-budgets-lib.mjs';
+import { HOME_READY_EXPRESSION, MEASURE_BUDGETS } from './tv-measure-lib.mjs';
 import {
   BACK_EXPRESSION,
-  BUDGET_KEYS,
-  EXIT_OVER_BUDGET,
   FOCUS_CARD_EXPRESSION,
   OPEN_EXPRESSION,
   READ_LAUNCH_EXPRESSION,
   SEEK_EXPRESSION,
   SEEK_REASON,
+  TIMES_BUDGETS,
   TIMES_HELPER_SOURCE,
   TIMES_HELPER_VERSION,
+  budgetMedians,
   buildTimesResult,
-  checkBudgets,
-  closeArgs,
   describeFailure,
-  exitCodeOf,
-  formatBudgetTable,
   formatPass,
   formatSummary,
   formatTimesComparison,
   installTimesHelper,
-  launchArgs,
-  loadBudgets,
-  parseBudgetsFile,
   parseTimesArgs,
   parseTimesResultFile,
   playExpression,
@@ -34,6 +33,7 @@ import {
   serializeTimesResult,
   summarizeTimes,
 } from './tv-times-lib.mjs';
+import { runTvScript } from './tv-testing.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The tools config has no DOM types (adding them would change how e2e/ is type-checked), so the
@@ -127,11 +127,6 @@ describe('parseTimesArgs', () => {
     [['--label', 'a', '--budgets'], '--budgets needs a value'],
   ])('refuses %j', (argv, message) => {
     expect(() => parseTimesArgs(argv, {})).toThrow(message);
-  });
-
-  it('builds the ares arguments without any launch parameter', () => {
-    expect(closeArgs('tv', 'app.id')).toEqual(['-d', 'tv', '--close', 'app.id']);
-    expect(launchArgs('tv', 'app.id')).toEqual(['-d', 'tv', 'app.id']);
   });
 });
 
@@ -476,6 +471,24 @@ describe('installing the helper', () => {
       installTimesHelper((expression: string) => Promise.resolve(page(expression))),
     ).rejects.toThrow('helper of another version');
   });
+});
+
+describe('playing without sound', () => {
+  afterEach(tearDown);
+
+  // The app's own ways to play: a video with autoplay, which nobody calls play() on, and a theme
+  // song that is not in the document.
+  it.each(['video', 'audio'])(
+    'mutes a %s when it gets its address, and keeps the address',
+    (tag) => {
+      install();
+      const media = document.createElement(tag);
+      expect(media.muted).toBe(false);
+      media.src = 'https://example.invalid/stream';
+      expect(media.muted).toBe(true);
+      expect(media.src).toBe('https://example.invalid/stream');
+    },
+  );
 });
 
 describe('the launch numbers', () => {
@@ -1290,7 +1303,9 @@ const BUDGET_FILE = JSON.stringify({
   seekedMs: 1400,
   resumedMs: 3800,
 });
-const budgetsOf = () => parseBudgetsFile(BUDGET_FILE, 'b.json').budgets;
+// No hlsPlayMs: the file may lack it.
+const budgetSet = () => parseBudgetsFile(BUDGET_FILE, 'b.json', TIMES_BUDGETS);
+const check = (passes: unknown[], set = budgetSet()) => checkBudgets(budgetMedians(passes), set);
 const withBudgetFile = (change: (data: Record<string, unknown>) => void) => {
   const data = JSON.parse(BUDGET_FILE) as Record<string, unknown>;
   change(data);
@@ -1309,8 +1324,8 @@ const verdictOf = (checks: ReturnType<typeof checkBudgets>, name: string) =>
   checks.find((c: { name: string }) => c.name === name)!;
 
 describe('parseBudgetsFile', () => {
-  it('reads the device, the date and the seven budgets', () => {
-    expect(parseBudgetsFile(BUDGET_FILE, 'b.json')).toEqual({
+  it('reads the device, the date and the budgets, without the optional one', () => {
+    expect(budgetSet()).toMatchObject({
       device: 'test TV',
       measured: '2026-12-20',
       budgets: {
@@ -1327,7 +1342,7 @@ describe('parseBudgetsFile', () => {
 
   it('accepts a budget of 0', () => {
     const text = withBudgetFile((d) => (d.openMs = 0));
-    expect(parseBudgetsFile(text, 'b.json').budgets.openMs).toBe(0);
+    expect(parseBudgetsFile(text, 'b.json', TIMES_BUDGETS).budgets.openMs).toBe(0);
   });
 
   it.each([
@@ -1353,92 +1368,60 @@ describe('parseBudgetsFile', () => {
       '"measured" must be a text',
     ],
   ])('refuses %s and names the file', (_name, text, problem) => {
-    expect(() => parseBudgetsFile(text, 'my-budgets.json')).toThrow(
+    expect(() => parseBudgetsFile(text, 'my-budgets.json', TIMES_BUDGETS)).toThrow(
       `Budgets file my-budgets.json: ${problem}`,
     );
   });
 });
 
 describe('loadBudgets', () => {
-  it('reads the file through the reader it is given', () => {
-    const read = vi.fn(() => BUDGET_FILE);
-    expect(loadBudgets('x/b.json', read).budgets.scriptMs).toBe(3400);
-    expect(read).toHaveBeenCalledWith('x/b.json');
+  it.each([TIMES_BUDGETS, MEASURE_BUDGETS])('accepts the shipped $file', (spec) => {
+    expect(loadBudgets({ checkBudgets: true, budgets: null }, spec)).toMatchObject({ spec });
   });
 
-  it('names the file and the reason when it cannot be read', () => {
-    const read = () => {
-      throw Object.assign(new Error('long text'), { code: 'ENOENT' });
-    };
-    expect(() => loadBudgets('x/missing.json', read)).toThrow(
-      'Budgets file x/missing.json: cannot be read (ENOENT)',
-    );
-  });
+  it.each(['tv-times.mjs', 'tv-measure.mjs'])(
+    'makes %s exit 2 before it reaches for the TV when the file of --budgets is missing',
+    (script) => {
+      const result = runTvScript(script, ['--label', 'a', '--budgets', 'x/missing.json']);
+      expect(result.stderr).toContain('Budgets file x/missing.json: cannot be read (ENOENT)');
+      expect(result.status).toBe(2);
+    },
+  );
 
-  it('falls back to the error message when it has no code', () => {
-    const read = () => {
-      throw new Error('boom');
-    };
-    expect(() => loadBudgets('x/b.json', read)).toThrow('cannot be read (boom)');
-  });
-
-  it('parses what it read', () => {
-    expect(() => loadBudgets('x/b.json', () => '{')).toThrow('Budgets file x/b.json: not valid');
-  });
-});
-
-describe('the shipped budgets file', () => {
-  it('parses and holds exactly the seven budgets', () => {
-    const text = readFileSync(resolve(__dirname, 'tv-times-budgets.json'), 'utf-8');
-    expect(parseBudgetsFile(text, 'tv-times-budgets.json')).toEqual({
-      device: 'LG test TV, webOS 26, firmware 43.22.72',
-      measured: '2026-12-20',
-      budgets: {
-        scriptMs: 3400,
-        dataMs: 4900,
-        homeMs: 6700,
-        openMs: 700,
-        playMs: 3200,
-        seekedMs: 1400,
-        resumedMs: 3800,
-      },
-    });
-    expect(BUDGET_KEYS).toHaveLength(7);
+  it('reads nothing with --no-budgets', () => {
+    expect(loadBudgets({ checkBudgets: false, budgets: null }, TIMES_BUDGETS)).toBeNull();
   });
 });
 
 describe('checkBudgets', () => {
   it('says ok under the budget and exactly at it', () => {
-    const checks = checkBudgets(
-      [goodPass({ open: { openMs: 700 }, launch: { scriptMs: 3399, dataMs: 1, homeMs: 1 } })],
-      budgetsOf(),
-    );
-    expect(verdictOf(checks, 'openMs')).toMatchObject({ verdict: 'ok', median: 700, overMs: null });
+    const checks = check([
+      goodPass({ open: { openMs: 700 }, launch: { scriptMs: 3399, dataMs: 1, homeMs: 1 } }),
+    ]);
+    expect(verdictOf(checks, 'openMs')).toMatchObject({
+      verdict: 'ok',
+      median: 700,
+      missedBy: null,
+    });
     expect(verdictOf(checks, 'scriptMs')).toMatchObject({ verdict: 'ok', median: 3399 });
-    expect(checks.map((c: { name: string }) => c.name)).toEqual(BUDGET_KEYS);
+    expect(checks.map((c: { name: string }) => c.name)).toEqual(TIMES_BUDGETS.keys);
   });
 
   it('says over by the excess, rounded up, once the median passes the budget', () => {
-    const checks = checkBudgets(
-      [
-        goodPass({ open: { openMs: 701 } }),
-        goodPass({ launch: { scriptMs: 3500.5, dataMs: 1, homeMs: 1 } }),
-      ],
-      budgetsOf(),
-    );
+    const checks = check([
+      goodPass({ open: { openMs: 701 } }),
+      goodPass({ launch: { scriptMs: 3500.5, dataMs: 1, homeMs: 1 } }),
+    ]);
     expect(verdictOf(checks, 'openMs')).toMatchObject({
       verdict: 'ok',
       median: 650.5,
     });
-    const over = checkBudgets(
-      [goodPass({ open: { openMs: 900 } }), goodPass({ open: { openMs: 901 } })],
-      budgetsOf(),
-    );
+    const over = check([goodPass({ open: { openMs: 900 } }), goodPass({ open: { openMs: 901 } })]);
     expect(verdictOf(over, 'openMs')).toMatchObject({
       verdict: 'over',
       median: 900.5,
-      budgetMs: 700,
-      overMs: 201,
+      budget: 700,
+      missedBy: 201,
     });
   });
 
@@ -1446,94 +1429,95 @@ describe('checkBudgets', () => {
     [0.4, 700.2, 700.6],
     [0.5, 700, 701],
   ])('rounds an excess of %s ms up to 1, in the check and in the table', (_excess, a, b) => {
-    const checks = checkBudgets(
-      [goodPass({ open: { openMs: a } }), goodPass({ open: { openMs: b } })],
-      budgetsOf(),
-    );
-    expect(verdictOf(checks, 'openMs').overMs).toBe(1);
-    const table = formatBudgetTable(checks, { device: 'd', measured: 'm' });
+    const checks = check([goodPass({ open: { openMs: a } }), goodPass({ open: { openMs: b } })]);
+    expect(verdictOf(checks, 'openMs').missedBy).toBe(1);
+    const table = formatBudgetTable(checks, budgetSet());
     expect(table).toMatch(/openMs\s+700\.[45]\s+700\s+over by 1 ms/);
   });
 
   it('holds the median, not a single pass, against the budget', () => {
-    const checks = checkBudgets(
-      [
-        goodPass({ open: { openMs: 5000 } }),
-        goodPass({ open: { openMs: 500 } }),
-        goodPass({ open: { openMs: 600 } }),
-      ],
-      budgetsOf(),
-    );
+    const checks = check([
+      goodPass({ open: { openMs: 5000 } }),
+      goodPass({ open: { openMs: 500 } }),
+      goodPass({ open: { openMs: 600 } }),
+    ]);
     expect(verdictOf(checks, 'openMs')).toMatchObject({ verdict: 'ok', median: 600 });
   });
 
   it('reports a value that no pass measured as not measured, never over', () => {
-    const checks = checkBudgets(
-      [goodPass({ open: { openMs: null }, seek: null, seekReason: SEEK_REASON })],
-      budgetsOf(),
-    );
+    const checks = check([
+      goodPass({ open: { openMs: null }, seek: null, seekReason: SEEK_REASON }),
+    ]);
     expect(verdictOf(checks, 'openMs')).toMatchObject({
       verdict: 'not measured',
       median: null,
-      overMs: null,
+      missedBy: null,
     });
     expect(verdictOf(checks, 'seekedMs').verdict).toBe('not measured');
     expect(verdictOf(checks, 'resumedMs').verdict).toBe('not measured');
   });
 
-  it('counts the first frame only for a resumed direct play', () => {
-    const slow = { ...goodPass().play, playMs: 9000 };
-    const hls = checkBudgets([goodPass({ play: { ...slow, delivery: 'hls' } })], budgetsOf());
+  it('holds the first frame of a resumed start against the budget of its delivery', () => {
+    const set = { ...budgetSet(), budgets: { ...budgetSet().budgets, hlsPlayMs: 5000 } };
+    const play = { ...goodPass().play, playMs: 6000 };
+    const passes = (over: Record<string, unknown>) => [goodPass({ play: { ...play, ...over } })];
+
+    const direct = check(passes({ delivery: 'direct' }), set);
+    expect(verdictOf(direct, 'playMs')).toMatchObject({ verdict: 'over', missedBy: 2800 });
+    expect(verdictOf(direct, 'hlsPlayMs').verdict).toBe('not measured');
+
+    const hls = check(passes({ delivery: 'hls' }), set);
+    expect(verdictOf(hls, 'hlsPlayMs')).toMatchObject({ verdict: 'over', missedBy: 1000 });
     expect(verdictOf(hls, 'playMs').verdict).toBe('not measured');
-    const fresh = checkBudgets([goodPass({ play: { ...slow, resumed: false } })], budgetsOf());
-    expect(verdictOf(fresh, 'playMs').verdict).toBe('not measured');
-    const counted = checkBudgets(
-      [goodPass({ play: { ...slow, delivery: 'hls' } }), goodPass({ play: slow })],
-      budgetsOf(),
-    );
-    expect(verdictOf(counted, 'playMs')).toMatchObject({ verdict: 'over', median: 9000 });
+
+    const fresh = check(passes({ delivery: 'hls', resumed: false }), set);
+    expect(verdictOf(fresh, 'hlsPlayMs').verdict).toBe('not measured');
+  });
+
+  it('reports a measured value without a budget as not measured, with its median', () => {
+    const checks = check([goodPass({ play: { ...goodPass().play, delivery: 'hls' } })]);
+    expect(verdictOf(checks, 'hlsPlayMs')).toMatchObject({ verdict: 'not measured', median: 3000 });
+    expect(formatBudgetTable(checks, budgetSet())).toMatch(/hlsPlayMs\s+3000\s+-\s+not measured/);
+    expect(exitCodeOf({ failed: false, checks })).toBe(0);
   });
 
   it('reads a pass without a play step as not measured', () => {
-    const checks = checkBudgets([goodPass({ play: null })], budgetsOf());
+    const checks = check([goodPass({ play: null })]);
     expect(verdictOf(checks, 'playMs').verdict).toBe('not measured');
   });
 });
 
 describe('formatBudgetTable', () => {
-  const meta = { device: 'test TV', measured: '2026-12-20' };
-
   it('shows value, median, budget and the verdict, and the device and date', () => {
-    const checks = checkBudgets(
-      [goodPass({ open: { openMs: 900 }, seek: null, seekReason: SEEK_REASON })],
-      budgetsOf(),
-    );
-    const lines = formatBudgetTable(checks, meta).split('\n');
+    const checks = check([
+      goodPass({ open: { openMs: 900 }, seek: null, seekReason: SEEK_REASON }),
+    ]);
+    const lines = formatBudgetTable(checks, budgetSet()).split('\n');
     expect(lines[0]).toBe('Budgets (ms; test TV, measured 2026-12-20)');
     expect(lines[1]!.split(/\s+/)).toEqual(['value', 'median', 'budget', 'verdict']);
     const row = (name: string) => lines.find((l) => l.startsWith(name))!.split(/\s+/);
     expect(row('scriptMs')).toEqual(['scriptMs', '3000', '3400', 'ok']);
     expect(row('openMs').join(' ')).toBe('openMs 900 700 over by 200 ms');
     expect(row('seekedMs').join(' ')).toBe('seekedMs - 1400 not measured');
-    expect(lines).toHaveLength(2 + BUDGET_KEYS.length);
+    expect(lines).toHaveLength(2 + TIMES_BUDGETS.keys.length);
   });
 });
 
 describe('exitCodeOf', () => {
-  const over = () => checkBudgets([goodPass({ open: { openMs: 9000 } })], budgetsOf());
-  const fine = () => checkBudgets([goodPass()], budgetsOf());
+  const over = () => check([goodPass({ open: { openMs: 9000 } })]);
+  const fine = () => check([goodPass()]);
 
   it('is 0 when every median is within its budget', () => {
     expect(exitCodeOf({ failed: false, checks: fine() })).toBe(0);
   });
 
   it('is 3, different from the failure codes, when one median is over', () => {
-    expect(EXIT_OVER_BUDGET).toBe(3);
+    expect(EXIT_BUDGET_MISSED).toBe(3);
     expect(exitCodeOf({ failed: false, checks: over() })).toBe(3);
   });
 
   it('is not triggered by a value that was not measured', () => {
-    const checks = checkBudgets([goodPass({ open: { openMs: null } })], budgetsOf());
+    const checks = check([goodPass({ open: { openMs: null } })]);
     expect(exitCodeOf({ failed: false, checks })).toBe(0);
   });
 
@@ -1559,13 +1543,11 @@ describe('the result file with budgets', () => {
 
   it('records per value the budget and whether the median was within it', () => {
     const passes = [goodPass({ open: { openMs: 900 }, seek: null, seekReason: SEEK_REASON })];
-    const parsed = JSON.parse(
-      serializeTimesResult(build(checkBudgets(passes, budgetsOf()), passes)),
-    );
-    expect(parsed.budgets.openMs).toEqual({ budgetMs: 700, withinBudget: false });
-    expect(parsed.budgets.scriptMs).toEqual({ budgetMs: 3400, withinBudget: true });
-    expect(parsed.budgets.seekedMs).toEqual({ budgetMs: 1400, withinBudget: null });
-    expect(Object.keys(parsed.budgets)).toEqual(BUDGET_KEYS);
+    const parsed = JSON.parse(serializeTimesResult(build(check(passes), passes)));
+    expect(parsed.budgets.openMs).toEqual({ budget: 700, withinBudget: false });
+    expect(parsed.budgets.scriptMs).toEqual({ budget: 3400, withinBudget: true });
+    expect(parsed.budgets.seekedMs).toEqual({ budget: 1400, withinBudget: null });
+    expect(Object.keys(parsed.budgets)).toEqual(TIMES_BUDGETS.keys);
   });
 
   it('has no budgets field when the budgets were not checked', () => {
@@ -1589,7 +1571,7 @@ describe('the result file with budgets', () => {
     );
     const parsed = parseTimesResultFile(JSON.stringify(old));
     expect(parsed.budgets).toBeUndefined();
-    const fresh = JSON.parse(serializeTimesResult(build(checkBudgets([goodPass()], budgetsOf()))));
+    const fresh = JSON.parse(serializeTimesResult(build(check([goodPass()]))));
     expect(formatTimesComparison(parsed, fresh)).toContain('scriptMs:');
     expect(formatTimesComparison(fresh, parsed)).toContain('scriptMs:');
   });

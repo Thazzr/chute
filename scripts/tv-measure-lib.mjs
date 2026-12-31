@@ -1,7 +1,7 @@
-// Pure helpers (and the in-page recorder's source) for scripts/tv-measure.mjs: argument parsing,
-// the key schedules, the metrics over the recorder's raw samples, the result table, the comparison
-// of two runs and the summary of a Chrome trace. Everything that talks to the TV is injected, so
-// it can be tested without one.
+// Pure helpers (and the in-page recorder's source) for scripts/tv-measure.mjs: argument parsing
+// (the options it shares with scripts/tv-times.mjs included), the key schedules, the metrics over
+// the recorder's raw samples, the result table, the comparison of two runs and the summary of a
+// Chrome trace. Everything that talks to the TV is injected, so it can be tested without one.
 //
 // The tool sends only the four arrow keys, never OK, Back or a media key, so it cannot start
 // playback, leave Home or change anything on the server.
@@ -9,9 +9,6 @@
 // The keys are synthetic keyboard events generated in the page on the remote's timing and queued
 // while the page is busy, because key events injected through the Web Inspector are lost on a busy
 // page. They are therefore not trusted events (isTrusted is false).
-
-export const DEFAULTS = { passes: 4, waitSec: 60 };
-export const MAX_PASSES = 9;
 
 const KEY_NAMES = { left: 'ArrowLeft', up: 'ArrowUp', right: 'ArrowRight', down: 'ArrowDown' };
 
@@ -36,11 +33,6 @@ export const PAIRS = {
 };
 export const PAIR_NAMES = Object.keys(PAIRS);
 
-/** What a label may contain: it ends up in a file name. */
-export const LABEL_PATTERN = /^[A-Za-z0-9._-]+$/;
-
-const FLAGS = ['--label', '--passes', '--only', '--compare', '--out', '--device', '--wait'];
-
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** Local time as YYYYMMDD-HHmmss. */
@@ -51,60 +43,102 @@ export function defaultLabel(now) {
   );
 }
 
+// ---- Arguments ----
+
+/** What a label may contain: it ends up in a file name. */
+const LABEL_PATTERN = /^[A-Za-z0-9._-]+$/;
+const MAX_PASSES = 9;
+
+const SWITCHES = {
+  '--no-launch': (args) => (args.launch = false),
+  '--no-budgets': (args) => (args.checkBudgets = false),
+};
+const VALUES = {
+  '--label': (args, value) => {
+    if (!LABEL_PATTERN.test(value)) {
+      throw new Error(`--label may only use A-Z a-z 0-9 . _ - , got "${value}"`);
+    }
+    args.label = value;
+  },
+  '--passes': (args, value) => {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_PASSES) {
+      throw new Error(`--passes needs a whole number from 1 to ${MAX_PASSES}, got "${value}"`);
+    }
+    args.passes = n;
+  },
+  '--wait': (args, value) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) {
+      throw new Error(`--wait needs a positive number of seconds, got "${value}"`);
+    }
+    args.waitSec = n;
+  },
+  '--compare': (args, value) => (args.compare = value),
+  '--out': (args, value) => (args.out = value),
+  '--device': (args, value) => (args.device = value),
+  '--budgets': (args, value) => (args.budgets = value),
+};
+
+/**
+ * Parses the options tv:measure and tv:times share. `defaults` are the tool's own first values,
+ * `switches` and `values` the options only it has.
+ * @param {string[]} argv
+ * @param {Record<string, string | undefined>} env
+ */
+export function parseToolArgs(argv, env, { defaults, switches = {}, values = {} }) {
+  const allSwitches = { ...SWITCHES, ...switches };
+  const allValues = { ...VALUES, ...values };
+  const result = {
+    label: null,
+    launch: true,
+    compare: null,
+    out: null,
+    device: env.WEBOS_DEVICE || 'tv',
+    waitSec: 60,
+    checkBudgets: true,
+    budgets: null,
+    ...defaults,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) throw new Error(`Unexpected argument "${arg}"`);
+    if (allSwitches[arg]) {
+      allSwitches[arg](result);
+      continue;
+    }
+    if (!allValues[arg]) throw new Error(`Unknown option ${arg}`);
+    const value = argv[++i];
+    if (value === undefined) throw new Error(`${arg} needs a value`);
+    allValues[arg](result, value);
+  }
+  if (!result.checkBudgets && result.budgets !== null) {
+    throw new Error('--budgets and --no-budgets exclude each other');
+  }
+  return result;
+}
+
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} [env]
  * @param {Date} [now] only for the default label
  */
 export function parseMeasureArgs(argv, env = {}, now = new Date()) {
-  const result = {
-    label: null,
-    passes: DEFAULTS.passes,
-    only: PAIR_NAMES,
-    compare: null,
-    trace: false,
-    out: null,
-    device: env.WEBOS_DEVICE || 'tv',
-    waitSec: DEFAULTS.waitSec,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) throw new Error(`Unexpected argument "${arg}"`);
-    if (arg === '--trace') {
-      result.trace = true;
-      continue;
-    }
-    if (!FLAGS.includes(arg)) throw new Error(`Unknown option ${arg}`);
-    const value = argv[++i];
-    if (value === undefined) throw new Error(`${arg} needs a value`);
-    if (arg === '--label') {
-      if (!LABEL_PATTERN.test(value)) {
-        throw new Error(`--label may only use A-Z a-z 0-9 . _ - , got "${value}"`);
-      }
-      result.label = value;
-    } else if (arg === '--passes') {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < 1 || n > MAX_PASSES) {
-        throw new Error(`--passes needs a whole number from 1 to ${MAX_PASSES}, got "${value}"`);
-      }
-      result.passes = n;
-    } else if (arg === '--only') {
-      const names = value.split(',');
-      const unknown = names.find((name) => !PAIR_NAMES.includes(name));
-      if (unknown !== undefined) {
-        throw new Error(`Unknown pair "${unknown}"; valid pairs: ${PAIR_NAMES.join(', ')}`);
-      }
-      result.only = PAIR_NAMES.filter((name) => names.includes(name));
-    } else if (arg === '--wait') {
-      const n = Number(value);
-      if (!Number.isFinite(n) || n <= 0) {
-        throw new Error(`--wait needs a positive number of seconds, got "${value}"`);
-      }
-      result.waitSec = n;
-    } else if (arg === '--compare') result.compare = value;
-    else if (arg === '--out') result.out = value;
-    else result.device = value;
-  }
+  const result = parseToolArgs(argv, env, {
+    // A pass takes about 35 s, and the TV's screensaver comes two minutes after the last key.
+    defaults: { passes: 3, only: PAIR_NAMES, trace: false },
+    switches: { '--trace': (args) => (args.trace = true) },
+    values: {
+      '--only': (args, value) => {
+        const names = value.split(',');
+        const unknown = names.find((name) => !PAIR_NAMES.includes(name));
+        if (unknown !== undefined) {
+          throw new Error(`Unknown pair "${unknown}"; valid pairs: ${PAIR_NAMES.join(', ')}`);
+        }
+        args.only = PAIR_NAMES.filter((name) => names.includes(name));
+      },
+    },
+  });
   result.label ??= defaultLabel(now);
   result.out ??= `perf-results/tv-measure-${result.label}.json`;
   return result;
@@ -352,8 +386,8 @@ export const PAGE_INFO_EXPRESSION = `(function () {
 
 // ---- Driving the TV ----
 
-const NO_FOCUS_EVENT_MESSAGE =
-  'The focus moved but the page reported no focus event: the app may not have the system focus (a system overlay?). Press a key on the remote and run again.';
+const LOST_FOCUS_MESSAGE =
+  "The app does not have the TV's focus. Most likely the TV's screensaver lies over it: it comes about two minutes after the last key on the remote, and this tool's keys do not count. Press a key on the remote and run again; if it came during the run, take fewer passes (--passes) or fewer pairs (--only).";
 export const HAS_FOCUS_EXPRESSION = 'document.hasFocus()';
 
 const PARK_MAX = 12;
@@ -425,7 +459,7 @@ export async function measureScenario(scenario, { evaluate, readFocus, sleep }) 
   const metrics = computeMetrics(raw, sent, scenario.kind);
   // A page without the system focus moves document.activeElement without a focusin event.
   if (metrics.moves === 0 && signature(before) !== signature(await readFocus())) {
-    throw new Error(NO_FOCUS_EVENT_MESSAGE);
+    throw new Error(LOST_FOCUS_MESSAGE);
   }
   return { name: scenario.name, ...metrics };
 }
@@ -437,7 +471,7 @@ export async function measureScenario(scenario, { evaluate, readFocus, sleep }) 
  *   tracing?: { start: () => Promise<unknown>, stop: () => Promise<unknown[]> } | null }} options
  */
 export async function runMeasurement({ deps, only, passes, tracing = null }) {
-  if (!(await deps.evaluate(HAS_FOCUS_EXPRESSION))) throw new Error(NO_FOCUS_EVENT_MESSAGE);
+  if (!(await deps.evaluate(HAS_FOCUS_EXPRESSION))) throw new Error(LOST_FOCUS_MESSAGE);
   const driver = createFocusDriver(deps);
   const result = [];
   let traceEvents = null;
@@ -597,6 +631,21 @@ export function summarizeWarm(passes) {
       ),
     };
   });
+}
+
+/** The budgets of tv:measure (see tv-budgets-lib.mjs): the least frames per second of a held key. */
+export const MEASURE_BUDGETS = {
+  file: 'tv-measure-budgets.json',
+  keys: PAIRS['rows-held'].map((scenario) => scenario.name),
+  optional: [],
+  unit: 'fps',
+  missed: 'under',
+};
+
+/** Scenario name -> its warm median of frames per second; empty without a warm pass. */
+export function warmFps(passes) {
+  const warm = summarizeWarm(passes) ?? [];
+  return Object.fromEntries(warm.map((scenario) => [scenario.name, scenario.stats.fps.median]));
 }
 
 /** `25.1 [19.4-27]`: the median, and the range unless min equals max. */
