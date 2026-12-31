@@ -153,7 +153,6 @@ export function useUnavailableEpisodes(
     queryKey,
     meta: catalogRead('items', baseUrl, profileId),
     enabled: offered && seasonId !== undefined,
-    refetchOnMount: 'always',
     retry: false,
     queryFn: async () => {
       const { data, error, response } = await client.GET(

@@ -571,18 +571,20 @@ describe('DetailScreen: the episode grid of a season page', () => {
     expect(screen.queryByTestId('episode-skeleton')).toBeNull();
   });
 
-  it('waits three seconds for the episodes without a file, then leaves them out, also when they come later', async () => {
+  it('waits three seconds for the episodes without a file, then leaves them out for the visit, also when they come later', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     onTestFinished(() => void vi.useRealTimers());
     serveSeason();
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
+    let reads = 0;
     server.use(
       http.get(`${BASE_URL}/api/v2/capabilities/unavailable-episodes`, () =>
         HttpResponse.json({ allowed: true, revision: 'r1', state: 'available' }),
       ),
       http.get(`${BASE_URL}/api/v2/catalog/items/:id/unavailable-episodes`, async () => {
         await answered;
+        reads += 1;
         return HttpResponse.json({ items: [episodeOf(1, 4, { air_date: '2008-02-01' })] });
       }),
     );
@@ -596,13 +598,21 @@ describe('DetailScreen: the episode grid of a season page', () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     await grid();
     answer();
-    await waitFor(() =>
-      expect(
-        queryClient.getQueriesData({ queryKey: ['detail', 'unavailable-episodes'] })[0]?.[1],
-      ).toHaveLength(1),
-    );
-    expect(screen.getAllByTestId('episode-title')).toHaveLength(3);
-    expect(screen.queryByTestId('gap-title')).toBeNull();
+    const staysWithout = async (read: number) => {
+      await waitFor(() => {
+        expect(reads).toBe(read);
+        expect(
+          queryClient.getQueriesData({ queryKey: ['detail', 'unavailable-episodes'] })[0]?.[1],
+        ).toHaveLength(1);
+      });
+      expect(screen.getAllByTestId('episode-title')).toHaveLength(3);
+      expect(screen.queryByTestId('gap-title')).toBeNull();
+    };
+    await staysWithout(1);
+    fireEvent.click(screen.getByTestId('detail-primary'));
+    await screen.findByTestId('player-stub');
+    await pressKey(KEY.back);
+    await staysWithout(2);
   });
 
   it('says that the season has no episodes yet, in both languages', async () => {
@@ -849,6 +859,9 @@ describe('DetailScreen: a season with episodes that have no file', () => {
       await focusKeyIs(keyOf('e23'));
       await pressKey(KEY.left);
       await focusKeyIs(keyOf('e22'));
+      // The one in the place of a card that is gone.
+      await readAgain([...numbers(1, 21), ...numbers(23, 40)], []);
+      await focusKeyIs(keyOf('e23'));
     },
   );
 
@@ -896,6 +909,101 @@ describe('DetailScreen: a season with episodes that have no file', () => {
     await pressKey(KEY.down);
     expect(cardOf(/Title 2/)).toHaveTextContent('Airs today');
     expect(cardOf(/Title 2/)).not.toHaveTextContent('tomorrow');
+  });
+
+  it('waits for the season of an episode page that is looked up after its episodes', async () => {
+    const { queryClient } = serveGaps({ listed: [1, 2], gaps: upTo([3]) });
+    server.use(
+      http.get(`${BASE_URL}/api/v2/catalog/series/:id/seasons`, async () => {
+        await delay(200);
+        return HttpResponse.json({ items: [seasonOf(1)] });
+      }),
+    );
+    setup({ itemId: 'e1' }, { queryClient });
+    await waitFor(() => expect(drawn()).toEqual(['e1', 'e2', 'e3']));
+  });
+
+  it.each([
+    ['a profile that may not see them', { allowed: false, revision: 'r1', state: 'available' }],
+    ['a server that has them turned off', { allowed: true, revision: 'r1', state: 'disabled' }],
+    ['a server without the route', null],
+  ])('shows and reads no gaps for %s, which is asked once', async (_, capability) => {
+    serveGaps({ listed: [1], gaps: upTo([2]) });
+    const asked: string[] = [];
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/unavailable-episodes`, () => {
+        asked.push('capability');
+        return capability ? HttpResponse.json(capability) : new HttpResponse(null, { status: 404 });
+      }),
+      http.get(`${BASE_URL}/api/v2/catalog/items/season-1/unavailable-episodes`, () => {
+        asked.push('gaps');
+        return HttpResponse.json({ items: upTo([2]) });
+      }),
+    );
+    const queryClient = new QueryClient();
+    for (let page = 0; page < 2; page += 1) {
+      const { unmount } = setup({ itemId: 'season-1' }, { queryClient });
+      await grid();
+      expect(drawn()).toEqual(['e1']);
+      unmount();
+    }
+    expect(asked).toEqual(['capability']);
+  });
+
+  it('requests a season once however often OK is pressed, never from an upcoming episode, and says so on a stack', async () => {
+    const season_number = 1;
+    const request = { media_type: 'series', tmdb_id: 1, title: 'A Show', seasons: [1] };
+    let requests = 0;
+    let send = () => {};
+    const sent = new Promise<void>((resolve) => (send = resolve));
+    const gaps = [...upTo([2, 3, 4, 5]), ...upTo([6], '2999-01-01')];
+    const { queryClient } = serveGaps({ listed: [1], gaps }, () =>
+      HttpResponse.json(
+        requests
+          ? { state: 'requested', season_number, requested_by_viewer: true, following: true }
+          : {
+              state: 'requestable',
+              season_number,
+              requested_by_viewer: false,
+              following: false,
+              request,
+            },
+      ),
+    );
+    server.use(
+      http.post(`${BASE_URL}/api/v2/requests`, async () => {
+        requests += 1;
+        await sent;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const first = setup({ itemId: 'season-1' }, { queryClient });
+    await grid();
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await focusKeyIs(GRID_KEY('e2'));
+    await waitFor(() => expect(cardOf(/Title 2/)).toHaveTextContent('Request'));
+    await pressKey(KEY.down);
+    await focusKeyIs(GRID_KEY('e6'));
+    await pressKey(KEY.enter);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await pressKey(KEY.up);
+    await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await focusKeyIs('request-season-confirm');
+    await pressKey(KEY.enter);
+    await screen.findByRole('button', { name: 'Sending …' });
+    await pressKey(KEY.enter);
+    send();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(requests).toBe(1);
+
+    first.unmount();
+    // Nothing read before: the stack alone has the state asked for.
+    setup({ itemId: 'season-1' });
+    await waitFor(() => expect(cardOf(/4 missing/)).toHaveTextContent('Requested'));
   });
 
   it('offers nothing to a profile that may not request, whatever the one before it could', async () => {

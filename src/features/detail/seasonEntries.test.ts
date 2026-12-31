@@ -104,5 +104,13 @@ describe('entryStill', () => {
     expect(still({ still_is_episode_still: true }, false)).toBe('/s');
     expect(still({ still_is_episode_still: false }, false)).toBeUndefined();
     expect(still({ still_is_episode_still: true }, true)).toBeUndefined();
+    // An episode with a file shows what the server gives it.
+    const listed = episode(1, { still_url: '/s', still_is_episode_still: false });
+    expect(
+      entryStill(
+        { kind: 'listed', key: 'e1', episode: listed },
+        { images: false, overviews: false },
+      ),
+    ).toBe('/s');
   });
 });
