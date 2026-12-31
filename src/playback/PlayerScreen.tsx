@@ -876,6 +876,7 @@ function PlayingView({
   const pause = usePauseView({
     contentId,
     seriesId: media.isEpisode ? media.seriesId : undefined,
+    singleEpisode: neighbours.singleEpisode,
     framed,
     paused,
     free: barUp && panel.open === null && !(pillShowing && window.innerWidth <= 1600),
@@ -1071,6 +1072,7 @@ function PlayingView({
             pill={pillShowing}
             detail={pause.detail}
             series={pause.series}
+            link={pause.link}
             title={block.title}
             duration={duration}
             settings={settings.values}

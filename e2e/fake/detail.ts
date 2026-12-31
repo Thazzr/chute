@@ -36,6 +36,7 @@ export interface DetailOptions {
 export const detailArea: Area = (options, context) => {
   const tallMovie = options.tall
     ? {
+        imdb_id: 'tt0012345',
         poster_url: '/img/poster-m2.png',
         tagline: 'Half way through is still on the way.',
         studios: ['Studio Ponoc', 'Second Studio'],

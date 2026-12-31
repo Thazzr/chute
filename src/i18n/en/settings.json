@@ -170,6 +170,8 @@
   "settings.stillWatching.never": "Never",
   "settings.lessMotion.title": "Less motion",
   "settings.lessMotion.hint": "Screens and focus change without sliding or fading.",
+  "settings.pauseQr.title": "QR code on pause",
+  "settings.pauseQr.hint": "Scan with your phone to open the film or episode on IMDb or TMDB.",
   "settings.group.diagnostics": "Diagnostics",
   "settings.report.title": "Report a problem",
   "settings.report.hint": "Shows a QR code that opens the report form on your phone.",

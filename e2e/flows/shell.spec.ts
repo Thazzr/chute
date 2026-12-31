@@ -7,6 +7,7 @@ import {
   openHome,
   openSecondTitle,
   openSettingsFromHome,
+  pressUntilFocused,
   restPointerOnBar,
 } from './support.ts';
 
@@ -283,9 +284,9 @@ test('Magic Remote wheel: on the settings screen in a small window nothing scrol
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
-  await page.setViewportSize({ width: 1920, height: 620 });
   const last = page.getByTestId('settings-log');
+  await pressUntilFocused(page, 'ArrowDown', last);
+  await page.setViewportSize({ width: 1920, height: 620 });
   await expect(last).toBeFocused();
   await page.evaluate('window.scrollTo(0, 0)');
   // The error log is the last row: Down has nowhere to go, so the wheel must not fall back

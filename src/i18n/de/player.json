@@ -13,6 +13,7 @@
   "player.osd.endsAt": "Endet um {time}",
   "player.osd.prevEpisode": "Vorherige Folge",
   "player.osd.nextEpisode": "Nächste Folge",
+  "player.pause.scan": "Für {provider} scannen",
   "player.seek.range": "{from}–{to}",
   "player.seek.segment.intro": "Intro",
   "player.seek.segment.recap": "Rückblick",

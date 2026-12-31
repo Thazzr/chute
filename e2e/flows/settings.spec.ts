@@ -961,15 +961,14 @@ test('Settings: Right on a section and the keys past the ends of the rows leave 
   await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Endet um' })).toBeFocused();
-  // Down to the last row of pills and past its end, then to the last row and past it.
+  // Down to Less motion and past its end, then to the last row and past it.
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   const off = page.getByTestId('settings-less-motion').getByRole('radio', { name: 'Aus' });
   await expect(off).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(off).toBeFocused();
-  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowDown');
   const last = page.getByTestId('settings-log');
-  await expect(last).toBeFocused();
+  await pressUntilFocused(page, 'ArrowDown', last);
   await page.keyboard.press('ArrowDown');
   await expect(last).toBeFocused();
 });

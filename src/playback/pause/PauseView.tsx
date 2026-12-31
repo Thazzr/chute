@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { QrCode } from '../../features/auth/SignInScreen';
 import { castRow } from '../../features/detail/credits';
 import {
   detailChips,
@@ -12,6 +13,7 @@ import type { SettingValues } from '../../features/settings/profileSettings';
 import { useLanguage, useT } from '../../i18n';
 import { Artwork, useMediaUrl, type NameEpisode } from '../../ui/media';
 import { episodeLine } from '../upnext/episodeLine';
+import type { pauseLink } from './pauseQr';
 
 /** As many people as the row has columns (player-pause.css). */
 const CAST_SHOWN = 9;
@@ -20,6 +22,7 @@ interface ContentsProps {
   detail: ItemDetail;
   /** The series of an episode; undefined when it could not be read. */
   series: ItemDetail | undefined;
+  link?: ReturnType<typeof pauseLink>;
   /** The name the player's bar gives the title: an episode's series, else its own. */
   title: string;
   /** Seconds of the file that plays. */
@@ -61,6 +64,7 @@ function Overview({ text }: { text: string }) {
 const Contents = memo(function Contents({
   detail,
   series,
+  link,
   title,
   duration,
   settings,
@@ -109,9 +113,16 @@ const Contents = memo(function Contents({
 
   const own = castRow(detail);
   const cast = (series && own.length === 0 ? castRow(series) : own).slice(0, CAST_SHOWN);
+  const caption = link && t('player.pause.scan', { provider: link.provider });
 
   return (
     <>
+      {link && caption ? (
+        <div className="player-pause-qr">
+          <QrCode value={link.url} label={caption} compact />
+          <span aria-hidden="true">{caption}</span>
+        </div>
+      ) : null}
       <div className="player-pause-text">
         {art !== null && art !== failed ? (
           <img className="player-pause-art" src={art} alt={title} onError={() => setFailed(art)} />

@@ -7,7 +7,12 @@ type Episode = components['schemas']['Episode'];
 /** The part of a catalog episode the neighbour rules read. */
 export type NeighbourEpisode = Pick<
   Episode,
-  'content_id' | 'season_number' | 'episode_number' | 'episode_number_end' | 'title'
+  | 'content_id'
+  | 'season_number'
+  | 'episode_number'
+  | 'episode_number_end'
+  | 'spanned_episodes'
+  | 'title'
 > & { files?: readonly { unreadable?: boolean }[] };
 
 /** An episode the player can switch to. */
@@ -17,10 +22,13 @@ export interface EpisodeRef {
   episodeNumber: number;
   /** The last episode of a file that holds several; absent for a single episode. */
   episodeNumberEnd?: number;
+  spannedCount?: number;
   title: string;
 }
 
 export interface Neighbours {
+  /** Only a confirmed single episode can link to its own page from the pause view. */
+  singleEpisode?: EpisodeRef;
   /**
    * The last episode of the file that plays, when it holds several and the first of them plays.
    * Absent for a later one, which is named by its own number alone.
@@ -65,6 +73,7 @@ const toRef = (e: NeighbourEpisode): EpisodeRef => ({
   seasonNumber: e.season_number,
   episodeNumber: e.episode_number,
   episodeNumberEnd: e.episode_number_end,
+  spannedCount: e.spanned_episodes?.length,
   title: e.title,
 });
 
@@ -94,6 +103,7 @@ export function neighboursOf(
   if (index < 0) return NO_NEIGHBOURS;
   const row = list[index]!;
   return {
+    singleEpisode: row.episodeNumberEnd === undefined && !row.spannedCount ? row : undefined,
     lastNumber: row.episodeNumber === episodeNumber ? row.episodeNumberEnd : undefined,
     previous: list[index - 1] ?? null,
     next: list[index + 1] ?? null,
