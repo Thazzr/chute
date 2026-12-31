@@ -230,7 +230,7 @@ export function PlayerScreen({
   // on after the time was up.
   const sleep = useSleepTimer(carriedSleep);
   const startsByItself = useStartsByItself(sleep.holds);
-  const nextSleep = sleep.due || (ended && sleep.timer === 'end') ? undefined : sleep.timer;
+  const nextSleep = ended && sleep.timer === 'end' ? undefined : sleep.timer;
   // The session ends as Back ends it; the host swaps this entry for the title, which starts by the
   // resume rule (from the beginning in a shuffle) with no tracks carried over.
   const startEpisode = useCallback(
@@ -733,6 +733,7 @@ function PlayingView({
   useEffect(() => {
     if (lastStretch) onPostRoll(duration);
   }, [lastStretch, onPostRoll, duration]);
+  const { due: sleepDue, choose: chooseSleep } = sleep;
   const controls = usePlayerControls({
     engine,
     started,
@@ -744,6 +745,9 @@ function PlayingView({
     read: () => reading()?.position ?? null,
     seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
     leave,
+    onPlay: () => {
+      if (sleepDue) chooseSleep(undefined);
+    },
     skipBackSeconds: skipBack,
     skipForwardSeconds: skipForward,
     menus,
@@ -773,17 +777,14 @@ function PlayingView({
           },
   });
   // The sleep timer's time is up. It pauses as the viewer's press does, which needs a picture: a
-  // load that has none yet has nothing to pause. Once paused it is off, except under the end screen,
-  // where it goes on holding what comes next.
-  const { due: sleepDue, choose: chooseSleep } = sleep;
+  // load that has none yet has nothing to pause. That turns it off, except under the end screen,
+  // where it goes on holding what comes next. When playback is paused already, the viewer's Play
+  // turns it off (`onPlay`) and nothing else: after the Home key the TV plays on by itself.
   useEffect(() => {
-    if (!sleepDue) return;
-    if (paused) {
-      if (!postRoll) chooseSleep(undefined);
-    } else if (showing) {
-      engine?.pause();
-      onSlept();
-    }
+    if (!sleepDue || paused || !showing) return;
+    engine?.pause();
+    onSlept();
+    if (!postRoll) chooseSleep(undefined);
   }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
   // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
   const barUp = controls.visible && !postRoll;

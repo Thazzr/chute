@@ -259,8 +259,8 @@ describe('continuing after a paused timeout', () => {
   });
 
   it('plays on past a sleep timer whose time was up meanwhile', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
-    const ctx = await timedOut({ minutes: 15, until: Date.now() + 15 * 60_000 });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const ctx = await timedOut({ minutes: 15, until: performance.now() + 15 * 60_000 });
     act(() => void vi.advanceTimersByTime(15 * 60_000));
     key(PLAY);
     await expectContinued(ctx, 2);

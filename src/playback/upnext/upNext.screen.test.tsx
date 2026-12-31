@@ -203,7 +203,7 @@ async function mount(options: Options = {}) {
     const name = watch.episode_number === 1 ? 'Next episode' : 'Previous episode';
     await screen.findByRole('button', { name, hidden: true });
   }
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   const at = (seconds: number) => {
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
@@ -1051,15 +1051,38 @@ describe('the sleep timer', () => {
     expect(onEpisode).toHaveBeenCalledTimes(1);
   });
 
-  it('is only off when its time is up in a pause', async () => {
+  it('is only off when its time is up in a pause: Play plays on', async () => {
     const { video, state } = await mount();
     choose('15 minutes');
     act(() => video.pause());
     advance(15 * MINUTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
+    expect(screen.getByText('Sleep timer')).toBeInTheDocument();
+    key(PLAY_KEY);
     fireEvent.playing(video);
     advance(MINUTE);
     expect(state.pause).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('The sleep timer paused playback.')).toBeNull();
+  });
+
+  it('pauses what the TV resumes by itself when its time ran out behind the Home key, and Play plays on', async () => {
+    const { video, state } = await mount();
+    choose('15 minutes');
+    state.paused = false;
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(15 * MINUTE);
+    visibility.mockRestore();
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.playing(video);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('The sleep timer paused playback.')).toBeInTheDocument();
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -1115,7 +1138,7 @@ describe('the sleep timer', () => {
 
   it('pauses an episode whose start its time ran out in at the first picture, not before', async () => {
     const { video, state } = await mount({
-      sleep: { minutes: 15, until: Date.now() },
+      sleep: { minutes: 15, until: performance.now() },
       beforeFirstFrame: true,
     });
     expect(state.pause).not.toHaveBeenCalled();
