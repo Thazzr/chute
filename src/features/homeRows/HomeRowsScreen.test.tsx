@@ -9,8 +9,11 @@ import { Session } from '../../api/session';
 import { createQueryClient } from '../../app/queryClient';
 import { account, BASE_URL, problemResponse } from '../../test/apiFixtures';
 import { KEY, pressKey } from '../../test/keys';
+import { onNow, tvCapabilities, tvRow } from '../../test/liveShellFixtures';
 import { memoryStorage, newQueryClient, renderWithSilo } from '../../test/renderFlow';
 import { useLibrarySections } from '../library/queries';
+import { useTVCapabilities } from '../live/capabilities';
+import { useLiveRows } from '../live/home/rows';
 import { HomeRowsScreen } from './HomeRowsScreen';
 
 type S = components['schemas'];
@@ -121,6 +124,65 @@ function serveRows({
       state.resets += 1;
       return written(() => (state.saved = []));
     }),
+  );
+  return state;
+}
+
+/** Live TV with these On Now rows, which a save changes; `log` holds every write of the page in order. */
+function serveOnNow(...items: S['TVHomeRow'][]) {
+  const state = {
+    items,
+    version: 1,
+    saves: [] as S['TVHomeRowReplace'][],
+    reads: 0,
+    log: [] as string[],
+    /** What a write, or a read, is answered with in place of its success. */
+    writeStatus: 204,
+    readStatus: 200,
+    readGate: undefined as Promise<void> | undefined,
+  };
+  const url = `${BASE_URL}/api/v2/tv`;
+  const shown = () => state.items.filter((row) => row.available && !row.hidden);
+  const written = (items: () => S['TVHomeRow'][]) => {
+    if (state.writeStatus !== 204) return new HttpResponse(null, { status: state.writeStatus });
+    state.items = items();
+    state.version += 1;
+    return new HttpResponse(null, { status: 204 });
+  };
+  server.use(
+    // Answers nothing: the request goes on to its handler.
+    http.all(`${BASE_URL}/api/v2/*`, ({ request }) => {
+      if (request.method === 'GET') return;
+      state.log.push(`${request.method} ${new URL(request.url).pathname.slice('/api/v2/'.length)}`);
+    }),
+    http.get(`${url}/capabilities`, () =>
+      HttpResponse.json(tvCapabilities({ home_rows: shown().length > 0 })),
+    ),
+    http.get(`${url}/on-now`, () => HttpResponse.json(onNow())),
+    http.get(`${url}/home-rows`, async ({ request }) => {
+      if (new URL(request.url).searchParams.get('editing') !== 'true') {
+        return HttpResponse.json({ items: shown() });
+      }
+      state.reads += 1;
+      await state.readGate;
+      if (state.readStatus !== 200) return new HttpResponse(null, { status: state.readStatus });
+      return HttpResponse.json({ items: state.items }, { headers: { ETag: `"${state.version}"` } });
+    }),
+    http.put(`${url}/home-rows`, async ({ request }) => {
+      const body = (await request.json()) as S['TVHomeRowReplace'];
+      state.saves.push(body);
+      if (request.headers.get('If-Match') !== `"${state.version}"`) {
+        return new HttpResponse(null, { status: 412 });
+      }
+      return written(() =>
+        body.items.map(({ id, after, hidden }) => ({
+          ...state.items.find((row) => row.id === id)!,
+          after,
+          hidden: hidden!,
+        })),
+      );
+    }),
+    http.delete(`${url}/home-rows`, () => written(() => state.items.filter((row) => !row.own))),
   );
   return state;
 }
@@ -669,5 +731,236 @@ describe('the pages of the libraries', () => {
     before.release();
     await settle();
     expect(screen.getByTestId('library')).toHaveTextContent('y x');
+  });
+});
+
+describe('the On Now rows of Live TV', () => {
+  const SECTIONS = 'PUT profile/sections';
+  const ON_NOW = 'PUT tv/home-rows';
+  const CHANGED = 'The rows were changed elsewhere in the meantime. Try again with the new list.';
+  const openHome = () => waitFor(() => expect(surface('live')).toBeInTheDocument());
+  const ready = () =>
+    waitFor(() => expect(surface('live')).toHaveAttribute('aria-disabled', 'false'));
+  const lineAt = (text: string) => screen.findByText(text).then((el) => el.parentElement!);
+  /** Picks a row up, carries it with one key and puts it down. */
+  const carry = async (id: string, key: number) => {
+    act(() => surface(id).focus());
+    await press(KEY.enter, key, KEY.enter);
+  };
+
+  it('saves only what a step has changed, the On Now rows over the version that was read, and Home follows', async () => {
+    const rows = serveRows();
+    const live = serveOnNow(tvRow('live', { after: 'a' }), tvRow('other', { after: 'c' }));
+    const drawn: string[] = [];
+    function Home() {
+      const hasRows = !!useTVCapabilities()?.home_rows;
+      const shown = useLiveRows(hasRows);
+      const text = hasRows
+        ? shown.map(({ title, after }) => `${title}>${after}`).join(' ')
+        : 'none';
+      drawn.push(text);
+      return <p data-testid="home">{text}</p>;
+    }
+    open(
+      <>
+        <HomeRowsScreen />
+        <Home />
+      </>,
+    );
+    await openHome();
+    const home = (text: string) =>
+      waitFor(() => expect(screen.getByTestId('home').textContent).toBe(text));
+    expect(order()).toEqual(['a', 'live', 'b', 'c', 'other']);
+    await home('live>a other>c');
+
+    // Renamed by the owner since the page was read.
+    live.items = [tvRow('live', { after: 'a', title: 'News' }), live.items[1]!];
+    drawn.length = 0;
+    await carry('live', KEY.down);
+    await home('News>b other>c');
+    // It keeps its channels on the way.
+    expect(drawn.every((text) => /^(live|News)>/.test(text))).toBe(true);
+    await ready();
+    expect(order()).toEqual(['a', 'b', 'live', 'c', 'other']);
+    // A section that only passes an On Now row has not moved among the sections.
+    await carry('b', KEY.down);
+    await home('News>a other>c');
+    await ready();
+    fireEvent.click(pill('live', 'Hide'));
+    await home('other>c');
+    await ready();
+    fireEvent.click(pill('other', 'Hide'));
+    await home('none');
+    await ready();
+    fireEvent.click(pill('live', 'Show'));
+    await home('News>a');
+    await ready();
+    expect(live.log).toEqual([ON_NOW, ON_NOW, ON_NOW, ON_NOW, ON_NOW]);
+
+    fireEvent.click(pill('a', 'Hide'));
+    await waitFor(() => expect(pill('a', 'Hide')).toBeChecked());
+    await ready();
+    fireEvent.click(screen.getByTestId('arrange-banner'));
+    fireEvent.click(screen.getByRole('radio', { name: 'B' }));
+    await waitFor(() => expect(surface('b')).toHaveTextContent('Banner'));
+    expect(live.log.slice(5)).toEqual([SECTIONS, SECTIONS]);
+    expect(rows.saves[1]!.listed_ids).toEqual(['a', 'b', 'c']);
+  });
+
+  it('saves the On Now rows before the sections, and nothing more when they fail; when the sections fail it shows what the server has', async () => {
+    const rows = serveRows();
+    const live = serveOnNow(tvRow('live', { after: 'b' }));
+    open();
+    await openHome();
+    live.writeStatus = 500;
+    // Nothing is read again, so that the list stays also when it could not be.
+    live.readStatus = 500;
+    await carry('b', KEY.up);
+    expect(await lineAt(SAVE_FAILED)).toContainElement(surface('b'));
+    expect(order()).toEqual(['a', 'b', 'live', 'c']);
+    expect(live.log).toEqual([ON_NOW]);
+
+    live.readStatus = 200;
+    live.writeStatus = 204;
+    rows.writeStatus = 500;
+    await carry('b', KEY.up);
+    await waitFor(() => expect(order()).toEqual(['a', 'live', 'b', 'c']));
+    expect(await lineAt(SAVE_FAILED)).toContainElement(surface('b'));
+    expect(live.log).toEqual([ON_NOW, ON_NOW, SECTIONS]);
+
+    // Saved over the version that the half of the save has left.
+    rows.writeStatus = 204;
+    await ready();
+    await carry('b', KEY.up);
+    await ready();
+    expect(order()).toEqual(['a', 'b', 'live', 'c']);
+    await carry('b', KEY.up);
+    await ready();
+    expect(order()).toEqual(['b', 'a', 'live', 'c']);
+    expect(screen.queryByText(SAVE_FAILED)).toBeNull();
+    expect(live.log.slice(3)).toEqual([ON_NOW, ON_NOW, SECTIONS]);
+  });
+
+  it('shows the new list and says so when the rows were changed elsewhere, also when the row is gone', async () => {
+    serveRows();
+    const live = serveOnNow(tvRow('live', { after: 'a' }), tvRow('gone', { after: 'c' }));
+    open();
+    await openHome();
+    const changeElsewhere = (...items: S['TVHomeRow'][]) => {
+      live.items = items;
+      live.version += 1;
+    };
+    changeElsewhere(tvRow('live', { after: 'c' }), tvRow('gone', { after: 'c' }));
+    await carry('live', KEY.up);
+    expect(await lineAt(CHANGED)).toContainElement(surface('live'));
+    expect(order()).toEqual(['a', 'b', 'c', 'live', 'gone']);
+    expect(live.saves).toHaveLength(1);
+
+    await ready();
+    changeElsewhere(tvRow('live', { after: 'c' }));
+    await carry('gone', KEY.up);
+    await waitFor(() => expect(order()).toEqual(['a', 'b', 'c', 'live']));
+    expect(await lineAt(CHANGED)).toContainElement(surface('a'));
+    await waitFor(() => expect(screen.getByTestId('arrange-rows')).toContainElement(focused()));
+
+    await ready();
+    await carry('live', KEY.up);
+    await ready();
+    expect(order()).toEqual(['a', 'b', 'live', 'c']);
+    expect(screen.queryByText(CHANGED)).toBeNull();
+  });
+
+  it('resets the sections and then these rows, and stops at the one that fails', async () => {
+    const rows = serveRows();
+    const live = serveOnNow(tvRow('live'), tvRow('mine', { own: true }));
+    open();
+    await openHome();
+    const reset = async () => {
+      await ready();
+      fireEvent.click(screen.getByTestId('arrange-reset'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('The row you added is deleted.');
+      await press(KEY.down, KEY.enter);
+    };
+    const atButton = async () =>
+      expect(await lineAt(SAVE_FAILED)).toContainElement(screen.getByTestId('arrange-reset'));
+    rows.writeStatus = 500;
+    await reset();
+    await atButton();
+    expect(live.log).toEqual(['DELETE profile/sections']);
+
+    rows.writeStatus = 204;
+    live.writeStatus = 500;
+    fireEvent.click(pill('a', 'Hide'));
+    await waitFor(() => expect(pill('a', 'Hide')).toBeChecked());
+    await reset();
+    await waitFor(() => expect(pill('a', 'Show')).toBeChecked());
+    await atButton();
+    expect(order()).toEqual(['live', 'mine', 'a', 'b', 'c']);
+
+    live.writeStatus = 204;
+    await reset();
+    await waitFor(() => expect(order()).toEqual(['live', 'a', 'b', 'c']));
+    expect(live.log.slice(-2)).toEqual(['DELETE profile/sections', 'DELETE tv/home-rows']);
+    expect(screen.getByTestId('arrange-reset')).toBeInTheDocument();
+  });
+
+  it('waits for these rows, asks with Retry when they cannot be read, also after a save, and leaves them out of the pages of the libraries and of their reset', async () => {
+    serveRows();
+    serveRows({ page: '7', owners: ['x', 'y'] });
+    serveLibraries(FILMS);
+    const live = serveOnNow(tvRow('live', { own: true }));
+    const reading = gate();
+    live.readGate = reading.closed;
+    live.readStatus = 500;
+    open();
+    await waitFor(() => expect(live.reads).toBe(1));
+    await settle();
+    expect(screen.getByRole('status', { name: 'Loading rows …' })).toBeInTheDocument();
+    reading.release();
+    const retry = await screen.findByTestId('arrange-retry');
+    await waitFor(() => expect(retry).toHaveFocus());
+    live.readStatus = 200;
+    await press(KEY.enter);
+    await waitFor(() => expect(surface('live')).toHaveFocus());
+
+    // Without the version that the save has made, nothing more could be saved from the list.
+    live.readStatus = 500;
+    await press(KEY.enter, KEY.down, KEY.enter);
+    await waitFor(() => expect(screen.getByTestId('arrange-retry')).toHaveFocus());
+    live.readStatus = 200;
+    await press(KEY.enter);
+    await waitFor(() => expect(order()).toEqual(['a', 'live', 'b', 'c']));
+
+    fireEvent.click(tab('Films'));
+    await waitFor(() => expect(order()).toEqual(['x', 'y']));
+    const { reads } = live;
+    await carry('x', KEY.down);
+    await waitFor(() => expect(surface('x')).toHaveAttribute('aria-disabled', 'false'));
+    expect(order()).toEqual(['y', 'x']);
+    fireEvent.click(screen.getByTestId('arrange-reset'));
+    await press(KEY.down, KEY.enter);
+    await waitFor(() => expect(order()).toEqual(['x', 'y']));
+    expect(live.log).toEqual([ON_NOW, SECTIONS, 'DELETE profile/sections']);
+    expect(live.reads).toBe(reads);
+  });
+
+  it('takes the rows away when the profile may no longer watch Live TV, with a row that is carried', async () => {
+    const rows = serveRows();
+    const live = serveOnNow(tvRow('live', { after: 'a' }));
+    const queryClient = newQueryClient();
+    open(<HomeRowsScreen />, queryClient);
+    await openHome();
+    act(() => surface('live').focus());
+    await press(KEY.enter, KEY.down);
+    server.use(
+      http.get(`${BASE_URL}/api/v2/tv/capabilities`, () =>
+        HttpResponse.json(tvCapabilities({ allowed: false })),
+      ),
+    );
+    await act(() => queryClient.refetchQueries({ queryKey: ['tv', 'capabilities'] }));
+    await waitFor(() => expect(order()).toEqual(['a', 'b', 'c']));
+    await waitFor(() => expect(surface('a')).toHaveFocus());
+    expect(screen.getByText(HOW)).toBeInTheDocument();
+    expect([live.log, rows.saves]).toEqual([[], []]);
   });
 });

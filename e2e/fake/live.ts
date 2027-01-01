@@ -2,7 +2,10 @@ import type { components } from '../../src/api/generated/schema';
 import type { Area } from './area.ts';
 
 export interface LiveOptions {
-  /** A server without TV support is the default. */
+  /**
+   * A server without TV support is the default. With `arrangeRows` Home has more On Now rows, which the
+   * profile can arrange.
+   */
   live?: 'allowed' | 'denied';
 }
 
@@ -93,11 +96,43 @@ function lineup(start: number) {
   return { guide, now };
 }
 
+/** The administrator's On Now row. */
+const AIR: TV['TVHomeRow'] = {
+  id: 'air',
+  title: 'On Now',
+  source: 'group',
+  group: 'City',
+  own: false,
+  available: true,
+  after: null,
+  hidden: false,
+  item_limit: 6,
+};
+/** The rows of a profile that can arrange them: one without a title, and two of its own. */
+const ARRANGED: TV['TVHomeRow'][] = [
+  { ...AIR, title: '' },
+  { ...AIR, id: 'evening', title: 'Evening News', own: true, after: 'continue_watching' },
+  {
+    id: 'sports',
+    title: 'Sports Bar',
+    source: 'collection',
+    collection_id: '9',
+    own: true,
+    available: false,
+    after: 'recently_added',
+    hidden: false,
+    item_limit: 20,
+  },
+];
+
 /** A lineup with one scheduled library file and one live channel that can be tuned. */
-export const liveArea: Area = ({ live }) => {
+export const liveArea: Area = ({ live, arrangeRows }) => {
   if (!live) return { answer: () => false };
   const start = Math.floor(Date.now() / step) * step;
   const { guide, now } = lineup(start);
+  let homeRows = arrangeRows ? ARRANGED : [AIR];
+  let version = 1;
+  const shownRows = () => homeRows.filter((row) => row.available && !row.hidden);
   const session: TV['TVLiveSession'] = {
     id: 'air',
     channel_id: '2',
@@ -110,35 +145,50 @@ export const liveArea: Area = ({ live }) => {
     inventory: { captions: [] },
   };
   return {
-    answer({ route, params, send, sendFile, sendNothing }) {
+    recordedBodies: /^\/api\/v2\/tv\/home-rows$/,
+    answer({ route, params, headers, body, send, sendFile, sendNothing, res, cors }) {
       switch (route) {
         case 'GET /api/v2/tv/capabilities':
           return send(200, {
             state: 'available',
             revision: 'one',
             allowed: live === 'allowed',
-            home_rows: true,
+            home_rows: shownRows().length > 0,
             supported_modes: ['scheduled', 'live'],
             live_stall_reports: false,
             live_hevc: false,
             timeshift_window_seconds: 60,
           } satisfies TV['TVCapabilities']);
         case 'GET /api/v2/tv/home-rows':
-          return send(200, {
-            items: [
-              {
-                id: 'air',
-                title: 'On Now',
-                source: 'group',
-                group: 'City',
-                own: false,
-                available: true,
-                after: null,
-                hidden: false,
-                item_limit: 6,
-              },
-            ],
-          } satisfies TV['TVHomeRowList']);
+          res.writeHead(200, {
+            ...cors,
+            'Access-Control-Expose-Headers': 'ETag',
+            'Content-Type': 'application/json',
+            ETag: `"${version}"`,
+          });
+          res.end(
+            JSON.stringify({
+              items: params.get('editing') === 'true' ? homeRows : shownRows(),
+            } satisfies TV['TVHomeRowList']),
+          );
+          return true;
+        case 'PUT /api/v2/tv/home-rows': {
+          if (headers['if-match'] !== `"${version}"`) {
+            return send(412, { title: 'precondition failed', status: 412 });
+          }
+          const { items } = JSON.parse(body) as TV['TVHomeRowReplace'];
+          homeRows = items.map(({ id, after, hidden = false }) => ({
+            ...homeRows.find((row) => row.id === id)!,
+            after,
+            hidden,
+          }));
+          version += 1;
+          return sendNothing();
+        }
+        case 'DELETE /api/v2/tv/home-rows':
+          homeRows = [{ ...AIR, title: '' }];
+          version += 1;
+          return sendNothing();
         case 'GET /api/v2/tv/on-now':
           return send(200, params.has('group') ? { ...now, items: now.items.slice(1) } : now);
         case 'GET /api/v2/tv/collections':

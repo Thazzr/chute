@@ -28,11 +28,13 @@ import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { firstFeatured } from '../home/featured';
 import { PillRow } from '../library/PillRow';
 import { librariesOfKind, useLibraries } from '../library/queries';
+import { useTVCapabilities } from '../live/capabilities';
 import { readFailed } from '../settings/libraries';
 import { useRowScroll } from '../settings/rowScroll';
 import { ActionRow, ReadFailed, SaveFailed, ShowHidePills } from '../settings/settingsRows';
 import { BANNER_KEY, BannerRow, BannerRowSkeleton } from './BannerRow';
-import { HOME_PAGE, usePageRows, useRowsSaving, type PageRow } from './queries';
+import { isOnNow, isSection, type PageRow } from './onNow';
+import { HOME_PAGE, usePageRows, useRowsSaving } from './queries';
 
 const PAGES_KEY = 'arrange-pages';
 const LIST_KEY = 'arrange-rows';
@@ -42,6 +44,9 @@ const pillKey = (page: string) => `${PAGES_KEY}-${page}`;
 const rowKey = (id: string) => `arrange-row-${id}`;
 
 const NO_ROWS: readonly PageRow[] = [];
+
+/** The profile has added the row itself. */
+const isOwn = (row: PageRow) => (isOnNow(row) ? row.own : row.is_custom);
 
 /** The rows with one of them taken out and put in at the index `to`. */
 function withRowAt(rows: readonly PageRow[], id: string, to: number): PageRow[] {
@@ -67,10 +72,9 @@ export function HomeRowsScreen() {
   ];
   const page = pages.find(({ id }) => id === picked) ?? pages[0]!;
   // A library that left the list takes its page with it, and does not bring it back.
-  if (page.id !== picked) {
-    setPicked(page.id);
-    setCarried(null);
-  }
+  if (page.id !== picked) setPicked(page.id);
+  const hasLiveTV = !!useTVCapabilities();
+  const onNow = page.id === HOME_PAGE && hasLiveTV;
   /** What the page shows next takes the focus: when the screen opens, and when what had it is gone. */
   const claimsRef = useRef(true);
   // The pointer takes the focus with its movement and with its press. The carried row keeps it.
@@ -112,10 +116,12 @@ export function HomeRowsScreen() {
             testId={PAGES_KEY}
           />
         ) : null}
-        {/* A page of its own each: what one has read, carries, failed to save or scrolled to ends with it. */}
+        {/* A page of its own each, and for Home with and without Live TV: what one has read, carries,
+            failed to save or scrolled to ends with it. */}
         <ArrangePage
-          key={page.id}
+          key={`${page.id} ${onNow}`}
           page={page.id}
+          onNow={onNow}
           name={page.label}
           claimsRef={claimsRef}
           carried={carried}
@@ -132,12 +138,15 @@ export function HomeRowsScreen() {
  */
 function ArrangePage({
   page,
+  onNow,
   name,
   claimsRef,
   carried,
   onCarry,
 }: {
   page: string;
+  /** The On Now rows of Live TV are among its rows. */
+  onNow: boolean;
   name: string;
   claimsRef: RefObject<boolean>;
   carried: string | null;
@@ -145,17 +154,22 @@ function ArrangePage({
 }) {
   const t = useT();
   const { saving } = useRowsSaving();
-  const { query, failed, arrange, reset } = usePageRows(page);
+  const { query, failed, arrange, reset } = usePageRows(page, onNow);
   const { innerRef, offset, reveal } = useRowScroll();
   /** The rows in an order that is not saved: while one is carried, and until its save has ended. */
   const [moved, setMoved] = useState<readonly PageRow[] | null>(null);
   const [asking, setAsking] = useState(false);
   const saved = query.data?.rows ?? NO_ROWS;
   const rows = moved ?? saved;
-  const canReset = (query.data?.saved.length ?? 0) > 0;
+  // The server does not tell whether the profile has changed anything of its On Now rows.
+  const canReset = (query.data?.saved.length ?? 0) > 0 || saved.some(isOnNow);
   const busy = saving || carried !== null;
-  const shown = rows.filter((row) => !row.hidden);
+  const sections = rows.filter(isSection);
+  const shown = sections.filter((row) => !row.hidden);
   const banner = firstFeatured(shown);
+  // The line of a row that was deleted elsewhere stands at the first one.
+  const failedRow =
+    failed?.outdated && !rows.some(({ id }) => id === failed.step) ? rows[0]?.id : failed?.step;
 
   // Whatever is drawn anew can move the focused row: it is carried, a line above it came or grew, the
   // pills arrived, or the text has another size.
@@ -178,6 +192,9 @@ function ArrangePage({
       claimsRef.current = !isInside(getCurrentFocusKey(), PAGES_KEY);
     };
   }, [entry, claimsRef]);
+
+  // A page that goes takes the row it carries with it.
+  useLayoutEffect(() => () => onCarry(null), [onCarry]);
 
   const putBack = () => {
     onCarry(null);
@@ -214,7 +231,7 @@ function ArrangePage({
     arrange(
       'banner',
       // A hidden row keeps its choice for when it is shown again.
-      rows.map((row) => (row.hidden ? row : { ...row, featured: row.id === id })),
+      rows.map((row) => (row.hidden || isOnNow(row) ? row : { ...row, featured: row.id === id })),
     );
 
   const stops = [
@@ -280,12 +297,12 @@ function ArrangePage({
             className="settings-rows"
             style={{ transform: `translateY(${-offset}px)` }}
           >
-            {rows.length > 0 ? (
+            {sections.length > 0 ? (
               <BannerRow
                 shown={shown}
                 banner={banner}
                 busy={busy}
-                failed={failed === 'banner'}
+                failed={failed?.step === 'banner'}
                 onPick={setBanner}
               />
             ) : null}
@@ -300,7 +317,9 @@ function ArrangePage({
                   onPress={() => press(row.id, index)}
                   onHide={(hidden) => setHidden(row, hidden)}
                 />
-                {failed === row.id ? <SaveFailed /> : null}
+                {failed && row.id === failedRow ? (
+                  <SaveFailed text={failed.outdated ? 'settings.homeRows.changed' : undefined} />
+                ) : null}
               </div>
             ))}
             {canReset ? (
@@ -310,7 +329,7 @@ function ArrangePage({
                   settingKey={LIST_KEY}
                   label={t('settings.homeRows.reset')}
                   saving={busy}
-                  failed={failed === 'reset'}
+                  failed={failed?.step === 'reset'}
                   onPress={() => {
                     if (carried === null) setAsking(true);
                   }}
@@ -337,7 +356,7 @@ function ArrangePage({
       {body}
       {asking ? (
         <ResetDialog
-          own={rows.filter((row) => row.is_custom).length}
+          own={rows.filter(isOwn).length}
           onConfirm={reset}
           onClose={() => setAsking(false)}
         />
@@ -369,10 +388,14 @@ function ArrangeRow({
   const t = useT();
   const titleOf = useSectionTitle();
   const key = rowKey(row.id);
+  const onNow = t('home.live.onNow');
+  const title = isOnNow(row) ? row.title || onNow : titleOf(row);
   const notes = [
     row.hidden && t('settings.library.hidden'),
     banner && t('settings.homeRows.featured'),
-    row.is_custom && t('settings.homeRows.custom'),
+    isOwn(row) && t('settings.homeRows.custom'),
+    isOnNow(row) && title !== onNow && onNow,
+    isOnNow(row) && !row.available && t('settings.homeRows.unavailable'),
   ].filter(Boolean);
   return (
     <div className="arrange-row" data-hidden={row.hidden} data-carried={carried}>
@@ -386,7 +409,7 @@ function ArrangeRow({
       >
         <span className="arrange-text">
           <span id={`${key}-title`} className="arrange-title">
-            {titleOf(row)}
+            {title}
           </span>
           {notes.length > 0 ? <span className="arrange-notes">{notes.join(' · ')}</span> : null}
         </span>
