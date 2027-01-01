@@ -1,15 +1,16 @@
 // The player's bottom bar on the real PlayerScreen: the Lucide glyphs, the order of the transport
 // row and of the menu buttons, the choices beside their glyphs, and the episode buttons with their
 // spacers and what a press does. Real timers throughout (MSW and the spatial layer need them).
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { existsSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
+import { QrCode } from '../../features/auth/SignInScreen';
 import { BASE_URL, account } from '../../test/apiFixtures';
-import { episodeOf, seasonOf } from '../../test/detailFixtures';
+import { episodeOf, itemDetail, seasonOf, serveDetail } from '../../test/detailFixtures';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
 import { KEY, pressKey } from '../../test/keys';
 import {
@@ -175,7 +176,12 @@ async function mount(
     profileId: 'p1',
   });
   const view = renderWithSilo(
-    <PlayerScreen contentId="m1" title="First Title" onExit={vi.fn()} onEpisode={onEpisode} />,
+    <PlayerScreen
+      contentId={playback.watch?.content_id ?? 'm1'}
+      title="First Title"
+      onExit={vi.fn()}
+      onEpisode={onEpisode}
+    />,
     { session, lang },
   );
   await screen.findByTestId('player');
@@ -208,6 +214,151 @@ const slotsAppear = () =>
   );
 /** Gives reads that must not change anything time to arrive. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+describe('the paused title’s QR code', () => {
+  beforeEach(() => {
+    server.use(
+      http.get(
+        `${BASE_URL}/api/v2/subtitles/providers/status`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+  });
+
+  type Detail = Partial<S['CatalogItemDetail']>;
+  const order = {
+    provider: 'tmdb',
+    layout: 'seasons',
+    order_id: '',
+    order_name: '',
+    file_order: '',
+    custom_arrangement: false,
+  };
+  const series = itemDetail({
+    content_id: 'ser1',
+    type: 'series',
+    imdb_id: 'tt9876543',
+    tmdb_id: '42',
+    episode_order: order,
+  });
+  const episode = itemDetail({
+    ...episodeOf(1, 3),
+    type: 'episode',
+    series_id: 'ser1',
+    tmdb_id: '62085',
+  });
+  const tmdb = 'https://www.themoviedb.org/tv/episode/62085';
+  const both = { imdb_id: 'tt01234567' };
+  const byDate = { episode_labels: 'air_date' } as const;
+  interface EpisodeCase {
+    own?: Detail;
+    show?: Detail;
+    row?: S['Episode'] | 'fail';
+    watch?: Partial<S['WatchDetail']>;
+  }
+
+  // The episode list may arrive after the pause view. Until then even an IMDb ID could
+  // name just one part of a file. A neighbour makes the end of the lookup observable.
+  it.each<[string, EpisodeCase, string?]>([
+    ['its own IMDb page', { own: both }, 'https://www.imdb.com/title/tt01234567/'],
+    [
+      'IMDb alone without an episode order',
+      {
+        own: { imdb_id: 'tt0004321', tmdb_id: undefined },
+        show: { tmdb_id: undefined, episode_order: undefined },
+      },
+      'https://www.imdb.com/title/tt0004321/',
+    ],
+    [
+      'the series IMDb ID repeated on the episode',
+      { own: { imdb_id: series.imdb_id, tmdb_id: undefined }, show: { tmdb_id: undefined } },
+    ],
+    ['its own TMDB page', {}, tmdb],
+    ['TMDB without a series order', { show: { episode_order: undefined } }, tmdb],
+    ['TMDB without a series TMDB ID', { show: { tmdb_id: undefined } }, tmdb],
+    [
+      'TMDB with an alternate order',
+      { show: { episode_order: { ...order, provider: 'tvdb', order_id: 'dvd' } } },
+      tmdb,
+    ],
+    [
+      'TMDB when the episode repeats the series IMDb ID',
+      { own: { imdb_id: series.imdb_id, tmdb_id: '573' } },
+      'https://www.themoviedb.org/tv/episode/573',
+    ],
+    ['series IDs alone', { own: { tmdb_id: undefined } }],
+    ['an invalid episode ID', { own: { tmdb_id: '573?x' } }],
+    ['a different series', { own: { series_id: 'other' } }],
+    ['a different episode number', { own: { episode_number: 4 } }],
+    ['TMDB with air-date numbering on the episode', { own: byDate }, tmdb],
+    ['TMDB with air-date numbering only on the series', { show: byDate }, tmdb],
+    ['TMDB with air-date numbering only in playback', { watch: byDate }, tmdb],
+    [
+      'IMDb with air-date numbering only in playback',
+      { watch: byDate, own: both },
+      'https://www.imdb.com/title/tt01234567/',
+    ],
+    ['an unreadable list', { own: both, row: 'fail' }],
+    ['a different item', { own: both, row: episodeOf(1, 3, { content_id: 'other' }) }],
+    ['the first part of a file', { own: both, row: episodeOf(1, 3, { episode_number_end: 4 }) }],
+    ['a later part of a file', { own: both, row: episodeOf(1, 2, { episode_number_end: 3 }) }],
+    [
+      'spanned episodes without an end number',
+      { own: both, row: episodeOf(1, 3, { spanned_episodes: [episodeOf(1, 4)] }) },
+    ],
+  ])('uses only confirmed single episodes: %s', async (_, { own, show, row, watch }, url) => {
+    const held = gate();
+    serveDetail(server, {
+      item: (id) => (id === 'ser1' ? { ...series, ...show } : { ...episode, ...own }),
+      episodes: async () => {
+        await held.promise;
+        return row === 'fail' ? row : [ep(1, 1), row ?? ep(1, 3)];
+      },
+    });
+    const player = await mount({ watch: { ...episodeWatch(1, 3), ...watch } });
+    fireEvent.pause(player.video);
+    const view = screen.getByTestId('player-pause');
+    await waitFor(() => expect(view).toHaveAttribute('data-visible', 'true'));
+    expect(within(view).queryByTestId('qr')).toBeNull();
+    held.release();
+    if (row === 'fail') await waitFor(() => expect(player.view.queryClient.isFetching()).toBe(0));
+    else await slotsAppear();
+    expectCode(view, url);
+  });
+
+  it.each<[string, Detail, string?]>([
+    ['IMDb', { imdb_id: 'tt0012345', tmdb_id: '52' }, 'https://www.imdb.com/title/tt0012345/'],
+    [
+      'TMDB after a short IMDb ID',
+      { imdb_id: 'tt123456', tmdb_id: '52' },
+      'https://www.themoviedb.org/movie/52',
+    ],
+    ['no IDs', {}],
+    ['an all-zero IMDb ID', { imdb_id: 'tt0000000' }],
+    ['17-digit IDs', { imdb_id: 'tt12345678901234567', tmdb_id: '12345678901234567' }],
+    ['unsafe IDs', { imdb_id: 'tt1234567?redirect=other', tmdb_id: '52/../tv/7' }],
+    ['a series instead of a film', { type: 'series', imdb_id: 'tt1234567', tmdb_id: '52' }],
+  ])('links only to the film: %s', async (_, changes, url) => {
+    serveDetail(server, { item: () => itemDetail(changes) });
+    const { video } = await mount();
+    fireEvent.pause(video);
+    const view = screen.getByTestId('player-pause');
+    await waitFor(() => expect(view).toHaveAttribute('data-visible', 'true'));
+    expectCode(view, url);
+  });
+
+  function expectCode(view: HTMLElement, url?: string) {
+    if (!url) return expect(within(view).queryByTestId('qr')).toBeNull();
+    const code = within(view).getByTestId('qr');
+    expect(code).toHaveAccessibleName(url.includes('imdb') ? /IMDb/ : /TMDB/i);
+    expect(code.closest('a, button, [tabindex], [data-focus-key]')).toBeNull();
+    const expected = render(<QrCode value={url} label="reference" />);
+    expect(code.querySelector('path')).toHaveAttribute(
+      'd',
+      expected.container.querySelector('path')!.getAttribute('d'),
+    );
+  }
+});
 
 describe('the glyphs', () => {
   it('draws every control with its Lucide icon, hidden from the accessibility tree', async () => {

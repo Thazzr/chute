@@ -7,7 +7,12 @@ type Episode = components['schemas']['Episode'];
 /** The part of a catalog episode the neighbour rules read. */
 export type NeighbourEpisode = Pick<
   Episode,
-  'content_id' | 'season_number' | 'episode_number' | 'episode_number_end' | 'title'
+  | 'content_id'
+  | 'season_number'
+  | 'episode_number'
+  | 'episode_number_end'
+  | 'spanned_episodes'
+  | 'title'
 > & { files?: readonly { unreadable?: boolean }[] };
 
 /** An episode the player can switch to. */
@@ -21,6 +26,8 @@ export interface EpisodeRef {
 }
 
 export interface Neighbours {
+  /** Only a confirmed single episode can link to its own page from the pause view. */
+  singleEpisode?: EpisodeRef;
   /**
    * The last episode of the file that plays, when it holds several and the first of them plays.
    * Absent for a later one, which is named by its own number alone.
@@ -96,6 +103,10 @@ export function neighboursOf(
   const previous = list[index - 1];
   const next = list[index + 1];
   return {
+    singleEpisode:
+      row.episode_number_end === undefined && !row.spanned_episodes?.length
+        ? toRef(row)
+        : undefined,
     lastNumber: row.episode_number === episodeNumber ? row.episode_number_end : undefined,
     previous: previous ? toRef(previous) : null,
     next: next ? toRef(next) : null,

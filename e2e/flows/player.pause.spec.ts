@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { pressPlayKey, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { textFaults } from '../textFit.ts';
-import { armPlayState, armVideo, moveTo, stallTwice } from './support.ts';
+import { armPlayState, armVideo, moveTo, pressUntilFocused, stallTwice } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -26,6 +26,16 @@ test('player: a paused film says at once what it is above the bar, gives way to 
   page,
 }) => {
   const { origin, seen } = await startFakeSilo({ tall: true });
+  // Only a phone scanning the code should contact a third party.
+  const external: string[] = [];
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin || ['file:', 'data:', 'blob:'].includes(url.protocol)) {
+      return route.continue();
+    }
+    external.push(url.origin);
+    return route.abort();
+  });
   await signIn(page, origin);
   await play(page, /Second Title/);
 
@@ -48,6 +58,17 @@ test('player: a paused film says at once what it is above the bar, gives way to 
   await page.clock.pauseAt(Date.now() + 60_000);
   await page.keyboard.press('Enter');
   await expect(facts).toBeVisible();
+  const qr = view.getByRole('img', { name: /IMDb/ });
+  await expect.soft(qr).toBeInViewport({ ratio: 1 });
+  // This film's IMDb code is 29 modules across. The square above the caption adds three per edge.
+  const tag = (await qr.locator('..').boundingBox())!;
+  const ink = (await qr.locator('path').boundingBox())!;
+  const unit = tag.width / (29 + 2 * 3);
+  expect.soft(tag.width).toBeCloseTo(268, 0);
+  expect.soft(ink.width).toBeCloseTo(29 * unit, 0);
+  expect.soft(ink.height).toBeCloseTo(29 * unit, 0);
+  expect.soft(ink.x - tag.x).toBeCloseTo(3 * unit, 0);
+  expect.soft(ink.y - tag.y).toBeCloseTo(3 * unit, 0);
   await expect(view.getByText('Regie: Dana Director')).toBeVisible();
   await expect(view.getByText(/^The second title, half way through/)).toBeVisible();
   await expect(view.getByRole('listitem')).toHaveText([
@@ -91,6 +112,7 @@ test('player: a paused film says at once what it is above the bar, gives way to 
   // OK plays on: the bar stays for its five seconds, the view does not.
   await page.keyboard.press('Enter');
   await expect(view).toBeHidden();
+  await expect(qr).toBeHidden();
   await expect(osd).toBeVisible();
 
   // The next pause shows it at once too, though a skip has only just ended, and reads nothing.
@@ -101,6 +123,54 @@ test('player: a paused film says at once what it is above the bar, gives way to 
   await page.keyboard.press('Enter');
   await expect(view).toBeVisible();
   expect(reads()).toBe(readBefore + 1);
+  expect(external).toEqual([]);
+});
+
+test('player: the pause QR code follows This TV across restarts, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, tall: true });
+  await signIn(page, origin);
+  const home = page.getByRole('button', { name: 'Start', exact: true });
+  await expect(home).toBeFocused({ timeout: 10_000 });
+  const row = page.getByRole('radiogroup', { name: /QR/i });
+  const on = row.getByRole('radio', { name: 'An', exact: true });
+  const off = row.getByRole('radio', { name: 'Aus' });
+  for (const enable of [false, true]) {
+    await pressUntilFocused(page, 'ArrowRight', page.getByRole('button', { name: /Profilmenü/ }));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Dieser TV' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await pressUntilFocused(page, 'ArrowDown', enable ? off : on);
+    await expect(enable ? off : on).toBeChecked();
+    await page.keyboard.press(enable ? 'ArrowLeft' : 'ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(enable ? on : off).toBeChecked();
+
+    await page.goto(distIndexUrl);
+    await expect(home).toBeFocused();
+    await expect(page.getByTestId('row-continue_watching')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button', { name: /Second Title/ })).toBeFocused();
+    await pressPlayKey(page);
+    await expect(page.getByTestId('player')).toBeVisible();
+    await armPlayState(page);
+    await page.keyboard.press('Enter');
+    const view = page.getByTestId('player-pause');
+    await expect(view).toBeVisible();
+    await expect(view.getByTestId('qr')).toBeVisible({ visible: enable });
+    await expect(page.getByRole('button', { name: 'Abspielen' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /Second Title/ })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(home).toBeFocused();
+  }
+  const writes = seen.filter((e) => e.method === 'PUT' && e.path.startsWith('/api/v2/settings/'));
+  expect(writes).toEqual([]);
 });
 
 const LARGE = { width: 1920, height: 1080 };
