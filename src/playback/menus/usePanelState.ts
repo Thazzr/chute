@@ -1,16 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 /**
- * The menu buttons of the overlay. `info` opens a column on the left; the others open a popover
- * above their button.
+ * The menu buttons of the overlay in the order of the row; a menu the playing file has nothing for
+ * is left out. `info` opens a column on the left; the others open a popover above their button.
  */
-export type OsdMenu =
-  'episodes' | 'audio' | 'chapters' | 'justSaid' | 'subtitles' | 'settings' | 'info';
-/** The menus that are a popover above their button (every one but Info). */
-export type PopoverMenu = Exclude<OsdMenu, 'info'>;
-
-/** The menu buttons in the order of the row; a menu the playing file has nothing for is left out. */
-export const MENU_ORDER: readonly OsdMenu[] = [
+export const MENU_ORDER = [
   'episodes',
   'audio',
   'chapters',
@@ -18,7 +12,10 @@ export const MENU_ORDER: readonly OsdMenu[] = [
   'subtitles',
   'settings',
   'info',
-];
+] as const;
+export type OsdMenu = (typeof MENU_ORDER)[number];
+/** The menus that are a popover above their button (every one but Info). */
+export type PopoverMenu = Exclude<OsdMenu, 'info'>;
 
 export const isPopover = (menu: OsdMenu | null): menu is PopoverMenu =>
   menu !== null && menu !== 'info';

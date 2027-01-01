@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import type { components } from '../../api/generated/schema';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
 import { languageName } from '../../i18n/languages';
 import { formatClock } from '../format';
-import { useJustSaid, type JustSaidRead } from './justSaid';
+import type { JustSaid } from './justSaid';
 import { MenuPopover, MenuRow } from './MenuPopover';
 
 const lineKey = (index: number) => `player-menu-just-said-${index}`;
@@ -12,7 +10,7 @@ const lineKey = (index: number) => `player-menu-just-said-${index}`;
 const LEAD_SECONDS = 1;
 
 /** What the menu says while it has no lines. */
-const WITHOUT_LINES: Record<components['schemas']['WatchDialogueLines']['state'], MessageKey> = {
+const WITHOUT_LINES: Record<JustSaid['state'], MessageKey> = {
   preparing: 'player.justSaid.preparing',
   failed: 'player.justSaid.failed',
   no_subtitles: 'player.justSaid.noSubtitles',
@@ -24,16 +22,14 @@ const WITHOUT_LINES: Record<components['schemas']['WatchDialogueLines']['state']
  * newest; OK on a line plays it again.
  */
 export function JustSaidMenu({
-  place,
+  justSaid: { at, lines, otherLanguage, state },
   onChoose,
   remember,
   recall,
   onSide,
-  ...playing
-}: Omit<JustSaidRead, 'at'> & {
-  /** Where the video is now, in source seconds. */
-  place(): number;
-  /** Seeks there (source seconds) and closes the menu. */
+}: {
+  justSaid: JustSaid;
+  /** Seeks there (source seconds, never past the ends of the video) and closes the menu. */
   onChoose(seconds: number): void;
   remember(key: string): void;
   recall(): string | null;
@@ -41,12 +37,8 @@ export function JustSaidMenu({
 }) {
   const t = useT();
   const lang = useLanguage();
-  // The video goes on under the menu; the lines stay those of the opening.
-  const [at] = useState(() => Math.floor(place()));
-  const { data, isError } = useJustSaid({ ...playing, at });
-  const lines = data?.lines ?? [];
   const time = formatClock(at);
-  const language = data?.fallback ? languageName(data.language, lang) : null;
+  const language = languageName(otherLanguage, lang);
   const label = t('player.menu.justSaid');
   const header = (
     <>
@@ -65,7 +57,7 @@ export function JustSaidMenu({
       <div className="player-menu" data-testid="player-menu-justSaid">
         {header}
         <p className="player-just-said-sentence" role="status">
-          {t(WITHOUT_LINES[isError ? 'failed' : (data?.state ?? 'preparing')])}
+          {t(WITHOUT_LINES[state])}
         </p>
       </div>
     );
@@ -89,7 +81,7 @@ export function JustSaidMenu({
             focusKey={lineKey(index)}
             className="player-just-said-line"
             role="menuitem"
-            onClick={() => onChoose(Math.max(0, line.start_seconds - LEAD_SECONDS))}
+            onClick={() => onChoose(line.start_seconds - LEAD_SECONDS)}
           >
             <span className="player-menu-meta player-just-said-time">
               {formatClock(line.start_seconds)}

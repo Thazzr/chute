@@ -1,7 +1,9 @@
 // "Just said": whether the server offers it, and the lines said before a place in the playing file.
 // The lines are subtitle text: they stay in the query and the menu, and nothing logs or stores them.
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
+import { SiloApiError } from '../../api/problem';
 import { useSilo } from '../../app/SiloContext';
 import type { Plan } from '../session/types';
 import { isBitmap } from '../subtitleAuto';
@@ -10,7 +12,7 @@ import { isBitmap } from '../subtitleAuto';
 const PREPARING_MS = 3_000;
 
 /** Whether the server answers "Just said" for this viewer; no while it has not said so. */
-export function useJustSaidOffered(): boolean {
+function useJustSaidOffered(): boolean {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
   const { data } = useQuery({
@@ -41,22 +43,49 @@ export interface JustSaidRead {
   language: string | undefined;
 }
 
-/** The last lines before `at`, asked for again while the server still reads the subtitles. */
-export function useJustSaid({ contentId, fileId, at, language }: JustSaidRead) {
+/** The server will not answer this request, however often it is asked. */
+const isRefusal = (error: unknown) =>
+  error instanceof SiloApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 429;
+
+/**
+ * "Just said" as the player screen holds it, above the playing view: a stream that loads anew under
+ * the open menu keeps the place and the lines of the opening. The menu asks with `look` when it opens;
+ * nothing is read, and the text is gone, as soon as it is no longer `open`.
+ */
+export function useJustSaid(open: boolean) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
-  return useQuery({
-    queryKey: ['playback', 'just-said', baseUrl, profileId, contentId, fileId, at, language],
-    // Every opening reads anew, and the text leaves the memory with the menu.
+  const offered = useJustSaidOffered();
+  const [asked, look] = useState<JustSaidRead | null>(null);
+  const read = open ? asked : null;
+  const { data, error } = useQuery({
+    queryKey: ['playback', 'just-said', baseUrl, profileId, read],
     gcTime: 0,
+    // A repeat that fails is asked again: the server still reads the subtitles.
     refetchInterval: ({ state }) =>
-      state.status === 'success' && state.data?.state === 'preparing' ? PREPARING_MS : false,
-    queryFn: async () => {
-      const { data, error, response } = await client.GET('/api/v2/watch/{id}/dialogue/lines', {
-        params: { path: { id: contentId }, query: { file_id: fileId, at, language } },
-      });
-      if (!data) throw toApiError(error, response);
-      return data;
-    },
+      state.data?.state === 'preparing' && !isRefusal(state.error) ? PREPARING_MS : false,
+    queryFn: read
+      ? async () => {
+          const { contentId, fileId, at, language } = read;
+          const answer = await client.GET('/api/v2/watch/{id}/dialogue/lines', {
+            params: { path: { id: contentId }, query: { file_id: fileId, at, language } },
+          });
+          if (!Array.isArray(answer.data?.lines)) throw toApiError(answer.error, answer.response);
+          return answer.data;
+        }
+      : skipToken,
   });
+  return {
+    offered,
+    look,
+    at: read?.at ?? 0,
+    lines: data?.lines ?? [],
+    /** The language of the lines when it is not the viewer's own first choice. */
+    otherLanguage: data?.fallback ? data.language : undefined,
+    state: error && (!data || isRefusal(error)) ? 'failed' : (data?.state ?? 'preparing'),
+  };
 }
+export type JustSaid = ReturnType<typeof useJustSaid>;
