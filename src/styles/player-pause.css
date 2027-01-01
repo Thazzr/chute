@@ -139,19 +139,22 @@
 
 /* The room for five lines at most; the view sets --lines, as many as are whole in it. */
 .player-pause-overview {
-  flex: 0 1 calc(5 * 40px * var(--text-scale));
+  --pause-line-height: calc(40px * var(--text-scale));
+  flex: 0 1 calc(5 * var(--pause-line-height));
   min-height: 0;
   font-size: var(--fs-body);
-  line-height: calc(40px * var(--text-scale));
+  line-height: var(--pause-line-height);
 }
 
 /* The episode's name has taken the place of a line. */
 .player-pause-episode ~ .player-pause-overview {
-  flex-basis: calc(4 * 40px * var(--text-scale));
+  flex-basis: calc(4 * var(--pause-line-height));
 }
 
 .player-pause-overview p {
   display: -webkit-box;
+  /* Chromium 79 can ignore the clamp when the text loads while the pause view is hidden. */
+  max-height: calc(var(--lines) * var(--pause-line-height));
   margin: 0;
   overflow: hidden;
   -webkit-line-clamp: var(--lines);
