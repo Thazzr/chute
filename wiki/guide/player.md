@@ -20,7 +20,7 @@ Press any arrow key to show the bar. It hides again after five seconds without a
 - **Exit** at the top left leaves the player.
 - The **timeline** runs across the screen. It shows what has loaded, chapter marks, and the intro, recap and credits in colour. The clock above its right end shows the time.
 - In the middle: **Previous episode**, skip back, **Play** / **Pause**, skip forward, **Next episode**. The episode buttons show for series only.
-- On the right, the menu buttons: **Episodes**, **Audio**, **Chapters**, **Subtitles**, the gear and **Info**. A button shows only when the title has something for it. The gear shows the quality that plays; its menu holds the quality and the sleep timer.
+- On the right, the menu buttons: **Episodes**, **Audio**, **Chapters**, **Just said**, **Subtitles**, the gear and **Info**. A button shows only when the title has something for it. The gear shows the quality that plays; its menu holds the quality and the sleep timer.
 
 ## While paused
 
@@ -65,6 +65,14 @@ The audio tracks, each with its language, format and channels. It shows when the
 ### Chapters
 
 The title's chapters, with pictures. The one that plays says **Now playing**. OK jumps to a chapter.
+
+### Just said
+
+Missed a line? **Just said**, the speech bubble, lists the last lines that were spoken in the 30 seconds before you opened it. OK on a line plays it again. The first time, it can take a few seconds until the server has read the subtitles.
+
+It works for movies and episodes that have subtitles as text. When there are none in your language, it shows the lines in another one and says which.
+
+The button is there only when your server offers it, and Silo has it off by default. The server's owner turns it on by starting the server with the environment variable `SILO_DIALOGUE_ENABLED=true`. It needs no AI provider, and no subtitle text leaves the server for it.
 
 ### Subtitles
 
