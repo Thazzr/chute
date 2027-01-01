@@ -258,6 +258,14 @@ function mseOk(probe: ProfileProbe, ...ids: string[]): boolean {
   return ids.some((id) => row(probe, id)?.mse === true);
 }
 
+/**
+ * False when MSE refused this audio codec together with this video codec. The server's HLS carries
+ * both in one stream, which hls.js feeds into one buffer. Only the Dolby pairs have a probe row.
+ */
+function pairOk(probe: ProfileProbe, audio: string, video: string): boolean {
+  return row(probe, `${audio}-${video === 'h264' ? 'avc' : video}`)?.mse !== false;
+}
+
 /** HLS is native on webOS; it counts when the engine answers for either HLS MIME type. */
 function hlsSupported(probe: ProfileProbe): boolean {
   return containerOk(probe, 'hls-apple') || containerOk(probe, 'hls-x');
@@ -299,7 +307,9 @@ export function buildPlaybackContext(
       eac3: ['eac3'],
     };
     hlsVideo = hlsVideo.filter((c) => mseOk(probe, ...(mseIds[c] ?? [])));
-    hlsAudio = hlsAudio.filter((c) => mseOk(probe, ...(mseIds[c] ?? [])));
+    hlsAudio = hlsAudio.filter(
+      (c) => mseOk(probe, ...(mseIds[c] ?? [])) && hlsVideo.every((v) => pairOk(probe, c, v)),
+    );
   }
 
   const output: S['OutputContextV3'] = { hdr_details: hdr, sink_type: 'hdmi' };
