@@ -1,4 +1,5 @@
-import type { Area } from './area.ts';
+import type { components } from '../../src/api/generated/schema';
+import type { Area, FakeRequest } from './area.ts';
 import { BASE_ITEM, HALF_WATCHED, LONG_STORY, trackedFiles } from './titles.ts';
 
 /** The seasons and the episodes of the series, in its lists and on their own pages. */
@@ -27,7 +28,59 @@ export interface EpisodeOptions {
   heldEpisodes?: number;
   /** This season lists no episodes. */
   emptySeason?: number;
+  /**
+   * The library has only episodes 2, 3 and 9 of each season: 1 and 4 to 8 are missing, 10 airs in five days. The
+   * server offers to request the season, and says so once it has been. With `requested` the first season has
+   * been from the start. With `refused` a request fails, and a second one because someone else has asked for
+   * the season meanwhile.
+   */
+  gaps?: boolean | 'requested' | 'refused';
 }
+
+type S = components['schemas'];
+
+const LISTED_WITH_GAPS = [2, 3, 9];
+
+/** The calendar date `days` from now, where the test runs. */
+function localDate(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/** Those of the long run air over the turn of a year, which makes the longest range of dates. */
+const airDates = () =>
+  [
+    [1, '2008-02-01'],
+    [4, '2008-12-24'],
+    [5, '2008-12-31'],
+    [6, '2009-01-28'],
+    [7, '2009-02-22'],
+    [8, '2009-09-28'],
+    [10, localDate(5)],
+  ] as const;
+
+/** The first one has a still of its own, the others the picture of their series. */
+const unavailableEpisodes = (season: number): S['Episode'][] =>
+  airDates().map(([n, air_date]) => ({
+    content_id: `e${season}${n}`,
+    season_number: season,
+    episode_number: n,
+    title: `Episode ${season}.${n}`,
+    runtime: 45,
+    air_date,
+    still_url: `/img/still-${season}${n}.png`,
+    still_is_episode_still: n === 1,
+  }));
+
+const seasonRequest = (season: number): S['MediaRequestCreate'] => ({
+  media_type: 'series',
+  tmdb_id: 4711,
+  title: 'A Show',
+  seasons: [season],
+  catalog_season_id: `season-${season}`,
+});
 
 /** A small portrait ThumbHash for the stills of the spoiler flow. */
 const STILL_THUMBHASH = 'KAhS8zzDGU8oXWtw6pMcVZjSZHc7jOEppvRQfTg=';
@@ -40,7 +93,40 @@ const SEASON_CREW = [
   { person_id: 'c6', name: 'Pat Producer', job: 'Producer' },
 ];
 
-export const episodesArea: Area = (options, { watched }) => ({
+/** What the server says of the gaps of a season, and the request for it. */
+function gapRoutes(gaps: EpisodeOptions['gaps']) {
+  /** The seasons that have been requested. */
+  const requested = new Set<number>(gaps === 'requested' ? [1] : []);
+  let refusals = 0;
+  return ({ route, path, body, send }: FakeRequest): boolean => {
+    if (route === 'GET /api/v2/capabilities/unavailable-episodes')
+      return send(200, {
+        allowed: true,
+        revision: 'r1',
+        state: 'available',
+      } satisfies S['UnavailableEpisodesCapability']);
+    if (route === 'POST /api/v2/requests') {
+      if (gaps === 'refused' && refusals++ === 0) return send(503, { status: 503 });
+      (JSON.parse(body) as S['MediaRequestCreate']).seasons?.forEach((n) => requested.add(n));
+      return gaps === 'refused' ? send(409, { status: 409 }) : send(201, {});
+    }
+    const [, id, read] = /^\/api\/v2\/catalog\/items\/season-(\d+)\/([a-z-]+)$/.exec(path) ?? [];
+    const season = Number(id);
+    if (read === 'unavailable-episodes') return send(200, { items: unavailableEpisodes(season) });
+    if (read === 'request-state')
+      return send(200, {
+        season_number: season,
+        following: requested.has(season),
+        requested_by_viewer: requested.has(season),
+        ...(requested.has(season)
+          ? { state: 'requested' }
+          : { state: 'requestable', request: seasonRequest(season) }),
+      } satisfies S['CatalogItemRequestState']);
+    return false;
+  };
+}
+
+const listsAndPages: Area = (options, { watched }) => ({
   answer({ method, path, send }) {
     if (method !== 'GET') return false;
     if (path === '/api/v2/catalog/series/s1/seasons') {
@@ -182,9 +268,12 @@ export const episodesArea: Area = (options, { watched }) => ({
       const season = Number(episodes[1]);
       const held = options.heldEpisodes ?? 1;
       return send(200, {
-        items: Array.from(
-          { length: season === options.emptySeason ? 0 : (options.episodeCount ?? 2) },
-          (_, i) => (i > 1 ? i + held : i + 1),
+        items: (options.gaps
+          ? LISTED_WITH_GAPS
+          : Array.from(
+              { length: season === options.emptySeason ? 0 : (options.episodeCount ?? 2) },
+              (_, i) => (i > 1 ? i + held : i + 1),
+            )
         ).map((n) => ({
           content_id: `e${season}${n}`,
           season_number: season,
@@ -263,3 +352,9 @@ export const episodesArea: Area = (options, { watched }) => ({
     return false;
   },
 });
+
+export const episodesArea: Area = (options, context) => {
+  const gaps = options.gaps ? gapRoutes(options.gaps) : () => false;
+  const { answer } = listsAndPages(options, context);
+  return { answer: (request) => gaps(request) || answer(request) };
+};

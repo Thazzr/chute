@@ -43,6 +43,7 @@
 
 /* From Exit down to the clock: the text at the top, the cast at the bottom. */
 .player-pause {
+  --pause-qr-size: 268px;
   position: fixed;
   z-index: 1;
   top: calc(var(--safe-y) + var(--target) + 29px);
@@ -54,6 +55,32 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+/* Align with Exit and leave the cast and the bar their full width. */
+.player-pause-qr {
+  position: absolute;
+  top: calc(-1 * var(--target) - 29px);
+  right: 0;
+  width: var(--pause-qr-size);
+  padding-bottom: 12px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: #000;
+  text-align: center;
+  pointer-events: none;
+  background: #fff;
+  border-radius: var(--radius-card);
+}
+
+.player-pause-qr .qr {
+  display: block;
+  width: 100%;
+  height: var(--pause-qr-size);
+}
+
+.player-pause-qr + .player-pause-text {
+  width: calc(100% - var(--pause-qr-size) - 24px);
 }
 
 .player-pause-text {

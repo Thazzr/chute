@@ -20,11 +20,13 @@ Press any arrow key to show the bar. It hides again after five seconds without a
 - **Exit** at the top left leaves the player.
 - The **timeline** runs across the screen. It shows what has loaded, chapter marks, and the intro, recap and credits in colour. The clock above its right end shows the time.
 - In the middle: **Previous episode**, skip back, **Play** / **Pause**, skip forward, **Next episode**. The episode buttons show for series only.
-- On the right, the menu buttons: **Episodes**, **Audio**, **Chapters**, **Subtitles**, the quality and **Info**. A button shows only when the title has something for it.
+- On the right, the menu buttons: **Episodes**, **Audio**, **Chapters**, **Subtitles**, the gear and **Info**. A button shows only when the title has something for it. The gear shows the quality that plays; its menu holds the quality and the sleep timer.
 
 ## While paused
 
 Pause, and the app tells you what you are watching: the title, the year or the episode, the description and the cast. **Back** hides it together with the bar and leaves the plain picture; any arrow key brings both back.
+
+![A paused film: its title art, the year, the description and the cast above the player's bar](/img/player-paused.webp)
 
 ## Skipping and seeking
 
@@ -76,6 +78,12 @@ The title's chapters, with pictures. The one that plays says **Now playing**. OK
 
 **Auto** plays the original file whenever your TV and connection can handle it. The other entries are lower qualities with their bitrates, which the server converts for you. A change holds for the title that plays. Your usual quality is **Preferred quality** in the settings.
 
+### Sleep timer
+
+In the gear's menu, below the quality: choose 15 to 90 minutes, or **At the end of this episode** (**At the end of this film**). When the time is up, playback pauses, and no other episode starts by itself. The menu says how many minutes are left. The timer goes along to the next episode and ends when you leave the player. **Off** stops it.
+
+The TV itself stays on. To switch it off, use the TV's own sleep timer.
+
 ### Info
 
 **Info** shows how the title plays: the method (**Direct play**, **Remux** or **Transcode**), the video and audio formats, the buffer and the connection. The blue key on the remote opens it too. It is the first place to look when something is wrong. See [Playback problems](../help/playback-problems.md).
@@ -107,4 +115,3 @@ A movie ends on its page.
 
 - **Playback speed:** the TV cannot play at another speed cleanly.
 - **Volume:** it belongs to your TV and its remote.
-- **A sleep timer:** your TV has its own. Chute saves your position every few seconds, so you resume where the TV turned off.

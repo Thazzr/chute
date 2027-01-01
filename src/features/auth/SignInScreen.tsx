@@ -6,7 +6,7 @@ import { formatUserCode } from './format';
 import { useAuthProviders } from './queries';
 import { useDeviceLogin } from './useDeviceLogin';
 
-// Quiet zone in modules; the QR standard asks for four, and phones need it on a dark screen.
+// The standard quiet zone is four modules. The compact pause view shows three for larger modules.
 const QUIET_ZONE = 4;
 
 /** One path with a horizontal run per stretch of dark modules. */
@@ -28,18 +28,28 @@ function qrPath(data: boolean[][]): string {
 }
 
 /** A QR code as inline SVG on a white square, built from the module matrix. */
-export function QrCode({ value, label }: { value: string; label: string }) {
+export function QrCode({
+  value,
+  label,
+  compact = false,
+}: {
+  value: string;
+  label: string;
+  compact?: boolean;
+}) {
   const { size, path } = useMemo(() => {
     const qr = encode(value, { ecc: 'M', border: 0 });
     return { size: qr.size, path: qrPath(qr.data) };
   }, [value]);
   const full = size + QUIET_ZONE * 2;
+  const inset = compact ? 1 : 0;
+  const side = full - 2 * inset;
   return (
     <svg
       className="qr"
       role="img"
       aria-label={label}
-      viewBox={`0 0 ${full} ${full}`}
+      viewBox={`${inset} ${inset} ${side} ${side}`}
       shapeRendering="crispEdges"
       data-testid="qr"
     >

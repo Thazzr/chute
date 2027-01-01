@@ -57,7 +57,7 @@ export function formatShortWeekday(date: CalendarDate, lang: Language): string {
   return formatInLocale(date, { weekday: 'short' }, lang, 'auto');
 }
 
-/** From one day to another, without what both share: "Dec 21 – 27, 2026", "21.–27. Dez. 2026". */
+/** From one day to another, without what both share: "Dec 21 – 27, 2026", "21.–27. Dez. 2026"; one day is itself. */
 export function formatDayRange(
   from: CalendarDate,
   to: CalendarDate,
@@ -65,7 +65,8 @@ export function formatDayRange(
   format: DateFormat,
 ): string {
   if (format === 'YYYY-MM-DD') {
-    return [from, to].map((date) => formatCalendarDate(date, 'medium', lang, format)).join(' – ');
+    const ends = [from, to].map((date) => formatCalendarDate(date, 'medium', lang, format));
+    return [...new Set(ends)].join(' – ');
   }
   return formatterFor(STYLES.medium, lang, format).formatRange(utcDate(from), utcDate(to));
 }

@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test';
 /**
  * The faults of the text on the screen now, each as one line: text cut off by a box, text that runs
  * out of its own box, and two texts drawn over each other. An ellipsis is no fault, except in the word
- * in the corner of a card, and neither is what a scrolling area cuts at its edge. Then those of the
+ * in the corner of a card and in the line that says when an episode airs, and neither is what a scrolling
+ * area cuts at its edge. Then those of the
  * rows and grids, which are placed by arithmetic and not by the text: a card that hangs out of its row,
  * grid rows that close up, and a page that scrolls to somewhere else than the start of what has the
  * focus. Last the badges on the pictures: each is whole or not there, and nothing lies over it.
@@ -75,7 +76,7 @@ export const textFaults = (page: Page) =>
           seen = cut(seen, box);
           inScroller = inScroller || at.matches(SCROLLS);
           if (inScroller) continue;
-          if (style.textOverflow === 'ellipsis' && !at.matches('.card-pill-corner'))
+          if (style.textOverflow === 'ellipsis' && !at.matches('.card-pill-corner, .gap-line'))
             line.right = Math.min(line.right, box.right);
           if (line.top < box.bottom - 1 && line.bottom > box.bottom + 1)
             faults.push(`${name} is cut at the bottom of ${at.className}`);
@@ -164,6 +165,15 @@ export const textFaults = (page: Page) =>
           faults.push('a grid is lower than its rows');
       }
     }
+    const meet = (a: Box, b: Box) => {
+      const both = cut(a, b);
+      return both.right - both.left > 1 && both.bottom - both.top > 1;
+    };
+    for (const art of body.querySelectorAll<Element>('.card-art')) {
+      const pills = boxes('.card-pill', art);
+      if (pills.some((pill, index) => pills.slice(index + 1).some((other) => meet(pill, other))))
+        faults.push('the pills of a card lie over each other');
+    }
     for (const layer of body.querySelectorAll<Element>('.card-badges')) {
       const art = layer.closest('.card-art')!;
       const taken = boxes('.card-progress, .watch-status, .card-pill', art);
@@ -184,8 +194,7 @@ export const textFaults = (page: Page) =>
         shown += 1;
         if (seen.right - seen.left < box.width - 1 || seen.bottom - seen.top < box.height - 1)
           faults.push(`${name} is cut`);
-        const under = taken.map((other) => cut(box, other));
-        if (under.some((both) => both.right - both.left > 1 && both.bottom - both.top > 1))
+        if (taken.some((other) => meet(box, other)))
           faults.push(`${name} touches another badge or mark`);
         taken.push(box);
       }

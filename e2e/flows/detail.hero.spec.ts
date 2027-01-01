@@ -639,7 +639,7 @@ test('detail page: spoiler protection blurs an unwatched episode without request
   await expect(second.locator('img[src$="/img/still-12.png"]')).toBeVisible();
   await expect(second.getByTestId('episode-synopsis')).toHaveText('Synopsis of 1.2.');
   // The server saw a request for the watched still and never one for the unwatched still.
-  expect(seen.some((entry) => entry.path === '/img/still-12.png')).toBe(true);
+  await expect.poll(() => seen.some((entry) => entry.path === '/img/still-12.png')).toBe(true);
   expect(seen.some((entry) => entry.path === '/img/still-11.png')).toBe(false);
 });
 

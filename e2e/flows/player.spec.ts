@@ -2,7 +2,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
 import { pressPlayKey, routeControlSocket, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { textFaults } from '../textFit.ts';
-import { armPlayState, armVideo, moveTo, playRewatchFromHome, stallTwice } from './support.ts';
+import {
+  armPlayState,
+  armVideo,
+  hold,
+  moveTo,
+  playRewatchFromHome,
+  pressUntilFocused,
+  stallTwice,
+} from './support.ts';
 
 test.afterAll(stopFakeServers);
 
@@ -561,7 +569,7 @@ test('player: OK with the overlay hidden and a click on the picture pause and re
   await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
 });
 
-test('player: OK on a chapter seeks there and closes the menu for good, keyboard only', async ({
+test('player: OK, held on, opens the Chapters menu or seeks to a chapter and closes it, once per press, keyboard only', async ({
   page,
 }) => {
   const { origin } = await startFakeSilo({ playerTracks: true });
@@ -590,15 +598,13 @@ test('player: OK on a chapter seeks there and closes the menu for good, keyboard
   for (let i = 0; i < 8 && !(await button.evaluate((el) => el.matches(':focus'))); i += 1) {
     await page.keyboard.press('ArrowRight');
   }
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   const menu = page.getByTestId('player-menu-chapters');
   await expect(menu.locator(':focus')).toHaveCount(1);
-  await page.evaluate('new Promise((resolve) => setTimeout(resolve))');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: /Chapter 2/ })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   await expect.poll(() => page.evaluate("document.querySelector('video').currentTime")).toBe(1800);
-  // A menu that the same press opened again would stay.
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
 });
@@ -915,15 +921,15 @@ test('player: the end screen comes 30 s before the end, counts down and plays th
   await expect(page.getByRole('button', { name: 'Nächste Folge abspielen' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(mini).toBeFocused();
-  // The video has no media here; its play and pause are counted. One OK is one action: the return
-  // must not also toggle the playback it returns to.
+  // The video has no media here; its play and pause are counted. One OK is one action, held on too:
+  // the return must not also toggle the playback it returns to.
   await page.evaluate(`(() => {
     const video = document.querySelector('video');
     window.__toggles = 0;
     video.play = () => { window.__toggles += 1; return Promise.resolve(); };
     video.pause = () => { window.__toggles += 1; };
   })()`);
-  await page.keyboard.press('Enter');
+  await hold(page, 'Enter');
   await expect(page.getByTestId('player-end')).toHaveCount(0);
   await page.waitForTimeout(1000);
   expect(await page.evaluate('window.__toggles')).toBe(0);
@@ -996,6 +1002,69 @@ test('player: More like this opens the selected title’s details and Back retur
   await expect(page.getByTestId('home')).toBeVisible();
   await expect(page.getByRole('button', { name: /A Show/ })).toBeFocused();
   expect(seen.filter((e) => e.path === '/api/v2/playback/start')).toHaveLength(1);
+});
+
+test('player: the sleep timer runs on into another episode, pauses it when its time is up and says so, and nothing starts by itself, keyboard only', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { origin, seen } = await startFakeSilo({ rewatch: true, seasons: 2, upNext: {} });
+  const gear = page.getByRole('button', { name: 'Einstellungen' });
+  const menu = page.getByTestId('player-menu-settings');
+  const quarter = menu.getByRole('menuitemradio', { name: '15 Minuten' });
+  /**
+   * The first picture of an episode, which then moves on with the page's clock: a load without data
+   * is given up after 20 s, and a picture that stands still for 5 s is loaded anew.
+   */
+  const plays = async (episode: string) => {
+    await expect(page.getByTestId('player-detail')).toContainText(episode);
+    await armPlayState(page);
+    await page.locator('video').evaluate((video) => {
+      const from = Date.now();
+      Object.defineProperty(video, 'currentTime', {
+        get: () => (Date.now() - from) / 1000,
+        set: () => undefined,
+      });
+      video.dispatchEvent(new Event('loadedmetadata'));
+    });
+  };
+  const pressInBar = async (name: string) => {
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
+    const button = page.getByRole('button', { name, exact: true });
+    await pressUntilFocused(page, 'ArrowRight', button);
+    await page.keyboard.press('Enter');
+  };
+  await playRewatchFromHome(page, origin);
+  await plays('EPISODE 1.1');
+  await pressInBar('Einstellungen');
+  await expect(menu.getByRole('menuitemradio', { name: 'Aus' })).toBeChecked();
+  await pressUntilFocused(page, 'ArrowDown', quarter);
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(gear).toBeFocused();
+  // Five seconds without a key: the bar goes, and the next press opens it afresh.
+  await page.clock.fastForward('05:00');
+  await expect(page.getByTestId('player-osd')).toBeHidden();
+  await pressInBar('Nächste Folge');
+  await plays('EPISODE 1.2');
+
+  await pressInBar('Einstellungen');
+  await expect(quarter).toBeChecked();
+  await expect(menu.getByText('Sleep-Timer · noch 10 Min.')).toBeVisible();
+  await page.clock.fastForward('01:00');
+  await expect(menu.getByText('Sleep-Timer · noch 9 Min.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward('00:06');
+  await expect(page.getByTestId('player-osd')).toBeHidden();
+
+  await page.clock.fastForward('09:00');
+  await expect(page.getByText('Der Sleep-Timer hat die Wiedergabe pausiert.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
+  // There is one to come, and it does not.
+  await expect(page.getByRole('button', { name: 'Nächste Folge' })).toBeVisible();
+  await page.clock.fastForward('10:00');
+  expect(seen.filter((e) => e.path === '/api/v2/playback/start')).toHaveLength(2);
 });
 
 test('player: Back on the end screen stops playback and leads to the episode page', async ({

@@ -33,6 +33,7 @@ import { holdAnswers, spoilerValues } from '../../test/spoilerFixtures';
 import { PORTRAIT_HASH, stubCanvas } from '../../test/thumbhashFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
+import type { SleepTimer } from '../sleepTimer';
 import { isStillWatchingGated, recordAutoAdvance, resetStillWatchingStreak } from './stillWatching';
 
 type S = components['schemas'];
@@ -96,12 +97,15 @@ interface Options {
   holdList?: Promise<void>;
   similar?: S['CatalogItem'][] | 'fail';
   holdSimilar?: Promise<void>;
+  onOpenDetail?: (itemId: string) => void;
   /** The season's episode list is not found: there are no neighbours to read. */
   noEpisodes?: boolean;
   /** The season's episode list waits for this before it answers. */
   holdEpisodes?: Promise<void>;
   /** The player was opened by an automatic start. */
   automatic?: boolean;
+  /** The sleep timer the title before left running. */
+  sleep?: SleepTimer;
   /** The settings answer is awaited before the profile's skip label appears (always, here). */
   threshold?: string;
   /** The playback plan of the episode. */
@@ -188,8 +192,10 @@ async function mount(options: Options = {}) {
         title={watch.title}
         intent={options.resumeAt === undefined ? undefined : { kind: 'resume' }}
         onExit={() => onExit(generation)}
+        onOpenDetail={options.onOpenDetail}
         onEpisode={onEpisode}
         automatic={options.automatic}
+        sleep={options.sleep}
       />
     );
   }
@@ -220,7 +226,7 @@ async function mount(options: Options = {}) {
     const name = watch.episode_number === 1 ? 'Next episode' : 'Previous episode';
     await screen.findByRole('button', { name, hidden: true });
   }
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   const at = (seconds: number) => {
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
@@ -508,6 +514,74 @@ describe('the end screen', () => {
     expect(card).toHaveFocus();
     await pressKey(PLAY_KEY, card);
     expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e13', title: 'Episode 1.3' }]]);
+  });
+
+  describe.each(['Coming Up', 'More like this'])('%s on refresh', (name) => {
+    const finished = name === 'More like this';
+
+    async function showRow() {
+      const current = onDeckEpisode('x1', { series_id: 'ser1' });
+      const onOpenDetail = vi.fn();
+      const mounted = await mount({
+        watch: finished ? episodeWatch(1, 2) : episodeWatch(1, 1),
+        episodes: finished ? STILLS : [...STILLS, episodeOf(1, 3), episodeOf(1, 4)],
+        onDeck: [current],
+        similar: [catalogItem(), catalogItem({ content_id: 'item-2', title: 'Second Title' })],
+        onOpenDetail,
+      });
+      vi.useRealTimers();
+      mounted.at(5380);
+      const row = await screen.findByRole('region', { name });
+      return { ...mounted, current, row, onOpenDetail };
+    }
+
+    it.each(['progress', 'detail'])('keeps the selected card through a %s read', async (read) => {
+      const { view, current, row, onEpisode, onOpenDetail } = await showRow();
+      const card = within(row).getAllByRole('button')[1]!;
+      const primary = finished ? 'player-end-back' : 'player-end-play';
+      await waitFor(() => expect(screen.getByTestId(primary)).toHaveFocus());
+      await pressKey(KEY.left);
+      await pressKey(KEY.down);
+      await pressKey(KEY.right);
+      expect(card).toHaveFocus();
+
+      async function openSelected() {
+        await pressKey(KEY.enter);
+        if (finished) expect(onOpenDetail.mock.calls).toEqual([['item-2']]);
+        else expect(onEpisode.mock.calls).toEqual([[{ contentId: 'e14', title: 'Episode 1.4' }]]);
+      }
+
+      const { gate, release } = holdAnswers();
+      const refresh = serveOnDeck(server, {
+        list: gate,
+        entries: [{ ...current, holdDetail: gate }],
+      });
+      const pending = view.queryClient.invalidateQueries({ queryKey: [read] });
+      try {
+        await act(() =>
+          until(() =>
+            read === 'progress' ? refresh.lists.length > 0 : refresh.details.includes('x1'),
+          ),
+        );
+        expect.soft(card).toHaveFocus();
+        if (read === 'progress') await openSelected();
+      } finally {
+        await release();
+        await act(() => pending);
+      }
+      if (read === 'detail') {
+        expect.soft(card).toHaveFocus();
+        await openSelected();
+      }
+    });
+
+    it('gives way to On Deck when another series becomes eligible', async () => {
+      const { view } = await showRow();
+      serveOnDeck(server, { entries: [onDeckEpisode('x2')] });
+      await act(() => view.queryClient.invalidateQueries({ queryKey: ['progress'] }));
+      expect(await screen.findByRole('region', { name: /On Deck/i })).toHaveTextContent('Show x2');
+      expect(screen.queryByRole('region', { name })).toBeNull();
+    });
   });
 
   it('fills Coming Up past repeated IDs of the current, featured and already offered episodes', async () => {
@@ -1219,5 +1293,142 @@ describe('the credits', () => {
     at(5100);
     expect(state.seeks).toEqual([5400]);
     expect(onEpisode).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sleep timer', () => {
+  const MINUTE = 60_000;
+  const startsIn = () => screen.queryByTestId('player-end-startsin');
+  /** Sets the timer in the gear's menu. */
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Settings', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name, hidden: true }));
+  };
+  const playNext = () => fireEvent.click(screen.getByTestId('player-end-play'));
+
+  it('pauses when its time is up, is off then, and the episode that plays on is followed by the next', async () => {
+    const { at, video, state, calls, onEpisode } = await mount();
+    at(100);
+    choose('15 minutes');
+    advance(15 * MINUTE - 1000);
+    expect(state.pause).not.toHaveBeenCalled();
+    advance(1000);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The sleep timer paused playback.')).toBeInTheDocument();
+    await until(() => calls.progress.some(({ body }) => body.is_paused === true));
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    endStream(video, state);
+    advance(10_000);
+    expect(onEpisode).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the latest choice, and runs on through a pause of the viewer', async () => {
+    const { video, state } = await mount();
+    choose('60 minutes');
+    choose('15 minutes');
+    act(() => video.pause());
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(15 * MINUTE - 1000);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(1000);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it('is only off when its time is up in a pause: Play plays on', async () => {
+    const { video, state } = await mount();
+    choose('15 minutes');
+    act(() => video.pause());
+    advance(15 * MINUTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
+    expect(screen.getByText('Sleep timer')).toBeInTheDocument();
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('The sleep timer paused playback.')).toBeNull();
+  });
+
+  it('pauses what the TV resumes by itself when its time ran out behind the Home key, and Play plays on', async () => {
+    const { video, state } = await mount();
+    choose('15 minutes');
+    state.paused = false;
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(15 * MINUTE);
+    visibility.mockRestore();
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.playing(video);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('The sleep timer paused playback.')).toBeInTheDocument();
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['beside the playing picture', false, 'Starts in 25s'],
+    ['after the end', true, 'Starts in 10s'],
+  ])(
+    'stops a count %s when its time is up, and the button still works',
+    async (_case, afterTheEnd, count) => {
+      const { at, video, state, onEpisode } = await mount();
+      choose('15 minutes');
+      advance(15 * MINUTE - 1000);
+      if (afterTheEnd) endStream(video, state);
+      else at(5375);
+      expect(startsIn()).toHaveTextContent(count);
+      advance(1000);
+      expect(startsIn()).toBeNull();
+      if (!afterTheEnd) endStream(video, state);
+      advance(MINUTE);
+      expect(onEpisode).not.toHaveBeenCalled();
+      playNext();
+      expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
+    },
+  );
+
+  it('at the end of the episode leaves the end to the viewer, with the credits skipped by themselves too, and is off then', async () => {
+    const { at, video, state, onEpisode } = await mount({
+      watch: episodeWatch(1, 1, { credits: CREDITS }),
+      values: { 'playback.auto_skip_credits': true },
+    });
+    choose('At the end of this episode');
+    at(5100);
+    expect(state.seeks).toEqual([5400]);
+    at(5375);
+    expect(startsIn()).toBeNull();
+    endStream(video, state);
+    advance(MINUTE);
+    expect(onEpisode).not.toHaveBeenCalled();
+    playNext();
+    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
+  });
+
+  it('goes along when the viewer goes on from the credits', async () => {
+    const { at, onEpisode } = await mount({ watch: episodeWatch(1, 1, { credits: CREDITS }) });
+    choose('At the end of this episode');
+    at(5200);
+    key(KEY.enter);
+    expect(onEpisode).toHaveBeenCalledWith({
+      contentId: 'e12',
+      title: 'Episode 1.2',
+      sleep: 'end',
+    });
+  });
+
+  it('pauses an episode whose start its time ran out in at the first picture, not before', async () => {
+    const { video, state } = await mount({
+      sleep: { minutes: 15, until: performance.now() },
+      beforeFirstFrame: true,
+    });
+    expect(state.pause).not.toHaveBeenCalled();
+    fireEvent.playing(video);
+    expect(state.pause).toHaveBeenCalledTimes(1);
   });
 });

@@ -171,6 +171,42 @@ async function toRewind() {
   await waitFor(() => expect(pill('7 s')).toHaveFocus());
 }
 
+describe('SettingsScreen About Chute', () => {
+  it('shows the project license and source URL and QR without a profile', async () => {
+    renderWithoutProfile();
+    await showSection('About Chute');
+    const pane = within(screen.getByTestId('settings-pane-about'));
+    expect(pane.getByText('MPL-2.0', { exact: false })).toBeInTheDocument();
+    expect(pane.getByText('https://github.com/Thazzr/chute', { exact: false })).toBeInTheDocument();
+    expect(
+      pane.getByRole('img', { name: 'QR code for the source repository' }),
+    ).toBeInTheDocument();
+    expect(pane.getByRole('img', { name: 'TMDB' })).toBeInTheDocument();
+  });
+
+  it('opens the notices with OK and returns focus with Back and Close', async () => {
+    await setup();
+    await showSection('About Chute');
+    const entry = screen.getByRole('button', { name: 'Third-party notices' });
+    await pressKey(KEY.right);
+    await waitFor(() => expect(entry).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    for (const leave of [KEY.back, KEY.enter]) {
+      await pressKey(KEY.enter);
+      const dialog = await screen.findByRole('dialog', { name: 'Third-party notices' });
+      expect(within(dialog).getByTestId('synopsis-full').textContent).toBe(__THIRD_PARTY_NOTICES__);
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus(),
+      );
+      await pressKey(leave);
+      await waitFor(() => expect(entry).toHaveFocus());
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    await pressKey(KEY.back);
+    await waitFor(() => expect(sectionButton('About Chute')).toHaveFocus());
+  });
+});
+
 describe('SettingsScreen sections', () => {
   it('shows the title and the section list: Language & Subtitles, This TV and About Chute', async () => {
     await setup();
@@ -203,30 +239,19 @@ describe('SettingsScreen sections', () => {
     expect(screen.queryByTestId('settings-language')).toBeNull();
   });
 
-  it('puts the five rows of pills in the This TV section: launch, time display, rewind, still watching, less motion', async () => {
+  it('labels each row of pills in This TV and starts with the pause QR code on', async () => {
     await setup();
     await showSection('This TV');
-    expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('data-testid'))).toEqual([
-      'settings-launch',
-      'settings-time',
-      'settings-rewind',
-      'settings-still-watching',
-      'settings-less-motion',
-    ]);
-    expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-labelledby'))).toEqual(
-      [
-        'settings-launch-label',
-        'settings-time-label',
-        'settings-rewind-label',
-        'settings-still-watching-label',
-        'settings-less-motion-label',
-      ],
-    );
     const pane = within(screen.getByTestId('settings-pane-tv'));
-    expect(pane.getByText('Profile at launch')).toBeInTheDocument();
-    expect(pane.getByText('Time display in the player')).toBeInTheDocument();
-    expect(pane.getByText('Rewind on resume')).toBeInTheDocument();
-    expect(pane.getByText('Still watching?')).toBeInTheDocument();
+    const rows = pane.getAllByRole('radiogroup');
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toHaveAccessibleName('Profile at launch');
+    expect(rows[1]).toHaveAccessibleName('Time display in the player');
+    expect(rows[2]).toHaveAccessibleName('Rewind on resume');
+    expect(rows[3]).toHaveAccessibleName('Still watching?');
+    expect(rows[4]).toHaveAccessibleName('Less motion');
+    const qr = pane.getByRole('radiogroup', { name: /QR/i });
+    expect(within(qr).getByRole('radio', { name: 'On' })).toBeChecked();
   });
 
   it('keeps the section heading and the scope lines out of the focus order', async () => {
@@ -397,6 +422,9 @@ describe('SettingsScreen focus', () => {
     await pressKey(KEY.down);
     const lessMotion = group('settings-less-motion').getByRole('radio', { name: 'Off' });
     await waitFor(() => expect(lessMotion).toHaveFocus());
+    await pressKey(KEY.down);
+    const qr = within(screen.getByRole('radiogroup', { name: /QR/i }));
+    await waitFor(() => expect(qr.getByRole('radio', { name: 'On' })).toHaveFocus());
     await pressKey(KEY.down);
     await pressKey(KEY.down);
     await waitFor(() => expect(screen.getByTestId('settings-log')).toHaveFocus());

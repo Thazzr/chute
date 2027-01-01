@@ -97,6 +97,7 @@ export function SynopsisDialog({
           ref={boxRef}
           className="synopsis-scroll"
           data-testid="synopsis-scroll"
+          data-transform-scrolled="page"
           data-more-above={offset > 0}
           data-more-below={offset < max}
         >

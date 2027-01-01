@@ -42,6 +42,7 @@ A series page shows its seasons. Each season has a page of its own with its epis
 - OK on an episode opens the episode's page. The **Play** key plays it at once.
 - Hold OK on an episode or a season for its menu: play, **Play from Beginning** and the watched entries.
 - On an episode's page, **More Episodes** lists the other episodes of the season.
+- Episodes your library does not have stand between the others, when your server lists them. An upcoming one says when it airs. One marked **Missing** says when it aired; where it also says **Request**, **OK** asks whether to [request](personal.md#requests) the season, and nothing is sent before you confirm. Several missing ones in a row are one card; **OK** shows them all.
 - With spoiler protection on in the [settings](settings.md), the pictures of unwatched episodes are blurred and their descriptions read **Description hidden**.
 
 ## Further down the page

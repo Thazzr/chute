@@ -26,7 +26,7 @@ const range = (season: number, number: number, end: number): NeighbourEpisode =>
   episode_number_end: end,
 });
 
-const ids = (list: readonly { contentId: string }[]) => list.map((e) => e.contentId);
+const ids = (list: readonly NeighbourEpisode[]) => list.map((e) => e.content_id);
 
 describe('nextSeasonNumber', () => {
   const seasons = [0, 1, 2].map((n) => ({ season_number: n }));

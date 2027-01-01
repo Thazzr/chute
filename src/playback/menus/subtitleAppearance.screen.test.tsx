@@ -225,13 +225,14 @@ describe('the appearance dialog over the player', () => {
     expect(state.pause).not.toHaveBeenCalled();
   });
 
-  it('Back closes only the dialog and returns the focus to the row; the next Back closes the menu', async () => {
+  it('Back, held or not, closes only the dialog and returns the focus to the row; the next Back closes the menu', async () => {
     await mount();
     await toAppearanceRow();
     await pressKey(KEY.enter);
     await screen.findByTestId('subtitle-dialog');
-    await pressKey(KEY.back);
+    key(KEY.back);
     await waitFor(() => expect(screen.queryByTestId('subtitle-dialog')).toBeNull());
+    fireEvent.keyDown(window, { keyCode: KEY.back, repeat: true });
     expect(screen.getByTestId('player-menu-subtitles')).toBeInTheDocument();
     await focusOn('player-menu-appearance');
     // The navigation's own state: a restore onto the screen leaves the DOM focus on the row, and the

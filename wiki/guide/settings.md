@@ -96,7 +96,10 @@ This section shows only when your server offers the speed test.
 
 ## About Chute
 
-The version of the app, and whose pictures it shows: those of titles that are not in your library come from TMDB.
+- The app's version and its license, MPL-2.0.
+- **Source code:** its address, and a QR code that opens it on your phone.
+- Whose pictures the app shows: those of titles that are not in your library come from TMDB.
+- **Third-party notices:** the licenses of the software that Chute is built with. **Up** and **Down** scroll, **Back** closes it.
 
 ## Settings that are not on the TV
 

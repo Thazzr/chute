@@ -54,14 +54,14 @@ export function useEpisodeNeighbours(
     // IDs can repeat. Use the actual next row and its predecessor in playable order, even
     // when the current episode is partway through a multi-episode file.
     const featured = list[nextIndex]!;
-    const seen = new Set([list[nextIndex - 1]!.contentId, featured.contentId]);
+    const seen = new Set([list[nextIndex - 1]!.content_id, featured.content_id]);
     const comingUp = [];
     for (let i = nextIndex + 1; i < list.length && comingUp.length < 3; i++) {
-      const { contentId, entry } = list[i]!;
-      if (seen.has(contentId)) continue;
-      seen.add(contentId);
+      const entry = list[i]!;
+      if (seen.has(entry.content_id)) continue;
+      seen.add(entry.content_id);
       comingUp.push(entry);
     }
-    return { ...neighbours, settled: true, nextEntry: featured.entry, comingUp };
+    return { ...neighbours, settled: true, nextEntry: featured, comingUp };
   }, [currentItems, currentFailed, followingItems, settled, seasonNumber, episodeNumber]);
 }

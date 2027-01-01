@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   FocusGroup,
   focusFromPointer,
@@ -22,6 +22,7 @@ import {
 } from './layout';
 import { useMeasures } from './measures';
 import { prefetchImage } from './prefetch';
+import { useListPlace } from './useListPlace';
 import { FocusIndexMemory, mountedIndices, nextScrollIndex, prefetchIndices } from './scroll';
 
 /** Cards mounted left of the first visible one, and right of the last: room for a few key presses. */
@@ -72,6 +73,8 @@ export interface RowProps<T> {
   metrics?: CardMetrics;
   /** The card the focus starts on when `memory` holds none (the episode row starts on the current one). */
   initialIndex?: number;
+  /** Finds a card of the last list in `items`, so that the focus stays on it when the list changes (`useListPlace`). */
+  follow?: (card: T) => number;
   /**
    * Extra pixels before an item's slot, on top of the normal gap (a group boundary). Must be
    * stable. The row then shows fewer cards at once, so the focused one is never cut off.
@@ -106,6 +109,7 @@ function RowImpl<T>({
   visibleCards,
   metrics,
   initialIndex = 0,
+  follow,
   leadSpace,
 }: RowProps<T>) {
   const count = items.length + (onExploreAll ? 1 : 0);
@@ -127,13 +131,15 @@ function RowImpl<T>({
   const placeOf = (index: number) => index * step + (leads?.[index] ?? 0);
   const totalLead = leads === null ? 0 : leads[leads.length - 1]!;
   const visible = Math.max(1, visibleCards ?? rowVisibleCards(size, inset + totalLead));
-  const [focused, setFocused] = useState(() =>
-    Math.max(0, Math.min(memory?.get(rowId) ?? initialIndex, count - 1)),
-  );
-  // The card the strip last scrolled to. It follows the focus, except while the pointer moves the
-  // focus: a hovered card is focused where it sits, and the strip stays put (see nav/origin.ts).
-  const [scrolledTo, setScrolledTo] = useState(focused);
-  const [scroll, setScroll] = useState(() => nextScrollIndex(0, focused, visible, count));
+  const [{ focused, scrolledTo, scroll }, move] = useListPlace(items, 1, follow, () => {
+    const index = Math.max(0, Math.min(memory?.get(rowId) ?? initialIndex, count - 1));
+    return { focused: index, scrolledTo: index, scroll: nextScrollIndex(0, index, visible, count) };
+  });
+  // The remembered place goes with the card too.
+  const follows = follow !== undefined;
+  useEffect(() => {
+    if (follows) memory?.set(rowId, focused);
+  }, [follows, focused, memory, rowId]);
   // The count changes when cards load or are removed; keep the position valid.
   const effectiveScroll = nextScrollIndex(scroll, Math.min(scrolledTo, count - 1), visible, count);
 
@@ -145,11 +151,16 @@ function RowImpl<T>({
   });
   const focusIndex = useCallback(
     (index: number) => {
-      setFocused(index);
-      if (!focusFromPointer()) {
-        setScrolledTo(index);
-        setScroll((current) => nextScrollIndex(current, index, visible, count));
-      }
+      const hovered = focusFromPointer();
+      move(({ scroll }) =>
+        hovered
+          ? { focused: index }
+          : {
+              focused: index,
+              scrolledTo: index,
+              scroll: nextScrollIndex(scroll, index, visible, count),
+            },
+      );
       memory?.set(rowId, index);
       const now = latest.current;
       now.onRowFocused?.();
@@ -157,7 +168,7 @@ function RowImpl<T>({
       if (item === undefined) now.onExploreFocused?.();
       else now.onCardFocused?.(item, index);
     },
-    [count, memory, rowId, visible],
+    [count, memory, move, rowId, visible],
   );
 
   // Left and Right move by index: the cards sit at known places, so the library's spatial search
@@ -191,12 +202,11 @@ function RowImpl<T>({
     const far = effectiveScroll + (forward ? 2 * visible - 1 : -visible);
     const first = nextScrollIndex(effectiveScroll, far, visible, count);
     const nearest = Math.max(first, Math.min(focused, first + visible - 1));
-    setScroll(first);
-    setScrolledTo(nearest);
+    move(() => ({ scrolledTo: nearest, scroll: first }));
     if (isInside(getCurrentFocusKey(), rowFocusKey(rowId))) {
       void setFocusFromPointer(cardFocusKey(rowId, keyOf(nearest)));
     } else {
-      setFocused(nearest);
+      move(() => ({ focused: nearest }));
       memory?.set(rowId, nearest);
     }
   };

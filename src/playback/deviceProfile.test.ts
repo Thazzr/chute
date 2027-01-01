@@ -832,10 +832,18 @@ describe('the playback context, exact', () => {
   });
 
   it.each([
-    ['all pairs rejected', [ac3, eac3], ['aac', 'mp3', 'ac3', 'eac3']],
+    ['all accepted', [ac3, eac3, ...paired], ['aac', 'mp3', 'ac3', 'eac3']],
+    ['all pairs rejected', [ac3, eac3], ['aac', 'mp3']],
+    ['pairs with HEVC rejected', [ac3, eac3, ...paired.slice(0, 2)], ['aac', 'mp3']],
+    ['pairs with AVC rejected', [ac3, eac3, ...paired.slice(2)], ['aac', 'mp3']],
+    [
+      'AC-3 with HEVC rejected',
+      [ac3, eac3, ...paired.filter((_, i) => i !== 2)],
+      ['aac', 'mp3', 'eac3'],
+    ],
     ['only AC-3 standalone', [ac3, ...paired], ['aac', 'mp3', 'ac3']],
     ['only E-AC-3 standalone', [eac3, ...paired], ['aac', 'mp3', 'eac3']],
-  ])('uses standalone MSE for hls.js Dolby audio (%s)', (_, dolby, expected) => {
+  ])('offers Dolby audio through hls.js only if each pair passes (%s)', (_, dolby, expected) => {
     const supported = new Set([
       'audio/mpeg',
       'audio/mp4; codecs="mp4a.40.2"',
@@ -858,6 +866,16 @@ describe('the playback context, exact', () => {
     expect(output.hdr_details).toEqual(ALL_HDR);
     expect(deliveries.hls?.video_codecs).toEqual(['h264', 'hevc']);
     expect(deliveries.hls?.audio_decode_codecs).toEqual(expected);
+  });
+
+  it('asks for the pairs only with the video codecs it offers', () => {
+    const refused = ['ac3-hevc', 'eac3-hevc'];
+    const media = getPlatform()
+      .probeMedia({ canPlayType: () => 'probably', isTypeSupported: () => true })
+      .map((r) => (refused.includes(r.id) || r.id.startsWith('hevc-') ? { ...r, mse: false } : r));
+    const { hls } = buildPlaybackContext(tvProbe({ media, hlsJs: true })).deliveries;
+    expect(hls?.video_codecs).toEqual(['h264']);
+    expect(hls?.audio_decode_codecs).toEqual(['aac', 'mp3', 'ac3', 'eac3']);
   });
 
   it('exports the client features and the HLS feature ids', () => {

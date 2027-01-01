@@ -1214,7 +1214,7 @@ describe('DetailScreen: More Episodes on an episode page', () => {
     await pressKey(KEY.enter);
     expect(onOpenDetail).toHaveBeenCalledExactlyOnceWith({
       itemId: 'e3',
-      fromSibling: { index: 2 },
+      fromSibling: true,
     });
     // The new page starts on its own card in the row, not on Play. The page before it had the focus
     // on a card of the same key, so the check waits for the new page's row.
@@ -1305,7 +1305,7 @@ describe('DetailScreen: More Episodes on an episode page', () => {
     await focusKeyIs('detail-play');
     first.unmount();
     // Nothing is left to load for this page: the first render already holds the row.
-    setup({ itemId: 'e3', fromSibling: { index: 2 } }, { queryClient });
+    setup({ itemId: 'e3', fromSibling: true }, { queryClient });
     await row();
     await focusKeyIs(ROW_KEY('e3'));
   });
@@ -1323,7 +1323,7 @@ describe('DetailScreen: More Episodes on an episode page', () => {
       seasons: [seasonOf(1)],
       episodes: siblings,
     });
-    setup({ itemId: 'e3', fromSibling: { index: 2 } });
+    setup({ itemId: 'e3', fromSibling: true });
     await row();
     await focusKeyIs(ROW_KEY('e3'));
     await pressKey(KEY.up);

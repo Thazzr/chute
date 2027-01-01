@@ -2918,6 +2918,32 @@ html {
   font-size: var(--fs-tab);
 }
 
+.settings-about-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.settings-about-details {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.settings-about-info .qr {
+  flex-shrink: 0;
+  width: 144px;
+  height: 144px;
+}
+
+.settings-about-attribution {
+  margin-top: 16px;
+}
+
+.settings-about-notice-text {
+  white-space: pre-wrap;
+}
+
 /* TMDB's terms want its logo less prominent than the app's own name, so the version stands taller. */
 .settings-about-version {
   margin: 12px 0 24px;
@@ -2942,12 +2968,37 @@ html {
   margin-bottom: 16px;
 }
 
-/* Nothing scrolls the About section or the report dialog, so in a low window their text has to fit. */
+/* Keep the attribution, source information, notices control and report dialog visible in a low window. */
 @media (max-height: 800px) {
+  .settings-about-info {
+    gap: 16px;
+  }
+
+  .settings-about-info .qr {
+    width: 112px;
+    height: 112px;
+  }
+
+  .settings-about-attribution {
+    margin-top: 8px;
+  }
+
   .report p,
   .settings-about-nightly,
   .settings-about-text {
     font-size: var(--fs-small);
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+
+  .settings-about-version {
+    margin: 0 0 6px;
+    font-size: var(--fs-row-title);
+  }
+
+  .settings-about-tmdb {
+    height: 22px;
+    margin-bottom: 4px;
   }
 }
 

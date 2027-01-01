@@ -244,9 +244,9 @@ test('player: the list of a long season opens on a late episode of a late season
   await expect(row('9.44')).toBeInViewport({ ratio: 1 });
   await expect(on).toBeHidden();
   // Only the stills near the view were asked for.
-  const stills = seen.map((e) => e.path);
-  expect(stills).toContain('/img/still-940.png');
-  expect(stills).not.toContain('/img/still-9100.png');
+  const stills = () => seen.map((e) => e.path);
+  await expect.poll(stills).toContain('/img/still-940.png');
+  expect(stills()).not.toContain('/img/still-9100.png');
 
   // Another season starts at its top, however far the one before was scrolled.
   await season(8).click();
@@ -330,8 +330,9 @@ test('player: the pointer turns twelve seasons page by page with two arrows, whi
   await expect(row('1.1')).toBeFocused();
   await expect(list.locator('[aria-pressed="true"]')).toHaveText('Staffel 1');
   // The player reads the season that plays and, for Next, the one after it. The pages read nothing.
-  const read = new Set(seen.map((e) => e.path).filter((path) => path.startsWith(`${SERIES}/`)));
-  expect([...read].sort()).toEqual([1, 2].map((n) => `${SERIES}/${n}/episodes`));
+  const read = () =>
+    [...new Set(seen.map((e) => e.path).filter((path) => path.startsWith(`${SERIES}/`)))].sort();
+  await expect.poll(read).toEqual([1, 2].map((n) => `${SERIES}/${n}/episodes`));
 
   // The keys go on from the focused episode, and what they focus comes into view.
   await on.click();

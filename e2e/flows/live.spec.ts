@@ -204,6 +204,28 @@ test('Live TV from a Home row opens a live session, plays its HLS URL and stops 
     search: '',
   });
   expect(calls()).toContain('POST channels/2/session');
+  await page.keyboard.press('ArrowDown');
+  const channels = page.locator('.live-channel-list button[aria-pressed]');
+  await expect(channels).toHaveCount(6);
+  await expect(channels.first()).toContainText('City News');
+  await page.keyboard.press('Escape');
+  await pressUntilFocused(page, 'ArrowLeft', key(page, 'live-lists'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'City', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await pressUntilFocused(page, 'ArrowUp', key(page, 'live-filter-0'));
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: /^(Favorites|Favoriten)$/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(channels).toHaveCount(3);
+  await expect(channels.first()).toBeFocused();
+  await expect(channels.first()).toContainText('Harbor Films');
+  expect(calls()).not.toContain('POST channels/1/tune');
+  await page.keyboard.press('PageUp');
+  await expect.poll(calls).toContain('POST channels/1/tune');
+  await expect(key(page, 'live-toggle')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('live-player')).toHaveCount(0);
   await expect(card).toBeFocused();

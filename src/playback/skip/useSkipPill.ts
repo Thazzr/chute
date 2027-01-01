@@ -37,7 +37,7 @@ interface Args {
   /** Starts the next episode, `byItself` or as the viewer's start; null while none is known. */
   startNext: ((byItself: boolean) => void) | null;
   /** The next episode may start with nobody asking for it. */
-  startsByItself(): boolean;
+  startsByItself: boolean;
 }
 
 export interface SkipPillControl {
@@ -91,7 +91,7 @@ export function useSkipPill(args: Args): SkipPillControl {
 
   const skip = useCallback((s: Segment, byItself: boolean) => {
     const { duration, seekTo, startNext, startsByItself } = latest.current;
-    const next = !byItself || startsByItself() ? startNext : null;
+    const next = !byItself || startsByItself ? startNext : null;
     const target = skipTarget(s, duration, next !== null);
     if (target === 'next') next?.(byItself);
     else seekTo(target);

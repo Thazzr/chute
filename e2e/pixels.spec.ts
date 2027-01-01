@@ -384,7 +384,8 @@ test('a click on the text of the notice with Undo opens the card that lies under
   await page.mouse.click(text.x + text.width / 2, text.y + text.height / 2);
   await expect(page.getByTestId('detail-title')).toBeVisible();
   await expect(page.getByTestId('notice')).toHaveCount(0);
-  expect(removalWrites(seen)).toEqual(['PUT']);
+  // The card goes before the server has the removal.
+  await expect.poll(() => removalWrites(seen)).toEqual(['PUT']);
 });
 
 test('a click on the button of the notice with Undo brings the card back', async ({ page }) => {

@@ -29,6 +29,17 @@ screenTest(
   pane('language'),
 );
 screenTest('settings, This TV section', RICH, settingsSection('tv'), pane('tv'));
+screenTest('settings, About Chute section', LARGE_TEXT, settingsSection('about'), pane('about'));
+screenTest(
+  'settings third-party notices in large text',
+  LARGE_TEXT,
+  async (page) => {
+    await settingsSection('about')(page);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Drittanbieterhinweise' })).toBeVisible();
+  },
+  DIALOG,
+);
 for (const [name, row] of [
   ['report', 'settings-report'],
   ['error log', 'settings-log'],

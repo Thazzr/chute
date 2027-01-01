@@ -92,6 +92,11 @@ screenTest(
 screenTest('season page', RICH, openSeason);
 // Seven episodes make two rows, which the grid's own height has to hold.
 screenTest('season page in large text', { ...LARGE_TEXT, episodeCount: 7 }, openSeason);
+screenTest(
+  'season page with missing episodes that have been requested, in large text',
+  { ...LARGE_TEXT, gaps: 'requested' },
+  openSeason,
+);
 screenTest('episode page', RICH, async (page) => {
   await openSeries(page);
   await activate(page, page.getByTestId('row-seasons').getByRole('button').first());

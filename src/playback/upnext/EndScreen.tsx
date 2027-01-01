@@ -31,7 +31,6 @@ import { useProfileSettingWriter } from '../../features/settings/profileSettingW
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import { episodeLine, episodeMetaParts } from './episodeLine';
 import type { NextSource } from './nextSource';
-import { isStillWatchingGated } from './stillWatching';
 import { useCountdown } from './useCountdown';
 import { useOnDeck } from './useOnDeck';
 
@@ -76,6 +75,8 @@ interface Props {
   source: NextSource;
   /** The stream has played to its end; before that it goes on in the mini player. */
   ended: boolean;
+  /** The next title may start with nobody asking for it: the screen counts down to it. */
+  startsByItself: boolean;
   /** What is left of the stream, while it plays. Must be stable. */
   secondsLeft(): number;
   /** OK on the mini player: back to the full picture. */
@@ -96,12 +97,13 @@ interface Props {
  * mini player (the picture itself, which the player shrinks; this screen only frames it and takes
  * its focus) with On Deck, Coming Up or More like this under it, on the right the next title with its
  * countdown and the auto-play switch. The countdown runs to the end of the stream (see
- * `useCountdown`), only with auto-play on and the still-watching gate open; moving the focus does
- * not stop it. What comes next is the source's: the series' next episode, or a shuffle's pick, which
- * adds Pick Another and Stop shuffling.
+ * `useCountdown`), only when the next title may start by itself (`useStartsByItself`); moving the
+ * focus does not stop it. What comes next is the source's: the series' next episode, or a shuffle's
+ * pick, which adds Pick Another and Stop shuffling.
  */
 export function EndScreen(props: Props) {
-  const { seriesId, source, ended, secondsLeft, onPlayNext, onPlayItem, onReturn, onClose } = props;
+  const { seriesId, source, ended, startsByItself, secondsLeft } = props;
+  const { onPlayNext, onPlayItem, onReturn, onClose } = props;
   const t = useT();
   const lang = useLanguage();
   const url = useMediaUrl();
@@ -129,9 +131,6 @@ export function EndScreen(props: Props) {
     hasDeck || onDeck.pending ? onDeck.items : openSimilar ? recommendations : source.comingUp;
 
   useBackHandler(onClose);
-
-  // Past the still-watching limit the screen stays up without a countdown.
-  const armed = autoPlay.value && !isStillWatchingGated();
 
   // The remote's own keys: Play plays the next title, Stop leaves. OK and the arrows belong to
   // the focused control and the navigation.
@@ -356,7 +355,7 @@ export function EndScreen(props: Props) {
                   </p>
                 ) : null}
                 <div className="player-end-status">
-                  {armed ? (
+                  {startsByItself ? (
                     // Another next title starts another count.
                     <Countdown
                       key={next.contentId}

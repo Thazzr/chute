@@ -3,6 +3,7 @@ import { getTransportMode } from '../../api/transport';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
 import type { ProfileLaunchPrefs } from '../profiles/launchPrefs';
+import { getPauseQr, setPauseQr } from '../../playback/pause/pauseQr';
 import { REWIND_CHOICES, getResumeRewind, setResumeRewind } from '../../playback/resumeRewind';
 import { TIME_MODES, getTimeMode, setTimeMode, type TimeMode } from '../../playback/timeDisplay';
 import {
@@ -186,6 +187,7 @@ export function SettingsScreen({
   const [stillWatching, setStillWatching] = useState(() => getStillWatchingThreshold());
   const [timeMode, setMode] = useState(getTimeMode);
   const [lessMotion, setLessMotionShown] = useState(getLessMotion);
+  const [pauseQr, setPauseQrShown] = useState(getPauseQr);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
   const subtitlesRow = {
@@ -278,6 +280,24 @@ export function SettingsScreen({
         onPick={(on) => {
           setLessMotion(on);
           setLessMotionShown(on);
+        }}
+      />
+    ),
+  };
+
+  const pauseQrRow = {
+    focusKey: 'settings-pause-qr',
+    element: (
+      <PillRow
+        id="settings-pause-qr"
+        title={t('settings.pauseQr.title')}
+        hint={t('settings.pauseQr.hint')}
+        scope="device"
+        choices={onOff}
+        selected={pauseQr}
+        onPick={(on) => {
+          setPauseQr(on);
+          setPauseQrShown(on);
         }}
       />
     ),
@@ -732,6 +752,7 @@ export function SettingsScreen({
         rewindRow,
         stillWatchingRow,
         lessMotionRow,
+        pauseQrRow,
         ...group('settings.group.diagnostics', [
           { focusKey: REPORT_KEY, element: <ReportRow /> },
           { focusKey: FAILURE_LOG_KEY, element: <FailureLogRow /> },
@@ -741,7 +762,6 @@ export function SettingsScreen({
     {
       id: 'about',
       title: 'settings.section.about',
-      // Text only: no control carries this key, so Right finds nothing to enter and drops the press.
       rows: [{ focusKey: 'settings-about', element: <AboutRow /> }],
     },
   ];
