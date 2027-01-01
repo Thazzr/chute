@@ -34,6 +34,16 @@ const snapshot = (changes: object = {}) => ({
   },
 });
 
+const COMMAND = {
+  command_id: 'c1',
+  session_id: 's1',
+  selection_revision: 3,
+  action: 'play',
+  position_seconds: 61.5,
+  execute_at: '2027-01-01T20:00:00.123456789Z',
+  playback_state: 'playing',
+};
+
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
@@ -82,6 +92,7 @@ function join(transport: Transport = directTransport) {
     onSnapshot: hear('room'),
     onSuggestions: hear('suggestions'),
     onActivity: hear('activity'),
+    onCommand: hear('command'),
     onClock: hear('clock'),
     onEnd: hear('end'),
   };
@@ -151,6 +162,12 @@ describe('what the room tells', () => {
     expect(all('activity')).toEqual([activity]);
   });
 
+  it('hands on what the player has to do', async () => {
+    const { socket, all } = await joined();
+    socket.receive({ type: 'transport_command', command: COMMAND });
+    expect(all('command')).toEqual([COMMAND]);
+  });
+
   it('ignores what it does not know or cannot read', async () => {
     const { socket, heard } = await joined();
     const before = [...heard];
@@ -161,7 +178,16 @@ describe('what the room tells', () => {
       'null',
       '7',
       '[]',
-      { type: 'transport_command', command: {} },
+      { type: 'transport_command' },
+      ...[
+        { command_id: undefined },
+        { session_id: null },
+        { selection_revision: '3' },
+        { action: 'stop' },
+        { position_seconds: '61' },
+        { execute_at: 'soon' },
+        { playback_state: 'idle' },
+      ].map((wrong) => ({ type: 'transport_command', command: { ...COMMAND, ...wrong } })),
       { type: 'error', code: 'bad_request', message: 'no' },
       { type: 'snapshot' },
       { type: 'snapshot', room: null },
@@ -296,8 +322,13 @@ describe('how a connection ends', () => {
     expect(await waitAfter(await opened(1), 4003)).toBeGreaterThan(450);
     await waitAfter(await opened(2));
     await waitAfter(await opened(3));
-    expect(await waitAfter(await opened(4))).toBeGreaterThan(3900);
-    const socket = await opened(5);
+    // Five seconds are the longest, of which chance takes up to a half.
+    for (let count = 4; count <= 8; count += 1) {
+      const waited = await waitAfter(await opened(count));
+      expect(waited).toBeGreaterThan(2450);
+      expect(waited).toBeLessThan(5100);
+    }
+    const socket = await opened(9);
     socket.receive(snapshot());
     expect(await waitAfter(socket)).toBeLessThan(1100);
   });
@@ -397,6 +428,15 @@ it('takes newer answers for the clock over a quick one from long ago', () => {
   for (let sent = 15_000; sent <= 300_000; sent += 15_000)
     offset = read(sent, sent + 100 + 40, sent + 200);
   expect(offset).toBe(40);
+});
+
+it('says whether the room could be told something about the player', async () => {
+  const { room, socket } = await joined();
+  const frame = { type: 'attach_session', session_id: 's1' } as const;
+  expect(room.send(frame)).toBe(true);
+  expect(socket.frames().pop()).toEqual(frame);
+  socket.drop();
+  expect(room.send(frame)).toBe(false);
 });
 
 it('says whether the lobby could be told of being ready', async () => {

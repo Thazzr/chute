@@ -12,6 +12,8 @@ export type SocketState = 'connecting' | 'connected' | 'disconnected';
 
 interface Owner {
   protocol: string;
+  /** What the growing waits between attempts end at. */
+  longestWaitMs?: number;
   /** Asks for a ticket and names the path it opens; nothing when the server offers none. */
   mint(signal: AbortSignal): Promise<
     | {
@@ -47,7 +49,7 @@ export function parseFrame(text: unknown, revive?: (key: string, value: unknown)
 }
 
 export function openTicketSocket({ baseUrl, session }: SiloContextValue, owner: Owner) {
-  const { protocol } = owner;
+  const { protocol, longestWaitMs = 30_000 } = owner;
   const { protocol: scheme, host } = new URL(baseUrl);
   const origin = `${scheme === 'https:' ? 'wss:' : 'ws:'}//${host}`;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +74,7 @@ export function openTicketSocket({ baseUrl, session }: SiloContextValue, owner: 
     owner.onState('disconnected');
     retryAfter = Date.now() + wait;
     retry = setTimeout(connect, Math.max(wait, delay * (1 - Math.random() / 2)));
-    delay = Math.min(30_000, delay * 2);
+    delay = Math.min(longestWaitMs, delay * 2);
   }
 
   function accessChanged() {

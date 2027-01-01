@@ -29,6 +29,8 @@ interface Args {
   play(): void;
   pause(): void;
   seekTo(sourceSeconds: number): void;
+  /** See `useSkipAccumulator`; the overlay shows it as the playhead. */
+  seekTarget?: number | null;
   leave(): void;
   skipBackSeconds: number;
   skipForwardSeconds: number;
@@ -123,6 +125,7 @@ export function usePlayerControls(args: Args): PlayerControls {
     read: args.read,
     duration,
     commit: args.seekTo,
+    target: args.seekTarget,
   });
   const scrub = useScrub(duration);
   const menuOpen = args.panel.open !== null;
@@ -567,7 +570,7 @@ export function usePlayerControls(args: Args): PlayerControls {
   return {
     visible: osd.visible,
     focus,
-    shownPosition: scrub.state?.target ?? skip.pending ?? position,
+    shownPosition: scrub.state?.target ?? skip.pending ?? args.seekTarget ?? position,
     scrub: scrub.state,
     skipPending: skip.pending !== null,
     setFocus: setFocusState,

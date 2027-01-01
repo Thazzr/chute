@@ -5,6 +5,7 @@ import { useSilo } from '../app/SiloContext';
 import type { ServerNotice } from './control/commands';
 import type { PlayerEngine } from './engine/PlayerEngine';
 import type { StartIntent } from './resume';
+import type { PlayerRoom } from './room';
 import type { BufferingMode } from './session/bufferingQuality';
 import {
   NO_BUFFERING_VIEW,
@@ -69,6 +70,8 @@ export interface PlaybackSession {
   play(): void;
   pause(): void;
   seekTo(sourceSeconds: number | 'live'): Promise<void>;
+  /** See `PlaybackController.seekTarget`. */
+  seekTarget(): number | null;
   /** `kind` is what the viewer picked; see `PlaybackController.trackChange`. */
   trackChange(selected: SelectedTracks, kind: 'audio' | 'subtitle'): Promise<ReplanResult>;
   qualityChange(label: string): Promise<ReplanResult>;
@@ -91,12 +94,16 @@ export function usePlaybackSession(
   onEnded?: () => void,
   /** The profile's preferred quality and whether its settings are settled; default `auto`, settled. */
   profile: ProfileQuality = AUTO_PROFILE,
+  /** The room the title plays in, read once like the intent. */
+  join?: PlayerRoom['join'],
 ): PlaybackSession {
-  return useProtocolSession(contentId, intent, onEnded, profile, librarySession);
+  const [createSession] = useState(
+    (): ProtocolFactory => (deps) => new PlaybackController({ ...deps, join }),
+  );
+  return useProtocolSession(contentId, intent, onEnded, profile, createSession);
 }
 
 type ProtocolFactory = (deps: ControllerDeps) => PlaybackProtocol;
-const librarySession: ProtocolFactory = (deps) => new PlaybackController(deps);
 
 /** Shared React binding; each playback owner supplies its own protocol session factory. */
 export function useProtocolSession(
@@ -220,6 +227,7 @@ export function useProtocolSession(
       controller.current?.seekTo(sourceSeconds) ?? Promise.resolve(),
     [],
   );
+  const seekTarget = useCallback(() => controller.current?.seekTarget() ?? null, []);
   const trackChange = useCallback(
     (selected: SelectedTracks, kind: 'audio' | 'subtitle') =>
       controller.current?.trackChange(selected, kind) ??
@@ -259,6 +267,7 @@ export function useProtocolSession(
       play,
       pause,
       seekTo,
+      seekTarget,
       trackChange,
       qualityChange,
       subtitleDownload,
@@ -288,6 +297,7 @@ export function useProtocolSession(
       play,
       pause,
       seekTo,
+      seekTarget,
       trackChange,
       qualityChange,
       subtitleDownload,

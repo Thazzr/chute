@@ -111,7 +111,10 @@ function QualitySection({
   );
 }
 
-/** The gear's menu: the quality, where the title offers a choice, and the sleep timer. */
+/**
+ * The gear's menu: the quality, where the title offers a choice, and the sleep timer, where there is
+ * one. The gear is there only for a title that has either.
+ */
 export function SettingsMenu({
   menu,
   sleep,
@@ -124,7 +127,8 @@ export function SettingsMenu({
 }: QualityProps & {
   /** Null when the title has no quality to choose. */
   menu: QualityMenu | null;
-  sleep: SleepTimerControl;
+  /** Undefined in a room. */
+  sleep: SleepTimerControl | undefined;
   /** The playing title is an episode, else a film: what the timer calls its end. */
   isEpisode: boolean;
   /** The sleep timer was set or turned off: the menu closes. */
@@ -134,7 +138,8 @@ export function SettingsMenu({
   onSide(direction: 'left' | 'right'): void;
 }) {
   const t = useT();
-  const { timer, minutesLeft } = sleep;
+  const timer = sleep?.timer;
+  const minutesLeft = sleep?.minutesLeft;
   const chosen = typeof timer === 'object' ? timer.minutes : timer;
   const sleepName = (choice: number | 'end' | undefined) => {
     if (choice === undefined) return t('player.menu.off');
@@ -151,34 +156,36 @@ export function SettingsMenu({
     <MenuPopover
       label={t('player.menu.settings')}
       testId="settings"
-      rows={[...qualityRows, ...SLEEP_CHOICES.map(sleepKey)]}
+      rows={[...qualityRows, ...(sleep ? SLEEP_CHOICES.map(sleepKey) : [])]}
       fallback={fallback ?? sleepKey(chosen)}
       remember={remember}
       recall={recall}
       onSide={onSide}
     >
       {menu ? <QualitySection menu={menu} {...quality} /> : null}
-      <section className="player-menu-section" data-testid="menu-sleep">
-        <p className="player-menu-heading">
-          {minutesLeft !== undefined
-            ? `${t('player.sleep.title')} · ${t('player.sleep.left', { minutes: minutesLeft })}`
-            : t('player.sleep.title')}
-        </p>
-        <div role="menu" aria-label={t('player.sleep.title')}>
-          {SLEEP_CHOICES.map((choice) => (
-            <ChoiceRow
-              key={sleepKey(choice)}
-              focusKey={sleepKey(choice)}
-              name={sleepName(choice)}
-              checked={choice === chosen}
-              onPick={() => {
-                sleep.choose(choice);
-                onSleepChosen();
-              }}
-            />
-          ))}
-        </div>
-      </section>
+      {sleep ? (
+        <section className="player-menu-section" data-testid="menu-sleep">
+          <p className="player-menu-heading">
+            {minutesLeft !== undefined
+              ? `${t('player.sleep.title')} · ${t('player.sleep.left', { minutes: minutesLeft })}`
+              : t('player.sleep.title')}
+          </p>
+          <div role="menu" aria-label={t('player.sleep.title')}>
+            {SLEEP_CHOICES.map((choice) => (
+              <ChoiceRow
+                key={sleepKey(choice)}
+                focusKey={sleepKey(choice)}
+                name={sleepName(choice)}
+                checked={choice === chosen}
+                onPick={() => {
+                  sleep.choose(choice);
+                  onSleepChosen();
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </MenuPopover>
   );
 }
