@@ -38,13 +38,13 @@ A chute is where a silo lets its grain out. This one brings what is on your Silo
 **Where your data goes**
 
 - The app talks to the Silo server whose address you enter, and to streaming addresses that server hands out.
-- There is one exception: a YouTube trailer's still is loaded from YouTube's picture host, which therefore sees your IP address, as with any picture on the web. The app sends no sign-in and no title along.
+- There are two exceptions, both for pictures your server does not have: a YouTube trailer's still comes from YouTube's picture host, and the pictures of titles that are not in your library come from TMDB's. These hosts therefore see your IP address, as with any picture on the web. The app sends no sign-in and no title along.
 - No analytics, no advertising, no crash reports sent anywhere, no account with this project.
 - Your sign-in stays on the TV, encrypted where the TV's browser engine offers it. Signing out or removing the server deletes it.
 
 **What it cannot do yet**
 
-- Requests, Watch Party, notifications, and music and audiobooks are missing. Live TV has its guide, but a channel cannot be watched yet. Silo's admin area is not planned.
+- Watch Party, and music and audiobooks are missing. Requests have no search of their own yet, and which series notify you is set in Silo's web app. Silo's admin area is not planned.
 - Known faults are public: [open bugs](https://github.com/Thazzr/chute/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
 **Who makes it, and how**
@@ -61,18 +61,20 @@ It works with any Silo server (API v2): you enter the server's address on the TV
 | Area | What you get |
 |---|---|
 | **Sign-in from the couch** | a code or QR code you confirm on your phone, or a password with the on-screen keyboard; several servers, each with its own sign-in |
-| **Profiles** | a picker with avatars, PIN-protected and kids profiles, creating a profile, and how the app picks the profile at launch |
+| **Profiles** | a picker with avatars, PIN-protected and kids profiles (a four-digit PIN opens the profile with its last digit), creating a profile, and how the app picks the profile at launch |
 | **Home** | the rows your server's home page is built from (Continue Watching, Next Up, Recently Added and the rest), with a hero |
 | **Movies and Series** | recommended rows, collections, and a browse grid with sort, filters (genre, decade, content rating, watch state) and a letter rail |
 | **Detail pages** | laid out like Silo's web app: title art, ratings, quality badges, season and episode pages of their own, cast and crew, similar titles, box sets, the collections a title is in, and person pages with filmography; mark watched, favourite, rate and add to the watchlist; pick the version, audio and subtitles before playing |
 | **Search** | results while you type: box sets, people, movies, series and episodes; the keyboard has ä, ö, ü and ß |
-| **Live TV** | a guide to your server's TV channels: what runs now and what comes next, along a time line or channel by channel, with a search, filters and favourites; watching a channel is still to come |
+| **Live TV** | a guide to your server's TV channels: what runs now and what comes next, along a time line or channel by channel, with a search, filters and favourites; OK plays a channel, with the channel keys, a list of channels, pausing and the way back to live |
+| **Requests** | on a server that takes them: rows of movies and series your library does not have, each title with a page of its own; ask for a movie or for the seasons you want, see how far each request of your account is, and take it back while it waits |
+| **Notifications** | new episodes, titles from your watchlist that arrived and what became of a request, with the number of unread ones in the menu |
 | **Your Stuff** | your favourites, your watchlist and your history, picked in the menu of one tab, with the web app's sorts and its type filter; the sort of the favourites and of the watchlist is saved for your profile, as in the web app |
 | **Card actions** | hold OK on a title's card for its menu: play or resume at once, play from the beginning, mark watched, favourite, watchlist, not interested, and take a title out of Continue Watching, Next Up or a list, with Undo where the web app has it; under the Magic Remote's pointer a card shows a play disc |
 | **Playback** | Silo's playback protocol v3: direct play, and HLS remux and transcode through hls.js; resume and start over, with an optional rewind on resume |
-| **The player** | the layout of Silo's web player: a scrubber with buffer, trickplay previews, chapters and coloured intro, recap and credits; skips by your profile's steps; skip intro, recap and credits; previous and next episode; audio and subtitle menus that remember your pick per series or movie, with a subtitle delay; a quality menu that respects your bitrate limit; an Info panel; while it is paused, what you are watching, with the description and the cast; subtitles in your profile's appearance, set in the web app's dialog with a live preview |
-| **Up Next** | an end screen with the episode still playing in a mini player, the next episode and what you are watching elsewhere; your profile's "Show Next Up" decides when it comes, and auto-play whether the next episode starts by itself |
-| **Extras** | Trailers & More (a YouTube trailer shows its still from YouTube, the one picture the app loads from outside your server, and opens in the TV's YouTube app), theme music, spoiler protection for unwatched episodes, AI translation of descriptions, each when your profile and server turn it on |
+| **The player** | the layout of Silo's web player: a scrubber with buffer, trickplay previews, chapters and coloured intro, recap and credits; skips by your profile's steps; skip intro and recap, and go from the credits straight to the next episode; previous and next episode; audio and subtitle menus that remember your pick per series or movie, with a subtitle delay; a quality menu that respects your bitrate limit; an Info panel; while it is paused, what you are watching, with the description and the cast; subtitles in your profile's appearance, set in the web app's dialog with a live preview |
+| **Up Next** | an end screen with the episode still playing in a mini player, the next episode, a count to its start as this one ends, and what you are watching elsewhere; your profile's "Show Next Up" decides when it comes, and auto-play whether the next episode starts by itself |
+| **Extras** | Trailers & More (a YouTube trailer shows its still from YouTube and opens in the TV's YouTube app), theme music, spoiler protection for unwatched episodes, AI translation of descriptions, each when your profile and server turn it on |
 | **Settings like the web app** | your profile's settings on the TV, in the web app's sections: playback (quality, a maximum bitrate, lower quality when buffering, skipping intros, recaps and credits, Next Up and auto-play, the jump intervals), languages and subtitles, appearance (title art, theme music, spoilers, badges, date and time), Home and the libraries shown, and a connection speed test; a change applies to the profile on all devices, as in the web app |
 | **From Silo's dashboard** | a message an administrator sends shows on the TV while something plays, and the dashboard can pause, resume, seek and stop the playback |
 | **Made for the remote** | arrows, OK and Back everywhere, the Magic Remote pointer and wheel, with arrows on long rows for the pointer, and focus that comes back to where you were; a top bar with the time of day that steps aside while you browse; a start screen from the first moment, and pages you have seen open again at once |
@@ -123,8 +125,10 @@ Before 1.0 and in active development. It can be used every day for movies and se
 | Home, libraries, detail pages, search, personal lists, calendar | ✅ released |
 | Player: direct play, HLS, subtitles, skips, Up Next, HDR10 and Dolby Vision | ✅ released |
 | Your profile's settings | 🟨 most of them; the rest is listed in [#154](https://github.com/Thazzr/chute/issues/154) |
-| Requests, Watch Party, notifications, music and audiobooks | ⬜ planned |
-| Live TV | 🟨 the guide, from a contributor; watching a channel comes next ([#92](https://github.com/Thazzr/chute/issues/92)) |
+| Live TV | ✅ released: the guide and watching a channel, from a contributor ([#92](https://github.com/Thazzr/chute/issues/92)) |
+| Requests | 🟨 asking for a title and following your requests; the search comes next ([#147](https://github.com/Thazzr/chute/issues/147)) |
+| Notifications | 🟨 the list and the number of unread ones; muting a series comes next ([#150](https://github.com/Thazzr/chute/issues/150)) |
+| Watch Party, music and audiobooks | ⬜ planned |
 | [Awesome App Store](https://tolgakurtuluss.github.io/awesome-webos/#io.github.thazzr.chute), a community store for LG TVs | ✅ listed since 2026-12-30 |
 | LG Content Store | ⬜ the goal, not submitted yet |
 | Samsung TVs (Tizen) | ⬜ a first draft, not run on a TV yet |

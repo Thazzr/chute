@@ -7,6 +7,73 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 generated automatically from the commit messages with [git-cliff](https://git-cliff.org) –
 **do not edit it by hand**.
 
+## [0.16.0] - 2027-01-01
+
+### Added
+
+- **profiles**: Submit four-digit PINs automatically
+- **live**: Add fullscreen Live TV playback
+- **requests**: Ask for a movie or a series that is not in the library
+- **requests**: The account's own requests
+- **requests**: What the states mean, and the page of a barred profile
+- **requests**: More of the account's requests on one screen
+- **notifications**: Show what the server told the profile
+- **settings**: Say in "About Chute" whose pictures the app shows
+- **player**: Give the next episode more room on the end screen
+- **player**: Go on to the next episode from the credits, and count down while the last one ends
+- **settings**: Show license, source QR and third-party notices in About
+
+### Changed
+
+- **roadmap**: Watching Live TV and the four-digit PIN
+- **requests**: Hold the edge cases of the account's requests
+- **e2e**: Answer the launch question once it takes keys
+- **notifications**: Hold the rules a counter-test found open
+- Record the notifications list and what stays the TV's own
+- A release once a week, the nightly build in between
+- A fault that stops everyone is released at once
+- How a release week runs
+- **gate**: Reject overflow-wrap anywhere even with a fallback
+- Bring what was tried on a TV up to date
+- **nightly**: Let a nightly build say which one it is
+- **player**: Hold the ways between the end screen's two columns
+- Name the tested TVs in one place, and say how the docs stay true
+- **guide**: Requests, notifications, watching Live TV, and the short PIN
+- How the guide's texts come out with the release
+- **roadmap**: What the user tried on the TV on 2026-12-30
+- **roadmap**: What the TV allows an app on its Home screen
+- **e2e**: End the running read before the notifications come back
+- Describe the new layout of the end screen
+- **e2e**: Hold back an answer before the page loads
+- **player**: Hold the edge cases of the next episode's button and count
+- Describe the next episode's button and the count to the end
+- **settings**: Merge upstream nightly-build changes
+- The end screen and the About page as tried on the TV
+- **e2e**: Wait for the last write before the request list is read
+- **guide**: Show the pause view
+
+### Fixed
+
+- **live**: Page backward from future guide windows
+- **profiles**: Explain refused PINs and keep keypad stable
+- **live**: Tolerate transient session failures and retain the viewer context
+- **live**: Reconcile guide window and player fixtures
+- **notifications**: Keep the focus and the slide when the list changes
+- **settings**: Show the text of "About Chute" in the size of the other hints
+- **player**: Keep the Up Next caption at the bottom of the mini-player
+- **live**: Show channel-sized placeholders while the list loads
+- **rows**: The pointer's arrows stand at the ends of the row under it
+- **rows**: Larger arrows for the pointer, and a click too many does nothing
+- **styles**: Align Guide controls, PIN keys and notification counts on webOS 6
+- **styles**: Wrap long words in server notices and Live guide dialogs on webOS 6
+- **profiles**: Keep long names inside their tiles on webOS 6
+- **ci**: Let no pull request merge while a part of the gate is red
+- **ui**: Ask again for a page of a grid that failed at the next step only
+- **notifications**: Show what arrived while the app was away after every return
+- **live**: Let OK close the channel list while it loads
+- **player**: Count to the length the stream has now
+- **settings**: Put third-party notices button in its own scrolling row
+
 ## [0.15.0] - 2026-12-30
 
 ### Added
