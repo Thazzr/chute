@@ -53,6 +53,9 @@ class SimulatedTv implements PartyPlayer {
     if (this.real >= this.duration) this.pause();
     return this.stands;
   }
+  get ended() {
+    return this.paused && !this.landing && this.from >= this.duration;
+  }
   get position() {
     this.land();
     if (this.landing) return this.landing.old?.() ?? this.landing.target;
@@ -238,6 +241,8 @@ function party(delivery: 'direct' | 'hls' = 'direct', changes: Partial<Snapshot>
     },
     /** How far the picture is before the room. */
     off: () => tv.real - at(),
+    /** How far ahead of the room the first seek aimed. */
+    lead: () => tv.seeks[0]!.to - (at() - (Date.now() - tv.seeks[0]!.at) / 1000),
   };
 }
 
@@ -344,7 +349,10 @@ describe.each(['direct', 'hls'] as const)('with %s', (delivery) => {
     const { tv, order, room, frames, sent, tell } = await playing(delivery);
     room.answers = false;
     const { command_id } = order('seek', 'waiting', 1800);
-    await advance(9000);
+    while (!tv.paused) await advance(10);
+    // At once: everyone waits for it.
+    expect(frames('ready')).toHaveLength(1);
+    await advance(3000);
     expect(tv.paused).toBe(true);
     expect(tv.real).toBeGreaterThanOrEqual(1800);
     expect(tv.real).toBeLessThan(1801);
@@ -470,6 +478,47 @@ describe('a command', () => {
     expect(Math.abs(off())).toBeLessThan(0.1);
   });
 
+  it('to play on another line turns a player that stands or seeks on the old one', async () => {
+    const { tv, order, at, off, frames, sent } = await playing();
+    order('play', 'playing', 1000);
+    await advance(10_000);
+    for (const jump of [-300, 300]) {
+      // It stands for 15 seconds of the room.
+      tv.slip(15);
+      await advance(3000);
+      expect(tv.paused).toBe(true);
+      order('play', 'playing', at() + jump);
+      await advance(10_000);
+      expect(Math.abs(off())).toBeLessThan(0.1);
+
+      tv.seeks.length = 0;
+      tv.slip(-20);
+      while (tv.seeks.length === 0) await advance(50);
+      const { command_id } = order('play', 'playing', at() + jump);
+      await advance(12_000);
+      expect(Math.abs(off())).toBeLessThan(0.1);
+      sent.length = 0;
+      await advance(3000);
+      expect(frames('state_report')).toHaveLength(2);
+      for (const frame of frames()) expect(frame).toMatchObject({ command_id });
+    }
+  });
+
+  it('is carried out also when it comes before the room shows the player', async () => {
+    const { step, tv, room, connect, order, off, tell, frames } = party();
+    room.answers = false;
+    step.attach('s1');
+    connect();
+    order('play', 'playing', 30);
+    await advance(1000);
+    expect(tv.seeks).toHaveLength(1);
+    tell({ attached_session_id: 's1' });
+    await advance(9000);
+    expect(tv.paused).toBe(false);
+    expect(Math.abs(off())).toBeLessThan(0.1);
+    expect(frames('state_report').length).toBeGreaterThan(0);
+  });
+
   it('to wait where the player is already needs no seek', async () => {
     const { tv, order, at, off, frames } = await playing();
     order('pause', 'waiting', at() + 0.5);
@@ -505,7 +554,7 @@ describe('getting back into step', () => {
   });
 
   it('seeks less and less often while it does not help, further each time, and starts afresh after', async () => {
-    const { tv, off, order } = await playing();
+    const { tv, off, lead, order } = await playing();
     tv.lands = [{ early: 30, after: 1000 }];
     tv.slip(-5);
     await advance(70_000);
@@ -525,6 +574,7 @@ describe('getting back into step', () => {
     tv.slip(-5);
     await advance(5500);
     expect(tv.seeks.length).toBeGreaterThanOrEqual(2);
+    expect(lead()).toBeCloseTo(7, 1);
     // What those missed says nothing about the way back to a room that is far behind.
     tv.lands = [{ early: 0, after: 1000 }];
     tv.seeks.length = 0;
@@ -534,8 +584,55 @@ describe('getting back into step', () => {
     expect(Math.abs(off())).toBeLessThan(0.1);
   });
 
+  it('is not hurried by a room that repeats itself, but starts afresh with a new connection', async () => {
+    const { tv, order, at, off, lead, lose, connect } = await playing();
+    tv.lands = [{ early: 30, after: 1000 }];
+    tv.slip(-5);
+    for (let count = 0; count < 15; count += 1) {
+      order('play', 'playing', at() + 0.5);
+      await advance(3000);
+    }
+    // After 0, 1, 2, 4, 8 and 16 seconds, and what a seek takes.
+    expect(tv.seeks.length).toBeLessThanOrEqual(6);
+    lose();
+    tv.seeks.length = 0;
+    connect();
+    await advance(5500);
+    expect(tv.seeks.length).toBeGreaterThanOrEqual(2);
+    expect(tv.seeks[1]!.at - tv.seeks[0]!.at).toBeLessThan(3500);
+    expect(lead()).toBeCloseTo(7, 1);
+    tv.lands = [{ early: 0, after: 1000 }];
+    await advance(30_000);
+    expect(Math.abs(off())).toBeLessThan(0.1);
+  });
+
+  it('aims further by what a seek missed, and not by how far the room has gone since', async () => {
+    const { tv, order, at, lead } = await playing();
+    order('play', 'playing', 1000);
+    await advance(10_000);
+    for (const jump of [-300, 300])
+      for (const { early, aims } of [
+        // Three seconds too early for the seven it aims ahead, with the one it takes.
+        { early: 9, aims: 10.2 },
+        { early: 0, aims: 7 },
+      ]) {
+        tv.lands = [
+          { early, after: 1000 },
+          { early: 0, after: 1000 },
+        ];
+        tv.seeks.length = 0;
+        tv.slip(-5);
+        while (tv.seeks.length === 0) await advance(10);
+        tv.seeks.length = 0;
+        order('play', 'playing', at() + jump);
+        while (tv.seeks.length === 0) await advance(10);
+        expect(Math.abs(lead() - aims)).toBeLessThan(0.3);
+        await advance(20_000);
+      }
+  });
+
   it('loads a new stream only from five seconds on, and not again within ten', async () => {
-    const { tv, off, frames, sent, order, at } = await playing('hls');
+    const { tv, off, frames, sent, order, at, lose, connect } = await playing('hls');
     tv.reach = () => false;
     sent.length = 0;
     tv.slip(-4);
@@ -556,19 +653,21 @@ describe('getting back into step', () => {
     expect(tv.seeks).toHaveLength(1);
     expect(Math.abs(off())).toBeLessThan(0.1);
 
-    await advance(10_000);
-    tv.seeks.length = 0;
+    // Also after one that helped.
     tv.lands = [{ early: 60, after: 0 }];
     tv.slip(-8);
+    await advance(10_000 - (Date.now() - tv.seeks[0]!.at));
+    expect(tv.seeks).toHaveLength(1);
+    await advance(5000);
+    expect(tv.seeks).toHaveLength(2);
+    tv.seeks.length = 0;
     await advance(150_000);
     const starts = tv.seeks.map(({ at }) => at);
     const gaps = starts.slice(1).map((at, index) => at - starts[index]!);
-    for (const [index, wait] of [10_000, 20_000, 40_000, 60_000].entries()) {
-      if (index >= gaps.length) break;
+    for (const [index, wait] of [20_000, 40_000, 60_000].entries()) {
       expect(gaps[index]).toBeGreaterThanOrEqual(wait + 2400);
       expect(gaps[index]).toBeLessThan(wait + 5000);
     }
-    expect(gaps.length).toBeGreaterThanOrEqual(3);
     tv.lands = [{ early: 0, after: 500 }];
     await advance(80_000);
     expect(Math.abs(off())).toBeLessThan(0.1);
@@ -578,10 +677,15 @@ describe('getting back into step', () => {
     tv.slip(-8);
     await advance(20_000);
     expect(tv.seeks).toHaveLength(2);
+    // A new connection need not wait for what was tried before it.
+    lose();
+    connect();
+    await advance(2000);
+    expect(tv.seeks).toHaveLength(3);
   });
 
   it('never goes past the end of the title, nor starts it over there', async () => {
-    const { tv, order, frames, sent } = await playing();
+    const { tv, order, frames, sent, lose, connect, off } = await playing();
     order('seek', 'waiting', tv.duration);
     await advance(12_000);
     expect(frames('ready').length).toBeGreaterThan(0);
@@ -593,6 +697,18 @@ describe('getting back into step', () => {
     // The player pauses itself there, which nobody decided.
     expect(tv.paused).toBe(true);
     expect(frames().filter((frame) => 'is_paused' in frame && frame.is_paused)).toEqual([]);
+
+    lose();
+    await advance(3000);
+    connect();
+    await advance(5000);
+    expect(tv.real).toBe(tv.duration);
+    expect(tv.paused).toBe(true);
+    // Unless the room goes back.
+    order('play', 'playing', tv.duration - 15);
+    await advance(8000);
+    expect(tv.paused).toBe(false);
+    expect(Math.abs(off())).toBeLessThan(0.1);
   });
 
   it('says so, and when it is there', async () => {
@@ -617,6 +733,20 @@ describe('what the room hears', () => {
     expect(sent).toHaveLength(4);
     expect(sent[3]!.at - sent[0]!.at).toBe(4500);
     expect(sent[0]!.frame).toMatchObject({ type: 'state_report', session_id: 's1', command_id });
+  });
+
+  it('hears nothing of a player that is off right after a command', async () => {
+    const { tv, sent, frames, order, at } = await playing();
+    // Each round ends on another beat of the three between two reports.
+    for (const seconds of [3, 3, 3, -3, -3, -3]) {
+      order('play', 'playing', at() + 0.5);
+      await advance(LEAD_MS);
+      sent.length = 0;
+      tv.slip(seconds);
+      await advance(950);
+      expect(frames()).toEqual([]);
+      await advance(10_050);
+    }
   });
 
   it('hears of a stall after two seconds and once, and that it is over before the player moves', async () => {

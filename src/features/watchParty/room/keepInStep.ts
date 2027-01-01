@@ -16,6 +16,8 @@ type Snapshot = components['schemas']['WatchTogetherRoomSnapshot'];
 export interface PartyPlayer {
   readonly position: number;
   readonly paused: boolean;
+  /** Has played to its end, where `play` starts the title over. */
+  readonly ended: boolean;
   /** From the call of `seek` until the player has landed, the load of a new stream included. */
   readonly seeking: boolean;
   /** Has media to play on. */
@@ -66,7 +68,7 @@ const LOOK_MS = 50;
 const BEAT_MS = 500;
 /** A position report goes out with every third beat. */
 const REPORT_BEATS = 3;
-/** So long the clock of a player that was just started says nothing yet. */
+/** So long after a command the player is left to carry it out. */
 const SETTLE_MS = 1000;
 const STALL_MS = 2000;
 const SEEK_TARGET_MS = 5000;
@@ -83,7 +85,12 @@ function spacing(firstMs: number, longestMs: number) {
       next = Date.now() + wait;
       wait = Math.min(longestMs, wait * 2);
     },
+    /** The next trouble starts with the short wait again, but this try keeps its distance. */
     helped: () => void (wait = firstMs),
+    startAfresh() {
+      wait = firstMs;
+      next = 0;
+    },
   };
 }
 
@@ -105,14 +112,17 @@ export function keepInStep(
   let current: TransportCommand | undefined;
   let carriedOut = new Set<string>();
 
-  /** `goTo` or `startWithRoom` is under way, and what the player does is ours, not the viewer's. */
+  /**
+   * `goTo` or `startWithRoom` is under way, and what the player does is ours, not the viewer's.
+   * Neither holds a command: where the room is by then is asked when it ends.
+   */
   let moving = false;
   let moveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const seeks = spacing(1000, 16_000);
   const loads = spacing(10_000, 60_000);
-  /** What the next seek aims further ahead, or undefined when the last one is no failure. */
-  let extra: number | undefined;
+  /** What the next seek aims further ahead, because the last ones were not enough. */
+  let extra = 0;
   let settledAt = 0;
 
   /** When the media ran out while the room plays; Infinity once the room has been told. */
@@ -135,9 +145,16 @@ export function keepInStep(
     onStatus(next);
   }
 
-  function setMoving(next: boolean) {
+  function startMoving() {
+    moving = true;
+    tell();
+  }
+
+  /** Ends a movement. What comes next can be another one, so the status is told after it. */
+  function stopMoving(next?: () => void) {
     clearTimeout(moveTimer);
-    moving = next;
+    moving = false;
+    next?.();
     tell();
   }
 
@@ -156,7 +173,7 @@ export function keepInStep(
 
   /** Takes the title to `target`, lets it run there until it has passed `least`, and pauses it. */
   function goTo(target: number, least: number, arrived: () => void) {
-    setMoving(true);
+    startMoving();
     // Before the seek: one that is sent while paused costs the start after it seconds more.
     player.play();
     const past = player.position - target;
@@ -168,10 +185,7 @@ export function keepInStep(
       // the seek lands early. Only a clock that goes forward shows that the title runs.
       if (position > last && position >= least) {
         player.pause();
-        moving = false;
-        arrived();
-        // Only now: on the way into step, the stand follows at once.
-        return tell();
+        return stopMoving(arrived);
       }
       last = seeking ? Infinity : position;
       moveTimer = setTimeout(look, LOOK_MS);
@@ -179,49 +193,46 @@ export function keepInStep(
     look();
   }
 
-  /** Stands until the room has come to where the player is, and plays. */
-  function startWithRoom(command: TransportCommand) {
-    const ahead = player.position - roomPosition(command);
-    if (ahead > 0) {
-      player.pause();
-      setMoving(true);
-      moveTimer = setTimeout(startWithRoom, Math.ceil(ahead * 1000), command);
-      return;
-    }
-    player.play();
-    settledAt = Date.now() + SETTLE_MS;
-    setMoving(false);
+  /** Stands for what the player is ahead, and plays. */
+  function startWithRoom(ahead: number) {
+    if (ahead <= 0) return player.play();
+    player.pause();
+    startMoving();
+    moveTimer = setTimeout(stopMoving, Math.ceil(ahead * 1000), follow);
   }
 
-  /** Brings the player to where a playing room is, if it is not there. */
-  function follow(command: TransportCommand) {
-    const at = roomPosition(command);
-    // At the end there is nothing left to get into step with, and a play there would start over.
-    if (player.seeking || !player.hasMedia || at >= lastStart()) return;
+  /** Brings the player to where the playing room is, if it is not there. */
+  function follow() {
+    if (!current) return;
+    const at = roomPosition(current);
+    if (player.seeking || !player.hasMedia) return;
     const behind = at - player.position;
-    if (behind <= IN_STEP_S && behind >= -LONGEST_STAND_S) {
-      if (player.paused || behind < -IN_STEP_S) return startWithRoom(command);
-      extra = undefined;
+    if (behind <= IN_STEP_S && behind >= -LONGEST_STAND_S && !player.ended) {
+      if (player.paused || behind < -IN_STEP_S) return startWithRoom(-behind);
+      extra = 0;
       seeks.helped();
       loads.helped();
       return;
     }
-    const more = extra === undefined ? 0 : Math.min(MOST_EXTRA_S, extra + Math.max(0, behind));
-    const aheadBy = (lead: number) => Math.min(at + lead + more, lastStart());
+    const aheadBy = (lead: number) => Math.min(at + lead + extra, lastStart());
     let target = aheadBy(LEAD_S[player.delivery]);
     let tries = seeks;
     if (!player.canReach(target)) {
       target = aheadBy(LOAD_LEAD_S);
       tries = loads;
     }
-    if (!tries.isDue() || (tries === loads && Math.abs(behind) < WORTH_A_LOAD_S)) {
-      player.play();
+    const tooNear = tries === loads && Math.abs(behind) < WORTH_A_LOAD_S;
+    if (!tries.isDue() || tooNear || at >= lastStart()) {
+      if (!player.ended) player.play();
       return;
     }
-    extra = more;
+    const sought = Date.now();
     goTo(target, 0, () => {
       tries.tried();
-      if (current) follow(current);
+      // Behind the line it was sent to: the room can be on another one by now.
+      const short = at + (Date.now() - sought) / 1000 - player.position;
+      extra = Math.min(MOST_EXTRA_S, extra + Math.max(0, short));
+      follow();
     });
   }
 
@@ -229,7 +240,9 @@ export function keepInStep(
 
   function carryOut(command: TransportCommand) {
     const interrupted = moving;
-    const onItsWay = moving && current !== undefined && plays(current) && plays(command);
+    // A seek into step is left to end, as one that has not run spoils the start after it. A player
+    // that stands for the room is paused, and can turn to where the room is now at once.
+    const seeksIntoStep = moving && !player.paused && current && plays(current) && plays(command);
     pending = undefined;
     current = command;
     carriedOut.add(command.command_id);
@@ -239,11 +252,10 @@ export function keepInStep(
       Math.abs(command.position_seconds - seekTarget.position) <= IN_STEP_S
     )
       seekTarget = undefined;
-    // The movement ends where the room is by then, whichever command says so.
-    if (onItsWay) return;
-    setMoving(false);
+    if (seeksIntoStep) return;
     settledAt = Date.now() + SETTLE_MS;
-    if (plays(command)) return follow(command);
+    if (plays(command)) return stopMoving(follow);
+    stopMoving();
     const target = Math.min(command.position_seconds, lastStart());
     const off = Math.abs(player.position - target) > IN_STEP_S;
     // What was interrupted may not have run yet, and then the next start would be late.
@@ -266,7 +278,10 @@ export function keepInStep(
     carriedOut = new Set();
     stalledAt = undefined;
     seekTarget = undefined;
-    setMoving(false);
+    extra = 0;
+    seeks.startAfresh();
+    loads.startAfresh();
+    stopMoving();
   }
 
   function attach() {
@@ -303,14 +318,16 @@ export function keepInStep(
     if (player.hasMedia || (moving && stalledAt !== Infinity)) stalledAt = undefined;
     else if (plays(current)) {
       stalledAt ??= Date.now();
-      if (Date.now() - stalledAt >= STALL_MS && say('buffering', sessionId, command_id))
+      if (Date.now() - stalledAt >= STALL_MS) {
+        say('buffering', sessionId, command_id);
         stalledAt = Infinity;
+      }
     }
     if (moving || player.seeking || !player.hasMedia) return;
     if (owesReady()) return void say('ready', sessionId, command_id);
 
     if (plays(current)) {
-      if (Date.now() >= settledAt) follow(current);
+      if (Date.now() >= settledAt) follow();
       // The server takes a host's pause, and a jump of his, as the decision of the whole room. So
       // only a player that does what the room does says where it is.
       const off = Math.abs(roomPosition(current) - player.position);
@@ -347,10 +364,8 @@ export function keepInStep(
   return {
     // What `connectRoom` tells its listener.
     onState(state: SocketState) {
-      const lost = connected && state !== 'connected';
       connected = state === 'connected';
-      if (connected) attach();
-      if (!lost) return;
+      if (connected) return attach();
       // A movement ends here, and leaves the title as the room last had it: playing or paused.
       const left = moving ? current : undefined;
       forget();
