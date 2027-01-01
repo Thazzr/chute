@@ -1216,6 +1216,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/profile/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the acting profile's saved section overrides for one page. */
+        get: operations["listProfileSectionOverrides"];
+        /** Replace the acting profile's section overrides for one page. */
+        put: operations["replaceProfileSectionOverrides"];
+        post?: never;
+        /** Delete the acting profile's section overrides for one page, restoring the admin layout. */
+        delete: operations["resetProfileSectionOverrides"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/profile/sections/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get what this server lets profiles do to their pages. */
+        get: operations["getProfileSectionFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/profile/sections/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one page's sections as the acting profile sees them, with its overrides applied. */
+        get: operations["getProfileSectionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/profiles": {
         parameters: {
             query?: never;
@@ -6715,6 +6768,108 @@ export interface components {
              */
             pin: string;
         };
+        ProfileSectionFlags: {
+            /**
+             * @deprecated
+             * @description Deprecated; always true. Profiles may always add rule rows (custom_filter). Whether a profile that is not an admin may add a new row of a recipe is that recipe's admin_only in listSectionRecipes; follow it instead of this flag. Kept for clients that still read it.
+             * @example true
+             */
+            allow_profile_custom_sections: boolean;
+            /**
+             * @description True when this server serves getProfileSectionBaseline, so a home layout export can record the server's rows and an import on this server can offer to hide rows added since.
+             * @example true
+             */
+            home_layout_baseline: boolean;
+            /**
+             * @description Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows.
+             * @example true
+             */
+            scoped_override_replace: boolean;
+        };
+        ProfileSectionSetting: {
+            /** @description The recipe's effective config; absent when none, {} when explicitly empty */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description An admin section the profile has changed
+             * @example true
+             */
+            customized: boolean;
+            /**
+             * @description The administrator's title for this row; title shows it unless the profile saved a title override. Empty for a section the profile built
+             * @example Continue Watching
+             */
+            default_title: string;
+            /**
+             * @description Values of the default_title_key message's placeholders by name; present only with default_title_key, and absent when the message has none
+             * @example {
+             *       "library": "Movies"
+             *     }
+             */
+            default_title_args?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it
+             * @example home.section.continueWatching
+             */
+            default_title_key?: string;
+            /** @example false */
+            featured: boolean;
+            /**
+             * @description Hidden by the profile
+             * @example false
+             */
+            hidden: boolean;
+            /** @example s-continue-watching */
+            id: string;
+            /**
+             * @description Built by the profile rather than defined by an administrator
+             * @example false
+             */
+            is_custom: boolean;
+            /**
+             * Format: int64
+             * @example 20
+             */
+            item_limit: number;
+            /**
+             * Format: int64
+             * @example 0
+             */
+            position: number;
+            /**
+             * @description The recipe; the set is extensible
+             * @example continue_watching
+             */
+            section_type: string;
+            /**
+             * @description The title this profile sees: its own title override, or the administrator's title
+             * @example Continue Watching
+             */
+            title: string;
+            /**
+             * @description Values of the title_key message's placeholders by name, such as library for a generated library row; present only with title_key, and absent when the message has none
+             * @example {
+             *       "library": "Movies"
+             *     }
+             */
+            title_args?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+             * @example home.section.recentlyAddedIn
+             */
+            title_key?: string;
+        };
+        ProfileSectionSettingCollection: {
+            /** @description The page's items; empty, never null */
+            items: components["schemas"]["ProfileSectionSetting"][];
+            /** @description Cursor state; absent for bounded unpaginated collections */
+            page?: components["schemas"]["PageInfo"];
+        };
         ProfileVerification: {
             /**
              * Format: date-time
@@ -7438,6 +7593,168 @@ export interface components {
             source: "library" | "user";
             /** @example Marvel */
             title: string;
+        };
+        SectionOverride: {
+            /** @description Legacy config override; absent when the profile saved none (the section's own config applies), {} when it saved an empty one */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: date-time
+             * @description When the row was saved; null when the store did not record it
+             * @example 2026-01-02T03:04:05.000Z
+             */
+            created_at: string | null;
+            /**
+             * @description Featured override; null keeps the admin value
+             * @example false
+             */
+            featured: boolean | null;
+            /** @example false */
+            hidden: boolean;
+            /**
+             * @description The override's identifier; empty when the client saved none
+             * @example c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30
+             */
+            id: string;
+            /**
+             * @description A profile-built section rather than a customization of an admin one
+             * @example false
+             */
+            is_user_added: boolean;
+            /**
+             * Format: int64
+             * @description Item-limit override; null keeps the admin value
+             * @example 20
+             */
+            item_limit: number | null;
+            /**
+             * Format: int64
+             * @description Position override; null keeps the admin order
+             * @example 2
+             */
+            position: number | null;
+            /**
+             * @description Removed from the page by the profile
+             * @example false
+             */
+            removed: boolean;
+            /**
+             * @description The admin section this customizes; empty for a profile-built section
+             * @example s-continue-watching
+             */
+            section_id: string;
+            /**
+             * @description Legacy recipe name; empty when unset
+             * @example recently_added
+             */
+            section_type: string;
+            /**
+             * @description Title override; empty keeps the admin title
+             * @example New this week
+             */
+            title: string;
+            /**
+             * Format: date-time
+             * @description When the row was last saved; null when the store did not record it
+             * @example 2026-01-02T03:04:05.000Z
+             */
+            updated_at: string | null;
+            /** @description Config of a profile-built section; absent when the profile saved none (config applies), {} when it saved an empty one */
+            user_config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Recipe of a profile-built section; empty otherwise
+             * @example hidden_gems
+             */
+            user_section_type: string;
+            /**
+             * @description Title of a profile-built section; empty otherwise
+             * @example Hidden gems
+             */
+            user_title: string;
+        };
+        SectionOverrideCollection: {
+            /** @description The page's items; empty, never null */
+            items: components["schemas"]["SectionOverride"][];
+            /** @description Cursor state; absent for bounded unpaginated collections */
+            page?: components["schemas"]["PageInfo"];
+        };
+        SectionOverrideSet: {
+            /**
+             * @description The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required
+             * @example [
+             *       "s-continue-watching",
+             *       "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"
+             *     ]
+             */
+            listed_ids?: string[];
+            /** @description The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays */
+            overrides: components["schemas"]["SectionOverrideWrite"][];
+        };
+        SectionOverrideWrite: {
+            /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Featured override; null or omitted keeps the admin value
+             * @example false
+             */
+            featured?: boolean | null;
+            /** @example false */
+            hidden?: boolean;
+            /**
+             * @description Client-chosen identifier; a UUID by convention
+             * @example c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30
+             */
+            id?: string;
+            /**
+             * @description A profile-built section; an empty section_id implies it
+             * @example false
+             */
+            is_user_added?: boolean;
+            /**
+             * Format: int64
+             * @description Item-limit override; null or omitted keeps the admin value
+             * @example 20
+             */
+            item_limit?: number | null;
+            /**
+             * Format: int64
+             * @description Position override; null or omitted keeps the admin order
+             * @example 2
+             */
+            position?: number | null;
+            /** @example false */
+            removed?: boolean;
+            /**
+             * @description The admin section to customize; omitted or empty for a profile-built section
+             * @example s-continue-watching
+             */
+            section_id?: string;
+            /**
+             * @description Legacy recipe name; user_section_type is preferred for a profile-built section
+             * @example recently_added
+             */
+            section_type?: string;
+            /**
+             * @description Title override; empty keeps the admin title
+             * @example New this week
+             */
+            title?: string;
+            /** @description Config of a profile-built section; {} saves an explicitly empty one, omitted saves none. Validated by the recipe */
+            user_config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Recipe of a profile-built section; must be registered on this server
+             * @example hidden_gems
+             */
+            user_section_type?: string;
+            /** @example Hidden gems */
+            user_title?: string;
         };
         SelectedTracksV3: {
             audio?: components["schemas"]["TrackIdentityV3"];
@@ -19420,6 +19737,558 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listProfileSectionOverrides: {
+        parameters: {
+            query?: {
+                /** @description The page the overrides apply to */
+                scope?: "home" | "library";
+                /** @description The library; required when scope is library and refused otherwise */
+                library_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionOverrideCollection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replaceProfileSectionOverrides: {
+        parameters: {
+            query?: {
+                /** @description The page the overrides apply to */
+                scope?: "home" | "library";
+                /** @description The library; required when scope is library and refused otherwise */
+                library_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionOverrideSet"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetProfileSectionOverrides: {
+        parameters: {
+            query?: {
+                /** @description The page the overrides apply to */
+                scope?: "home" | "library";
+                /** @description The library; required when scope is library and refused otherwise */
+                library_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProfileSectionFlags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSectionFlags"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProfileSectionSettings: {
+        parameters: {
+            query?: {
+                /** @description The page the overrides apply to */
+                scope?: "home" | "library";
+                /** @description The library; required when scope is library and refused otherwise */
+                library_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSectionSettingCollection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Acceptable */
+            406: {
                 headers: {
                     [name: string]: unknown;
                 };
