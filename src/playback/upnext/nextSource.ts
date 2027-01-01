@@ -1,5 +1,7 @@
-import type { SpoilerSettings } from '../../ui/media';
-import { protectsEpisodeOverview, protectsEpisodeStill } from '../../ui/media';
+import { useMemo } from 'react';
+import type { CatalogItem, SpoilerSettings } from '../../ui/media';
+import { episodeRowUnwatched, protectsEpisodeOverview, protectsEpisodeStill } from '../../ui/media';
+import { episodeItem } from '../../features/cardMenu/entries';
 import { useProfileSettings } from '../../features/settings/profileSettings';
 import type { EpisodeRef } from '../episodes/neighbours';
 import type { Heading } from '../session/types';
@@ -36,6 +38,7 @@ export interface NextSource {
   /** The answer is known: `next` null then means that nothing follows. */
   settled: boolean;
   next: NextTitle | null;
+  comingUp?: readonly CatalogItem[];
   /** What the viewer has finished when nothing follows, if it has a name. */
   finished: string | undefined;
   shuffle?: ShuffleControls;
@@ -51,12 +54,30 @@ export function useSpoilers(): SpoilerSettings {
 
 /** The next episode of the series; `playing` names what plays now. */
 export function useEpisodeSource(
-  { next, nextEntry, settled }: EpisodeNeighbours,
+  { next, nextEntry, settled, comingUp }: EpisodeNeighbours,
   playing: Heading | null,
 ): NextSource {
   const spoilers = useSpoilers();
+  // Keep the watch state for spoiler protection, but no runtime: these are not resume cards.
+  const cards = useMemo(
+    () =>
+      comingUp?.map((episode) => ({
+        ...episodeItem(episode, episode.title),
+        episodeUnwatched: episodeRowUnwatched(episode),
+        series_title: playing?.seriesTitle,
+        episode_labels: playing?.episodeLabels,
+        season_number: episode.season_number,
+        episode_number: episode.episode_number,
+        air_date: episode.air_date,
+        backdrop_url: episode.still_url,
+        backdrop_thumbhash: episode.still_thumbhash,
+        backdrop_is_episode_still: episode.still_is_episode_still,
+      })),
+    [comingUp, playing],
+  );
   return {
     settled,
+    comingUp: cards,
     finished: playing?.seriesTitle,
     next: next && {
       contentId: next.contentId,
