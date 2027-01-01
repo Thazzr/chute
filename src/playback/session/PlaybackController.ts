@@ -23,6 +23,7 @@ import { mediaUrlWithToken } from '../mediaUrl';
 import { audioIdentity, currentAudioIndex, tracksForSubtitlePick } from '../menus/trackMenus';
 import { rewound, type StartIntent } from '../resume';
 import { getResumeRewind } from '../resumeRewind';
+import type { PlayerRoom } from '../room';
 import {
   playingAudioLanguage,
   resolveSubtitle,
@@ -36,6 +37,7 @@ import { uuidV4 } from '../uuid';
 import type { BufferingMode } from './bufferingQuality';
 import { BufferingManager, type BufferingAnswer, type BufferingView } from './BufferingManager';
 import { mediaFacts, plausible, previewFacts, type Item, type Tracks, type Version } from './facts';
+import { LedPlayer } from './LedPlayer';
 import { ProgressReporter } from './ProgressReporter';
 import { AUDIO_TRACK_MISMATCH, FirstFrameWatchdog, FreezeWatchdog, Recovery } from './recovery';
 import { Replanner } from './replan';
@@ -75,6 +77,8 @@ export interface ControllerDeps {
   contentId: string;
   /** How to start; without one the player asks when there is something to resume. */
   intent?: StartIntent;
+  /** The title plays in a room, which leads the player; the intent is the room's then. */
+  join?: PlayerRoom['join'];
   /**
    * The profile's preferred quality, for a start whose intent names none. Resolves once the
    * profile's settings are settled (`auto` when they could not be read); without it, `auto`.
@@ -174,6 +178,8 @@ export class PlaybackProtocol {
   private subtitlePicks = 0;
   /** The screen shows the error: nothing may bring the playback back. */
   private failed = false;
+  /** What the screen shows. */
+  private state: SessionState = { kind: 'loading' };
   /** The control channel of the session that plays; one per session id. */
   private control: ControlChannel | null = null;
   private noticeId = 0;
@@ -185,6 +191,8 @@ export class PlaybackProtocol {
   private readonly replanner: Replanner;
   private readonly recovery: Recovery;
   private readonly buffering: BufferingManager;
+  /** Set for a title that plays in a room. */
+  private readonly led: LedPlayer | null;
 
   constructor(
     private readonly deps: ControllerDeps,
@@ -300,6 +308,19 @@ export class PlaybackProtocol {
         if (!this.disposed) this.deps.onBuffering?.(view);
       },
     });
+    this.led = deps.join
+      ? new LedPlayer({
+          join: deps.join,
+          engine: () => this.engine,
+          load: () => this.load,
+          plan: () => this.plan,
+          reading: () => this.reading(),
+          replanner: this.replanner,
+          onPaused: () => {
+            if (this.state.kind === 'ready') this.set({ ...this.state, autoplay: this.autoplay() });
+          },
+        })
+      : null;
     document.addEventListener('visibilitychange', this.onVisibility);
   }
 
@@ -308,13 +329,15 @@ export class PlaybackProtocol {
   }
 
   private set(state: SessionState): void {
+    this.state = state;
     if (!this.disposed) this.deps.onState(state);
   }
 
   private fail(reason: SessionFailure, message?: string, code?: string): void {
     this.failed = true;
-    // An errored session is not worth a heartbeat, nor a control channel.
+    // An errored session is not worth a heartbeat, nor a control channel, nor a room's wait.
     this.closeControl();
+    this.led?.leave();
     this.progress.clearTimer();
     this.watchdog.disarm();
     this.freeze.clear();
@@ -400,13 +423,16 @@ export class PlaybackProtocol {
       this.resumeAt = watch.resume;
       this.heading = watch.heading;
       this.subtitleWatch = watch.subtitles;
-      const kind = this.deps.intent?.kind ?? 'ask';
+      const intent = this.deps.intent;
       if (this.source) {
         this.source.acceptFile(this.fileId);
         await this.start(this.source.position());
-      } else if (kind === 'beginning') {
+      } else if (intent?.kind === 'room') {
+        if (this.fileId !== intent.fileId) throw new SessionError('noFile');
+        await this.start(intent.position);
+      } else if (intent?.kind === 'beginning') {
         await this.start(0);
-      } else if (kind === 'resume') {
+      } else if (intent?.kind === 'resume') {
         await this.resume();
       } else if (watch.resume !== null) {
         this.set({ kind: 'prompt', positionSeconds: watch.resume });
@@ -571,7 +597,7 @@ export class PlaybackProtocol {
       mediaUrl: this.mediaUrl,
       nativeHls: this.load.nativeHls,
       loadId: this.load.id,
-      autoplay: autoplay ?? !this.viewerPaused,
+      autoplay: this.autoplay(autoplay),
       heading: this.heading,
       previews: previewFacts(plan, this.versions, this.server),
       media: mediaFacts(plan, this.versions, this.item),
@@ -579,6 +605,14 @@ export class PlaybackProtocol {
       activeQualityFeature: this.server.activeQuality,
       qualityFallbacks: this.replanner.qualityFallbacks,
     });
+  }
+
+  /**
+   * Whether a load plays by itself: as the room has it now, else as `asked`, else as the viewer
+   * left the player.
+   */
+  private autoplay(asked = !this.viewerPaused): boolean {
+    return this.led ? !this.led.paused : asked;
   }
 
   /**
@@ -785,6 +819,8 @@ export class PlaybackProtocol {
     const origin = this.load.startsItself ? 0 : engine.currentTime;
     this.load.origin = plausible(origin) ? origin : 0;
     if (!this.applyAudio(plan, engine)) return;
+    // Before the seek: one sent while paused makes the TV slower to play on.
+    this.led?.playLoaded();
     if (!this.load.startsItself) this.seekToStart(engine, plan);
     this.replanner.settlePending();
   }
@@ -860,6 +896,8 @@ export class PlaybackProtocol {
     }
     this.shownAt = null;
     if (this.stopped) return;
+    // A room brings the player back into step after the return, and nothing else starts it.
+    this.led?.hold();
     const engine = this.engine;
     if (!engine || engine.paused) return;
     engine.pause();
@@ -870,21 +908,32 @@ export class PlaybackProtocol {
 
   // --- What a viewer asks of the picture, and replans --------------------------------------------
 
-  /** Plays on, for a viewer. What the app does by itself (a hidden page, a load) stays the engine's. */
-  play(): Promise<void> {
-    return this.engine?.play() ?? Promise.resolve();
+  /**
+   * Plays on, for a viewer. What the app does by itself (a hidden page, a load) stays the engine's.
+   * In a room this, `pause` and `seekTo` only ask the room, which then leads the player.
+   */
+  async play(): Promise<void> {
+    if (this.led) return this.led.lead?.play();
+    await this.engine?.play();
   }
 
   /** Pauses, for a viewer; see `play`. */
   pause(): void {
-    this.engine?.pause();
+    if (this.led) this.led.lead?.pause();
+    else this.engine?.pause();
   }
 
   /** Moves to a position on the source's timeline; the server moves the timeline when it must. */
-  seekTo(sourceSeconds: number | 'live'): Promise<void> {
+  async seekTo(sourceSeconds: number | 'live'): Promise<void> {
     if (this.source) return this.replanner.seekTo(this.source.seek(sourceSeconds));
-    if (sourceSeconds === 'live') return Promise.resolve();
+    if (sourceSeconds === 'live') return;
+    if (this.led) return this.led.lead?.seek(sourceSeconds);
     return this.replanner.seekTo(sourceSeconds);
+  }
+
+  /** Where the viewer's last seek wants to go while the room has not answered it, else null. */
+  seekTarget(): number | null {
+    return this.led?.lead?.seekTarget ?? null;
   }
 
   /**
@@ -979,8 +1028,9 @@ export class PlaybackProtocol {
     return this.stopSequence.send(this.sessionId, reading);
   }
 
-  /** Everything that runs on a timer for the session that is over. */
+  /** Everything that runs on a timer for the session that is over, a room's beat included. */
   private clearTimers(): void {
+    this.led?.leave();
     this.buffering.dispose();
     this.progress.clearTimer();
     this.recovery.cancelWait();
@@ -990,7 +1040,10 @@ export class PlaybackProtocol {
 
   // --- Control channel -----------------------------------------------------------------------
 
-  /** One channel per session id: the id changed (a restart, a replan that moved), so a new one. */
+  /**
+   * One channel per session id: the id changed (a restart, a replan that moved), so a new one, and
+   * a room hears of it.
+   */
   private syncControl(): void {
     if (this.control?.sessionId === this.sessionId) return;
     this.closeControl();
@@ -1006,6 +1059,7 @@ export class PlaybackProtocol {
     });
     this.control = channel;
     channel.start();
+    this.led?.attach(sessionId);
   }
 
   private closeControl(): void {
