@@ -4,6 +4,7 @@
 import type { components } from '../../../api/generated/schema';
 import type { SiloContextValue } from '../../../app/SiloContext';
 import { openTicketSocket, parseFrame, type SocketState } from '../../../app/ticketSocket';
+import { uuidV4 } from '../../../playback/uuid';
 import { serverClock } from './serverClock';
 
 type Snapshot = components['schemas']['WatchTogetherRoomSnapshot'];
@@ -52,6 +53,8 @@ export type PlayerFrame =
       action: TransportCommand['action'];
       position_seconds?: number;
       is_paused: boolean;
+      /** What the seek leaps over, for what the others are told of it. */
+      intent?: 'skip_intro' | 'skip_recap';
     };
 
 /**
@@ -77,6 +80,9 @@ export interface RoomListener {
 const FIRST_PINGS = 4;
 const FIRST_PING_MS = 2000;
 const PING_MS = 15_000;
+
+/** A start that the server has not answered by then is not waited for any longer. */
+const ANSWER_MS = 5000;
 
 /** Numeric ids become the text they are over HTTP; `voted_by_me`, always false here, is left out. */
 function asOverHttp(key: string, value: unknown) {
@@ -116,6 +122,7 @@ export function connectRoom(
 ) {
   const readClock = serverClock();
   let answers = 0;
+  const starts = new Map<unknown, (done: boolean) => void>();
   let nextPing: ReturnType<typeof setTimeout> | undefined;
 
   const socket = openTicketSocket(silo, {
@@ -169,6 +176,9 @@ export function connectRoom(
           waitForPing();
           return listener.onClock?.(offset);
         }
+        case 'party_result':
+          starts.get(frame.request_id)?.(frame.ok === true);
+          return;
         case 'room_closed':
           return end('closed');
         case 'connection_replaced':
@@ -206,6 +216,14 @@ export function connectRoom(
     lobbyReady: (ready: boolean) => socket.send({ type: 'lobby_ready', ready }),
     /** Tells the room something about the player; false when there is no connection to say it over. */
     send: (frame: PlayerFrame) => socket.send(frame),
+    /** Starts the title that is up next where the party has left it, and tells whether that was done. */
+    resume: () =>
+      new Promise<boolean>((resolve) => {
+        const request_id = uuidV4();
+        starts.set(request_id, resolve);
+        const sent = socket.send({ type: 'party_start', resume: true, request_id });
+        setTimeout(resolve, sent ? ANSWER_MS : 0, false);
+      }),
     /** Leaves the room. The server sees the connection go; there is no frame for it. */
     stop: socket.stop,
   };

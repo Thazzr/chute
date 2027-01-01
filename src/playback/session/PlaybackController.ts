@@ -24,6 +24,7 @@ import { audioIdentity, currentAudioIndex, tracksForSubtitlePick } from '../menu
 import { rewound, type StartIntent } from '../resume';
 import { getResumeRewind } from '../resumeRewind';
 import type { PlayerRoom } from '../room';
+import type { SegmentKind } from '../skip/segments';
 import {
   playingAudioLanguage,
   resolveSubtitle,
@@ -923,11 +924,14 @@ export class PlaybackProtocol {
     else this.engine?.pause();
   }
 
-  /** Moves to a position on the source's timeline; the server moves the timeline when it must. */
-  async seekTo(sourceSeconds: number | 'live'): Promise<void> {
+  /**
+   * Moves to a position on the source's timeline; the server moves the timeline when it must.
+   * `skipped` is for a room, see `RoomLead`.
+   */
+  async seekTo(sourceSeconds: number | 'live', skipped?: SegmentKind): Promise<void> {
     if (this.source) return this.replanner.seekTo(this.source.seek(sourceSeconds));
     if (sourceSeconds === 'live') return;
-    if (this.led) return this.led.lead?.seek(sourceSeconds);
+    if (this.led) return this.led.lead?.seek(sourceSeconds, skipped);
     return this.replanner.seekTo(sourceSeconds);
   }
 

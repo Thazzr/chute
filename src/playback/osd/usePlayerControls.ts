@@ -10,7 +10,10 @@ import { useScrub, type ScrubState } from './useScrub';
 import { useSkipAccumulator } from './useSkipAccumulator';
 
 interface Args {
-  /** Only to ask whether it is paused: what the viewer wants goes through `play` and `pause`. */
+  /**
+   * Who says whether a press plays or pauses: the engine, or the room the title plays in. What the
+   * viewer wants goes through `play` and `pause`.
+   */
   engine: Pick<PlayerEngine, 'paused'> | null;
   /** The first frame has played; before that only Back works. */
   started: boolean;

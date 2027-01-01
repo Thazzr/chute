@@ -44,6 +44,7 @@ import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
 import { PartyConnection, PartyProvider } from '../features/watchParty/party';
+import { PartyPlayer } from '../features/watchParty/PartyPlayer';
 import { PartyRoomScreen } from '../features/watchParty/PartyRoomScreen';
 import { PickerMemory } from '../features/watchParty/picker/pickerMemory';
 import { PickerScreen } from '../features/watchParty/picker/PickerScreen';
@@ -82,6 +83,8 @@ type FlowScreen =
   | { name: 'partyPicker'; roomId: string }
   | { name: 'partySeries'; roomId: string; seriesId: string }
   | { name: 'partyTitle'; roomId: string; contentId: string }
+  /** And the player for what the room plays. */
+  | { name: 'partyPlayer'; roomId: string }
   /** One collection, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -226,19 +229,27 @@ function ProfileWatcher() {
 
 /**
  * The app is in the party whose room stands in the screen stack, whatever covers the room's page:
- * every way that takes the page off the stack leaves it. Of two rooms the later one counts.
+ * every way that takes the page off the stack leaves it. Of two rooms the later one counts. What the
+ * room plays opens over its page, in place of whatever else is there.
  */
 function PartyWatcher() {
   const nav = useNavigator<FlowScreen>();
   const room = nav.screens.findLast((screen) => screen.name === 'partyRoom');
   return room ? (
-    <PartyConnection key={room.roomId} roomId={room.roomId} onOver={() => backToRoom(nav)} />
+    <PartyConnection
+      key={room.roomId}
+      roomId={room.roomId}
+      onShow={(playing) => {
+        backToRoom(nav);
+        if (playing) nav.push({ name: 'partyPlayer', roomId: room.roomId });
+      }}
+    />
   ) : null;
 }
 
-/** Takes off what covers the page of the room, which has the focus back where it was. */
-function backToRoom({ screens, pop }: NavApi<FlowScreen>) {
-  screens.slice(screens.findLastIndex(({ name }) => name === 'partyRoom') + 1).forEach(pop);
+/** Takes off what covers the page of the room, which has the focus back where it was, or on `focusKey`. */
+function backToRoom({ backTo }: NavApi<FlowScreen>, focusKey?: string) {
+  backTo(({ name }) => name === 'partyRoom', focusKey);
 }
 
 /** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
@@ -389,6 +400,15 @@ export function FlowApp({
         <CardPrefsProvider>
           <CardMenuProvider>{content}</CardMenuProvider>
         </CardPrefsProvider>,
+      );
+    const providePlayer = (content: ReactNode) =>
+      provideProfile(
+        <>
+          {/* The player has its own bar and notices where the app's would stand. */}
+          <QuietNotices />
+          <KeepOkRepeats />
+          {content}
+        </>,
       );
     switch (screen.name) {
       case 'servers':
@@ -572,6 +592,7 @@ export function FlowApp({
           <PartyRoomScreen
             roomId={screen.roomId}
             onPick={() => nav.push({ name: 'partyPicker', roomId: screen.roomId })}
+            onWatch={() => nav.push({ name: 'partyPlayer', roomId: screen.roomId })}
             onLeave={nav.pop}
           />,
         );
@@ -605,7 +626,7 @@ export function FlowApp({
           <TitleScreen
             roomId={screen.roomId}
             contentId={screen.contentId}
-            onChosen={() => backToRoom(nav)}
+            onChosen={(focusKey) => backToRoom(nav, focusKey)}
           />,
         );
       case 'collection':
@@ -688,35 +709,32 @@ export function FlowApp({
         );
       case 'homeRows':
         return provideProfile(<HomeRowsScreen />);
+      case 'partyPlayer':
+        return providePlayer(<PartyPlayer roomId={screen.roomId} onExit={() => backToRoom(nav)} />);
       case 'player':
-        return provideProfile(
-          <>
-            {/* The player has its own bar and notices where the app's would stand. */}
-            <QuietNotices />
-            <KeepOkRepeats />
-            <PlayerScreen
-              contentId={screen.contentId}
-              title={screen.title}
-              intent={screen.intent}
-              automatic={screen.automatic}
-              shuffle={screen.shuffle}
-              sleep={screen.sleep}
-              onExit={nav.pop}
-              onOpenDetail={(itemId) => nav.replace({ name: 'detail', itemId })}
-              // Back from the new episode goes where Back from this one would have gone.
-              onEpisode={(episode) =>
-                nav.replace({
-                  name: 'player',
-                  contentId: episode.contentId,
-                  title: episode.title,
-                  intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
-                  automatic: episode.automatic,
-                  shuffle: episode.shuffle,
-                  sleep: episode.sleep,
-                })
-              }
-            />
-          </>,
+        return providePlayer(
+          <PlayerScreen
+            contentId={screen.contentId}
+            title={screen.title}
+            intent={screen.intent}
+            automatic={screen.automatic}
+            shuffle={screen.shuffle}
+            sleep={screen.sleep}
+            onExit={nav.pop}
+            onOpenDetail={(itemId) => nav.replace({ name: 'detail', itemId })}
+            // Back from the new episode goes where Back from this one would have gone.
+            onEpisode={(episode) =>
+              nav.replace({
+                name: 'player',
+                contentId: episode.contentId,
+                title: episode.title,
+                intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
+                automatic: episode.automatic,
+                shuffle: episode.shuffle,
+                sleep: episode.sleep,
+              })
+            }
+          />,
         );
     }
   };

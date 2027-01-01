@@ -105,7 +105,8 @@ export const playbackArea: Area = (options, { storedSubtitles }) => {
             deliveries: [],
             revision: 'r',
           });
-        case 'POST /api/v2/playback/start':
+        case 'POST /api/v2/playback/start': {
+          const { start_position = 0 } = JSON.parse(body) as { start_position?: number };
           return send(201, {
             outcome: 'playable',
             protocol_version: 3,
@@ -124,7 +125,7 @@ export const playbackArea: Area = (options, { storedSubtitles }) => {
               ...(options.playerBar ? barPlan(options.playerBar === 'long') : {}),
               source: { duration_seconds: options.upNext ? 2700 : 5400 },
               stream: { container: 'mp4', url: '/api/v2/stream/e2e-session?st=x' },
-              timeline: { player_start_seconds: 0, timeline_offset_seconds: 0 },
+              timeline: { player_start_seconds: start_position, timeline_offset_seconds: 0 },
               ...(options.hlsStart === undefined
                 ? {}
                 : {
@@ -137,6 +138,7 @@ export const playbackArea: Area = (options, { storedSubtitles }) => {
                   }),
             },
           });
+        }
         case 'POST /api/v2/playback/e2e-session/replan': {
           const embedded = playerTracksPlan.subtitle.inventory;
           const stored = storedSubtitles.map((label, index) => ({

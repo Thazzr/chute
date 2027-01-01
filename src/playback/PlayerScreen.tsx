@@ -368,6 +368,7 @@ export function PlayerScreen({
     const handle = setTimeout(() => setPassingNotice(null), PASSING_NOTICE_MS);
     return () => clearTimeout(handle);
   }, [passingNotice]);
+  const passing = room?.notice ?? (passingNotice && t(passingNotice));
   const noticeSlept = useCallback(
     () => setPassingNotice('player.sleep.paused'),
     [setPassingNotice],
@@ -383,7 +384,8 @@ export function PlayerScreen({
   // and it must not pause what the viewer continues later.
   useOnceWhen(sleep.due && state.kind === 'pausedTimeout', () => sleep.choose(undefined));
 
-  if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
+  if (state.kind === 'loading' || state.kind === 'starting')
+    return <LoadingView text={room?.cue} onExit={onExit} />;
 
   if (state.kind === 'prompt') {
     return (
@@ -494,13 +496,14 @@ export function PlayerScreen({
           {t('player.menu.quality.unavailable')}
         </p>
       ) : null}
-      {passingNotice && !postRoll ? (
+      {passing && !postRoll ? (
         <p
           className="player-notice player-passing-notice"
           role="status"
-          data-top={passingNotice === 'player.sleep.paused'}
+          // Where a pause brings up its view, it gives way.
+          data-top={room?.notice !== undefined || passingNotice === 'player.sleep.paused'}
         >
-          {t(passingNotice)}
+          {passing}
         </p>
       ) : null}
       {shownNotice && !postRoll ? (
@@ -544,24 +547,27 @@ export function PlayerScreen({
 const OWN_CLICK =
   'button, [role="slider"], .player-popover, .player-info, .player-buffering, .dialog-backdrop';
 
-/** The centred spinner both loading views show, so the hand-over from one to the other is invisible. */
-function LoadingCue() {
+/**
+ * The centred spinner both loading views show, so the hand-over from one to the other is invisible.
+ * `text` says what is waited for when it is not the stream.
+ */
+function LoadingCue({ text }: { text: string | undefined }) {
   const t = useT();
   return (
     <p className="player-cue loading" role="status" data-testid="player-cue">
       <span className="spinner" aria-hidden="true" />
-      {t('player.loading')}
+      {text ?? t('player.loading')}
     </p>
   );
 }
 
 /** While the session starts: the black player layer with the cue, as the playing view waits. */
-function LoadingView({ onExit }: { onExit: () => void }) {
+function LoadingView({ text, onExit }: { text: string | undefined; onExit: () => void }) {
   // Back leaves, as on any screen.
   useBackHandler(onExit);
   return (
     <div className="player" data-testid="player-loading">
-      <LoadingCue />
+      <LoadingCue text={text} />
     </div>
   );
 }
@@ -768,6 +774,8 @@ function PlayingView({
   const nextEpisode = neighbours.next;
   const duration = total ?? (video && Number.isFinite(video.duration) ? video.duration : 0);
   const buffering = !showing && !paused;
+  // What a viewer takes for paused. In a room the picture can stand while it gets into step.
+  const stands = room ? room.paused : paused;
   // The pill waits for the first frame and for the profile's values, so a mode that skips by
   // itself is never taken for "ask" while the settings are still loading.
   const skip = useSkipPill({
@@ -819,10 +827,10 @@ function PlayingView({
   // Null: the controls have the keys. The subtitle search reports its own coming and going.
   useKeyHandover(postRoll ? 'end' : appearanceOpen ? 'appearance' : panel.open);
   const controls = usePlayerControls({
-    engine,
+    engine: room ?? engine,
     started,
     locked: postRoll || searchOpen,
-    paused,
+    paused: stands,
     buffering,
     position,
     duration,
@@ -1035,8 +1043,8 @@ function PlayingView({
     seriesId: media.isEpisode ? media.seriesId : undefined,
     singleEpisode: neighbours.singleEpisode,
     framed,
-    paused,
-    free: barUp && panel.open === null && !(pillShowing && window.innerWidth <= 1600),
+    paused: stands,
+    free: barUp && panel.open === null && !room?.cue && !(pillShowing && window.innerWidth <= 1600),
     seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
@@ -1183,7 +1191,7 @@ function PlayingView({
         />
       ) : null}
       <video ref={setRef} className="player-video" preload="auto" autoPlay={autoplay} />
-      {cue && !postRoll ? <LoadingCue /> : null}
+      {(cue || room?.cue) && !postRoll ? <LoadingCue text={room?.cue} /> : null}
       {postRoll ? null : (
         <PlayerSubtitles
           plan={plan}
@@ -1203,7 +1211,7 @@ function PlayingView({
         duration={duration}
         bufferedEnd={bufferedEnd}
         focus={controls.focus}
-        paused={paused}
+        paused={stands}
         skipBackSeconds={skipBack}
         skipForwardSeconds={skipForward}
         scrub={controls.scrub}

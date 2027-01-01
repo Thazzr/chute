@@ -18,7 +18,8 @@ import { KEY, pressKey } from '../test/keys';
 import { partyRoom, roomTicket } from '../test/partyFixtures';
 import { memoryStorage, testDevice } from '../test/renderFlow';
 import { FlowApp } from './FlowApp';
-import { useNavigator, type NavApi } from './nav';
+import type { PlayerRoom, RoomPlayer } from '../playback/room';
+import { useBackHandler, useNavigator, type NavApi } from './nav';
 import { createQueryClient, SCREEN_CACHE_MS } from './queryClient';
 import { ServerRegistry } from './servers';
 import type { ShellScreenProps } from './shell';
@@ -34,6 +35,28 @@ vi.mock('./shell', async (original) => ({
     return <WatchPartyScreen onEnterRoom={onEnterRoom} />;
   },
 }));
+
+/** What the player that is open was given, and how many were opened. */
+let player: { contentId: string; room: PlayerRoom };
+let opened: number;
+/** What each of them was ever asked to play. */
+let titles: Set<string>[];
+vi.mock('../playback/PlayerScreen', async () => {
+  const { useState } = await import('react');
+  return {
+    PlayerScreen: (props: typeof player & { onExit: () => void }) => {
+      player = props;
+      const [count] = useState(() => (opened += 1));
+      (titles[count] ??= new Set()).add(props.contentId);
+      useBackHandler(props.onExit);
+      return (
+        <p data-testid="player" data-count={count}>
+          {props.room.cue} {props.room.notice}
+        </p>
+      );
+    },
+  };
+});
 
 // As the development build runs, where whatever mounts is unmounted and mounted again at once.
 configure({ reactStrictMode: true });
@@ -51,6 +74,8 @@ let tickets: string[];
 let relaunch: (params: Record<string, unknown>) => void;
 beforeEach(() => {
   tickets = [];
+  opened = 0;
+  titles = [];
   const handlers = new Set<typeof relaunch>();
   relaunch = (params) => handlers.forEach((handler) => handler(params));
   setPlatformForTests({
@@ -213,3 +238,220 @@ it('leaves the first room when a second one is entered', async () => {
   expect(second.readyState).toBe(1);
   expect(tickets).toEqual(['room-1', 'room-2']);
 });
+
+/** Tells the app of the room while it plays its nth title. */
+const plays = (socket: FakeSocket, title: number, changes: Parameters<typeof partyRoom>[0] = {}) =>
+  act(async () => {
+    socket.receive({
+      type: 'snapshot',
+      room: partyRoom({
+        generation: 5 + title,
+        selection_revision: title,
+        phase: 'playing',
+        playback_state: 'playing',
+        is_paused: false,
+        selected_content_id: `m${title}`,
+        selected_file_id: `file-${title}`,
+        ...changes,
+      }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
+it('opens a player for every title the room plays, once, from any page of the party, until it plays no more', async () => {
+  const { socket } = await joinParty();
+  act(() => nav.push({ name: 'partyPicker', roomId: 'room-1' }));
+  await plays(socket, 2, { anchor_position_seconds: 1000 });
+  const first = screen.getByTestId('player').dataset.count;
+  expect(player.contentId).toBe('m2');
+  expect(player.room.fileId).toBe('file-2');
+  expect(player.room.position).toBeGreaterThanOrEqual(1000);
+  expect(player.room.position).toBeLessThan(1002);
+
+  await pressKey(KEY.back);
+  const along = screen.getByRole('button', { name: 'Watch along' });
+  await waitFor(() => expect(along).toHaveFocus());
+  await plays(socket, 2, { generation: 8, anchor_position_seconds: 1100 });
+  expect(screen.queryByTestId('player')).toBeNull();
+  // The room has gone on by the time one comes back.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+  await pressKey(KEY.enter);
+  expect(player.room.position).toBeGreaterThanOrEqual(1160);
+  vi.useRealTimers();
+  const second = screen.getByTestId('player').dataset.count;
+  expect(second).not.toBe(first);
+
+  // The next title is there in place of this one, and Back from it leads to the room as well.
+  await plays(socket, 4);
+  expect(screen.getByTestId('player').dataset.count).not.toBe(second);
+  expect(player).toMatchObject({ contentId: 'm4', room: { fileId: 'file-4' } });
+  // None of them has started a stream for the title of another one.
+  titles.forEach((played) => expect(played.size).toBe(1));
+  await plays(socket, 5, { phase: 'lobby', playback_state: 'idle' });
+  expect(screen.queryByTestId('player')).toBeNull();
+  expect(screen.getByTestId('party-room')).toBeInTheDocument();
+
+  await plays(socket, 6);
+  act(() => socket.receive({ type: 'connection_replaced' }));
+  expect(screen.queryByTestId('player')).toBeNull();
+  await pressKey(KEY.enter);
+  const again = await connected('room-1');
+  await plays(again, 6, { generation: 12 });
+  expect(screen.getByTestId('player')).toBeInTheDocument();
+  // Leaving the party takes the player with it.
+  act(() => relaunch({ title: 'm1' }));
+  expect(screen.queryByTestId('player')).toBeNull();
+  await waitFor(() => expect(again.readyState).toBe(3));
+});
+
+/** A player far from where any room is, that tells what it is made to do. */
+const ledPlayer = (does: (call: string) => void): RoomPlayer => ({
+  position: 1000,
+  paused: true,
+  ended: false,
+  seeking: false,
+  hasMedia: true,
+  duration: 5400,
+  delivery: 'direct',
+  canReach: () => true,
+  play: () => does('play'),
+  pause: () => does('pause'),
+  seek: (to) => does(`seek ${to}`),
+});
+
+it('closes the player when the server refuses the room, whose page tells why', async () => {
+  const { queryClient, socket } = await joinParty();
+  await plays(socket, 2);
+  expect(screen.getByTestId('player')).toBeInTheDocument();
+  server.use(http.get(`${PARTY}/rooms/:id`, () => new HttpResponse(null, { status: 404 })));
+  await act(() => queryClient.invalidateQueries({ queryKey: roomKey('room-1') }));
+  expect(
+    await screen.findByRole('heading', { name: 'That watch party is no longer available' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByTestId('player')).toBeNull();
+});
+
+it('shows each notice for its full time', async () => {
+  const { socket } = await joinParty();
+  await plays(socket, 2);
+  act(() => player.room.join(ledPlayer(() => undefined)).attach('s1'));
+  vi.useFakeTimers();
+  const did = (action: string) =>
+    act(() =>
+      socket.receive({
+        type: 'room_activity',
+        event_id: action,
+        actor_name: 'Mia',
+        action,
+        position_seconds: 0,
+      }),
+    );
+  did('pause');
+  act(() => vi.advanceTimersByTime(3000));
+  did('play');
+  act(() => vi.advanceTimersByTime(3900));
+  expect(screen.getByTestId('player')).toHaveTextContent('Mia plays on');
+  act(() => vi.advanceTimersByTime(200));
+  expect(screen.getByTestId('player')).not.toHaveTextContent('Mia');
+});
+
+/** The clock of the server becomes known before there is a player, or after. */
+it.each([
+  ['tells what was skipped', true, ['skip_intro', 'skip_recap'], 'before'],
+  ['does not where the server cannot hear it', false, [undefined, undefined], 'after'],
+])(
+  'has the room lead the player from the first word on, and %s',
+  async (_, party_upgrades, [intro, recap], clock) => {
+    server.use(
+      http.get(`${PARTY}/capabilities`, () =>
+        HttpResponse.json({ state: 'available', allowed: true, party_upgrades }),
+      ),
+    );
+    const { socket } = await joinParty();
+    const now = new Date().toISOString();
+    // It can do nothing without it.
+    const tellClock = () =>
+      act(() => socket.receive({ type: 'pong', client_sent_at: now, server_sent_at: now }));
+    if (clock === 'before') tellClock();
+    await plays(socket, 2, { attached_session_id: 's1' });
+
+    const calls: string[] = [];
+    const led = ledPlayer((call) => calls.push(call));
+    const sent = () => socket.sent.map((frame) => JSON.parse(frame) as Record<string, unknown>);
+    const asked = () => sent().filter(({ type }) => type === 'transport_request');
+    const command = (position_seconds: number) =>
+      act(async () => {
+        socket.receive({
+          type: 'transport_command',
+          command: {
+            command_id: `to ${position_seconds}`,
+            session_id: 's1',
+            selection_revision: 2,
+            action: 'play',
+            position_seconds,
+            execute_at: now,
+            playback_state: 'playing',
+          },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const join = () => {
+      let lead!: ReturnType<PlayerRoom['join']>;
+      act(() => {
+        lead = player.room.join(led);
+        lead.attach('s1');
+      });
+      return lead;
+    };
+    const first = join();
+    if (clock === 'after') tellClock();
+    expect(sent()).toContainEqual({ type: 'attach_session', session_id: 's1' });
+    // Far from where the room is, it goes there, which takes longer than a viewer wonders about.
+    await command(2000);
+    expect(calls.some((call) => call.startsWith('seek'))).toBe(true);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(screen.getByTestId('player')).not.toHaveTextContent('Catching up');
+    await waitFor(() => expect(screen.getByTestId('player')).toHaveTextContent('Catching up …'), {
+      timeout: 2000,
+    });
+
+    first.pause();
+    first.seek(300, 'intro');
+    first.seek(400, 'recap');
+    first.seek(5300, 'credits');
+    expect(asked().map((one) => [one.action, one.position_seconds, one.intent])).toEqual([
+      ['pause', undefined, undefined],
+      ['seek', 300, intro],
+      ['seek', 400, recap],
+      ['seek', 5300, undefined],
+    ]);
+
+    // A viewing that goes on after its end is led anew, and the one before hears nothing more.
+    act(() => first.stop());
+    calls.length = 0;
+    await command(2100);
+    expect(calls).toEqual([]);
+    const second = join();
+    await command(2200);
+    expect(calls.some((call) => call.startsWith('seek'))).toBe(true);
+
+    // What is shown is what the room does, and why a wish did not get there.
+    expect(player.room.paused).toBe(false);
+    await plays(socket, 2, {
+      generation: 8,
+      is_paused: true,
+      playback_state: 'paused',
+      attached_session_id: 's1',
+      self_can_control_transport: false,
+      self_can_seek: false,
+    });
+    expect(player.room.paused).toBe(true);
+    act(() => second.play());
+    expect(screen.getByTestId('player')).toHaveTextContent('Only the host can do that here.');
+    act(() => socket.drop());
+    act(() => second.seek(500));
+    expect(screen.getByTestId('player')).toHaveTextContent('No connection to the party.');
+    expect(asked()).toHaveLength(4);
+    act(() => second.stop());
+  },
+);

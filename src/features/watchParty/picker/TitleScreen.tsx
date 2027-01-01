@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Button } from '../../../app/ui';
 import { useNotify } from '../../../app/notice';
-import { useT } from '../../../i18n';
+import { useLanguage, useT } from '../../../i18n';
+import { joinNames } from '../../../i18n/names';
 import { uuidV4 } from '../../../playback/uuid';
 import { useNameEpisode } from '../../../ui/media';
 import { DetailBackdrop } from '../../detail/DetailHero';
 import { isEpisodeDetail, type ItemDetail } from '../../detail/info';
 import { useItemDetail, useSeasonEpisodes } from '../../detail/queries';
+import { START_KEY } from '../PartyRoomScreen';
 import { useRoom } from '../party';
 import { PeoplePanel } from '../people';
 import type { RoomSnapshot } from '../queries';
@@ -46,6 +48,7 @@ function useSpoilerWarning(
   { series_id: series = '', season_number: season, episode_number: chosen }: ItemDetail,
 ): string | null {
   const t = useT();
+  const lang = useLanguage();
   const { data = [] } = useSeasonEpisodes(series, season);
   const episodes = playable(data);
   // Of the whole season, as its page has asked already.
@@ -57,7 +60,7 @@ function useSpoilerWarning(
   if (!missed) return null;
   const { episode, names } = missed;
   return t(names.length === 1 ? 'watchParty.notSeen.one' : 'watchParty.notSeen', {
-    names: names.reduce((first, second) => t('watchParty.nameAnd', { first, second })),
+    names: joinNames(names, lang),
     episode,
   });
 }
@@ -75,7 +78,7 @@ function Choose({
   detail: ItemDetail;
   room: RoomSnapshot;
   live: ReturnType<typeof useRoom>;
-  onChosen: () => void;
+  onChosen: (focusKey?: string) => void;
 }) {
   const t = useT();
   const notify = useNotify();
@@ -93,7 +96,7 @@ function Choose({
   const warning = useSpoilerWarning(room.room_id, detail);
 
   const choose = () => {
-    if (upNext) return putUpNext.run(detail.content_id, onChosen);
+    if (upNext) return putUpNext.run(detail.content_id, () => onChosen(START_KEY));
     const fields = fieldsOf(detail);
     suggest.run({ ...fields, suggestion_id: suggestionId }, () => {
       notify(t('watchParty.suggested', { title: fields.title }));
@@ -134,8 +137,8 @@ export function TitleScreen({
 }: {
   roomId: string;
   contentId: string;
-  /** It is up next or suggested: back to the room. */
-  onChosen: () => void;
+  /** It is up next or suggested: back to the room, in which the button that now counts has this key. */
+  onChosen: (focusKey?: string) => void;
 }) {
   const t = useT();
   const live = useRoom(roomId);

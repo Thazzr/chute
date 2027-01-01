@@ -447,7 +447,8 @@ describe('a player that is kept in step', () => {
       step.onState('connected');
       step.onSnapshot(snapshot);
       step.onClock(0);
-      return step;
+      const { seek } = step;
+      return Object.assign(step, { seek: (to: number) => void seek(to) });
     });
     void t.controller.begin();
     return {

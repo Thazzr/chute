@@ -1,5 +1,6 @@
 // Playing together: what the player needs of a Watch Party's room. The room leads the player through
 // `RoomPlayer`, and what the viewer asks for goes to the room instead of to the picture.
+import type { SegmentKind } from './skip/segments';
 
 /** The player as a room leads it. All positions are seconds of the title. */
 export interface RoomPlayer {
@@ -28,10 +29,13 @@ export interface RoomPlayer {
 export interface RoomLead {
   /** The player has a playback session, its first or a new one. */
   attach(sessionId: string): void;
-  /** What the viewer asks for. Nothing changes here: the room answers through the `RoomPlayer`. */
+  /**
+   * What the viewer asks for. Nothing changes here: the room answers through the `RoomPlayer`.
+   * `skipped` is the part of the title that a seek leaps over.
+   */
   play(): void;
   pause(): void;
-  seek(position: number): void;
+  seek(position: number, skipped?: SegmentKind): void;
   /** Where the viewer's last seek wants to go, until the room goes there or lets it go. */
   readonly seekTarget: number | undefined;
   /** The player is gone. */
@@ -46,6 +50,15 @@ export interface PlayerRoom {
   position: number;
   /** The viewer may seek for the room: only then is an intro or a recap offered to be skipped. */
   canSeek: boolean;
+  /**
+   * The room is paused, or waits for somebody. The bar shows this and a press asks for the opposite:
+   * the picture can stand for a moment while the room plays, and run while it is paused.
+   */
+  paused: boolean;
+  /** What is waited for, said where the player says that it loads; nothing while nothing is. */
+  cue: string | undefined;
+  /** What somebody has done, or why a wish was not sent, for as long as it is to be seen. */
+  notice: string | undefined;
   /** Called with the first session of a viewing, and again when the viewer continues an ended one. */
   join(player: RoomPlayer): RoomLead;
 }

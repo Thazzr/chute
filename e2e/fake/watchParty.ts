@@ -6,6 +6,20 @@ type S = components['schemas'];
 type Room = S['WatchTogetherRoomSnapshot'];
 type Suggestion = S['WatchTogetherSuggestion'];
 
+type Action = 'play' | 'pause' | 'seek';
+
+/** What the app's player tells the room. */
+type PlayerFrame =
+  | { type: 'attach_session'; session_id: string }
+  | { type: 'party_features' | 'ready' | 'state_report' | 'buffering' }
+  | {
+      type: 'transport_request';
+      action: Action;
+      position_seconds?: number;
+      is_paused: boolean;
+      intent?: string;
+    };
+
 export interface WatchPartyOptions {
   /**
    * The server has the Watch Party. The viewer hosts the room they open and is alone in it; with `next`
@@ -79,6 +93,35 @@ const suggested = new Map<string, Suggestion[]>();
 /** Speaks to the page that is connected to a room. */
 const sockets = new Map<string, (frame: object) => void>();
 
+/** The room as it is once its title has started: it waits, for Mia Sommer longer than for the others. */
+const started = (room: Room, content = room.selected_content_id, position = 0): Partial<Room> => ({
+  phase: 'playing',
+  playback_state: 'waiting',
+  is_paused: true,
+  anchor_position_seconds: position,
+  resume_position_seconds: undefined,
+  attached_session_id: undefined,
+  selected_content_id: content,
+  selected_file_id: `file-${content}`,
+  generation: room.generation + 1,
+  selection_revision: room.selection_revision + 1,
+  members: room.members!.map((one) => ({
+    ...one,
+    is_ready: false,
+    is_syncing: one.profile_id === 'Mia Sommer',
+  })),
+});
+
+/** And as it is when it is stopped: back in its lobby, with the title up next where it was. */
+const stopped = (room: Room): Partial<Room> => ({
+  phase: 'lobby',
+  playback_state: 'idle',
+  resume_position_seconds: room.anchor_position_seconds,
+  attached_session_id: undefined,
+  generation: room.generation + 1,
+  selection_revision: room.selection_revision + 1,
+});
+
 /** Everyone in the room is told the whole list, and nobody which votes are theirs. */
 function changeSuggestions(roomId: string, change: (known: Suggestion[]) => Suggestion[]) {
   const list = change(suggested.get(roomId) ?? []);
@@ -96,6 +139,13 @@ export interface RoomSocketHandle {
   closed(): boolean;
   /** Changes the room the app is connected to, which the app is told. */
   change(changes: Partial<Room>): void;
+  /** The host starts the title that is up next, and stops what plays. */
+  start(): void;
+  stop(): void;
+  /** Somebody the room waits for is there. */
+  arrived(name: string): void;
+  /** What the app has told the room. */
+  readonly frames: PlayerFrame[];
   /** Changes what is suggested in it, which the app is told. */
   suggest(change: (known: Suggestion[]) => Suggestion[]): void;
   send(frame: Record<string, unknown>): void;
@@ -103,7 +153,9 @@ export interface RoomSocketHandle {
 
 /**
  * Takes over the page's socket to a room with Playwright's `routeWebSocket` (no server behind it). It
- * tells the room when it opens and after each change, and takes the viewer's word that they are ready.
+ * tells the room when it opens and after each change, takes the viewer's word that they are ready, and
+ * leads the player as the server does: whoever attaches is brought to where the room is, it plays once
+ * it waits for nobody any more, and a wish is answered with a command.
  */
 export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
   let open: { id: string; ws: WebSocketRoute } | undefined;
@@ -117,16 +169,90 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
     rooms.set(room.room_id, room);
     send({ type: 'snapshot', room });
   };
+  const frames: PlayerFrame[] = [];
+  /** Since when the room is at its anchor. */
+  let since = 0;
+  const position = ({ playback_state, anchor_position_seconds }: Room) =>
+    anchor_position_seconds + (playback_state === 'playing' ? (Date.now() - since) / 1000 : 0);
+  function command(
+    action: Action,
+    playback_state: Room['playback_state'],
+    position_seconds = position(rooms.get(open!.id)!),
+  ) {
+    since = Date.now();
+    change({
+      playback_state,
+      is_paused: playback_state !== 'playing',
+      anchor_position_seconds: position_seconds,
+    });
+    const { attached_session_id, selection_revision } = rooms.get(open!.id)!;
+    if (!attached_session_id) return;
+    send({
+      type: 'transport_command',
+      command: {
+        command_id: `${action}-${since}`,
+        session_id: attached_session_id,
+        selection_revision,
+        action,
+        position_seconds,
+        execute_at: new Date(since).toISOString(),
+        playback_state,
+      },
+    });
+  }
+  /** Nobody waits for this one any more. */
+  function ready(isIt: (member: S['WatchTogetherRoomMember']) => boolean) {
+    const members = rooms
+      .get(open!.id)!
+      .members!.map((one) => (isIt(one) ? { ...one, is_ready: true, is_syncing: false } : one));
+    change({ members });
+    const self = members.find(({ is_self }) => is_self)!;
+    if (
+      rooms.get(open!.id)!.playback_state === 'waiting' &&
+      self.is_ready &&
+      !members.some(({ is_syncing }) => is_syncing)
+    )
+      command('play', 'playing');
+  }
+  function hear(frame: PlayerFrame) {
+    frames.push(frame);
+    const { playback_state, self_can_seek, self_can_control_transport } = rooms.get(open!.id)!;
+    if (frame.type === 'attach_session') {
+      change({ attached_session_id: frame.session_id });
+      if (playback_state === 'playing') command('play', 'playing');
+      else command('pause', playback_state === 'waiting' ? 'waiting' : 'paused');
+    } else if (frame.type === 'ready') ready(({ is_self }) => is_self);
+    else if (frame.type === 'transport_request') {
+      if (!(frame.action === 'seek' ? self_can_seek : self_can_control_transport)) return;
+      if (frame.action === 'pause') command('pause', 'paused');
+      else if (frame.action === 'play') command('play', 'playing');
+      else command('seek', frame.is_paused ? 'paused' : 'playing', frame.position_seconds);
+    }
+  }
   await page.routeWebSocket(/\/api\/v2\/watch-together\/rooms\/[^/]+\/ws$/, (ws) => {
     open = { id: new URL(ws.url()).pathname.split('/').at(-2)!, ws };
     sockets.set(open.id, send);
     change({});
     ws.onMessage((message) => {
-      const { type, ready } = JSON.parse(String(message)) as { type: string; ready: boolean };
-      if (type !== 'lobby_ready') return;
+      const frame = JSON.parse(String(message)) as
+        | PlayerFrame
+        | { type: 'lobby_ready'; ready: boolean }
+        | { type: 'party_start'; request_id: string }
+        | { type: 'ping'; client_sent_at: string };
+      if (frame.type === 'ping') {
+        const { client_sent_at } = frame;
+        return send({ type: 'pong', client_sent_at, server_sent_at: new Date().toISOString() });
+      }
+      if (frame.type === 'party_start') {
+        const room = rooms.get(open!.id)!;
+        change(started(room, undefined, room.resume_position_seconds));
+        const { request_id } = frame;
+        return send({ type: 'party_result', action: 'party_start', request_id, ok: true });
+      }
+      if (frame.type !== 'lobby_ready') return hear(frame);
       const { members } = rooms.get(open!.id)!;
       change({
-        members: members!.map((one) => (one.is_self ? { ...one, lobby_ready: ready } : one)),
+        members: members!.map((one) => (one.is_self ? { ...one, lobby_ready: frame.ready } : one)),
       });
     });
     ws.onClose(() => {
@@ -137,6 +263,10 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
   return {
     closed: () => !open,
     change,
+    start: () => change(started(rooms.get(open!.id)!)),
+    stop: () => change(stopped(rooms.get(open!.id)!)),
+    arrived: (name) => ready(({ profile_id }) => profile_id === name),
+    frames,
     suggest: (change) => changeSuggestions(open!.id, change),
     send,
   };
@@ -187,6 +317,7 @@ export const watchPartyArea: Area = ({ watchParty }) => {
                 phase: watchParty === 'playing' ? 'playing' : 'lobby',
                 playback_state: watchParty === 'playing' ? 'playing' : 'idle',
                 selected_content_id: titled ? 'm2' : undefined,
+                selected_file_id: titled ? 'file-m2' : undefined,
               },
             ),
           ),
@@ -232,6 +363,14 @@ export const watchPartyArea: Area = ({ watchParty }) => {
         const generation = room.generation + 1;
         return send(200, answer({ ...room, selected_content_id: content_id, generation }));
       }
+      // The answer goes to who asked, and the socket tells everyone.
+      const changed = (changes: Partial<Room>) => {
+        const next = answer({ ...room, ...changes });
+        sockets.get(room.room_id)?.({ type: 'snapshot', room: next.room });
+        return send(200, next);
+      };
+      if (path.endsWith('/playback/start')) return changed(started(room));
+      if (path.endsWith('/playback/stop')) return changed(stopped(room));
       if (method === 'DELETE' && path.endsWith(room.room_id)) {
         rooms.delete(room.room_id);
         suggested.delete(room.room_id);
@@ -239,6 +378,11 @@ export const watchPartyArea: Area = ({ watchParty }) => {
       }
       if (headers['x-room-token'] !== `proof-${room.room_id}`)
         return send(403, { title: 'forbidden', status: 403 });
+      if (path.endsWith('/suggestions/promote')) {
+        const { suggestion_id } = JSON.parse(body) as { suggestion_id: string };
+        const chosen = suggested.get(room.room_id)!.find(({ id }) => id === suggestion_id)!;
+        return changed(started(room, chosen.content_id));
+      }
       const people = room.members!;
       if (path.endsWith('/picker')) {
         const others = people.filter(({ is_self }) => !is_self);

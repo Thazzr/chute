@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { components } from '../api/generated/schema';
 import { Session } from '../api/session';
 import { account } from '../test/apiFixtures';
+import { serveDetail } from '../test/detailFixtures';
 import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import { KEY } from '../test/keys';
@@ -68,6 +69,8 @@ interface Options {
   segments?: S['MarkerOccurrence'][];
   values?: Record<string, unknown>;
   plays?: boolean;
+  paused?: boolean;
+  cue?: string;
 }
 
 /** The player of a room that starts at 1000 s, before its video has anything. */
@@ -78,6 +81,8 @@ async function mount({
   segments,
   values,
   plays,
+  paused = false,
+  cue,
 }: Options = {}) {
   const calls = servePlayback(server, {
     capabilities: playbackCapabilities({
@@ -128,11 +133,15 @@ async function mount({
         fileId: 'file-1',
         position: 1000,
         canSeek,
+        paused,
+        cue,
+        notice: undefined,
         join: (joined) => ((player = joined), lead),
       }}
     />,
     { session },
   );
+  const starting = screen.getByTestId('player-cue').textContent;
   await screen.findByTestId('player');
   const video = view.container.querySelector('video')!;
   const state = fakeVideo(video);
@@ -141,7 +150,7 @@ async function mount({
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
   };
-  return { calls, video, state, player, lead, onExit, at };
+  return { calls, video, state, player, lead, onExit, at, starting };
 }
 
 async function playing(options?: Options) {
@@ -156,7 +165,7 @@ async function playing(options?: Options) {
 const shownAt = () => Number(screen.getByTestId('player-scrubber').getAttribute('aria-valuenow'));
 
 it('shows its first frame while it waits, and then the keys ask the room', async () => {
-  const { video, state, lead } = await mount();
+  const { video, state, lead } = await mount({ paused: true });
   expect(video).not.toHaveAttribute('autoplay');
   fireEvent.loadedMetadata(video);
   // The TV decodes a frame before it has gone to the start, which is not the one to show.
@@ -176,7 +185,7 @@ it('shows its first frame while it waits, and then the keys ask the room', async
 });
 
 it('shows that it is paused when the room has changed its mind before the first frame', async () => {
-  const { video, state, player } = await mount({ plays: true });
+  const { video, state, player } = await mount({ plays: true, paused: true });
   expect(video).toHaveAttribute('autoplay');
   // An element that does not play yet says nothing when it is paused.
   state.pause.mockImplementation(() => {});
@@ -187,6 +196,32 @@ it('shows that it is paused when the room has changed its mind before the first 
   expect(screen.getByTestId('player-btn-playPause')).toHaveAccessibleName('Play');
 });
 
+it('asks for the opposite of what the room does, which the picture may still be on its way to', async () => {
+  const { lead, state, video } = await playing();
+  const bar = screen.getByTestId('player-osd');
+  expect(bar).toHaveAttribute('data-visible', 'false');
+  state.paused = true;
+  fireEvent.pause(video);
+  expect(bar).toHaveAttribute('data-visible', 'false');
+  tap(KEY.enter);
+  expect(screen.getByTestId('player-btn-playPause')).toHaveAccessibleName('Pause');
+  expect(lead.pause).toHaveBeenCalledTimes(1);
+  expect(lead.play).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the pause view', undefined, 'true'],
+  ['only what it waits for', 'Waiting for Mia', 'false'],
+])('shows %s while the room is paused', async (_, cue, pauseView) => {
+  serveDetail(server);
+  const { starting } = await playing({ paused: true, cue });
+  expect(starting).toBe(cue ?? 'Loading …');
+  tap(KEY.down);
+  await wait(1500);
+  expect(screen.getByTestId('player-pause')).toHaveAttribute('data-visible', pauseView);
+  expect(screen.queryByTestId('player-cue')?.textContent).toBe(cue);
+});
+
 describe('a seek of the viewer', () => {
   it('stays on the time line until the room lets it go, and the next skip counts from it', async () => {
     const { lead } = await playing();
@@ -194,13 +229,13 @@ describe('a seek of the viewer', () => {
     tap(KEY.right);
     tap(KEY.right);
     await wait(300);
-    expect(lead.seek).toHaveBeenLastCalledWith(1030);
+    expect(lead.seek).toHaveBeenLastCalledWith(1030, undefined);
     // Longer than the player's own memory of a seek.
     await wait(1600);
     expect(shownAt()).toBe(1030);
     tap(KEY.right);
     await wait(300);
-    expect(lead.seek).toHaveBeenLastCalledWith(1060);
+    expect(lead.seek).toHaveBeenLastCalledWith(1060, undefined);
     lead.seekTarget = undefined;
     await waitFor(() => expect(shownAt()).toBe(1000));
   });
@@ -213,7 +248,7 @@ describe('a seek of the viewer', () => {
       await wait(300);
       expect(shownAt()).toBe(1000);
     }
-    expect(lead.seek.mock.calls).toEqual([[1030], [1030]]);
+    expect(lead.seek.mock.calls.map(([to]) => to as number)).toEqual([1030, 1030]);
   });
 });
 
@@ -234,7 +269,7 @@ describe('what is left out', () => {
       expect(lead.seek).not.toHaveBeenCalled();
     }
     tap(KEY.enter);
-    expect(lead.seek).toHaveBeenCalledWith(5300);
+    expect(lead.seek).toHaveBeenCalledWith(5300, 'credits');
   });
 
   it('offers it to nobody who may not seek', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { SegmentKind } from '../skip/segments';
 import type { PlaybackSession } from '../usePlaybackSession';
 
 /** How often a seek that waits for the room is looked at again. */
@@ -14,8 +15,8 @@ export function useSeekTarget({
 }: Pick<PlaybackSession, 'seekTo' | 'seekTarget'>) {
   const [target, setTarget] = useState(seekTarget);
   const seek = useCallback(
-    (sourceSeconds: number) => {
-      void seekTo(sourceSeconds);
+    (sourceSeconds: number, skipped?: SegmentKind) => {
+      void seekTo(sourceSeconds, skipped);
       setTarget(seekTarget());
     },
     [seekTo, seekTarget],

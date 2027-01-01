@@ -439,6 +439,35 @@ it('says whether the room could be told something about the player', async () =>
   expect(room.send(frame)).toBe(false);
 });
 
+it('says whether the party was resumed, which no answer for five seconds denies', async () => {
+  const { room, socket } = await joined();
+  const ask = () => {
+    const done = room.resume();
+    const { request_id, ...frame } = socket.frames().pop() as Record<string, unknown>;
+    expect(frame).toEqual({ type: 'party_start', resume: true });
+    return {
+      done,
+      answer: (ok: boolean) => socket.receive({ type: 'party_result', request_id, ok }),
+    };
+  };
+  const first = ask();
+  const second = ask();
+  second.answer(false);
+  first.answer(true);
+  expect(await Promise.all([first.done, second.done])).toEqual([true, false]);
+  const heard = vi.fn();
+  void ask().done.then(heard);
+  await vi.advanceTimersByTimeAsync(4900);
+  expect(heard).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(heard).toHaveBeenCalledWith(false);
+  socket.drop();
+  void room.resume().then(heard);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(heard).toHaveBeenCalledTimes(2);
+  expect(heard).toHaveBeenLastCalledWith(false);
+});
+
 it('says whether the lobby could be told of being ready', async () => {
   const { room, socket } = await joined();
   expect(room.lobbyReady(true)).toBe(true);

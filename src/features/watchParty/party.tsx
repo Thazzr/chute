@@ -26,16 +26,29 @@ import {
   type RoomSnapshot,
   type WatchPartyRoom,
 } from './queries';
-import { connectRoom, type RoomEnd } from './room/roomConnection';
+import { connectRoom, type RoomEnd, type RoomListener } from './room/roomConnection';
 import { suggestionsKey, useSuggestions, withOwnVotes, type Suggestion } from './suggestions';
 
 type S = components['schemas'];
+
+/** What a player hears of its room. */
+type PlayerListener = Required<
+  Pick<RoomListener, 'onState' | 'onSnapshot' | 'onCommand' | 'onClock' | 'onActivity'>
+>;
+
+export type PartySocket = ReturnType<typeof connectRoom> & {
+  /**
+   * Has the player that is open hear what the room says, and first how things stand. It hears it as
+   * it comes, as a command counts only after the snapshot before it, until another one is opened.
+   */
+  follow(player: PlayerListener): void;
+};
 
 /** How the connection to the room stands. What the room itself is like stands in its cache entry. */
 interface Live {
   connection: SocketState;
   end?: RoomEnd;
-  socket?: ReturnType<typeof connectRoom>;
+  socket?: PartySocket;
 }
 
 const NOT_YET: Live = { connection: 'connecting' };
@@ -47,7 +60,7 @@ export function PartyProvider({ children }: { children: ReactNode }) {
   return <PartyContext.Provider value={useState(NOT_YET)}>{children}</PartyContext.Provider>;
 }
 
-function useLiveRoom(roomId: string) {
+export function useLiveRoom(roomId: string) {
   const party = useContext(PartyContext);
   if (!party) throw new Error('A Watch Party needs a PartyProvider');
   const [live, setLive] = party;
@@ -63,24 +76,36 @@ function useLiveRoom(roomId: string) {
 
 /**
  * Keeps the app in a room that was entered: mounted for as long as the app is in it, with the room
- * as its key. Unmounting it is the one way to leave, and nothing of the room remains. `onOver` hears
- * when the room can no longer be followed, which its page tells the viewer.
+ * as its key. Unmounting it is the one way to leave, and nothing of the room remains. `onShow` hears
+ * what is to be seen: the player, once for every title the room plays, so that whoever leaves it is
+ * not taken back; or the room's page, which tells why nothing plays any more.
  */
-export function PartyConnection({ roomId, onOver }: { roomId: string; onOver: () => void }) {
+export function PartyConnection({
+  roomId,
+  onShow,
+}: {
+  roomId: string;
+  onShow: (playing: boolean) => void;
+}) {
   const silo = useSilo();
   const { baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
-  const { over, setLive } = useLiveRoom(roomId);
+  const { room, over, setLive } = useLiveRoom(roomId);
   useEffect(() => {
     const key = watchPartyRoomKey(baseUrl, profileId, roomId);
     const roomToken = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
     if (over || !roomToken) return;
     const suggested = suggestionsKey(baseUrl, profileId, roomId);
+    let player: PlayerListener | undefined;
+    let state: SocketState = 'connecting';
+    let clockOffset: number | undefined;
     const socket = connectRoom(
       silo,
       { roomId, roomToken },
       {
         onState: (next) => {
+          state = next;
+          player?.onState(next);
           // Also after a renewal: what happened between two connections was told to neither.
           if (next === 'connected') void queryClient.invalidateQueries({ queryKey: suggested });
           // To a viewer it is no interruption, as it goes from one connection straight to the next.
@@ -90,23 +115,37 @@ export function PartyConnection({ roomId, onOver }: { roomId: string; onOver: ()
               : { ...now, connection: next },
           );
         },
-        onSnapshot: (room) =>
+        onSnapshot: (room) => {
           queryClient.setQueryData<WatchPartyRoom>(
             key,
             (known) => known && newest(known, { room }),
-          ),
+          );
+          player?.onSnapshot(room);
+        },
+        onCommand: (command) => player?.onCommand(command),
+        onActivity: (activity) => player?.onActivity(activity),
+        onClock: (offsetMs) => {
+          clockOffset = offsetMs;
+          player?.onClock(offsetMs);
+        },
         onSuggestions: (told) =>
           queryClient.setQueryData<Suggestion[]>(suggested, (known) => withOwnVotes(told, known)),
         onEnd: (end) => setLive((now) => ({ ...now, end })),
       },
     );
-    setLive((now) => ({ ...now, socket }));
+    const follow: PartySocket['follow'] = (next) => {
+      player = next;
+      next.onState(state);
+      const known = queryClient.getQueryData<WatchPartyRoom>(key);
+      if (known) next.onSnapshot(known.room);
+      if (clockOffset !== undefined) next.onClock(clockOffset);
+    };
+    setLive((now) => ({ ...now, socket: { ...socket, follow } }));
     return socket.stop;
   }, [silo, queryClient, baseUrl, profileId, roomId, over, setLive]);
-  const ended = useEffectEvent(onOver);
-  useEffect(() => {
-    if (over) ended();
-  }, [over]);
+  const shows = over ?? (room?.phase === 'playing' && room.selection_revision);
+  const show = useEffectEvent(onShow);
+  useEffect(() => show(typeof shows === 'number'), [shows]);
   // After the connection, whose stop still tells its state. The entries go a moment later, as
   // strict mode unmounts and mounts in one go: those that are read again by then stay.
   useEffect(() => {
@@ -226,6 +265,45 @@ export function useRoom(roomId: string) {
         }),
       ),
   );
+  /**
+   * Starts the title that is up next, from its beginning or where the party has left it, or the
+   * suggestion named, which then is what the room plays.
+   */
+  const startForAll = useAction<Suggestion | 'resume' | undefined>(
+    roomId,
+    presses,
+    () => 'playback',
+    'watchParty.failed',
+    async (suggestion, { path, header }) => {
+      if (suggestion === 'resume') {
+        // The room tells of it in its next snapshot.
+        if (!(await socket?.resume())) throw new Error('The party was not resumed');
+        return;
+      }
+      learn(
+        await (suggestion
+          ? client.POST('/api/v2/watch-together/rooms/{room_id}/suggestions/promote', {
+              params: { path, header },
+              body: { suggestion_id: suggestion.id },
+            })
+          : client.POST('/api/v2/watch-together/rooms/{room_id}/playback/start', {
+              params: { path },
+            })),
+      );
+    },
+  );
+  const stopForAll = useAction<void>(
+    roomId,
+    presses,
+    () => 'playback',
+    'watchParty.failed',
+    async (_, { path }) =>
+      learn(
+        await client.POST('/api/v2/watch-together/rooms/{room_id}/playback/stop', {
+          params: { path },
+        }),
+      ),
+  );
   const putUpNext = useAction<string>(
     roomId,
     presses,
@@ -299,6 +377,8 @@ export function useRoom(roomId: string) {
       if (!socket?.lobbyReady(ready)) notify(t('watchParty.notConnected'));
     },
     setMode,
+    startForAll,
+    stopForAll,
     /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
     vote: vote.run,
     removeSuggestion: removeSuggestion.run,

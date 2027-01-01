@@ -273,7 +273,7 @@ test('Watch Party: a guest suggests a film from the watchlists; a host searches 
   await expect(button('Als Nächstes einplanen')).toBeFocused();
   await pressOkTwice(page);
   await expect(page.getByTestId('party-title')).toContainText('Episode 1.2');
-  await expect(button('Ändern')).toBeFocused();
+  await expect(button('Für alle starten')).toBeFocused();
 });
 
 test('Watch Party: an episode warns of nobody where the server does not tell who has seen what', async ({
@@ -290,7 +290,8 @@ test('Watch Party: an episode warns of nobody where the server does not tell who
     episodeCount: 3,
   });
   await page.keyboard.press('Enter');
-  await expect(button('Ändern')).toBeFocused();
+  await expect(button('Für alle starten')).toBeFocused();
+  await pressUntilFocused(page, 'ArrowRight', button('Ändern'));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: 'Alle' })).toBeFocused();
   const together = page.getByRole('button', { name: /A Show.*S1 · F2$/ });
@@ -306,6 +307,189 @@ test('Watch Party: an episode warns of nobody where the server does not tell who
   await expect(page.getByTestId('party-replaces')).toHaveText('Ersetzt Second Title');
   await expect(page.getByTestId('party-warning')).toBeHidden();
   expect(seen.filter(({ path }) => path.endsWith('/member-state'))).toEqual([]);
+});
+
+/**
+ * Gives the video a playhead that runs while it plays, and its media: the fake server has none, and a
+ * party goes by where the title is. Call it once per player that opens.
+ */
+async function runVideo(page: Page) {
+  await page.locator('video:not([data-armed])').evaluate((video) => {
+    video.setAttribute('data-armed', '');
+    let at = 0;
+    let since: number | undefined;
+    const now = () => at + (since === undefined ? 0 : (performance.now() - since) / 1000);
+    const tell = (...events: string[]) =>
+      events.forEach((event) => video.dispatchEvent(new Event(event)));
+    Object.defineProperties(video, {
+      currentTime: {
+        get: now,
+        set(value: number) {
+          at = value;
+          if (since !== undefined) since = performance.now();
+          tell('seeking', 'seeked', 'timeupdate');
+        },
+      },
+      paused: { get: () => since === undefined },
+      readyState: { get: () => 4 },
+      duration: { get: () => 5400 },
+      play: {
+        value() {
+          if (since === undefined) {
+            since = performance.now();
+            tell('play', 'playing');
+          }
+          return Promise.resolve();
+        },
+      },
+      pause: {
+        value() {
+          if (since === undefined) return;
+          at = now();
+          since = undefined;
+          tell('pause');
+        },
+      },
+    });
+    setInterval(() => since !== undefined && tell('timeupdate'), 200);
+    tell('loadedmetadata', 'loadeddata', 'canplay');
+  });
+}
+
+/** Back takes the bar away, and then leaves. */
+async function leavePlayer(page: Page) {
+  const bar = page.getByTestId('player-osd');
+  await page.keyboard.press('ArrowDown');
+  await expect(bar).toHaveAttribute('data-visible', 'true');
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveAttribute('data-visible', 'false');
+  await page.keyboard.press('Escape');
+}
+
+test('Watch Party: the host starts a title for everyone, pauses it, leaves it and comes back, until it is stopped', async ({
+  page,
+}) => {
+  const { seen, socket, button } = await openPartyPage(page, { watchParty: 'next' });
+  await page.keyboard.press('Enter');
+  await expect(button('Für alle starten')).toBeFocused();
+  await pressOkTwice(page);
+
+  const player = page.getByTestId('player');
+  const cue = page.getByTestId('player-cue');
+  const playPause = page.getByTestId('player-btn-playPause');
+  await runVideo(page);
+  await expect(cue).toHaveText('Warten auf Mia Sommer');
+  expect(seen.filter(({ path }) => path.endsWith('/playback/start'))).toHaveLength(
+    // The title for the room, and then the stream of this TV.
+    2,
+  );
+  await expect.poll(() => socket.frames.some(({ type }) => type === 'ready')).toBe(true);
+  socket.arrived('Mia Sommer');
+  await expect(cue).toBeHidden();
+  await expect(playPause).toHaveAccessibleName('Pause');
+
+  // A press asks the room, whose answer pauses the picture.
+  await page.keyboard.press('Enter');
+  await expect(playPause).toHaveAccessibleName('Abspielen');
+  await expect.poll(() => page.evaluate("document.querySelector('video').paused")).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(playPause).toHaveAccessibleName('Pause');
+  expect(
+    socket.frames.flatMap((frame) => (frame.type === 'transport_request' ? [frame.action] : [])),
+  ).toEqual(['pause', 'play']);
+
+  // The party goes on without whoever leaves the player, and nothing takes them back.
+  await leavePlayer(page);
+  await expect(button('Mitschauen')).toBeFocused();
+  await expect(page.getByTestId('party-title')).toContainText('Läuft gerade');
+  const people = [partyPerson('Alex', { is_host: true, is_self: true }), partyPerson('Ben')];
+  socket.change({ members: people });
+  await expect(page.getByTestId('party-room')).toContainText('2 dabei');
+  await expect(player).toBeHidden();
+  await pressOkTwice(page);
+  await runVideo(page);
+  await expect.poll(() => page.evaluate("document.querySelector('video').paused")).toBe(false);
+  await expect(cue).toBeHidden();
+
+  await leavePlayer(page);
+  await expect(button('Mitschauen')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(button('Für alle stoppen')).toBeFocused();
+  socket.change({ anchor_position_seconds: 2467 });
+  await pressOkTwice(page);
+  // The party goes on where it was, on this TV too.
+  await expect(button('Fortsetzen bei 41:07')).toBeFocused();
+  await expect(button('Von vorn')).toBeVisible();
+  await pressOkTwice(page);
+  await runVideo(page);
+  const start = seen.filter(({ path }) => path === '/api/v2/playback/start').at(-1)!;
+  expect((JSON.parse(start.body) as { start_position: number }).start_position).toBe(2467);
+  await expect
+    .poll(() => page.evaluate<number>("document.querySelector('video').currentTime"))
+    .toBeGreaterThanOrEqual(2467);
+  socket.stop();
+  await expect(button('Fortsetzen bei 41:07')).toBeFocused();
+
+  // In a vote the first of the list is what starts.
+  socket.suggest(() => [partySuggestion('Second Title', { id: 'lead', content_id: 'm2' })]);
+  await expect(button('Vorschläge · 1')).toBeVisible();
+  socket.change({ selection_mode: 'vote', selected_content_id: undefined });
+  await expect(button('Vordersten Titel starten')).toBeFocused();
+  await pressOkTwice(page);
+  await expect(player).toBeVisible();
+});
+
+test('Watch Party: a guest is taken along into what the host plays, hears what others do, and is back in the room when it ends', async ({
+  page,
+}) => {
+  const { socket, button } = await joinParty(page);
+  await expect(button('Ich bin bereit')).toBeFocused();
+  // Whatever page of the party is open.
+  await pressUntilFocused(page, 'ArrowRight', button('Etwas vorschlagen'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('party-picker')).toBeVisible();
+  socket.start();
+  const player = page.getByTestId('player');
+  await runVideo(page);
+  await expect(page.getByTestId('player-cue')).toHaveText('Warten auf Mia Sommer');
+  await expect.poll(() => socket.frames.some(({ type }) => type === 'ready')).toBe(true);
+  socket.arrived('Mia Sommer');
+  await expect(page.getByTestId('player-cue')).toBeHidden();
+
+  const notice = page.locator('.player-passing-notice');
+  await page.keyboard.press('Enter');
+  await expect(notice).toHaveText('Das darf hier nur der Gastgeber.');
+  expect(socket.frames.some(({ type }) => type === 'transport_request')).toBe(false);
+  const did = (action: string) =>
+    socket.send({
+      type: 'room_activity',
+      event_id: action,
+      actor_name: 'Mia Sommer',
+      action,
+      position_seconds: 754,
+    });
+  did('pause');
+  await expect(notice).toHaveText('Mia Sommer hat pausiert');
+  did('seek');
+  await expect(notice).toHaveText('Mia Sommer ist zu 12:34 gesprungen');
+  await expect(notice).toBeHidden();
+
+  // The next title is another player, also for whoever has left the first.
+  await leavePlayer(page);
+  await expect(button('Mitschauen')).toBeFocused();
+  await expect(button('Für alle stoppen')).toBeHidden();
+  socket.start();
+  await expect(player).toBeVisible();
+  socket.stop();
+  await expect(player).toBeHidden();
+  await expect(button('Ich bin bereit')).toBeVisible();
+
+  socket.start();
+  await expect(player).toBeVisible();
+  socket.send({ type: 'room_closed', reason: 'host_left' });
+  await expect(page.getByRole('heading', { name: 'Die Party ist zu Ende' })).toBeVisible();
+  await expect(button('Zurück zu Watch Party')).toBeFocused();
+  await expect(player).toBeHidden();
 });
 
 /** What of the page lies past the safe area, or is too narrow to be read. */
@@ -377,6 +561,9 @@ for (const [width, height] of [
       socket.change({ selected_content_id: 'm2' });
       await expect(page.getByTestId('party-title')).toContainText('Second Title');
       await fits('a title up next');
+      socket.change({ resume_position_seconds: 6067 });
+      await expect(button('Fortsetzen bei 1:41:07')).toBeVisible();
+      await fits('a title up next that the party has begun');
       const guest = { self_can_manage_room: false, self_role: 'guest' } as const;
       socket.change(guest);
       await fits('a title up next, for a guest with three buttons');
@@ -408,7 +595,7 @@ for (const [width, height] of [
       await page.keyboard.press('Enter');
       // Mia has seen the second episode, of the others nobody has.
       await expect(page.getByTestId('party-warning')).toHaveText(
-        /^Alex und Jonas Berg und .* und Finn haben F2 noch nicht gesehen\.\sAchtung\.$/,
+        /^Achtung: Alex, Jonas Berg, .* und Finn kennen F2 noch nicht\.$/,
       );
       await fits('an episode');
       socket.send({ type: 'connection_replaced', reason: 'elsewhere' });

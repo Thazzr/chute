@@ -28,6 +28,7 @@ const openRoom = async (page: Page, mode: 'host_pick' | 'vote' | 'guest') => {
   await expect(
     byKey(page, mode === 'vote' ? 'suggestion:Stille Post' : 'party-suggestions-open'),
   ).toBeVisible();
+  return socket;
 };
 const openPicker = async (page: Page) => {
   await openRoom(page, 'host_pick');
@@ -47,9 +48,30 @@ const openSeries = async (page: Page) => {
 };
 
 screenTest('watch party', PARTY, openStart);
-screenTest('watch party room', PARTY, (page) => openRoom(page, 'host_pick'));
-screenTest('watch party vote', PARTY, (page) => openRoom(page, 'vote'));
-screenTest('watch party room with a title', PARTY, (page) => openRoom(page, 'guest'));
+screenTest('watch party room', PARTY, async (page) => {
+  await openRoom(page, 'host_pick');
+});
+screenTest('watch party vote', PARTY, async (page) => {
+  await openRoom(page, 'vote');
+});
+screenTest('watch party room with a title', PARTY, async (page) => {
+  await openRoom(page, 'guest');
+});
+screenTest('watch party room with a title to go on with', PARTY, async (page) => {
+  const socket = await openRoom(page, 'host_pick');
+  socket.change({ selected_content_id: 'm2', resume_position_seconds: 6067 });
+  await expect(byKey(page, 'party-restart')).toBeVisible();
+});
+screenTest('watch party room while it plays', PARTY, async (page) => {
+  await openStart(page);
+  const socket = await routeRoomSocket(page);
+  await activate(page, tab(page, 'Watch Party erstellen'));
+  await expect.poll(socket.closed).toBe(false);
+  socket.start();
+  await expect(page.getByTestId('player')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(byKey(page, 'party-stop')).toBeVisible();
+});
 screenTest('watch party picker', PARTY, openPicker);
 screenTest('watch party search', PARTY, openSearch);
 screenTest('watch party series', PARTY, openSeries);

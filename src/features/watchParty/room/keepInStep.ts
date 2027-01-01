@@ -10,6 +10,8 @@ import type { components } from '../../../api/generated/schema';
 import type { SocketState } from '../../../app/ticketSocket';
 import type { PlayerFrame, TransportCommand } from './roomConnection';
 
+type Intent = Extract<PlayerFrame, { type: 'transport_request' }>['intent'];
+
 type Snapshot = components['schemas']['WatchTogetherRoomSnapshot'];
 
 /** All positions are seconds of the title. */
@@ -344,7 +346,11 @@ export function keepInStep(
   // --- The viewer --------------------------------------------------------------------------------
 
   /** Nothing changes here: the room answers with a command for everyone. */
-  function ask(action: TransportCommand['action'], position?: number): Refusal | undefined {
+  function ask(
+    action: TransportCommand['action'],
+    position?: number,
+    intent?: Intent,
+  ): Refusal | undefined {
     if (!connected) return 'offline';
     if (!snapshot || !isAttached()) return 'unattached';
     if (!(action === 'seek' ? snapshot.self_can_seek : snapshot.self_can_control_transport))
@@ -356,6 +362,7 @@ export function keepInStep(
       position_seconds: position,
       // For a seek it says whether the room plays afterwards. The player's own pause can be ours.
       is_paused: action === 'seek' ? snapshot.is_paused : action === 'pause',
+      intent,
     });
     if (!sent) return 'offline';
     if (position !== undefined) seekTarget = { position, until: Date.now() + SEEK_TARGET_MS };
@@ -403,7 +410,7 @@ export function keepInStep(
     },
     play: () => ask('play'),
     pause: () => ask('pause'),
-    seek: (position: number) => ask('seek', position),
+    seek: (position: number, intent?: Intent) => ask('seek', position, intent),
     /** Where the viewer wants to go, until the room goes there. */
     get seekTarget() {
       return seekTarget && Date.now() < seekTarget.until ? seekTarget.position : undefined;

@@ -24,15 +24,16 @@ export const watchPartyRoomKey = (baseUrl: string, profileId: string, roomId: st
  * What the room's entry holds once a writer has said something. `generation` counts the changes of
  * the room itself; who is there and who is ready changes without it. The socket, which brings no
  * token, tells those in their order. An answer may have been under way while the socket spoke, so
- * of the same generation it brings nothing but its token.
+ * of the same generation it brings nothing but its token, and where the title is by now.
  */
 export function newest(
   known: WatchPartyRoom,
   { room, room_access_token: token }: { room: RoomSnapshot; room_access_token?: string },
 ): WatchPartyRoom {
   const ahead = room.generation - known.room.generation;
+  const { anchor_position_seconds } = ahead === 0 ? room : known.room;
   return {
-    room: ahead > 0 || (ahead === 0 && !token) ? room : known.room,
+    room: ahead > 0 || (ahead === 0 && !token) ? room : { ...known.room, anchor_position_seconds },
     room_access_token: token ?? known.room_access_token,
   };
 }
@@ -40,6 +41,11 @@ export function newest(
 /** The room is over, unknown or not ours: asking again does not change that. */
 export const isRefusal = (error: unknown) =>
   error instanceof SiloApiError && [403, 404, 409, 410].includes(error.status);
+
+/** Where the title of the room is now, which plays on since the room was last told of, at `toldAt`. */
+export const roomPosition = (room: RoomSnapshot, toldAt: number) =>
+  room.anchor_position_seconds +
+  (room.playback_state === 'playing' ? (Date.now() - toldAt) / 1000 : 0);
 
 export function useReader() {
   const { client, baseUrl, session } = useSilo();

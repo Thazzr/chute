@@ -78,8 +78,8 @@ function openPage(room = partyRoom(), read?: () => Response | Promise<Response>)
   const onPick = vi.fn();
   renderWithSilo(
     <PartyProvider>
-      <PartyRoomScreen roomId="room-1" onPick={onPick} onLeave={onLeave} />
-      <PartyConnection roomId="room-1" onOver={vi.fn()} />
+      <PartyRoomScreen roomId="room-1" onPick={onPick} onWatch={vi.fn()} onLeave={onLeave} />
+      <PartyConnection roomId="room-1" onShow={vi.fn()} />
     </PartyProvider>,
     { session: signedInSession(), queryClient, cardPrefs: false },
   );
@@ -276,15 +276,14 @@ it('keeps the room usable when its title cannot be read or changes, and lets onl
 
   // The button goes when the title starts, and the next key already has a place to go on from.
   await tell(socket, guest('slow', 7, 'playing'));
-  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Watch along' })).toHaveFocus();
   await tell(socket, { ...guest('slow', 8), self_can_manage_room: true });
   expect(screen.getByRole('status', { name: 'Loading title' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: "I'm ready" })).toBeNull();
   await tell(socket, guest('slow', 9));
-  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: "I'm ready" })).toHaveFocus();
 
   act(() => socket.drop());
-  await pressKey(KEY.down);
   await pressKey(KEY.enter);
   expect(await screen.findByText('Not connected to the room yet')).toBeInTheDocument();
   next.release();
@@ -395,7 +394,7 @@ it('ranks what is suggested, and keeps the viewer’s own votes, of which the so
 });
 
 it('marks a vote as soon as the server has it, and reads the list again when it refuses one', async () => {
-  const voting = partyRoom({ selection_mode: 'vote' });
+  const voting = asGuest({ selection_mode: 'vote' });
   const moss = partySuggestion('Moss');
   server.use(suggested(moss));
   const { queryClient } = openPage(voting);
@@ -426,7 +425,7 @@ it('marks a vote as soon as the server has it, and reads the list again when it 
 });
 
 it('takes one vote at a time for a suggestion, and one of two fast presses', async () => {
-  const voting = partyRoom({ selection_mode: 'vote' });
+  const voting = asGuest({ selection_mode: 'vote' });
   server.use(suggested(partySuggestion('Moss', at(0)), partySuggestion('Reed', at(1))));
   openPage(voting);
   await connected(1, voting);
@@ -508,11 +507,12 @@ const asGuest = (changes: Partial<RoomSnapshot> = {}) =>
 
 it.each<[string, RoomSnapshot, Suggestion[], string | RegExp]>([
   ['being ready', asGuest({ selected_content_id: 'lost' }), [partySuggestion('Moss')], "I'm ready"],
+  ['the first suggestion', asGuest({ selection_mode: 'vote' }), [partySuggestion('Moss')], /^Moss/],
   [
-    'the first suggestion',
+    'starting the leading title',
     partyRoom({ selection_mode: 'vote' }),
     [partySuggestion('Moss')],
-    /^Moss/,
+    'Start the leading title',
   ],
   ['the way back to host picks', partyRoom({ selection_mode: 'vote' }), [], 'Pick it myself'],
   ['the vote', partyRoom(), [], 'Open the floor to votes'],
@@ -554,6 +554,107 @@ it('opens with the focus on picking a title, before the other buttons', async ()
   expect(screen.getByRole('button', { name: 'Pick a title' })).toHaveFocus();
   await pressKey(KEY.enter);
   expect(onPick).toHaveBeenCalled();
+});
+
+/** Lets a double press pass. */
+const aWhile = () => act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+
+/** A server that is slow to start and to stop, with what it was asked. */
+function slowPlayback(can: Partial<components['schemas']['WatchTogetherCapabilities']>) {
+  const sent: string[] = [];
+  const slow = held(() => problemResponse('dependency_unavailable', 503));
+  server.use(
+    suggested(partySuggestion('Moss'), partySuggestion('Reed', { vote_count: 2 })),
+    http.get(`${BASE_URL}/api/v2/catalog/items/lost`, () => problemResponse('gone', 404)),
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({ state: 'available', allowed: true, ...can }),
+    ),
+    http.post(`${ROOM}/:what/:how`, async ({ request, params }) => {
+      sent.push(`${String(params.what)}/${String(params.how)} ${await request.text()}`.trim());
+      return slow.handler();
+    }),
+  );
+  return { sent, slow };
+}
+
+// The place is none of its own progress: a server without the upgrades cannot go on there.
+const upNext = partyRoom({ selected_content_id: 'lost', resume_position_seconds: 2467 });
+it.each<[string, RoomSnapshot, boolean, string, string]>([
+  ['what is up next', upNext, true, 'Start for everyone', 'playback/start'],
+  [
+    'the leading suggestion',
+    // Nor is anything up next in a vote that could go on.
+    partyRoom({ selection_mode: 'vote', resume_position_seconds: 2467 }),
+    false,
+    'Start the leading title',
+    'suggestions/promote {"suggestion_id":"Reed"}',
+  ],
+])(
+  'starts %s once however often it is asked, and stops only what plays',
+  async (_, room, stop_playback, start, request) => {
+    const { sent, slow } = slowPlayback({ stop_playback, party_upgrades: !stop_playback });
+    const { queryClient } = openPage(room);
+    const socket = await connected(1, room);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const stop = () => screen.queryByRole('button', { name: 'Stop for everyone' });
+    expect(stop()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'From the beginning' })).toBeNull();
+    const button = screen.getByRole('button', { name: start });
+    act(() => button.focus());
+    await pressKey(KEY.enter);
+    await aWhile();
+    await pressKey(KEY.enter);
+    expect(sent).toEqual([request]);
+    await settled(slow.release);
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    await tell(socket, { ...room, generation: 6, phase: 'playing', selected_content_id: 'lost' });
+    expect(stop() !== null).toBe(stop_playback);
+  },
+);
+
+it('stops once however often it is asked', async () => {
+  const { sent, slow } = slowPlayback({ stop_playback: true });
+  const room = partyRoom({ phase: 'playing', selected_content_id: 'lost' });
+  openPage(room);
+  await connected(1, room);
+  const stop = await screen.findByRole('button', { name: 'Stop for everyone' });
+  act(() => stop.focus());
+  await pressKey(KEY.enter);
+  await aWhile();
+  await pressKey(KEY.enter);
+  expect(sent).toEqual(['playback/stop']);
+  await settled(slow.release);
+});
+
+it('goes on where the party was, or from the beginning, and says when it cannot', async () => {
+  const { sent, slow } = slowPlayback({ party_upgrades: true });
+  const { queryClient } = openPage(upNext);
+  const socket = await connected(1, upNext);
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  const resumed = () => socket.frames().filter((frame) => frame.type === 'party_start');
+  const resume = screen.getByRole('button', { name: 'Resume at 41:07' });
+  expect(resume).toHaveFocus();
+  await pressKey(KEY.enter);
+  await aWhile();
+  await pressKey(KEY.enter);
+  expect(resumed()).toHaveLength(1);
+  const { request_id } = resumed()[0]!;
+  await settled(() => socket.receive({ type: 'party_result', request_id, ok: false }));
+  expect(await screen.findByText(/^That didn't work/)).toBeInTheDocument();
+  expect(sent).toEqual([]);
+
+  await aWhile();
+  await pressKey(KEY.right);
+  expect(screen.getByRole('button', { name: 'From the beginning' })).toHaveFocus();
+  await pressKey(KEY.enter);
+  await waitFor(() => expect(sent).toEqual(['playback/start']));
+  expect(resumed()).toHaveLength(1);
+  await settled(slow.release);
+
+  // A guest hears nothing of it.
+  await tell(socket, asGuest({ generation: 6, selected_content_id: 'lost' }));
+  expect(screen.queryByRole('button', { name: /^(Resume|From|Start)/ })).toBeNull();
 });
 
 it('leaves the focus where it is when something better comes later', async () => {

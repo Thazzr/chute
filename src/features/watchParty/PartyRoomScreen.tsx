@@ -1,4 +1,14 @@
-import { Check, Clapperboard, Crown, LogOut, Vote } from 'lucide-react';
+import {
+  Check,
+  Clapperboard,
+  Crown,
+  LogOut,
+  Play,
+  RotateCcw,
+  Square,
+  Vote,
+  type LucideIcon,
+} from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import {
   Focusable,
@@ -15,6 +25,7 @@ import {
 import { useSilo } from '../../app/SiloContext';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
+import { formatClock } from '../../playback/format';
 import { QrCode } from '../auth/SignInScreen';
 import { DetailBackdrop } from '../detail/DetailHero';
 import { useItemDetail } from '../detail/queries';
@@ -33,6 +44,10 @@ import {
 } from './SuggestionList';
 import { TitleFacts, TitleFactsSkeleton } from './TitleFacts';
 
+export const START_KEY = 'party-start-for-all';
+const RESTART_KEY = 'party-restart';
+const WATCH_KEY = 'party-watch';
+const STOP_KEY = 'party-stop';
 const MODE_KEY = 'party-mode-switch';
 const READY_KEY = 'party-ready';
 const PICK_KEY = 'party-pick';
@@ -43,6 +58,10 @@ const CANCEL_KEY = 'party-end-cancel';
 /** What the stage can hold, from the top; with a title on it, from the left. */
 const STAGE_KEYS = [
   SUGGESTION_LIST_KEY,
+  START_KEY,
+  RESTART_KEY,
+  WATCH_KEY,
+  STOP_KEY,
   READY_KEY,
   PICK_KEY,
   RETRY_KEY,
@@ -129,6 +148,38 @@ function Ready({
     >
       {ready ? <Check size={28} aria-hidden="true" /> : null}
       {t(ready ? 'watchParty.isReady' : 'watchParty.imReady')}
+    </Button>
+  );
+}
+
+/** Something about what the room plays, for as long as that is the case. */
+function PlayButton({
+  focusKey,
+  icon: Icon,
+  label,
+  busy,
+  autoFocus,
+  onClick,
+}: {
+  focusKey: string;
+  icon: LucideIcon;
+  label: string;
+  busy?: boolean;
+  autoFocus?: boolean;
+  onClick: () => void;
+}) {
+  const onFocused = useFocusHeir(focusKey);
+  return (
+    <Button
+      focusKey={focusKey}
+      className="party-button"
+      aria-busy={busy}
+      autoFocus={autoFocus}
+      onFocused={onFocused}
+      onClick={onClick}
+    >
+      <Icon size={28} aria-hidden="true" />
+      {label}
     </Button>
   );
 }
@@ -277,9 +328,20 @@ function Stage({
   room,
   contentId,
   voting,
-  live: { suggestions, unread, setMode, setReady, vote, removeSuggestion, putUpNext },
+  live: {
+    suggestions,
+    unread,
+    setMode,
+    setReady,
+    startForAll,
+    stopForAll,
+    vote,
+    removeSuggestion,
+    putUpNext,
+  },
   opening,
   onPick,
+  onWatch,
 }: {
   room: RoomSnapshot;
   contentId: string | undefined;
@@ -287,6 +349,7 @@ function Stage({
   live: ReturnType<typeof useRoom>;
   opening: boolean;
   onPick: () => void;
+  onWatch: () => void;
 }) {
   const t = useT();
   const can = useWatchParty();
@@ -296,6 +359,11 @@ function Stage({
   const votes = voting && (suggested || (!suggestions && !unread));
   const lost = lobby ? unread : undefined;
 
+  // Nobody who is not ready holds it back, as on the web: the room waits once it plays.
+  const offersStart = manages && lobby && (voting ? suggested : contentId !== undefined);
+  /** Where this party has left the title. In a vote nothing is up next yet. */
+  const resumeAt = !voting && can?.party_upgrades ? room.resume_position_seconds : undefined;
+  const offersStop = can?.stop_playback === true && manages && !lobby;
   const offersReady = can?.lobby_ready === true && contentId !== undefined && lobby && !manages;
   const offersList = suggested && lobby && !voting;
   // Not before the suggestions are there, which come before the buttons, for the focus too.
@@ -307,6 +375,8 @@ function Stage({
       focusKey="party-stage"
       enterable={
         (voting && suggested) ||
+        !lobby ||
+        offersStart ||
         offersReady ||
         way !== null ||
         lost !== undefined ||
@@ -330,7 +400,7 @@ function Stage({
               room={room}
               suggestions={suggestions}
               voting
-              autoFocus={opening}
+              autoFocus={opening && !offersStart}
               onChoose={vote}
               onRemove={removeSuggestion}
             />
@@ -350,6 +420,53 @@ function Stage({
         </p>
       ) : null}
       <div className="party-actions">
+        {offersStart ? (
+          <PlayButton
+            focusKey={START_KEY}
+            icon={Play}
+            label={
+              voting
+                ? t('watchParty.startLeading')
+                : resumeAt === undefined
+                  ? t('watchParty.startForAll')
+                  : t('watchParty.resumeAt', { time: formatClock(resumeAt) })
+            }
+            busy={startForAll.isPending}
+            autoFocus={opening}
+            onClick={() =>
+              startForAll.run(
+                voting ? suggestions?.[0] : resumeAt === undefined ? undefined : 'resume',
+              )
+            }
+          />
+        ) : null}
+        {offersStart && resumeAt !== undefined ? (
+          <PlayButton
+            focusKey={RESTART_KEY}
+            icon={RotateCcw}
+            label={t('watchParty.fromBeginning')}
+            busy={startForAll.isPending}
+            onClick={() => startForAll.run(undefined)}
+          />
+        ) : null}
+        {lobby ? null : (
+          <PlayButton
+            focusKey={WATCH_KEY}
+            icon={Play}
+            label={t('watchParty.watchAlong')}
+            autoFocus={opening}
+            onClick={onWatch}
+          />
+        )}
+        {offersStop ? (
+          <PlayButton
+            focusKey={STOP_KEY}
+            icon={Square}
+            label={t('watchParty.stopForAll')}
+            busy={stopForAll.isPending}
+            onClick={() => stopForAll.run()}
+          />
+        ) : null}
         {/* Also while the next title loads, so that the focus stays where it is. */}
         {offersReady ? (
           <Ready
@@ -535,11 +652,13 @@ function OpenRoom({
   room,
   live,
   onPick,
+  onWatch,
   onLeave,
 }: {
   room: RoomSnapshot;
   live: ReturnType<typeof useRoom>;
   onPick: () => void;
+  onWatch: () => void;
   onLeave: () => void;
 }) {
   const t = useT();
@@ -605,6 +724,7 @@ function OpenRoom({
             live={live}
             opening={opening}
             onPick={onPick}
+            onWatch={onWatch}
           />
           <Invitation room={room} />
           <People room={room} />
@@ -630,11 +750,14 @@ function OpenRoom({
 export function PartyRoomScreen({
   roomId,
   onPick,
+  onWatch,
   onLeave,
 }: {
   roomId: string;
   /** Opens the titles to choose from, for the host to put one up next and for the others to suggest. */
   onPick: () => void;
+  /** Opens the player for what the room plays, which the viewer has left. */
+  onWatch: () => void;
   onLeave: () => void;
 }) {
   const live = useRoom(roomId);
@@ -643,5 +766,7 @@ export function PartyRoomScreen({
     return <RoomOver reason={live.over} onRejoin={live.rejoin} onLeave={onLeave} />;
   // For TypeScript: entering a room has put it into its entry before this page opens.
   if (!live.room) return null;
-  return <OpenRoom room={live.room} live={live} onPick={onPick} onLeave={onLeave} />;
+  return (
+    <OpenRoom room={live.room} live={live} onPick={onPick} onWatch={onWatch} onLeave={onLeave} />
+  );
 }

@@ -17,6 +17,7 @@ import {
   type ControllerDeps,
   type PlaybackProtocol,
 } from './session/PlaybackController';
+import type { SegmentKind } from './skip/segments';
 import { SUBTITLE_DEFAULTS, type SubtitleDefaults } from './subtitleAuto';
 import type { InventoryItem } from './menus/trackMenus';
 import type {
@@ -69,7 +70,8 @@ export interface PlaybackSession {
   /** See `PlaybackController.play`. */
   play(): void;
   pause(): void;
-  seekTo(sourceSeconds: number | 'live'): Promise<void>;
+  /** See `PlaybackController.seekTo`. */
+  seekTo(sourceSeconds: number | 'live', skipped?: SegmentKind): Promise<void>;
   /** See `PlaybackController.seekTarget`. */
   seekTarget(): number | null;
   /** `kind` is what the viewer picked; see `PlaybackController.trackChange`. */
@@ -223,8 +225,8 @@ export function useProtocolSession(
   const play = useCallback(() => void controller.current?.play(), []);
   const pause = useCallback(() => controller.current?.pause(), []);
   const seekTo = useCallback(
-    (sourceSeconds: number | 'live') =>
-      controller.current?.seekTo(sourceSeconds) ?? Promise.resolve(),
+    (sourceSeconds: number | 'live', skipped?: SegmentKind) =>
+      controller.current?.seekTo(sourceSeconds, skipped) ?? Promise.resolve(),
     [],
   );
   const seekTarget = useCallback(() => controller.current?.seekTarget() ?? null, []);
