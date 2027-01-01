@@ -9,15 +9,17 @@ import {
   Pause,
   Play,
   Rewind,
+  SlidersHorizontal,
   Square,
 } from 'lucide-react';
-import { FocusGroup, moveFocusTo } from '../../../app/nav';
+import { FocusGroup, moveFocusTo, useBackHandler } from '../../../app/nav';
 import { Button } from '../../../app/ui';
 import { useT } from '../../../i18n';
 import { getPlatform } from '../../../platform';
 import type { S } from '../../../playback/session/types';
 import { ChannelList, TrackList, useChannelStep, type Choice } from './ChannelList';
-import type { LivePlayerProps } from './LivePlayer';
+import { FilterDialog } from '../guide/GuideDialogs';
+import type { PlayerView } from './LivePlayer';
 
 export interface PlaybackActions {
   paused: boolean;
@@ -28,7 +30,7 @@ export interface PlaybackActions {
   subtitles: Choice[];
 }
 
-type Menu = 'channels' | 'audio' | 'subtitles';
+type Menu = 'lists' | 'channels' | 'audio' | 'subtitles';
 
 /** A single button strip over the picture. Its first key after it fades only wakes it. */
 export function LiveControls({
@@ -39,7 +41,7 @@ export function LiveControls({
   failed,
   resume,
 }: {
-  view: LivePlayerProps & { retry: () => void };
+  view: PlayerView;
   actions?: PlaybackActions;
   program?: S['TVProgram'];
   onVisible?: (visible: boolean) => void;
@@ -67,7 +69,8 @@ export function LiveControls({
   }, [wake]);
   useEffect(() => onVisible?.(visible), [onVisible, visible]);
   const close = () => setMenu(null);
-  const step = useChannelStep(view.channel, view.onChannel);
+  useBackHandler(menu === 'lists' ? close : undefined);
+  const step = useChannelStep(view.channel, view.filter, view.onChannel);
   const change = (direction: 1 | -1) => {
     close();
     setMissing(false);
@@ -96,6 +99,12 @@ export function LiveControls({
   });
 
   const buttons = [
+    {
+      id: 'lists',
+      name: t('live.player.lists'),
+      icon: SlidersHorizontal,
+      action: () => setMenu('lists'),
+    },
     {
       id: 'channels',
       name: t('live.player.channels'),
@@ -219,10 +228,28 @@ export function LiveControls({
             : buttons.find((button) => button.id === focused)?.name}
         </div>
       </FocusGroup>
-      {menu === 'channels' && (
-        <ChannelList channel={view.channel} select={view.onChannel} close={close} />
+      {menu === 'lists' && (
+        <FilterDialog
+          player
+          selection={{ filter: view.filter }}
+          modes={view.capabilities?.supported_modes ?? ['scheduled', 'live']}
+          onClose={close}
+          onPick={({ filter }) => {
+            setMissing(false);
+            view.setFilter(filter);
+            setMenu('channels');
+          }}
+        />
       )}
-      {menu && menu !== 'channels' && actions && (
+      {menu === 'channels' && (
+        <ChannelList
+          channel={view.channel}
+          filter={view.filter}
+          select={view.onChannel}
+          close={close}
+        />
+      )}
+      {(menu === 'audio' || menu === 'subtitles') && actions && (
         <TrackList
           title={t(menu === 'audio' ? 'player.menu.audio' : 'player.menu.subtitles')}
           choices={actions[menu].map((option) => ({

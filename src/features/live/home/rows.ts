@@ -4,6 +4,7 @@ import type { components } from '../../../api/generated/schema';
 import { useSilo } from '../../../app/SiloContext';
 import { rowImageQuery } from '../../../ui/media';
 import type { TVHomeRow } from '../capabilities';
+import { rowFilter } from '../guide/queries';
 
 export type OnNowItem = components['schemas']['TVOnNowItem'];
 
@@ -46,15 +47,9 @@ export function useLiveRows(enabled: boolean) {
       retry: false,
       refetchInterval: 30_000,
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<LiveRow> => {
-        const filter =
-          row.source === 'favorites'
-            ? { favorites_only: true }
-            : row.source === 'collection'
-              ? { collection_id: row.collection_id }
-              : { group: row.group };
         const { data, error, response } = await client.GET('/api/v2/tv/on-now', {
           signal,
-          params: { query: { ...filter, limit: row.item_limit, ...rowImageQuery() } },
+          params: { query: { ...rowFilter(row), limit: row.item_limit, ...rowImageQuery() } },
         });
         if (!data) throw toApiError(error, response);
         return {
