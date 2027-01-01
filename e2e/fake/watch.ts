@@ -18,7 +18,20 @@ export interface WatchOptions {
    * (the movies' titles too).
    */
   playerBar?: 'usual' | 'long';
+  /** The server answers "Just said", with three lines that ended before 42:10. */
+  justSaid?: boolean;
 }
+
+/** What `justSaid` answers: a line of two speakers, a long one and a short one. */
+const JUST_SAID = [
+  { start_seconds: 2503.4, end_seconds: 2506, text: '- Where is the key?\n- Under the lamp.' },
+  {
+    start_seconds: 2511.2,
+    end_seconds: 2517.9,
+    text: 'Nobody has opened that door since the winter the river froze, and nobody will open it tonight.',
+  },
+  { start_seconds: 2526.5, end_seconds: 2528, text: 'Then we wait.' },
+];
 
 /** The intro every file of a `markers` server has. The list carries no provenance: the singular marker holds the intro's. */
 const INTRO_MARKERS = {
@@ -28,7 +41,20 @@ const INTRO_MARKERS = {
 
 export const watchArea: Area = (options, { storedSubtitles }) => ({
   recordedBodies: /^\/api\/v2\/(audio|subtitle)-prefs\//,
-  answer({ method, path, send, sendNothing }) {
+  answer({ method, path, route, send, sendNothing }) {
+    if (options.justSaid && route === 'GET /api/v2/capabilities/watch-companion') {
+      return send(200, {
+        state: 'available',
+        allowed: true,
+        just_said: true,
+        recaps: false,
+        text_provider: 'none',
+        revision: 'r1',
+      });
+    }
+    if (options.justSaid && route === 'GET /api/v2/watch/m2/dialogue/lines') {
+      return send(200, { state: 'ready', lines: JUST_SAID, language: 'en', fallback: false });
+    }
     const watch = /^\/api\/v2\/watch\/(.+)$/.exec(path);
     if (method === 'GET' && watch) {
       if (watch[1] === 'e12') {

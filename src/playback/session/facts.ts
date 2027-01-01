@@ -30,6 +30,7 @@ export interface Version {
 /** The item itself, from the watch projection. */
 export interface Item {
   isEpisode: boolean;
+  isMovie?: boolean;
   seriesId?: string;
   year?: number;
 }
@@ -66,6 +67,7 @@ export function mediaFacts(plan: Plan, versions: Version[], item: Item): MediaFa
   return {
     fileId,
     isEpisode: item.isEpisode,
+    ...(item.isMovie ? { isMovie: true } : {}),
     ...(item.seriesId ? { seriesId: item.seriesId } : {}),
     ...(item.year !== undefined ? { year: item.year } : {}),
     ...(version?.videoCodec ? { videoCodec: version.videoCodec } : {}),

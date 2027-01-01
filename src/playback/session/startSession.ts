@@ -160,6 +160,7 @@ export async function loadWatch(
   }));
   const item: Item = {
     isEpisode: data.type === 'episode',
+    isMovie: data.type === 'movie',
     ...(data.series_id ? { seriesId: data.series_id } : {}),
     ...(data.year !== undefined ? { year: data.year } : {}),
   };

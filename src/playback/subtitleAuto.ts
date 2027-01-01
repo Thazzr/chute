@@ -135,7 +135,8 @@ const BITMAP_CODECS = new Set([
 ]);
 const PGS_CODECS = new Set(['pgs', 'pgssub', 'hdmv_pgs_subtitle']);
 
-const isBitmap = (track: InventoryItem): boolean => BITMAP_CODECS.has(normalized(track.codec));
+export const isBitmap = (track: InventoryItem): boolean =>
+  BITMAP_CODECS.has(normalized(track.codec));
 
 /**
  * An image track is burned into the video unless the device draws it itself. This is the web

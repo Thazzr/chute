@@ -10,6 +10,7 @@ import {
   GalleryVerticalEnd,
   Info,
   ListVideo,
+  MessageSquareQuote,
   Pause,
   Play,
   Settings,
@@ -73,6 +74,8 @@ function menuLook(menu: OsdMenu, subtitlesOn: boolean): { label: MessageKey; ico
       };
     case 'chapters':
       return { label: 'player.menu.chapters', icon: <ListVideo size={GLYPH} /> };
+    case 'justSaid':
+      return { label: 'player.menu.justSaid', icon: <MessageSquareQuote size={GLYPH} /> };
     case 'settings':
       return { label: 'player.menu.settings', icon: <Settings size={GLYPH} /> };
     case 'info':

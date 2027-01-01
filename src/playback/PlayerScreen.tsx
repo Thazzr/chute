@@ -23,6 +23,8 @@ import { formatClock, redact } from './format';
 import { AudioMenu } from './menus/AudioMenu';
 import { ChaptersMenu } from './menus/ChaptersMenu';
 import { EpisodesMenu } from './menus/EpisodesMenu';
+import { JustSaidMenu } from './menus/JustSaidMenu';
+import { textSubtitleLanguage, useJustSaidOffered } from './menus/justSaid';
 import { currentChapter, routeOf, type Route } from './menus/info';
 import { InfoColumn } from './menus/InfoColumn';
 import { qualityLabel, qualityMenu } from './menus/qualityMenu';
@@ -305,6 +307,7 @@ export function PlayerScreen({
   const shownNotice = bufferingNotice && bufferingNotice.id !== goneNotice ? bufferingNotice : null;
   // Asked here and not in the playing view, which every load mounts anew.
   const searchOffered = useSubtitleProviders();
+  const justSaidOffered = useJustSaidOffered();
   const notify = useNotify();
   // A downloaded subtitle does not play (the new plan lacks it, or the viewer picked another one),
   // or its download failed after the dialog was closed; or the sleep timer has paused playback.
@@ -408,6 +411,7 @@ export function PlayerScreen({
         subtitleDelay={subtitleDelay}
         trackPrefs={trackPrefs}
         searchOffered={searchOffered}
+        justSaidOffered={justSaidOffered && (state.media.isMovie === true || state.media.isEpisode)}
         onSubtitleNotice={(key) => {
           setPassingNotice(key);
           // The app's notice is quiet over the player; it shows when the viewer has left it.
@@ -523,6 +527,7 @@ function PlayingView({
   subtitleDelay,
   trackPrefs,
   searchOffered,
+  justSaidOffered,
   onSubtitleNotice,
   sleep,
   onSlept,
@@ -557,6 +562,8 @@ function PlayingView({
   trackPrefs: TrackPrefWriter;
   /** The server can search its subtitle providers. */
   searchOffered: boolean;
+  /** The server answers "Just said" for this title. */
+  justSaidOffered: boolean;
   /** Says what became of a download that does not play. */
   onSubtitleNotice(key: MessageKey): void;
   sleep: SleepTimerControl;
@@ -638,6 +645,7 @@ function PlayingView({
   );
   const hasEpisodes = seriesId !== undefined;
   const hasChapters = previews.chapters.length > 0;
+  const [hasJustSaid, setHasJustSaid] = useState(justSaidOffered);
   const hasAudio = media.audioTracks.length > 1;
   const hasSubtitles = searchOffered || plan.subtitle.inventory.length > 0;
   const menus = useMemo(
@@ -649,9 +657,10 @@ function PlayingView({
           (id === 'episodes' && hasEpisodes) ||
           (id === 'audio' && hasAudio) ||
           (id === 'subtitles' && hasSubtitles) ||
-          (id === 'chapters' && hasChapters),
+          (id === 'chapters' && hasChapters) ||
+          (id === 'justSaid' && hasJustSaid),
       ),
-    [hasEpisodes, hasAudio, hasSubtitles, hasChapters],
+    [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid],
   );
   // A menu the new stream has nothing for (its chapters or choices are gone) closes.
   const hidePanel = panel.hide;
@@ -801,6 +810,9 @@ function PlayingView({
   }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
   // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
   const barUp = controls.visible && !postRoll;
+  // The button comes only while the bar is away: in front of the viewer it would push its neighbours
+  // aside, and with them the one that has the focus.
+  if (justSaidOffered !== hasJustSaid && !barUp) setHasJustSaid(justSaidOffered);
 
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
   useBackHandler(controls.back);
@@ -978,6 +990,11 @@ function PlayingView({
   const saveSubtitle = (item: InventoryItem | null) => {
     if (prefKey) void trackPrefs.subtitle(prefKey, item);
   };
+  /** The jump shows: the menu closes and the overlay stays on its button. */
+  const jumpTo = (sourceSeconds: number) => {
+    void seekTo(sourceSeconds);
+    controls.closeMenu();
+  };
   let popover = null;
   if (panel.open === 'episodes' && seriesId !== undefined) {
     popover = (
@@ -1048,11 +1065,20 @@ function PlayingView({
         remember={panel.remember}
         recall={panel.recall}
         onSide={controls.menuSide}
-        onChoose={(start) => {
-          // The jump shows: the menu closes and the overlay stays on the Chapters button.
-          void seekTo(start);
-          controls.closeMenu();
-        }}
+        onChoose={jumpTo}
+      />
+    );
+  } else if (panel.open === 'justSaid') {
+    popover = (
+      <JustSaidMenu
+        contentId={contentId}
+        fileId={media.fileId}
+        language={textSubtitleLanguage(plan)}
+        place={() => reading()?.position ?? 0}
+        remember={panel.remember}
+        recall={panel.recall}
+        onSide={controls.menuSide}
+        onChoose={jumpTo}
       />
     );
   }

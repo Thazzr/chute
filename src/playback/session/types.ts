@@ -93,6 +93,8 @@ export interface MediaFacts {
   fileId: string;
   /** An episode (the "Auto-play next" row is for episodes only). */
   isEpisode: boolean;
+  /** A movie; neither this nor an episode is an extra. */
+  isMovie?: boolean;
   /** Owning series of an episode. */
   seriesId?: string;
   year?: number;

@@ -1151,6 +1151,37 @@ describe('chapters', () => {
   });
 });
 
+describe('just said', () => {
+  const companion: S['WatchCompanionCapability'] = {
+    state: 'available',
+    allowed: true,
+    just_said: true,
+    recaps: false,
+    text_provider: 'none',
+    revision: 'r1',
+  };
+
+  it.each([
+    ['a server that offers it', companion, 'movie', true],
+    ['an older server', null, 'movie', false],
+    ['a server that has it off', { ...companion, just_said: false }, 'movie', false],
+    ['a viewer who may not use it', { ...companion, allowed: false }, 'movie', false],
+    ['an extra', companion, 'extra', false],
+  ])('has its button, or not, for %s', async (_case, answer, type, shown) => {
+    let asked = false;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/watch-companion`, () => {
+        asked = true;
+        return answer ? HttpResponse.json(answer) : new HttpResponse(null, { status: 404 });
+      }),
+    );
+    const { view } = await mount({ watch: watchDetail({ type }) });
+    await waitFor(() => expect(asked && view.queryClient.isFetching() === 0).toBe(true));
+    key(KEY.up);
+    expect(screen.queryByRole('button', { name: 'Just said' }) !== null).toBe(shown);
+  });
+});
+
 describe('the chapter thumbnails', () => {
   const PICTURED: S['WatchChapter'][] = [
     {
