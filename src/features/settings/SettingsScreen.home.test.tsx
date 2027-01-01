@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -1391,5 +1392,64 @@ describe('the Home & Libraries section, counter-tests', () => {
     click('settings-library-abc', 'Hide');
     await waitFor(() => expect(writes.puts).toHaveLength(2));
     expect(writes.puts[1]!.value).toEqual([1, 2]);
+  });
+});
+
+describe('the entry Arrange rows', () => {
+  type Flags = components['schemas']['ProfileSectionFlags'];
+  const FLAGS: Flags = {
+    allow_profile_custom_sections: true,
+    home_layout_baseline: true,
+    scoped_override_replace: true,
+  };
+  /** Answers the flags once `gate` resolves, and counts the answers. */
+  const serveFlags = (answer: () => Response, gate?: Promise<void>) => {
+    const answers = { count: 0 };
+    server.use(
+      http.get(`${BASE_URL}/api/v2/profile/sections/flags`, async () => {
+        await gate;
+        answers.count += 1;
+        return answer();
+      }),
+    );
+    return answers;
+  };
+
+  it.each([
+    [
+      'cannot replace single rows',
+      () => HttpResponse.json({ ...FLAGS, scoped_override_replace: false }),
+    ],
+    ['does not know the question', () => new HttpResponse(null, { status: 404 })],
+    ['refuses it', () => new HttpResponse(null, { status: 403 })],
+  ])('is missing when the server %s', async (_, answer) => {
+    const answers = serveFlags(answer);
+    await openSection();
+    await waitFor(() => expect(answers.count).toBe(1));
+    await settle();
+    expect(screen.queryByTestId('settings-arrange-rows')).toBeNull();
+    expect(screen.getByTestId('settings-next-up-mode')).toBeInTheDocument();
+  });
+
+  it('waits with an answer that comes while the focus is in the rows until the focus has left them', async () => {
+    let arrive = () => {};
+    const answers = serveFlags(
+      () => HttpResponse.json(FLAGS),
+      new Promise((resolve) => (arrive = resolve)),
+    );
+    const { nav } = await openSection();
+    await press(KEY.right);
+    await waitFor(() => expect(focusKey()).toBe('settings-next-up-mode-combined'));
+    arrive();
+    await waitFor(() => expect(answers.count).toBe(1));
+    await settle();
+    expect(screen.queryByTestId('settings-arrange-rows')).toBeNull();
+
+    await press(KEY.left);
+    await selectSection(screen.getByRole('button', { name: 'This TV' }));
+    await selectSection(nav);
+    // The rows are entered where the focus last was in them, with the new one above.
+    await press(KEY.right, KEY.up);
+    await waitFor(() => expect(focusKey()).toBe('settings-arrange-rows'));
   });
 });

@@ -141,6 +141,87 @@ export function PillRow<V extends string | number | boolean>({
   );
 }
 
+/** The pills Show and Hide of a list's entry, with the focus keys `<id>-show` and `<id>-hide`. */
+export function ShowHidePills({
+  id,
+  hidden,
+  busy,
+  onPick,
+}: {
+  id: string;
+  hidden: boolean;
+  busy: boolean;
+  onPick: (hide: boolean) => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      <Focusable
+        focusKey={`${id}-show`}
+        className={`btn choice settings-pill${hidden ? '' : ' selected'}`}
+        role="radio"
+        aria-checked={!hidden}
+        aria-disabled={busy}
+        onClick={() => onPick(false)}
+      >
+        {t('settings.library.show')}
+      </Focusable>
+      <Focusable
+        focusKey={`${id}-hide`}
+        className={`btn choice settings-pill${hidden ? ' selected' : ''}`}
+        role="radio"
+        aria-checked={hidden}
+        aria-disabled={busy}
+        onClick={() => onPick(true)}
+      >
+        {t('settings.library.hide')}
+      </Focusable>
+    </>
+  );
+}
+
+/**
+ * The line and the button of a failed read. When it leaves while the button holds the focus (the
+ * read worked), the focus goes to `nextKey`, the start of what was read, through the queued
+ * `setFocus`.
+ */
+export function ReadFailed({
+  text,
+  focusKey,
+  nextKey,
+  onRetry,
+}: {
+  text: string;
+  focusKey: string;
+  nextKey: string;
+  onRetry: () => void;
+}) {
+  const t = useT();
+  useEffect(
+    () => () => {
+      if (getCurrentFocusKey() === focusKey) void setFocus(nextKey);
+    },
+    [focusKey, nextKey],
+  );
+  return (
+    <>
+      <p className="settings-error" role="alert">
+        {text}
+      </p>
+      <div className="settings-choices">
+        <Button
+          focusKey={focusKey}
+          className="choice settings-pill"
+          data-testid={focusKey}
+          onClick={onRetry}
+        >
+          {t('common.retry')}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /**
  * A single button that acts on a setting's stored values, mounted only while there are any. When it
  * leaves while it holds the focus (the action worked), the focus goes to the setting's own row,

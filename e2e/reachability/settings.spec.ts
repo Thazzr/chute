@@ -106,7 +106,7 @@ screenTest(
 const HOME_LIBRARIES: FakeOptions = { ...RICH, homeLibraries: true };
 screenTest(
   'settings, Home & Libraries section',
-  HOME_LIBRARIES,
+  { ...HOME_LIBRARIES, arrangeRows: true },
   settingsSection('home'),
   pane('home'),
 );
@@ -126,6 +126,26 @@ screenTest(
     await expect(page.getByTestId('settings-new-episodes-first-reset')).toBeVisible();
   },
   pane('home'),
+);
+const arrangeRows = async (page: Page) => {
+  await settingsSection('home')(page);
+  await activate(page, page.getByTestId('settings-arrange-rows'));
+  await expect(page.getByTestId('arrange-rows').locator(':focus')).toHaveCount(1);
+};
+screenTest(
+  'settings, Arrange rows in large text',
+  { ...LARGE_TEXT, arrangeRows: true },
+  arrangeRows,
+);
+screenTest(
+  'settings, question before the rows are reset in large text',
+  { ...LARGE_TEXT, arrangeRows: true },
+  async (page) => {
+    await arrangeRows(page);
+    await activate(page, page.getByTestId('arrange-reset'));
+    await expect(page.getByRole('dialog')).toBeVisible();
+  },
+  DIALOG,
 );
 // The Connection section exists only where the server offers speed tests. It is walked with the whole
 // screen, because its entry in the section list is on no other walk.

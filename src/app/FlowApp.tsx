@@ -43,6 +43,7 @@ import type { SleepTimer } from '../playback/sleepTimer';
 import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
+import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
 import { parseLaunch, type Launch } from './launch';
@@ -95,7 +96,9 @@ type FlowScreen =
       sleep?: SleepTimer;
     }
   /** The device settings. */
-  | { name: 'settings' };
+  | { name: 'settings' }
+  /** The rows of Home, to order, show and hide. */
+  | { name: 'homeRows' };
 
 export interface FlowAppProps {
   launch: Launch;
@@ -258,6 +261,8 @@ export function FlowApp({
   const [personMemory] = useState(() => new PersonMemory());
   /** What each open box set page remembers (the focused film) while a film covers it. */
   const [boxSetMemory] = useState(() => new BoxSetMemory());
+  /** The section an open settings screen comes back to from a page one of its rows opened. */
+  const [settingsSections] = useState(() => new WeakMap<FlowScreen, string>());
   /** The server and profile whose reads the query cache holds. */
   const readsOwner = useRef<string | null>(null);
   const session = origin ? registry.session(origin) : null;
@@ -597,8 +602,19 @@ export function FlowApp({
         );
       case 'settings':
         return provideProfile(
-          <SettingsScreen onBack={nav.pop} launchPrefs={prefs} origin={origin} />,
+          <SettingsScreen
+            onBack={nav.pop}
+            onArrangeRows={() => {
+              settingsSections.set(screen, 'home');
+              nav.push({ name: 'homeRows' });
+            }}
+            initialSection={settingsSections.get(screen)}
+            launchPrefs={prefs}
+            origin={origin}
+          />,
         );
+      case 'homeRows':
+        return provideProfile(<HomeRowsScreen />);
       case 'player':
         return provideProfile(
           <>

@@ -21,6 +21,7 @@ import './styles/boxset.css';
 import './styles/search.css';
 import './styles/for-you.css';
 import './styles/line-list.css';
+import './styles/arrange-rows.css';
 import './styles/requests.css';
 import './styles/notifications.css';
 import './styles/calendar.css';
