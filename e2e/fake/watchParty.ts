@@ -1,17 +1,20 @@
+import type { Page, WebSocketRoute } from '@playwright/test';
 import type { components } from '../../src/api/generated/schema';
 import type { Area } from './area.ts';
 
 type S = components['schemas'];
+type Room = S['WatchTogetherRoomSnapshot'];
 
 export interface WatchPartyOptions {
   /**
    * The server has the Watch Party. The viewer hosts the room they open and is alone in it; with `next`
-   * two guests are there and "Second Title" is up next, with `playing` the room is watching it.
+   * two guests are there and "Second Title" is up next, with `playing` the room is watching it. Any
+   * code leads into the room of Mia Sommer, as her guest, with that title up next.
    */
   watchParty?: boolean | 'next' | 'playing';
 }
 
-const person = (name: string, more: Partial<S['WatchTogetherRoomMember']> = {}) => ({
+export const partyPerson = (name: string, more: Partial<S['WatchTogetherRoomMember']> = {}) => ({
   user_id: '1',
   profile_id: name,
   display_name: name,
@@ -22,14 +25,83 @@ const person = (name: string, more: Partial<S['WatchTogetherRoomMember']> = {}) 
   ...more,
 });
 
+const newRoom = (
+  members: S['WatchTogetherRoomMember'][],
+  more: Pick<Room, 'room_id' | 'selection_mode'> & Partial<Room>,
+): Room => ({
+  code: 'K7QM2XPD',
+  phase: 'lobby',
+  playback_state: 'idle',
+  members,
+  member_count: members.length,
+  self_role: 'host',
+  self_can_manage_room: true,
+  self_can_control_transport: true,
+  self_can_seek: true,
+  self_ignore_wait: false,
+  host_connected: true,
+  is_paused: false,
+  auto_advance: false,
+  guest_control_policy: 'host_only',
+  guests_can_seek: false,
+  anchor_position_seconds: 0,
+  anchor_updated_at: '2026-01-01T00:00:00.000Z',
+  generation: 1,
+  selection_revision: 1,
+  ...more,
+});
+
+/** The open rooms by their id: the routes answer with them, and the socket tells of them. */
+const rooms = new Map<string, Room>();
+
+export interface RoomSocketHandle {
+  /** Whether the app is not connected to a room. */
+  closed(): boolean;
+  /** Changes the room the app is connected to, which the app is told. */
+  change(changes: Partial<Room>): void;
+  send(frame: Record<string, unknown>): void;
+}
+
+/**
+ * Takes over the page's socket to a room with Playwright's `routeWebSocket` (no server behind it). It
+ * tells the room when it opens and after each change, and takes the viewer's word that they are ready.
+ */
+export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
+  let open: { id: string; ws: WebSocketRoute } | undefined;
+  const send = (frame: object) => {
+    if (!open) throw new Error('the app has not connected to a room');
+    open.ws.send(JSON.stringify(frame));
+  };
+  const change = (changes: Partial<Room>) => {
+    const room = { ...rooms.get(open!.id)!, ...changes };
+    room.member_count = room.members!.length;
+    rooms.set(room.room_id, room);
+    send({ type: 'snapshot', room });
+  };
+  await page.routeWebSocket(/\/api\/v2\/watch-together\/rooms\/[^/]+\/ws$/, (ws) => {
+    open = { id: new URL(ws.url()).pathname.split('/').at(-2)!, ws };
+    change({});
+    ws.onMessage((message) => {
+      const { type, ready } = JSON.parse(String(message)) as { type: string; ready: boolean };
+      if (type !== 'lobby_ready') return;
+      const { members } = rooms.get(open!.id)!;
+      change({
+        members: members!.map((one) => (one.is_self ? { ...one, lobby_ready: ready } : one)),
+      });
+    });
+    ws.onClose(() => {
+      open = undefined;
+    });
+  });
+  return { closed: () => !open, change, send };
+}
+
 export const watchPartyArea: Area = ({ watchParty }) => {
   const titled = watchParty === 'next' || watchParty === 'playing';
-  const members = [
-    person('Alex', { is_host: true, is_self: true }),
-    ...(titled ? [person('Mia Sommer', { lobby_ready: true }), person('Jonas Berg')] : []),
-  ];
-  let room: S['WatchTogetherRoomSnapshot'] | undefined;
-  const answer = () => ({ room, room_access_token: `proof-${room?.room_id}` });
+  const answer = (room: Room) => {
+    rooms.set(room.room_id, room);
+    return { room, room_access_token: `proof-${room.room_id}` };
+  };
   return {
     recordedBodies: /^\/api\/v2\/watch-together\/rooms$/,
     answer({ method, path, route, headers, body, send, sendNothing }) {
@@ -53,44 +125,70 @@ export const watchPartyArea: Area = ({ watchParty }) => {
         } satisfies S['WatchTogetherCapabilities']);
       }
       if (route === 'POST /api/v2/watch-together/rooms') {
-        room = {
-          ...(JSON.parse(body) as S['WatchTogetherCreateInputBody']),
-          code: 'K7QM2XPD',
-          invite_path: '/rooms/join?token=4f1c09be72a85d3361e0b7c94a2f58d6e3719b0c85a4f2d7',
-          phase: watchParty === 'playing' ? 'playing' : 'lobby',
-          playback_state: watchParty === 'playing' ? 'playing' : 'idle',
-          selected_content_id: titled ? 'm2' : undefined,
-          members,
-          member_count: members.length,
-          self_role: 'host',
-          self_can_manage_room: true,
-          self_can_control_transport: true,
-          self_can_seek: true,
-          self_ignore_wait: false,
-          host_connected: true,
-          is_paused: false,
-          auto_advance: false,
-          guest_control_policy: 'host_only',
-          guests_can_seek: false,
-          anchor_position_seconds: 0,
-          anchor_updated_at: '2026-01-01T00:00:00.000Z',
-          generation: 1,
-          selection_revision: 1,
-        };
-        return send(201, answer());
+        return send(
+          201,
+          answer(
+            newRoom(
+              [
+                partyPerson('Alex', { is_host: true, is_self: true }),
+                ...(titled
+                  ? [partyPerson('Mia Sommer', { lobby_ready: true }), partyPerson('Jonas Berg')]
+                  : []),
+              ],
+              {
+                ...(JSON.parse(body) as S['WatchTogetherCreateInputBody']),
+                invite_path: '/rooms/join?token=4f1c09be72a85d3361e0b7c94a2f58d6e3719b0c85a4f2d7',
+                phase: watchParty === 'playing' ? 'playing' : 'lobby',
+                playback_state: watchParty === 'playing' ? 'playing' : 'idle',
+                selected_content_id: titled ? 'm2' : undefined,
+              },
+            ),
+          ),
+        );
       }
-      if (!room || !path.startsWith(`/api/v2/watch-together/rooms/${room.room_id}`)) return false;
+      if (route === 'POST /api/v2/watch-together/join') {
+        return send(
+          200,
+          answer(
+            newRoom(
+              [
+                partyPerson('Mia Sommer', { is_host: true }),
+                partyPerson('Alex', { is_self: true }),
+                partyPerson('Jonas Berg', { lobby_ready: true }),
+              ],
+              {
+                room_id: 'room-of-mia',
+                selection_mode: 'host_pick',
+                selected_content_id: 'm2',
+                self_role: 'guest',
+                self_can_manage_room: false,
+                self_can_control_transport: false,
+                self_can_seek: false,
+              },
+            ),
+          ),
+        );
+      }
+      const room = rooms.get(path.split('/')[5] ?? '');
+      if (!room) return false;
       if (path.endsWith('/selection-mode')) {
-        room = { ...room, selection_mode: 'vote' };
-        return send(200, answer());
+        const { generation } = room;
+        return send(200, answer({ ...room, selection_mode: 'vote', generation: generation + 1 }));
       }
       if (method === 'DELETE') {
-        room = undefined;
+        rooms.delete(room.room_id);
         return sendNothing();
       }
-      return headers['x-room-token'] === `proof-${room.room_id}`
-        ? send(200, answer())
-        : send(403, { title: 'forbidden', status: 403 });
+      if (headers['x-room-token'] !== `proof-${room.room_id}`)
+        return send(403, { title: 'forbidden', status: 403 });
+      return path.endsWith('/ws-ticket')
+        ? send(200, {
+            ticket: 'one-use',
+            protocol: 'silo.room.v2',
+            expires_in: 30,
+            max_connection_seconds: 300,
+          } satisfies S['EventsSocketTicket'])
+        : send(200, answer(room));
     },
   };
 };

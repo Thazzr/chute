@@ -204,6 +204,10 @@
   border-radius: 50%;
 }
 
+.party-state[data-connected='false']::before {
+  background: var(--text-secondary);
+}
+
 .party-code {
   margin: 0;
   font-size: var(--fs-profile-title);
@@ -292,6 +296,10 @@
   margin-top: 32px;
 }
 
+.party-over {
+  flex: 1;
+}
+
 .party-title {
   justify-content: flex-end;
 }
@@ -313,6 +321,11 @@
   position: relative;
   max-width: 760px;
   margin-top: 12px;
+}
+
+.party-title .btn.party-button {
+  align-self: flex-start;
+  margin-top: 28px;
 }
 
 .party-title .detail-title {
@@ -391,6 +404,10 @@
 
 .party-people li:nth-child(4n) {
   --tint: 252, 211, 77;
+}
+
+.party-people > .party-lead {
+  margin-top: 24px;
 }
 
 .party-person {

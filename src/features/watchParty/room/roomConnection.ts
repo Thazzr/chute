@@ -28,12 +28,13 @@ export type RoomEnd = 'closed' | 'replaced' | 'refused';
 
 export interface RoomListener {
   onState(state: SocketState): void;
+  /** The room as the server tells it, which can be older than what an answer has told already. */
   onSnapshot(room: Snapshot): void;
   /** All suggestions, whenever one changes. They do not come with the connection, unlike the room. */
-  onSuggestions(suggestions: RoomSuggestion[]): void;
-  onActivity(activity: RoomActivity): void;
+  onSuggestions?(suggestions: RoomSuggestion[]): void;
+  onActivity?(activity: RoomActivity): void;
   /** Milliseconds to add to this TV's clock to get the server's. */
-  onClock(offsetMs: number): void;
+  onClock?(offsetMs: number): void;
   onEnd(reason: RoomEnd): void;
 }
 
@@ -66,7 +67,6 @@ export function connectRoom(
   listener: RoomListener,
 ) {
   const readClock = serverClock();
-  let generation = -Infinity;
   let answers = 0;
   let nextPing: ReturnType<typeof setTimeout> | undefined;
 
@@ -89,13 +89,11 @@ export function connectRoom(
           if (!isSnapshot(room, roomId)) return;
           // The first thing a room says to whom it lets in; before it, it can still turn us away.
           socket.confirm();
-          if (room.generation < generation) return;
-          generation = room.generation;
           return listener.onSnapshot(room);
         }
         case 'suggestions_update':
           if (isListWith('id', frame.suggestions))
-            listener.onSuggestions(frame.suggestions as RoomSuggestion[]);
+            listener.onSuggestions?.(frame.suggestions as RoomSuggestion[]);
           return;
         case 'room_activity': {
           const { event_id, actor_name, action, position_seconds } = frame;
@@ -106,7 +104,7 @@ export function connectRoom(
             typeof actor_name === 'string' &&
             typeof position_seconds === 'number'
           )
-            listener.onActivity({ event_id, actor_name, action: known, position_seconds });
+            listener.onActivity?.({ event_id, actor_name, action: known, position_seconds });
           return;
         }
         case 'pong': {
@@ -116,7 +114,7 @@ export function connectRoom(
           if (offset === undefined) return;
           answers += 1;
           waitForPing();
-          return listener.onClock(offset);
+          return listener.onClock?.(offset);
         }
         case 'room_closed':
           return end('closed');

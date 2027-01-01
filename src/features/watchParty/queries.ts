@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
-import { lacksRoute } from '../../api/problem';
+import { lacksRoute, SiloApiError } from '../../api/problem';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
+import type { SocketState } from '../../app/ticketSocket';
 import { useT } from '../../i18n';
 import { retryUnlessMissing } from '../detail/queries';
+import { connectRoom, type RoomEnd } from './room/roomConnection';
 
 type S = components['schemas'];
 /** A room as the server answers with it: what it is like now, and the proof of having entered it. */
@@ -15,11 +18,33 @@ export type RoomSnapshot = S['WatchTogetherRoomSnapshot'];
 export type NewRoom = S['WatchTogetherCreateInputBody'];
 
 /**
- * The one cache entry of a room, a `WatchPartyRoom`. Whatever learns something newer about the room
- * puts it there. The room's token lives nowhere else, so it is gone with the profile's other reads.
+ * The one cache entry of a room, a `WatchPartyRoom`. Whatever learns something about the room puts
+ * it there, through `newest`. The room's token lives nowhere else, so it is gone with the profile's
+ * other reads.
  */
 export const watchPartyRoomKey = (baseUrl: string, profileId: string, roomId: string) =>
   ['watchParty', 'room', baseUrl, profileId, roomId] as const;
+
+/**
+ * What the room's entry holds once a writer has said something. `generation` counts the changes of
+ * the room itself; who is there and who is ready changes without it. The socket, which brings no
+ * token, tells those in their order. An answer may have been under way while the socket spoke, so
+ * of the same generation it brings nothing but its token.
+ */
+function newest(
+  known: WatchPartyRoom,
+  { room, room_access_token: token }: { room: RoomSnapshot; room_access_token?: string },
+): WatchPartyRoom {
+  const ahead = room.generation - known.room.generation;
+  return {
+    room: ahead > 0 || (ahead === 0 && !token) ? room : known.room,
+    room_access_token: token ?? known.room_access_token,
+  };
+}
+
+/** The room is over, unknown or not ours: asking again does not change that. */
+const isRefusal = (error: unknown) =>
+  error instanceof SiloApiError && [403, 404, 409, 410].includes(error.status);
 
 function useReader() {
   const { client, baseUrl, session } = useSilo();
@@ -59,12 +84,16 @@ export function useEnterRoom(onEntered: (roomId: string) => void) {
       return data;
     },
   });
-  const enter = (room: NewRoom | { code: string }) => {
+  const enter = (room: NewRoom | { code: string }, onError?: (error: Error) => void) => {
     if (state.isPending) return;
     mutate(room, {
+      onError,
       onSuccess: (entered) => {
         const { room_id: roomId } = entered.room;
-        queryClient.setQueryData(watchPartyRoomKey(baseUrl, profileId, roomId), entered);
+        queryClient.setQueryData<WatchPartyRoom>(
+          watchPartyRoomKey(baseUrl, profileId, roomId),
+          (known) => newest(known ?? entered, entered),
+        );
         onEntered(roomId);
       },
     });
@@ -72,8 +101,12 @@ export function useEnterRoom(onEntered: (roomId: string) => void) {
   return { ...state, enter };
 }
 
-/** The room that was entered, with what can be done about it. */
+/**
+ * The room that was entered, with what can be done about it. It is followed live as long as its page
+ * is open: the server takes a host without a connection for gone, and ends the room.
+ */
 export function useRoom(roomId: string) {
+  const silo = useSilo();
   const { client, baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
   const notify = useNotify();
@@ -82,17 +115,46 @@ export function useRoom(roomId: string) {
   const path = { room_id: roomId };
   const onError = () => notify(t('watchParty.failed'));
 
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey,
+    retry: (count, error) => !isRefusal(error) && count < 1,
     queryFn: async () => {
       const token = queryClient.getQueryData<WatchPartyRoom>(queryKey)?.room_access_token;
       const { data, error, response } = await client.GET('/api/v2/watch-together/rooms/{room_id}', {
         params: { path, header: { 'X-Room-Token': token } },
       });
       if (!data) throw toApiError(error, response);
-      return data;
+      return newest(queryClient.getQueryData<WatchPartyRoom>(queryKey) ?? data, data);
     },
   });
+
+  const [connection, setConnection] = useState<SocketState>('connecting');
+  const [end, setEnd] = useState<RoomEnd>();
+  const over = isRefusal(error) ? 'refused' : end;
+  const socket = useRef<ReturnType<typeof connectRoom>>(null);
+  useEffect(() => {
+    const key = watchPartyRoomKey(baseUrl, profileId, roomId);
+    const roomToken = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
+    if (over || !roomToken) return;
+    const room = connectRoom(
+      silo,
+      { roomId, roomToken },
+      {
+        // The renewal of a connection goes from one straight to the next: nothing is lost by it.
+        onState: (next) =>
+          setConnection((now) => (now === 'connected' && next === 'connecting' ? now : next)),
+        onSnapshot: (room) =>
+          queryClient.setQueryData<WatchPartyRoom>(
+            key,
+            (known) => known && newest(known, { room }),
+          ),
+        onEnd: setEnd,
+      },
+    );
+    socket.current = room;
+    return room.stop;
+  }, [silo, queryClient, baseUrl, profileId, roomId, over]);
+
   const openVoting = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.PATCH(
@@ -100,11 +162,11 @@ export function useRoom(roomId: string) {
         { params: { path }, body: { selection_mode: 'vote' } },
       );
       if (!data) throw toApiError(error, response);
-      queryClient.setQueryData(queryKey, data);
+      queryClient.setQueryData<WatchPartyRoom>(queryKey, (known) => known && newest(known, data));
     },
     onError,
   });
-  const end = useMutation({
+  const endParty = useMutation({
     mutationFn: async () => {
       const { error, response } = await client.DELETE('/api/v2/watch-together/rooms/{room_id}', {
         params: { path },
@@ -115,8 +177,17 @@ export function useRoom(roomId: string) {
   });
   return {
     room: data?.room,
+    connection,
+    /** Why the room can no longer be followed, once that is final. */
+    over,
+    /** Only for a profile that went on elsewhere: takes the room over again. */
+    rejoin: () => setEnd(undefined),
+    /** Shows with the room's next snapshot. */
+    setReady(ready: boolean) {
+      if (!socket.current?.lobbyReady(ready)) notify(t('watchParty.notConnected'));
+    },
     openVoting,
-    end,
+    endParty,
     /** For the page that is left: the token goes with it. */
     forget: () => queryClient.removeQueries({ queryKey, exact: true }),
   };

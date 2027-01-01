@@ -38,7 +38,7 @@ const STEPS: readonly { title: MessageKey; caption: MessageKey }[] = [
 
 const newRoom = (mode: Mode): NewRoom => ({ room_id: uuidV4(), selection_mode: mode });
 
-function failureText(error: unknown): MessageKey {
+function joinFailure(error: unknown): MessageKey {
   const status = error instanceof SiloApiError ? error.status : 0;
   if (status === 404) return 'watchParty.notFound';
   return status === 409 || status === 410 ? 'watchParty.inactive' : 'watchParty.failed';
@@ -83,7 +83,13 @@ export function WatchPartyScreen({ onEnterRoom }: { onEnterRoom: (roomId: string
   const [room, setRoom] = useState(() => newRoom('host_pick'));
   const [code, setCode] = useState('');
   const joining = variables !== undefined && 'code' in variables;
-  const failure = error ? t(failureText(error)) : null;
+
+  const create = () =>
+    enter(room, (error) => {
+      // The id belongs to a room that is over: the next attempt needs another one.
+      if (error instanceof SiloApiError && error.status === 409)
+        setRoom(({ selection_mode }) => newRoom(selection_mode));
+    });
 
   const join = (e: FormEvent) => {
     e.preventDefault();
@@ -120,7 +126,7 @@ export function WatchPartyScreen({ onEnterRoom }: { onEnterRoom: (roomId: string
           icon={Sparkles}
           title={t('watchParty.start')}
           lead={t('watchParty.start.lead')}
-          error={joining ? null : failure}
+          error={error && !joining ? t('watchParty.failed') : null}
         >
           <FocusGroup
             focusKey={MODES_KEY}
@@ -156,7 +162,7 @@ export function WatchPartyScreen({ onEnterRoom }: { onEnterRoom: (roomId: string
           </FocusGroup>
           <Button
             focusKey={CREATE_KEY}
-            onClick={() => enter(room)}
+            onClick={create}
             {...submit(isPending && !joining, t('watchParty.create'))}
           />
         </Panel>
@@ -164,7 +170,7 @@ export function WatchPartyScreen({ onEnterRoom }: { onEnterRoom: (roomId: string
           icon={Ticket}
           title={t('watchParty.join')}
           lead={t('watchParty.join.lead')}
-          error={joining ? failure : null}
+          error={error && joining ? t(joinFailure(error)) : null}
         >
           <form onSubmit={join}>
             <FocusableInput

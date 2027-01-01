@@ -3,56 +3,24 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSiloClient } from '../../../api/client';
-import type { components } from '../../../api/generated/schema';
-import { directTransport } from '../../../api/transport';
+import { directTransport, type Transport } from '../../../api/transport';
 import { BASE_URL, problemResponse } from '../../../test/apiFixtures';
 import { FakeSocket } from '../../../test/fakeSocket';
+import { partyRoom, roomTicket } from '../../../test/partyFixtures';
 import { testDevice } from '../../../test/renderFlow';
 import { signedInSession } from '../../../test/spoilerFixtures';
 import { connectRoom, type RoomListener } from './roomConnection';
-
-type S = components['schemas'];
+import { serverClock } from './serverClock';
 
 const TICKET_URL = `${BASE_URL}/api/v2/watch-together/rooms/room-1/ws-ticket`;
 const ROOM_TOKEN = 'room-token-secret';
-const CODE = 'QWERTY';
 
-const ROOM: S['WatchTogetherRoomSnapshot'] = {
-  anchor_position_seconds: 0,
-  anchor_updated_at: '2027-01-01T20:00:00.000Z',
-  auto_advance: true,
-  code: CODE,
-  generation: 5,
-  guest_control_policy: 'host_only',
-  guests_can_seek: false,
-  host_connected: true,
-  is_paused: true,
-  member_count: 1,
-  members: [
-    {
-      connected: true,
-      display_name: 'Alex',
-      is_host: true,
-      is_self: true,
-      lobby_ready: false,
-      profile_id: 'p1',
-      user_id: '7',
-    },
-  ],
-  phase: 'lobby',
-  playback_state: 'idle',
-  room_id: 'room-1',
+const ROOM = partyRoom({
   selected_content_id: 'film-1',
   selected_file_id: '12',
   selected_library_id: '3',
-  selection_mode: 'host_pick',
-  selection_revision: 1,
-  self_can_control_transport: true,
-  self_can_manage_room: true,
-  self_can_seek: true,
-  self_ignore_wait: false,
-  self_role: 'host',
-};
+});
+const CODE = ROOM.code;
 
 /** The same room as the socket tells it: with numbers for ids. */
 const snapshot = (changes: object = {}) => ({
@@ -87,17 +55,12 @@ function show(state: 'hidden' | 'visible') {
 }
 
 /** Everything the listener hears, in order, as [what, value]. */
-function join() {
+function join(transport: Transport = directTransport) {
   const tickets: Headers[] = [];
   server.use(
     http.post(TICKET_URL, ({ request }) => {
       tickets.push(request.headers);
-      return HttpResponse.json({
-        ticket: `one-use-${tickets.length}`,
-        protocol: 'silo.room.v2',
-        expires_in: 30,
-        max_connection_seconds: 300,
-      } satisfies S['EventsSocketTicket']);
+      return HttpResponse.json(roomTicket(`one-use-${tickets.length}`));
     }),
   );
   const session = signedInSession();
@@ -107,7 +70,7 @@ function join() {
     device: testDevice,
     client: createSiloClient({
       baseUrl: BASE_URL,
-      transport: directTransport,
+      transport,
       session,
       device: testDevice,
     }),
@@ -220,22 +183,6 @@ describe('what the room tells', () => {
       expect(() => socket.receive(frame)).not.toThrow();
     expect(heard).toEqual(before);
   });
-
-  it('leaves out a snapshot older than the last one, also after a reconnect', async () => {
-    const { socket, all } = await joined();
-    const generations = () => all('room').map((room) => (room as typeof ROOM).generation);
-    socket.receive(snapshot({ generation: 4 }));
-    // Who is there and ready changes without a new generation.
-    socket.receive(snapshot({ generation: 5, member_count: 2 }));
-    socket.receive(snapshot({ generation: 6 }));
-    expect(generations()).toEqual([5, 5, 6]);
-    socket.drop(4003);
-    const next = await opened(2);
-    next.receive(snapshot({ generation: 5 }));
-    expect(all('state').pop()).toBe('connected');
-    next.receive(snapshot({ generation: 7 }));
-    expect(generations()).toEqual([5, 5, 6, 7]);
-  });
 });
 
 describe('how a connection ends', () => {
@@ -260,9 +207,20 @@ describe('how a connection ends', () => {
     expect(all('state').pop()).toBe('connected');
   });
 
-  it.each([403, 404, 409, 410])('is over when the ticket is refused with %i', async (status) => {
+  it.each<[string, () => Response]>([
+    ['403', () => problemResponse('no', 403)],
+    ['404', () => problemResponse('no', 404)],
+    ['409', () => problemResponse('no', 409)],
+    ['410', () => problemResponse('no', 410)],
+    ['no ticket', () => HttpResponse.json({ protocol: 'silo.room.v2' })],
+    ['a malformed ticket', () => HttpResponse.json(roomTicket('two words'))],
+    [
+      'a ticket for another protocol',
+      () => HttpResponse.json({ ...roomTicket('fine'), protocol: 'silo.room.v3' }),
+    ],
+  ])('is over when asking for a ticket brings %s', async (_, answer) => {
     const { socket, all, tickets } = await joined();
-    server.use(http.post(TICKET_URL, () => problemResponse('no', status), { once: true }));
+    server.use(http.post(TICKET_URL, answer, { once: true }));
     socket.drop();
     await advance(1100);
     expect(all('end')).toEqual(['refused']);
@@ -272,6 +230,7 @@ describe('how a connection ends', () => {
     show('visible');
     await advance(60_000);
     expect(tickets).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it('is over when the server answers with something else than this protocol', async () => {
@@ -317,6 +276,13 @@ describe('how a connection ends', () => {
     if (code === 4003) expect(all('state')).toEqual(['connecting', 'connected', 'connecting']);
   });
 
+  it('keeps an access token that was renewed since the connection that is refused for it', async () => {
+    const { socket, session } = await joined();
+    session.update({ accessToken: 'renewed' });
+    socket.drop(4002);
+    expect(session.get()?.accessToken).toBe('renewed');
+  });
+
   it('waits longer each time the room is reached but does not let it in', async () => {
     const { tickets } = join();
     async function waitAfter(socket: FakeSocket, code?: number) {
@@ -347,6 +313,16 @@ describe('how a connection ends', () => {
     (await opened(2)).receive(snapshot());
     expect(all('state').pop()).toBe('connected');
   });
+});
+
+it('asks for no ticket until the app is in the foreground', async () => {
+  show('hidden');
+  const { tickets } = join();
+  await advance(60_000);
+  expect(tickets).toHaveLength(0);
+  show('visible');
+  await opened();
+  expect(tickets).toHaveLength(1);
 });
 
 describe('the server’s clock', () => {
@@ -413,6 +389,16 @@ describe('the server’s clock', () => {
   });
 });
 
+it('takes newer answers for the clock over a quick one from long ago', () => {
+  const read = serverClock();
+  expect(read(0, 10, 20)).toBe(0);
+  // Slower ones since then, by a clock that has drifted 40 ms: each alone could be just their delay.
+  let offset: number | undefined;
+  for (let sent = 15_000; sent <= 300_000; sent += 15_000)
+    offset = read(sent, sent + 100 + 40, sent + 200);
+  expect(offset).toBe(40);
+});
+
 it('says whether the lobby could be told of being ready', async () => {
   const { room, socket } = await joined();
   expect(room.lobbyReady(true)).toBe(true);
@@ -456,6 +442,27 @@ describe('leaving', () => {
       expect(tickets).toHaveLength(asked);
     },
   );
+});
+
+it('opens nothing when it is left while the ticket is still being read', async () => {
+  let finish: (() => void) | undefined;
+  // Like the app's transport once the headers are in: stopping cancels the request no more.
+  const { room } = join(() => {
+    const body = new ReadableStream({
+      start(stream) {
+        finish = () => {
+          stream.enqueue(new TextEncoder().encode(JSON.stringify(roomTicket('late'))));
+          stream.close();
+        };
+      },
+    });
+    return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'application/json' } }));
+  });
+  await vi.waitFor(() => expect(finish).toBeDefined(), { interval: 1 });
+  room.stop();
+  finish!();
+  await advance(1000);
+  expect(FakeSocket.instances).toHaveLength(0);
 });
 
 it('keeps the token, the ticket and the code out of everything it says', async () => {

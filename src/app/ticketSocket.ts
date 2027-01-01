@@ -92,12 +92,12 @@ export function openTicketSocket({ baseUrl, session }: SiloContextValue, owner: 
       if (!minted) return owner.onGiveUp?.();
       const { data, error, response } = minted.answer;
       if (!data) throw toApiError(error, response);
+      // A ticket for another protocol ends it here: its handshake would fail like a passing fault,
+      // and be tried again for good.
       if (
         data.protocol !== protocol ||
         typeof data.ticket !== 'string' ||
-        !/^[A-Za-z0-9_-]+$/.test(data.ticket) ||
-        !(data.expires_in > 0) ||
-        !(data.max_connection_seconds > 0)
+        !/^[A-Za-z0-9_-]+$/.test(data.ticket)
       )
         return owner.onGiveUp?.();
 
