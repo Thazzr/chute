@@ -26,6 +26,8 @@ Press any arrow key to show the bar. It hides again after five seconds without a
 
 Pause, and the app tells you what you are watching: the title, the year or the episode, the description and the cast. **Back** hides it together with the bar and leaves the plain picture; any arrow key brings both back.
 
+Beside the text stands a QR code. Scan it with your phone to open the film or the episode on IMDb or TMDB, for example to look up an actor. The code is missing when your server does not know the title there, and while you shuffle episodes. To do without it, turn off **QR code on pause** under **Settings → This TV**.
+
 ![A paused film: its title art, the year, the description and the cast above the player's bar](/img/player-paused.webp)
 
 ## Skipping and seeking
@@ -100,6 +102,7 @@ Shortly before an episode ends, the **Up next** screen appears. The episode keep
 - **Auto-play** switches that off and on.
 - **Close** stays with the current episode.
 - **On Deck**, under the small picture, shows other titles you are in the middle of. **Left** leads there, **Right** back to the next episode.
+- **Coming Up** takes that place when nothing is on deck: up to three episodes after the next one. Choose one with **OK** to jump ahead.
 
 When the screen comes is **Show Next Up** in the settings. After several episodes that started on their own, the next one waits for you. That number is **Still watching?** in the settings.
 
