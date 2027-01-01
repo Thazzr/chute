@@ -13,9 +13,9 @@ import {
 } from '../../../ui/media';
 import { SEARCH_GRID_ID, SEARCH_RETRY_KEY, searchArrows } from '../../search/arrows';
 import { countLabel, normaliseQuery, resultSubtitle } from '../../search/info';
-import { SEARCH_GRID } from '../../search/layout';
 import { QueryInput } from '../../search/QueryInput';
 import { useSearchTitles } from '../../search/queries';
+import { titleGrid } from './grids';
 import type { PickerEntryMemory } from './pickerMemory';
 
 const contentId = (item: CatalogItem) => item.content_id;
@@ -92,10 +92,10 @@ export function PickerSearch({
         answeredAt={titles.dataUpdatedAt}
         onLoadMore={() => void titles.fetchNextPage({ cancelRefetch: false })}
         memory={memory.indices}
-        layout={SEARCH_GRID}
+        layout={titleGrid()}
       />
     );
-  else if (searching) body = <GridSkeleton layout={SEARCH_GRID} />;
+  else if (searching) body = <GridSkeleton layout={titleGrid()} />;
   else
     body = (
       <div className="search-message">

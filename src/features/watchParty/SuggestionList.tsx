@@ -1,12 +1,14 @@
 import { Check, Film, ListVideo, Trash2, Tv } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   FocusGroup,
+  focusFromPointer,
   getCurrentFocusKey,
   isInside,
   moveFocusTo,
   setFocus,
+  setFocusFromPointer,
   useBackHandler,
   useFocusHeir,
   useReturnFocus,
@@ -20,15 +22,16 @@ import { RowStack, useStackPlace } from '../home/RowStack';
 import type { RoomSnapshot } from './queries';
 import type { Suggestion } from './suggestions';
 
-const LIST_KEY = 'party-suggestions';
+export const SUGGESTION_LIST_KEY = 'party-suggestions';
+export const SUGGESTIONS_BUTTON_KEY = 'party-suggestions-open';
 const ROW = 'suggestion:';
 const REMOVE = 'suggestion-remove:';
 /** The list shows five rows at once, in the largest text fewer. */
 const REACH: RowReach = { moving: [5, 5], resting: [5, 5], most: 11 };
 
 interface SuggestionActions {
-  /** What OK on a row does; without it the rows only tell. */
-  onChoose?: (suggestion: Suggestion) => void;
+  /** What OK on a row does, and what follows it; without it the rows only tell. */
+  onChoose?: (suggestion: Suggestion, onDone?: () => void) => void;
   onRemove: (suggestion: Suggestion) => void;
 }
 
@@ -52,20 +55,32 @@ export function SuggestionList({
 }: SuggestionListProps) {
   const [memory] = useState(() => new FocusIndexMemory());
   const { activeRow, stack } = useStackPlace(suggestions, memory);
-  // The votes of others can move the row with the focus out of sight.
+  const place = useRef(activeRow);
   useEffect(() => {
-    if (isInside(getCurrentFocusKey(), LIST_KEY))
-      document.activeElement?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeRow]);
+    place.current = activeRow;
+  });
+  // The votes of others can move the row with the focus out of sight, and an element that moves in the
+  // document loses the browser's focus: it gets it anew, which also scrolls to it. Without the focus the
+  // list goes along with the row it was left at, around which the rows are built.
+  useEffect(() => {
+    const focusKey = getCurrentFocusKey();
+    if (isInside(focusKey, SUGGESTION_LIST_KEY)) {
+      void (focusFromPointer() ? setFocusFromPointer : setFocus)(focusKey);
+      return;
+    }
+    const rows = document.querySelectorAll('.party-suggestions .line-item');
+    rows[place.current]?.scrollIntoView?.({ block: 'nearest' });
+  }, [suggestions]);
   return (
     <FocusGroup
-      focusKey={LIST_KEY}
+      focusKey={SUGGESTION_LIST_KEY}
       enterable
       className="party-suggestions"
       data-testid="party-suggestions"
-      // To the row's own button and no further: the search would go on to the strip, with "Leave".
+      // To the row's own button and back, and no further.
       onArrow={(direction, fromKey) =>
-        direction === 'right' && moveFocusTo(fromKey.replace(ROW, REMOVE))
+        (direction === 'right' && moveFocusTo(fromKey.replace(ROW, REMOVE))) ||
+        (direction === 'left' && moveFocusTo(fromKey.replace(REMOVE, ROW)))
       }
     >
       <RowStack
@@ -237,11 +252,11 @@ export function SuggestionsButton({
 }: Omit<SuggestionListProps, 'voting'>) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const onFocused = useFocusHeir('party-suggestions-open');
+  const onFocused = useFocusHeir(SUGGESTIONS_BUTTON_KEY);
   return (
     <>
       <Button
-        focusKey="party-suggestions-open"
+        focusKey={SUGGESTIONS_BUTTON_KEY}
         className="party-button"
         autoFocus={autoFocus}
         onFocused={onFocused}
@@ -254,13 +269,7 @@ export function SuggestionsButton({
         ? createPortal(
             <SuggestionsDialog
               {...list}
-              onChoose={
-                onChoose &&
-                ((suggestion) => {
-                  setOpen(false);
-                  onChoose(suggestion);
-                })
-              }
+              onChoose={onChoose && ((suggestion) => onChoose(suggestion, () => setOpen(false)))}
               onClose={() => setOpen(false)}
             />,
             document.body,
@@ -278,7 +287,7 @@ function SuggestionsDialog({
   useBackHandler(onClose);
   useReturnFocus();
   useEffect(() => {
-    void setFocus(LIST_KEY);
+    void setFocus(SUGGESTION_LIST_KEY);
   }, []);
   return (
     <div className="dialog-backdrop">

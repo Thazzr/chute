@@ -3,10 +3,14 @@ import { useDeferredValue, useEffect, useState } from 'react';
 import {
   Focusable,
   FocusGroup,
+  doesFocusableExist,
+  isInside,
+  moveFocusTo,
   setFocus,
   useBackHandler,
   useFocusHeir,
   useReturnFocus,
+  type ArrowHandler,
 } from '../../app/nav';
 import { useSilo } from '../../app/SiloContext';
 import { Button } from '../../app/ui';
@@ -20,15 +24,82 @@ import { PeoplePanel } from './people';
 import { pickerWay } from './picker/choice';
 import { useWatchParty, type RoomSnapshot } from './queries';
 import type { RoomEnd } from './room/roomConnection';
-import { SuggestionList, SuggestionListSkeleton, SuggestionsButton } from './SuggestionList';
+import {
+  SUGGESTION_LIST_KEY,
+  SuggestionList,
+  SuggestionListSkeleton,
+  SUGGESTIONS_BUTTON_KEY,
+  SuggestionsButton,
+} from './SuggestionList';
 import { TitleFacts, TitleFactsSkeleton } from './TitleFacts';
 
 const MODE_KEY = 'party-mode-switch';
 const READY_KEY = 'party-ready';
 const PICK_KEY = 'party-pick';
+const RETRY_KEY = 'party-suggestions-retry';
+const LEAVE_KEY = 'party-leave';
+const END_KEY = 'party-end';
 const CANCEL_KEY = 'party-end-cancel';
+/** What the stage can hold, from the top; with a title on it, from the left. */
+const STAGE_KEYS = [
+  SUGGESTION_LIST_KEY,
+  READY_KEY,
+  PICK_KEY,
+  RETRY_KEY,
+  SUGGESTIONS_BUTTON_KEY,
+  MODE_KEY,
+];
 /** A browser that loses the room is back sooner than this. */
 const HOST_AWAY_MS = 3000;
+
+/**
+ * The controls of the room in lines, as they are on the screen: the strip, then the stage, with a line
+ * per control, or with as many beside each other as fit under a title.
+ */
+function controlLines(titled: boolean): string[][] {
+  const lines = [[LEAVE_KEY, END_KEY].filter(doesFocusableExist)];
+  let last: unknown;
+  for (const key of STAGE_KEYS.filter(doesFocusableExist)) {
+    const line = titled
+      ? document.querySelector<HTMLElement>(`[data-focus-key="${key}"]`)?.offsetTop
+      : key;
+    if (line !== last) lines.push([]);
+    lines[lines.length - 1]!.push(key);
+    last = line;
+  }
+  return lines;
+}
+
+/** The suggestion one sees next: coming from below the last in sight, from above the first. */
+function suggestionInSight(fromBelow: boolean): string | undefined {
+  const list = document.querySelector('.party-suggestions')!;
+  const { top, bottom } = list.getBoundingClientRect();
+  const keys = [...list.querySelectorAll<HTMLElement>('.line-row')]
+    .filter((row) => {
+      const box = row.getBoundingClientRect();
+      const middle = (box.top + box.bottom) / 2;
+      return middle >= top && middle <= bottom;
+    })
+    .map((row) => row.dataset.focusKey);
+  return fromBelow ? keys[keys.length - 1] : keys[0];
+}
+
+/** A search by distance would go from the stage past the code and the people to the end of the strip. */
+function roomArrows(titled: boolean): ArrowHandler {
+  return (direction, fromKey) => {
+    const lines = controlLines(titled);
+    const step = direction === 'up' || direction === 'left' ? -1 : 1;
+    const isHere = (key: string) => key === fromKey || isInside(fromKey, key);
+    const at = lines.findIndex((line) => line.some(isHere));
+    const target =
+      direction === 'up' || direction === 'down'
+        ? lines[at + step]?.[0]
+        : lines[at]?.[lines[at].findIndex(isHere) + step];
+    const key = target === SUGGESTION_LIST_KEY ? suggestionInSight(step < 0) : target;
+    if (key) moveFocusTo(key);
+    return true;
+  };
+}
 
 const guestsOf = (room: RoomSnapshot) => (room.members ?? []).filter((member) => !member.is_host);
 
@@ -157,6 +228,30 @@ function ModeButton({
   );
 }
 
+/** Reads the suggestions again. It goes once they are there. */
+function RetryButton({
+  unread: { busy, retry },
+  autoFocus,
+}: {
+  unread: NonNullable<ReturnType<typeof useRoom>['unread']>;
+  autoFocus: boolean;
+}) {
+  const t = useT();
+  const onFocused = useFocusHeir(RETRY_KEY);
+  return (
+    <Button
+      focusKey={RETRY_KEY}
+      className="party-button"
+      aria-busy={busy}
+      autoFocus={autoFocus}
+      onFocused={onFocused}
+      onClick={retry}
+    >
+      {t('common.retry')}
+    </Button>
+  );
+}
+
 /** Nothing is up next: who can change that. */
 function Nothing({ room }: { room: RoomSnapshot }) {
   const t = useT();
@@ -182,7 +277,7 @@ function Stage({
   room,
   contentId,
   voting,
-  live: { suggestions, setMode, setReady, vote, removeSuggestion, putUpNext },
+  live: { suggestions, unread, setMode, setReady, vote, removeSuggestion, putUpNext },
   opening,
   onPick,
 }: {
@@ -198,18 +293,26 @@ function Stage({
   const manages = room.self_can_manage_room;
   const lobby = room.phase !== 'playing';
   const suggested = suggestions !== undefined && suggestions.length > 0;
-  const votes = voting && (suggested || !suggestions);
+  const votes = voting && (suggested || (!suggestions && !unread));
+  const lost = lobby ? unread : undefined;
 
   const offersReady = can?.lobby_ready === true && contentId !== undefined && lobby && !manages;
   const offersList = suggested && lobby && !voting;
   // Not before the suggestions are there, which come before the buttons, for the focus too.
-  const settled = !voting || suggestions !== undefined;
+  const settled = !voting || suggestions !== undefined || unread !== undefined;
   const way = settled ? pickerWay(room, can) : null;
   const offersMode = can?.selection_mode_switch === true && manages && !contentId && settled;
   return (
     <FocusGroup
       focusKey="party-stage"
-      enterable={(voting && suggested) || offersReady || way !== null || offersList || offersMode}
+      enterable={
+        (voting && suggested) ||
+        offersReady ||
+        way !== null ||
+        lost !== undefined ||
+        offersList ||
+        offersMode
+      }
       className={`party-stage ${contentId ? 'party-title' : votes ? 'party-vote' : 'party-empty'}`}
       data-testid={contentId ? 'party-title' : 'party-stage'}
     >
@@ -238,9 +341,14 @@ function Stage({
       ) : (
         <>
           <h2>{t('watchParty.voting')}</h2>
-          <p className="party-lead">{t('watchParty.voting.lead')}</p>
+          {lost ? null : <p className="party-lead">{t('watchParty.voting.lead')}</p>}
         </>
       )}
+      {lost ? (
+        <p className="party-lead error" role="alert">
+          {t('watchParty.suggestions.error')}
+        </p>
+      ) : null}
       <div className="party-actions">
         {/* Also while the next title loads, so that the focus stays where it is. */}
         {offersReady ? (
@@ -251,12 +359,15 @@ function Stage({
           />
         ) : null}
         {way ? <PickButton way={way} autoFocus={opening} onPick={onPick} /> : null}
+        {lost ? <RetryButton unread={lost} autoFocus={opening} /> : null}
         {offersList ? (
           <SuggestionsButton
             room={room}
             suggestions={suggestions}
             autoFocus={opening}
-            onChoose={manages ? ({ content_id }) => putUpNext.mutate(content_id) : undefined}
+            onChoose={
+              manages ? ({ content_id }, onDone) => putUpNext.run(content_id, onDone) : undefined
+            }
             onRemove={removeSuggestion}
           />
         ) : null}
@@ -265,9 +376,7 @@ function Stage({
             voting={voting}
             busy={setMode.isPending}
             autoFocus={opening}
-            onSwitch={() => {
-              if (!setMode.isPending) setMode.mutate(voting ? 'host_pick' : 'vote');
-            }}
+            onSwitch={() => setMode.run(voting ? 'host_pick' : 'vote')}
           />
         ) : null}
       </div>
@@ -437,12 +546,13 @@ function OpenRoom({
   const [ending, setEnding] = useState(false);
   useBackHandler(() => (ending ? setEnding(false) : onLeave()));
 
-  const { connection, suggestions, endParty } = live;
+  const { connection, suggestions, unread, endParty } = live;
   // Until the viewer acts, or the suggestions, which come last, are there: deferred by a render, so
   // that they still count. What a later change in the room brings leaves the focus where it is.
   const [acted, setActed] = useState(false);
-  const opened = useDeferredValue(suggestions !== undefined, false);
+  const opened = useDeferredValue(suggestions !== undefined || unread !== undefined, false);
   const opening = !acted && !opened;
+  const act = () => setActed(true);
 
   const { selection_mode: mode } = room;
   const playing = room.phase === 'playing';
@@ -454,41 +564,52 @@ function OpenRoom({
   const state = connection === 'connected' ? open : connection;
   const ModeIcon = mode === 'vote' ? Vote : Crown;
   return (
-    <main className="party-room" data-testid="party-room" onKeyDownCapture={() => setActed(true)}>
-      <header className="party-strip">
-        <p className="party-state" data-state={state}>
-          {t(`watchParty.state.${state}`, { count: room.member_count })}
-        </p>
-        <p className="party-strip-mode">
-          <ModeIcon size={28} aria-hidden="true" />
-          {t(`watchParty.mode.${mode}`)}
-        </p>
-        <Button focusKey="party-leave" className="party-button" onClick={onLeave}>
-          <LogOut size={28} aria-hidden="true" />
-          {t('watchParty.leave')}
-        </Button>
-        {room.self_can_manage_room ? (
-          <Button
-            focusKey="party-end"
-            className="party-button danger"
-            onClick={() => setEnding(true)}
-          >
-            {t('watchParty.end')}
+    <main
+      data-testid="party-room"
+      onKeyDownCapture={act}
+      onMouseMoveCapture={act}
+      onMouseDownCapture={act}
+    >
+      <FocusGroup
+        focusKey="party-room"
+        className="party-room"
+        onArrow={roomArrows(contentId !== undefined)}
+      >
+        <header className="party-strip">
+          <p className="party-state" data-state={state}>
+            {t(`watchParty.state.${state}`, { count: room.member_count })}
+          </p>
+          <p className="party-strip-mode">
+            <ModeIcon size={28} aria-hidden="true" />
+            {t(`watchParty.mode.${mode}`)}
+          </p>
+          <Button focusKey={LEAVE_KEY} className="party-button" onClick={onLeave}>
+            <LogOut size={28} aria-hidden="true" />
+            {t('watchParty.leave')}
           </Button>
-        ) : null}
-      </header>
-      <div className="party-body" data-title={contentId !== undefined}>
-        <Stage
-          room={room}
-          contentId={contentId}
-          voting={voting}
-          live={live}
-          opening={opening}
-          onPick={onPick}
-        />
-        <Invitation room={room} />
-        <People room={room} />
-      </div>
+          {room.self_can_manage_room ? (
+            <Button
+              focusKey={END_KEY}
+              className="party-button danger"
+              onClick={() => setEnding(true)}
+            >
+              {t('watchParty.end')}
+            </Button>
+          ) : null}
+        </header>
+        <div className="party-body" data-title={contentId !== undefined}>
+          <Stage
+            room={room}
+            contentId={contentId}
+            voting={voting}
+            live={live}
+            opening={opening}
+            onPick={onPick}
+          />
+          <Invitation room={room} />
+          <People room={room} />
+        </div>
+      </FocusGroup>
       {ending ? (
         <EndDialog
           busy={endParty.isPending}

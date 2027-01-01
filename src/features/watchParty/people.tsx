@@ -1,13 +1,22 @@
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
+import { useTextScale } from '../../ui/textScale';
 import { initials } from '../detail/info';
 import type { RoomSnapshot } from './queries';
 
 type Member = NonNullable<RoomSnapshot['members']>[number];
 type Person = Pick<Member, 'user_id' | 'profile_id' | 'display_name'>;
 
-/** As many people as a panel has room for at the largest text size. */
-const SHOWN_PEOPLE = 6;
+/**
+ * How many of the people a panel shows, as the heights in src/styles/watch-party.css have it: between
+ * the safe areas the strip and the panel's own edges take 171 px and its heading 49, and a person 60 with
+ * 24 above. Where not all have room, the line that counts the others takes the place of one.
+ */
+function peopleShown(count: number, textScale: number): number {
+  const height = window.innerHeight * 0.9 - 171 - 49 * textScale;
+  const room = Math.floor(height / (24 + 60 * textScale));
+  return count <= room ? count : room - 1;
+}
 /** One colour per person, by the place in the room, as on the web. */
 const TINTS = 4;
 
@@ -38,12 +47,13 @@ export function PeoplePanel({
   children: (member: Member) => ReactNode;
 }) {
   const t = useT();
-  const more = people.length - SHOWN_PEOPLE;
+  const shown = peopleShown(people.length, useTextScale());
+  const more = people.length - shown;
   return (
     <section className="party-people" data-testid={testId}>
       <h2>{title}</h2>
       <ul>
-        {people.slice(0, SHOWN_PEOPLE).map((member) => (
+        {people.slice(0, shown).map((member) => (
           <li key={`${member.user_id}:${member.profile_id}`}>
             <Face person={member} room={room} />
             <span className="party-person">

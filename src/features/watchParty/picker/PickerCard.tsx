@@ -89,7 +89,10 @@ export const PickerCard = memo(function PickerCard({
           </span>
           <span className="card-sub card-sub-meta" data-testid="card-sub">
             {next
-              ? `S${next.season_number} · E${next.episode_number}`
+              ? t('hero.episodeIdentity', {
+                  season: next.season_number,
+                  episode: next.episode_number,
+                })
               : cardSubtitle(item, t, nameEpisode)}
           </span>
         </>

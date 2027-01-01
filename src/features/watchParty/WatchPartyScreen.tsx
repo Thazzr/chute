@@ -54,7 +54,7 @@ function Panel({
   icon: LucideIcon;
   title: string;
   lead: string;
-  /** What went wrong with the panel's own action. */
+  /** What went wrong with the panel's own action; it stands in the place of the lead. */
   error: string | null;
   children: ReactNode;
 }) {
@@ -64,13 +64,14 @@ function Panel({
         <Icon size={32} aria-hidden="true" />
         {title}
       </h2>
-      <p className="party-lead">{lead}</p>
-      {children}
       {error ? (
-        <p role="alert" className="error">
+        <p role="alert" className="party-lead error">
           {error}
         </p>
-      ) : null}
+      ) : (
+        <p className="party-lead">{lead}</p>
+      )}
+      {children}
     </section>
   );
 }

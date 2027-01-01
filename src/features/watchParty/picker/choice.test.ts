@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { itemDetail } from '../../../test/detailFixtures';
+import { episodeOf, itemDetail } from '../../../test/detailFixtures';
 import { listed } from '../../../test/listsFixtures';
 import { partyMember, partyRoom } from '../../../test/partyFixtures';
 import { episodeNaming } from '../../../ui/media/episodeName';
 import type { RoomSnapshot } from '../queries';
 import {
+  missedBefore,
   nextForRoom,
   pickerWay,
   putsUpNext,
@@ -101,6 +102,33 @@ it.each<[string, Record<string, string[]>, ReturnType<typeof nextForRoom>]>([
   ],
 ])('the next episode of the room is %s', (_, by, next) => {
   expect(nextForRoom(['e1', 'e2', 'e3'], watched(by))).toEqual(next);
+});
+
+it.each<[string, Record<string, string[]>, ReturnType<typeof missedBefore>]>([
+  [
+    'whoever has missed what another has seen',
+    { Sam: ['e1'], Kim: [], Lee: [] },
+    { episode: 1, names: ['Kim', 'Lee'] },
+  ],
+  [
+    'the first such episode',
+    { Sam: ['e1', 'e2'], Kim: ['e1'], Lee: ['e2'] },
+    { episode: 1, names: ['Lee'] },
+  ],
+  ['nobody where all have missed the same', { Sam: ['e3'], Kim: [], Lee: [] }, null],
+  [
+    'nobody where all have seen it',
+    { Sam: ['e1', 'e2'], Kim: ['e1', 'e2'], Lee: ['e1', 'e2'] },
+    null,
+  ],
+])('warns before the third episode of %s', (_, by, missed) => {
+  const states = watched(by);
+  const season = ['e1', 'e2', 'e3'].map((id, index) => episodeOf(1, index + 1, { content_id: id }));
+  // Everyone else has begun them, which is not missed either.
+  expect(missedBefore(3, season, states)).toBeNull();
+  for (const item of states.items)
+    item.members = item.members.filter(({ state }) => state === 'watched');
+  expect(missedBefore(3, season, states)).toEqual(missed);
 });
 
 it('goes on in the season of the episode the room shares, else of the next one of the series', () => {

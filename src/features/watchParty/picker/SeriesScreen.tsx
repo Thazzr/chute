@@ -12,10 +12,10 @@ import {
 import { EpisodeCard } from '../../detail/EpisodeCard';
 import { EpisodeGridSkeleton } from '../../detail/EpisodeGrid';
 import { defaultSeason, orderSeasons, seasonLabel, type Episode } from '../../detail/info';
-import { EPISODE_GRID } from '../../detail/layout';
 import { useItemDetail, useSeasonEpisodes, useSeasons } from '../../detail/queries';
 import { PillRow } from '../../library/PillRow';
-import { nextForRoom, seasonTogether } from './choice';
+import { nextForRoom, playable, seasonTogether } from './choice';
+import { episodeGrid } from './grids';
 import { useMemberStates, usePicker } from './queries';
 
 const contentId = (episode: Episode) => episode.content_id;
@@ -56,15 +56,15 @@ export function SeriesScreen({
 
   const episodes = useSeasonEpisodes(seriesId, season);
   const labels = detail.data?.episode_labels;
-  // Only what has a file can be played in a room.
-  const playable = useMemo(
+  const items = useMemo(
     () =>
-      (episodes.data ?? [])
-        .filter(({ files }) => files && files.length > 0)
-        .map((episode): Episode => ({ ...episode, episode_labels: labels })),
+      playable(episodes.data ?? []).map((episode): Episode => ({
+        ...episode,
+        episode_labels: labels,
+      })),
     [episodes.data, labels],
   );
-  const ids = playable.map(contentId);
+  const ids = items.map(contentId);
   const states = useMemberStates(roomId, ids);
   const next = states.data ? nextForRoom(ids, states.data) : null;
   const nextId = next?.contentId;
@@ -121,7 +121,7 @@ export function SeriesScreen({
             {t('common.retry')}
           </Button>
         </div>
-      ) : seasons.data?.length === 0 || (episodes.data && playable.length === 0) ? (
+      ) : seasons.data?.length === 0 || (episodes.data && items.length === 0) ? (
         <p className="note">{t('watchParty.noEpisodes')}</p>
       ) : !episodes.data || states.isLoading ? (
         <EpisodeGridSkeleton />
@@ -130,7 +130,7 @@ export function SeriesScreen({
           <Grid
             key={season}
             gridId={`party-episodes-${season}`}
-            items={playable}
+            items={items}
             getKey={contentId}
             initialIndex={Math.max(0, ids.indexOf(nextId ?? ''))}
             hasMore={false}
@@ -139,7 +139,7 @@ export function SeriesScreen({
             onLoadMore={noop}
             memory={memory}
             artUrl={artUrl}
-            layout={EPISODE_GRID}
+            layout={episodeGrid()}
             hideRowsAbove
             renderCard={renderCard}
           />

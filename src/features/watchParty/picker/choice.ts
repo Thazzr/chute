@@ -2,7 +2,7 @@
 // a suggestion says of it, and which episode of a series comes next for the room.
 import type { components } from '../../../api/generated/schema';
 import type { NameEpisode } from '../../../ui/media';
-import { isEpisodeDetail, type ItemDetail } from '../../detail/info';
+import { isEpisodeDetail, type Episode, type ItemDetail } from '../../detail/info';
 import type { RoomSnapshot } from '../queries';
 import { together, type Picker } from './rows';
 
@@ -63,6 +63,30 @@ export const stateOf = (
   contentId: string,
   member: { user_id: string; profile_id: string },
 ) => items.find((one) => one.content_id === contentId)?.members.find(isPerson(member));
+
+/** Only what has a file can be played in a room. */
+export const playable = (episodes: readonly Episode[]) =>
+  episodes.filter(({ files }) => files && files.length > 0);
+
+/**
+ * The first episode of the season before the one chosen that some in the room have not begun and others
+ * have, and who has not: to them the chosen one may tell too much.
+ */
+export function missedBefore(
+  chosen: number,
+  season: readonly Episode[],
+  states: MemberStates,
+): { episode: number; names: string[] } | null {
+  for (const { content_id, episode_number: episode } of season) {
+    if (episode >= chosen) continue;
+    const missing = states.members.filter(
+      (member) => (stateOf(states, content_id, member)?.state ?? 'unseen') === 'unseen',
+    );
+    if (missing.length > 0 && missing.length < states.members.length)
+      return { episode, names: missing.map(({ display_name }) => display_name) };
+  }
+  return null;
+}
 
 /**
  * The episode most of the room would watch next, and how many that are. Everyone stands at the first

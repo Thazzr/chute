@@ -56,7 +56,7 @@ function useLiveRoom(roomId: string) {
     ...live,
     setLive,
     room: data?.room,
-    suggestions: useSuggestions(roomId, live.connection === 'connected'),
+    ...useSuggestions(roomId, live.connection === 'connected'),
     over: isRefusal(error) ? 'refused' : live.end,
   };
 }
@@ -119,12 +119,40 @@ export function PartyConnection({ roomId, onOver }: { roomId: string; onOver: ()
   return null;
 }
 
+/** What comes sooner than this after a press of OK is the second half of a double press. */
+const DOUBLE_PRESS_MS = 300;
+
+/**
+ * Lets one press act: not the second of two fast ones, wherever the first has moved the focus to, and
+ * none about what is still under way. Keyed by what the press is about.
+ */
+function usePresses() {
+  const [presses] = useState(() => {
+    const underWay = new Set<string>();
+    let latest = -Infinity;
+    return {
+      begin(about: string) {
+        const now = performance.now();
+        if (now - latest < DOUBLE_PRESS_MS || underWay.has(about)) return false;
+        latest = now;
+        underWay.add(about);
+        return true;
+      },
+      end: (about: string) => void underWay.delete(about),
+    };
+  });
+  return presses;
+}
+
 /**
  * Something a viewer does about the room. After it the suggestions are read again: a refusal means
- * that they are others than shown, and an answer that was under way does not know of the change.
+ * that they are others than shown, and an answer that was under way does not know of the change. What
+ * it leads to waits for the end of a double press, which would act on the page that comes next.
  */
 function useAction<V>(
   roomId: string,
+  presses: ReturnType<typeof usePresses>,
+  about: (value: V) => string,
   failed: MessageKey,
   act: (
     value: V,
@@ -135,16 +163,26 @@ function useAction<V>(
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  return useMutation({
-    mutationFn: (value: V) => {
+  const { mutate, isPending } = useMutation({
+    mutationFn: async (value: V) => {
+      const doublePress = new Promise((resolve) => setTimeout(resolve, DOUBLE_PRESS_MS));
       const key = watchPartyRoomKey(baseUrl, profileId, roomId);
       const token = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
-      return act(value, { path: { room_id: roomId }, header: { 'X-Room-Token': token } });
+      await act(value, { path: { room_id: roomId }, header: { 'X-Room-Token': token } });
+      await doublePress;
     },
     onError: () => notify(t(failed)),
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: suggestionsKey(baseUrl, profileId, roomId) }),
+    onSettled: (_, __, value) => {
+      presses.end(about(value));
+      void queryClient.invalidateQueries({ queryKey: suggestionsKey(baseUrl, profileId, roomId) });
+    },
   });
+  return {
+    isPending,
+    run(value: V, onDone?: () => void) {
+      if (presses.begin(about(value))) mutate(value, { onSuccess: onDone });
+    },
+  };
 }
 
 /** The room for its page, with what can be done about it. */
@@ -153,7 +191,8 @@ export function useRoom(roomId: string) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  const { room, suggestions, connection, over, socket, setLive } = useLiveRoom(roomId);
+  const { room, suggestions, unread, connection, over, socket, setLive } = useLiveRoom(roomId);
+  const presses = usePresses();
 
   const done = ({ error, response }: { error?: unknown; response: Response }) => {
     if (!response.ok) throw toApiError(error, response);
@@ -176,6 +215,8 @@ export function useRoom(roomId: string) {
 
   const setMode = useAction<RoomSnapshot['selection_mode']>(
     roomId,
+    presses,
+    () => 'mode',
     'watchParty.mode.failed',
     async (selection_mode, { path }) =>
       learn(
@@ -187,6 +228,8 @@ export function useRoom(roomId: string) {
   );
   const putUpNext = useAction<string>(
     roomId,
+    presses,
+    () => 'title',
     'watchParty.putUpNext.failed',
     async (content_id, { path }) =>
       learn(
@@ -198,6 +241,8 @@ export function useRoom(roomId: string) {
   );
   const suggest = useAction<S['WatchTogetherSuggestionCreateInputBody']>(
     roomId,
+    presses,
+    () => 'title',
     'watchParty.suggest.failed',
     async (body, params) =>
       done(
@@ -206,6 +251,8 @@ export function useRoom(roomId: string) {
   );
   const vote = useAction<Suggestion>(
     roomId,
+    presses,
+    ({ id }) => id,
     'watchParty.vote.failed',
     async ({ id, voted_by_me }, { path, header }) => {
       const params = { path: { ...path, suggestion_id: id }, header };
@@ -218,6 +265,8 @@ export function useRoom(roomId: string) {
   );
   const removeSuggestion = useAction<Suggestion>(
     roomId,
+    presses,
+    ({ id }) => id,
     'watchParty.remove.failed',
     async ({ id }, { path, header }) =>
       done(
@@ -239,6 +288,7 @@ export function useRoom(roomId: string) {
   return {
     room,
     suggestions,
+    unread,
     connection,
     /** Why the room can no longer be followed, once that is final. */
     over,
@@ -250,8 +300,8 @@ export function useRoom(roomId: string) {
     },
     setMode,
     /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
-    vote: vote.mutate,
-    removeSuggestion: removeSuggestion.mutate,
+    vote: vote.run,
+    removeSuggestion: removeSuggestion.run,
     putUpNext,
     suggest,
     endParty,

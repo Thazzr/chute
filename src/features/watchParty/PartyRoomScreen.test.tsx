@@ -1,5 +1,4 @@
-// The room's page against a fake socket: what it makes of what the room and the server tell. The
-// tests' layout stacks everything, so Up leads from the stage to End room and on to Leave.
+// The room's page against a fake socket: what it makes of what the room and the server tell.
 import { QueryClient } from '@tanstack/react-query';
 import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -177,6 +176,7 @@ it.each<[string, string, () => void]>([
   const socket = await connected(1);
   // Also over the question whether to end it.
   await pressKey(KEY.up);
+  await pressKey(KEY.right);
   await pressKey(KEY.enter);
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   act(happens);
@@ -231,6 +231,7 @@ it.each([
     );
     server.use(http.delete(ROOM, ended.handler));
     await pressKey(KEY.up);
+    await pressKey(KEY.right);
     await pressKey(KEY.enter);
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
@@ -296,15 +297,6 @@ it('keeps the room usable when its title cannot be read or changes, and lets onl
   await act(() => queryClient.invalidateQueries({ queryKey: ['watchParty', 'capabilities'] }));
   await waitFor(() => expect(screen.queryByRole('button', { name: "I'm ready" })).toBeNull());
   expect(screen.getByTestId('party-title')).toBeInTheDocument();
-});
-
-it('counts the people it has no room for', async () => {
-  openPage();
-  const members = [...'ABCDEFGHI'].map((name) => partyMember(name));
-  await connected(1, partyRoom({ members }));
-  expect(screen.getByText('People · 9')).toBeInTheDocument();
-  expect(screen.getAllByRole('listitem')).toHaveLength(6);
-  expect(screen.getByText('and 3 more')).toBeInTheDocument();
 });
 
 it('asks for another room after the server refused the id of the first', async () => {
@@ -406,7 +398,7 @@ it('marks a vote as soon as the server has it, and reads the list again when it 
   const voting = partyRoom({ selection_mode: 'vote' });
   const moss = partySuggestion('Moss');
   server.use(suggested(moss));
-  openPage(voting);
+  const { queryClient } = openPage(voting);
   await connected(1, voting);
   await waitFor(() => expect(row('Moss')).toHaveFocus());
 
@@ -426,10 +418,84 @@ it('marks a vote as soon as the server has it, and reads the list again when it 
   expect(row('Moss')).toHaveAttribute('aria-pressed', 'true');
 
   server.use(suggested(partySuggestion('Kelp')));
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   await pressKey(KEY.enter);
   expect(await screen.findByText('Vote failed')).toBeInTheDocument();
   await waitFor(() => expect(rows()).toEqual(['Kelp']));
   await waitFor(() => expect(row('Kelp')).toHaveFocus());
+});
+
+it('takes one vote at a time for a suggestion, and one of two fast presses', async () => {
+  const voting = partyRoom({ selection_mode: 'vote' });
+  server.use(suggested(partySuggestion('Moss', at(0)), partySuggestion('Reed', at(1))));
+  openPage(voting);
+  await connected(1, voting);
+  await waitFor(() => expect(row('Moss')).toHaveFocus());
+
+  const sent: string[] = [];
+  const slow = held(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.all(`${ROOM}/suggestions/:id/vote`, ({ request, params }) => {
+      sent.push(`${request.method} ${String(params.id)}`);
+      return slow.handler();
+    }),
+  );
+  const aWhile = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await pressKey(KEY.enter);
+  await pressKey(KEY.down);
+  await pressKey(KEY.enter);
+  await aWhile();
+  expect(sent).toEqual(['POST Moss']);
+  await pressKey(KEY.enter);
+  await waitFor(() => expect(sent).toEqual(['POST Moss', 'POST Reed']));
+  await aWhile();
+  await pressKey(KEY.up);
+  await pressKey(KEY.enter);
+  await aWhile();
+  expect(sent).toEqual(['POST Moss', 'POST Reed']);
+  await settled(slow.release);
+});
+
+it.each(['vote', 'host_pick'] as const)(
+  'says that the suggestions could not be read and reads them again, with the mode still to change: %s',
+  async (selection_mode) => {
+    server.use(http.get(`${ROOM}/suggestions`, () => problemResponse('internal', 500)));
+    openPage(partyRoom({ selection_mode }));
+    await connected(1, partyRoom({ selection_mode }));
+    // The app asks a second time by itself.
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 3000 });
+    expect(screen.getByRole('alert')).toHaveTextContent('The suggestions could not be loaded.');
+    expect(screen.queryByText('Nothing suggested yet.')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /^(Pick it myself|Open the floor to votes)$/ }),
+    ).toBeInTheDocument();
+    act(() => retry.focus());
+
+    const read = held(() => HttpResponse.json({ items: [partySuggestion('Moss')] }));
+    server.use(http.get(`${ROOM}/suggestions`, read.handler));
+    await pressKey(KEY.enter);
+    expect(retry).toHaveFocus();
+    await settled(read.release);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(/Moss|Suggestions · 1|Open/),
+    );
+  },
+);
+
+it('closes the list with its last suggestion, and the focus stays in the room', async () => {
+  server.use(suggested(partySuggestion('Moss')));
+  openPage();
+  const socket = await connected(1);
+  const open = await screen.findByRole('button', { name: 'Suggestions · 1' });
+  act(() => open.focus());
+  await pressKey(KEY.enter);
+  await waitFor(() =>
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true),
+  );
+  await tellSuggestions(socket);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Open the floor to votes' })).toHaveFocus();
 });
 
 const asGuest = (changes: Partial<RoomSnapshot> = {}) =>
@@ -499,16 +565,23 @@ it('leaves the focus where it is when something better comes later', async () =>
   expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
 });
 
-it('leaves the focus to a viewer who was quicker than the suggestions', async () => {
-  const read = held(() => HttpResponse.json({ items: [partySuggestion('Moss')] }));
-  server.use(http.get(`${ROOM}/suggestions`, read.handler));
-  openPage(asGuest());
-  await connected(1, asGuest());
-  await pressKey(KEY.up, document.activeElement!);
-  await settled(read.release);
-  expect(await screen.findByRole('button', { name: 'Suggestions · 1' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
-});
+it.each<[string, () => unknown]>([
+  ['a key', () => pressKey(KEY.up, document.activeElement!)],
+  ['the pointer', () => fireEvent.mouseMove(screen.getByTestId('party-people'))],
+  ['a click', () => fireEvent.mouseDown(screen.getByTestId('party-people'))],
+])(
+  'leaves the focus to a viewer who was quicker than the suggestions, with %s',
+  async (_, acts) => {
+    const read = held(() => HttpResponse.json({ items: [partySuggestion('Moss')] }));
+    server.use(http.get(`${ROOM}/suggestions`, read.handler));
+    openPage(asGuest());
+    await connected(1, asGuest());
+    await acts();
+    await settled(read.release);
+    expect(await screen.findByRole('button', { name: 'Suggestions · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
+  },
+);
 
 it('says that the host is away once that has lasted three seconds, but not to the host', async () => {
   openPage(asGuest());
@@ -532,4 +605,61 @@ it('says that the host is away once that has lasted three seconds, but not to th
   await host(false, partyRoom());
   await pass(3100);
   expect(screen.getByText('Live · 1 here')).toBeInTheDocument();
+});
+
+it('leads with each arrow key to the control beside it, or nowhere', async () => {
+  server.use(
+    suggested(partySuggestion('Moss')),
+    http.get(`${BASE_URL}/api/v2/catalog/items/lost`, () => problemResponse('gone', 404)),
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({
+        state: 'available',
+        allowed: true,
+        picker: true,
+        lobby_ready: true,
+        selection_mode_switch: true,
+      }),
+    ),
+  );
+  openPage();
+  const socket = await connected(1);
+  await screen.findByRole('button', { name: 'Suggestions · 1' });
+  const walk = async (...steps: [keyof typeof KEY, string][]) => {
+    for (const [key, name] of steps) {
+      await pressKey(KEY[key]);
+      expect(document.activeElement, `after ${key}`).toHaveTextContent(name);
+    }
+  };
+  await walk(
+    ['left', 'Pick a title'],
+    ['right', 'Pick a title'],
+    ['down', 'Suggestions · 1'],
+    ['right', 'Suggestions · 1'],
+    ['down', 'Open the floor to votes'],
+    ['down', 'Open the floor to votes'],
+    ['right', 'Open the floor to votes'],
+    ['up', 'Suggestions · 1'],
+    ['up', 'Pick a title'],
+    ['up', 'Leave'],
+    ['left', 'Leave'],
+    ['up', 'Leave'],
+    ['right', 'End room'],
+    ['right', 'End room'],
+    ['down', 'Pick a title'],
+  );
+
+  // With a title they stand beside each other, and the third one below the first two.
+  const room = asGuest({ generation: 6, selected_content_id: 'lost' });
+  await tell(socket, room);
+  const last = screen.getByRole('button', { name: 'Suggestions · 1' });
+  Object.defineProperty(last, 'offsetTop', { value: 90 });
+  await walk(
+    ['left', "I'm ready"],
+    ['right', 'Suggest something'],
+    ['right', 'Suggest something'],
+    ['down', 'Suggestions · 1'],
+    ['right', 'Suggestions · 1'],
+    ['up', "I'm ready"],
+    ['up', 'Leave'],
+  );
 });

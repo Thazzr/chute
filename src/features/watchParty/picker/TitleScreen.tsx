@@ -6,12 +6,12 @@ import { uuidV4 } from '../../../playback/uuid';
 import { useNameEpisode } from '../../../ui/media';
 import { DetailBackdrop } from '../../detail/DetailHero';
 import { isEpisodeDetail, type ItemDetail } from '../../detail/info';
-import { useItemDetail } from '../../detail/queries';
+import { useItemDetail, useSeasonEpisodes } from '../../detail/queries';
 import { useRoom } from '../party';
 import { PeoplePanel } from '../people';
 import type { RoomSnapshot } from '../queries';
 import { TitleFacts, TitleFactsSkeleton } from '../TitleFacts';
-import { putsUpNext, stateOf, suggestionFields } from './choice';
+import { missedBefore, playable, putsUpNext, stateOf, suggestionFields } from './choice';
 import { useMemberStates } from './queries';
 
 /** Who in the room has seen the title, and who has it on their watchlist. */
@@ -40,9 +40,31 @@ function WhoHasSeen({ room, contentId }: { room: RoomSnapshot; contentId: string
   );
 }
 
+/** Who in the room an episode may tell too much, as they have not seen an earlier one; null for a film. */
+function useSpoilerWarning(
+  roomId: string,
+  { series_id: series = '', season_number: season, episode_number: chosen }: ItemDetail,
+): string | null {
+  const t = useT();
+  const { data = [] } = useSeasonEpisodes(series, season);
+  const episodes = playable(data);
+  // Of the whole season, as its page has asked already.
+  const states = useMemberStates(
+    roomId,
+    episodes.map(({ content_id }) => content_id),
+  ).data;
+  const missed = states && chosen !== undefined ? missedBefore(chosen, episodes, states) : null;
+  if (!missed) return null;
+  const { episode, names } = missed;
+  return t(names.length === 1 ? 'watchParty.notSeen.one' : 'watchParty.notSeen', {
+    names: names.reduce((first, second) => t('watchParty.nameAnd', { first, second })),
+    episode,
+  });
+}
+
 /**
  * The one button of a title. What it does is the room's to say, and changes with it: it puts the title up
- * next, and says what it takes the place of, or suggests it.
+ * next, and says what it takes the place of, or suggests it. Who would be told too much comes first.
  */
 function Choose({
   detail,
@@ -68,23 +90,23 @@ function Choose({
   const replacedId = upNext ? room.selected_content_id : undefined;
   const { data: replaced } = useItemDetail(replacedId ?? '', replacedId !== undefined);
 
+  const warning = useSpoilerWarning(room.room_id, detail);
+
   const choose = () => {
-    if (putUpNext.isPending || suggest.isPending) return;
-    if (upNext) return putUpNext.mutate(detail.content_id, { onSuccess: onChosen });
+    if (upNext) return putUpNext.run(detail.content_id, onChosen);
     const fields = fieldsOf(detail);
-    suggest.mutate(
-      { ...fields, suggestion_id: suggestionId },
-      {
-        onSuccess: () => {
-          notify(t('watchParty.suggested', { title: fields.title }));
-          onChosen();
-        },
-      },
-    );
+    suggest.run({ ...fields, suggestion_id: suggestionId }, () => {
+      notify(t('watchParty.suggested', { title: fields.title }));
+      onChosen();
+    });
   };
   return (
     <>
-      {replaced && replacedId !== detail.content_id ? (
+      {warning ? (
+        <p className="detail-meta party-warning" data-testid="party-warning">
+          {warning}
+        </p>
+      ) : replaced && replacedId !== detail.content_id ? (
         <p className="detail-meta" data-testid="party-replaces">
           {t('watchParty.choose.replaces', {
             title: fieldsOf(replaced)[isEpisodeDetail(replaced) ? 'subtitle' : 'title'] ?? '',

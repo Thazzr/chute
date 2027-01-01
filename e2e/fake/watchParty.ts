@@ -11,8 +11,8 @@ export interface WatchPartyOptions {
    * The server has the Watch Party. The viewer hosts the room they open and is alone in it; with `next`
    * two guests are there and "Second Title" is up next, with `playing` the room is watching it. Any
    * code leads into the room of Mia Sommer, as her guest, with that title up next. Everyone has seen the
-   * first episode of each season of "A Show", and whoever else is there has begun it together; "Saga
-   * Three" is on Mia's watchlist.
+   * first episode of each season of "A Show", and Mia the second one too; whoever else is there has begun
+   * it together. "Saga Three" is on Mia's watchlist.
    */
   watchParty?: boolean | 'next' | 'playing';
 }
@@ -281,7 +281,9 @@ export const watchPartyArea: Area = ({ watchParty }) => {
             members: people.map(({ user_id, profile_id }) => ({
               user_id,
               profile_id,
-              state: /^e\d1$/.test(content_id) ? 'watched' : 'unseen',
+              state: (profile_id === 'Mia Sommer' ? /^e\d[12]$/ : /^e\d1$/).test(content_id)
+                ? 'watched'
+                : 'unseen',
               on_watchlist: content_id === 'f3' && profile_id === 'Mia Sommer',
             })),
           })),

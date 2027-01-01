@@ -30,13 +30,14 @@ export const withOwnVotes = (
 
 /**
  * What is suggested in the room, which is read on every connect: the socket tells of it only when it
- * changes. Nothing until the first answer.
+ * changes. Nothing until the first answer. `unread` is there from when that read has failed until one
+ * succeeds, so that what stands in the place of the suggestions stays while it is tried again.
  */
-export function useSuggestions(roomId: string, connected: boolean): Suggestion[] | undefined {
+export function useSuggestions(roomId: string, connected: boolean) {
   const { client, baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
   const queryKey = suggestionsKey(baseUrl, profileId, roomId);
-  const { data } = useQuery({
+  const read = useQuery({
     queryKey,
     enabled: connected,
     select: ranked,
@@ -61,5 +62,11 @@ export function useSuggestions(roomId: string, connected: boolean): Suggestion[]
       return now && now !== before ? withOwnVotes(now, data.items) : data.items;
     },
   });
-  return data;
+  return {
+    suggestions: read.data,
+    unread:
+      read.data === undefined && read.errorUpdateCount > 0
+        ? { busy: read.isFetching, retry: () => void read.refetch() }
+        : undefined,
+  };
 }
