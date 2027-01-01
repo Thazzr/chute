@@ -7,12 +7,20 @@ import { useSilo } from '../../app/SiloContext';
 export type TVChannel = components['schemas']['TVChannel'];
 export type TVHomeRow = components['schemas']['TVHomeRow'];
 
+/** The key of what a profile may use of Live TV, or of the On Now rows as its Home reads them. */
+export const tvKey = (of: 'capabilities' | 'home', baseUrl: string, profileId?: string) => [
+  'tv',
+  of,
+  baseUrl,
+  profileId,
+];
+
 /** The tab, Home rows and buffer setting all depend on the acting profile's access. */
 export function useTVCapabilities() {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId;
   const { data: tv } = useQuery<components['schemas']['TVCapabilities'] | null>({
-    queryKey: ['tv', 'capabilities', baseUrl, profileId],
+    queryKey: tvKey('capabilities', baseUrl, profileId),
     enabled: !!profileId,
     refetchOnWindowFocus: 'always',
     // A profile's channel access can change during a visit. A server that has no TV

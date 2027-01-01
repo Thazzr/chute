@@ -136,7 +136,7 @@ const arrangeRows = async (page: Page) => {
 };
 screenTest(
   'settings, Arrange rows in large text',
-  { ...LARGE_TEXT, arrangeRows: true },
+  { ...LARGE_TEXT, arrangeRows: true, live: 'allowed' },
   arrangeRows,
 );
 /** The page of the library whose pill is the last of seven. */

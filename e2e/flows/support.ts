@@ -9,7 +9,8 @@ export async function openSettingsFromHome(page: Page, origin: string) {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowRight');
+  // How many tabs stand before it depends on what the server offers.
+  await pressUntilFocused(page, 'ArrowRight', page.locator('[data-focus-key="shell-avatar"]'));
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');

@@ -105,6 +105,8 @@ export const homeArea: Area = (options, { watched, arranged }) => {
           });
         case 'GET /api/v2/home/sections/trending/items':
           return send(200, featuredSection('trending'));
+        // Only the order of the sections is read from the layout.
+        case 'GET /api/v2/home/layout':
         case 'GET /api/v2/home/sections':
           return send(200, {
             sections: shown([

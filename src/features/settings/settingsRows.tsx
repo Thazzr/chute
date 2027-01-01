@@ -9,7 +9,7 @@ import {
   type ArrowHandler,
 } from '../../app/nav';
 import { Button } from '../../app/ui';
-import { useLanguage, useT } from '../../i18n';
+import { useLanguage, useT, type MessageKey } from '../../i18n';
 import { appLanguageChoice, type AppLanguageChoice } from '../../i18n/appLanguage';
 import { languageName } from '../../i18n/languages';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
@@ -27,12 +27,12 @@ export function ScopeLine({ scope }: { scope: Scope }) {
   return <p className="settings-scope">{t(`settings.scope.${scope}`)}</p>;
 }
 
-/** The line under a row whose write failed. */
-export function SaveFailed() {
+/** The line under a row whose write failed; `text` says more than that it did. */
+export function SaveFailed({ text = 'settings.saveFailed' }: { text?: MessageKey }) {
   const t = useT();
   return (
     <p className="settings-error" role="alert">
-      {t('settings.saveFailed')}
+      {t(text)}
     </p>
   );
 }

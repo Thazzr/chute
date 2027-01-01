@@ -23,6 +23,7 @@ import { useCatalogRows, type CatalogStackRow } from './catalogRows';
 import { useDedupedSections } from './dedupe';
 import { featuredSlides, firstFeatured } from './featured';
 import { Hero, HeroSkeleton, useFocusedRowCard, type Featured } from './Hero';
+import { useHomeLayout, withLayout } from './layout';
 import { ROW_ITEM_LIMIT, useFeaturedSection, useHomeSections, type HomeSection } from './queries';
 import { RowStack, useRowStack } from './RowStack';
 import { useItemOpener } from './useItemOpener';
@@ -30,24 +31,22 @@ import { useItemOpener } from './useItemOpener';
 /** With a featured carousel the first rows show under the hero, so they stay mounted. */
 const CAROUSEL_ROWS = 3;
 
-function rowFrom(
-  section: HomeSection,
-  titleOf: (section: HomeSection) => string,
-): CatalogStackRow | null {
+function rowFrom(section: HomeSection, titleOf: (section: HomeSection) => string): CatalogStackRow {
   // The server cuts the rows already; the client holds the line when it did not.
   const items = section.items.slice(0, ROW_ITEM_LIMIT);
-  const collections = section.collections?.length ? section.collections : undefined;
-  // An empty section is not shown at all.
-  if (items.length === 0 && !collections) return null;
   return {
     id: section.id,
     title: titleOf(section),
     shape: sectionCardShape(section.section_type),
     items,
     hasMore: section.has_more === true || section.total_count > items.length,
-    collections,
+    collections: section.collections?.length ? section.collections : undefined,
   };
 }
+
+/** A row without cards, such as an empty section, is not shown at all. */
+const hasCards = (row: { items: readonly unknown[]; collections?: readonly unknown[] }) =>
+  row.items.length > 0 || row.collections !== undefined;
 
 const NO_SECTIONS: readonly HomeSection[] = [];
 
@@ -107,21 +106,33 @@ export function HomeScreen({
     }
   }
 
+  const live = useLiveRows(!!onLive);
+  const read = query.data ?? NO_SECTIONS;
+  // Home is not sent a section without cards: only the layout knows where an On Now row after one
+  // stands. Read before one is missing, so that no row leaves when its section loses its last card.
+  const layout = useHomeLayout(live.some(({ row }) => row.after !== null));
+  const served = useMemo(() => withLayout(read, layout.data ?? NO_SECTIONS), [read, layout.data]);
+
   // A card a row above shows is dropped from the section types the recipes mark. A row that loses all
   // its cards is not drawn.
-  const sections = useDedupedSections(query.data ?? NO_SECTIONS);
+  const sections = useDedupedSections(served);
   const catalog = useMemo(
     () =>
-      sections.flatMap((section) => {
-        if (section.id === featuredId) return [];
-        const row = rowFrom(section, titleOf);
-        return row ? [row] : [];
-      }),
+      sections
+        .filter((section) => section.id !== featuredId)
+        .map((section) => rowFrom(section, titleOf)),
     [sections, titleOf, featuredId],
   );
 
-  const live = useLiveRows(!!onLive);
-  const rows = useMemo(() => withLiveRows(catalog, live), [catalog, live]);
+  const rows = useMemo(() => {
+    // A row after a section that is not there comes with the layout, or at the top when that cannot
+    // be read, instead of moving there.
+    const placed = layout.isFetched
+      ? live
+      : live.filter(({ row }) => row.after === null || read.some(({ id }) => id === row.after));
+    // An On Now row can stand after a section without cards, so those go only once it has its place.
+    return withLiveRows(catalog, placed).filter(hasCards);
+  }, [catalog, live, read, layout.isFetched]);
   const { activeRow, offset, stack } = useRowStack(rows, rowMemory);
   const { focusedCard, cardFocused, collectionFocused, liveFocused } = useFocusedRowCard(rows);
   // Whether the focus is on something in the rows (not in the hero or above it).

@@ -215,6 +215,80 @@ test('Arrange rows: Back leads to the entry when the rows cannot be read, and Ho
   await expect(page.getByTestId('topbar').locator(':focus')).toHaveCount(1);
 });
 
+test('Arrange rows: an On Now row of Live TV is moved below another section and one is hidden, and Home shows both, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    series: true,
+    homeLibraries: true,
+    collectionRow: true,
+    arrangeRows: true,
+    live: 'allowed',
+  });
+  await openSettingsFromHome(page, origin);
+  const surface = surfaceOn(page);
+  const writes = () =>
+    seen
+      .filter((e) => e.method !== 'GET')
+      .filter((e) => /\/(home-rows|profile\/sections)$/.test(e.path))
+      .map((e) => [
+        e.path,
+        (JSON.parse(e.body) as components['schemas']['TVHomeRowReplace']).items.map(
+          ({ id, after, hidden }) => [id, after, hidden],
+        ),
+      ]);
+
+  const entry = await toEntry(page);
+  await page.keyboard.press('Enter');
+  await expect(surface('air')).toBeFocused();
+  expect((await rowsOn(page)).slice(0, 7)).toEqual([
+    'air',
+    'trending',
+    'continue_watching',
+    'evening',
+    'recently_added',
+    'sports',
+    'shelf',
+  ]);
+  // The name stands for the title it does not have, and is no note as well.
+  await expect(page.locator('#arrange-row-air-title')).toHaveText('Jetzt im TV');
+  await expect(surface('air')).toHaveText('Jetzt im TV');
+  await expect(surface('evening')).toHaveText('Evening NewsVon dir angelegt · Jetzt im TV');
+  await expect(surface('sports')).toContainText('Jetzt im TV · Sender nicht verfügbar');
+
+  await pressUntilFocused(page, 'ArrowDown', surface('evening'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(surface('evening')).toBeFocused();
+  await expect(surface('evening')).toHaveAttribute('aria-disabled', 'false');
+  await pressUntilFocused(page, 'ArrowUp', surface('air'));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(surface('air')).toContainText('Ausgeblendet');
+  const placed = [
+    ['evening', 'recently_added', false],
+    ['sports', 'recently_added', false],
+  ];
+  expect(writes()).toEqual([
+    ['/api/v2/tv/home-rows', [['air', null, false], ...placed]],
+    ['/api/v2/tv/home-rows', [['air', null, true], ...placed]],
+  ]);
+
+  await page.keyboard.press('Escape');
+  await expect(entry).toBeFocused();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
+  await expect
+    .poll(() =>
+      page
+        .getByTestId('home')
+        .locator('[data-testid^="row-"][data-testid*="_"], [data-testid^="row-tv:"]')
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid'))),
+    )
+    .toEqual(['row-continue_watching', 'row-recently_added', 'row-tv:evening']);
+});
+
 test('Arrange rows: with the pointer a press picks a row up, and the next one puts it down where it lands', async ({
   page,
 }) => {
