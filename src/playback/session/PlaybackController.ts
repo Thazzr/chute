@@ -868,7 +868,17 @@ export class PlaybackProtocol {
     this.viewerPaused = false;
   };
 
-  // --- Seeking and replans ----------------------------------------------------------------------
+  // --- What a viewer asks of the picture, and replans --------------------------------------------
+
+  /** Plays on, for a viewer. What the app does by itself (a hidden page, a load) stays the engine's. */
+  play(): Promise<void> {
+    return this.engine?.play() ?? Promise.resolve();
+  }
+
+  /** Pauses, for a viewer; see `play`. */
+  pause(): void {
+    this.engine?.pause();
+  }
 
   /** Moves to a position on the source's timeline; the server moves the timeline when it must. */
   seekTo(sourceSeconds: number | 'live'): Promise<void> {
@@ -1008,20 +1018,20 @@ export class PlaybackProtocol {
     return this.engine;
   }
 
-  /** What the server's commands do here: what the remote's keys do, through the same engine. */
+  /** What the server's commands do here: what the remote's keys do, through the same calls. */
   private readonly controlActions: CommandActions = {
     notice: (notice) => {
       this.noticeId += 1;
       this.deps.onNotice?.({ id: this.noticeId, ...notice });
     },
-    pause: () => this.engine?.pause(),
+    pause: () => this.pause(),
     unpause: async () => {
-      await this.requireEngine().play();
+      this.requireEngine();
+      await this.play();
     },
     playPause: async () => {
-      const engine = this.requireEngine();
-      if (engine.paused) await engine.play();
-      else engine.pause();
+      if (this.requireEngine().paused) await this.play();
+      else this.pause();
     },
     seek: async (seconds) => {
       this.requireEngine();

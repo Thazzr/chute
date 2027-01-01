@@ -65,6 +65,9 @@ export interface PlaybackSession {
   onSeeking(): void;
   onEnded(): void;
   onMediaError(failure: MediaFailure): void;
+  /** See `PlaybackController.play`. */
+  play(): void;
+  pause(): void;
   seekTo(sourceSeconds: number | 'live'): Promise<void>;
   /** `kind` is what the viewer picked; see `PlaybackController.trackChange`. */
   trackChange(selected: SelectedTracks, kind: 'audio' | 'subtitle'): Promise<ReplanResult>;
@@ -210,6 +213,8 @@ export function useProtocolSession(
     (failure: MediaFailure) => void controller.current?.onMediaError(failure),
     [],
   );
+  const play = useCallback(() => void controller.current?.play(), []);
+  const pause = useCallback(() => controller.current?.pause(), []);
   const seekTo = useCallback(
     (sourceSeconds: number | 'live') =>
       controller.current?.seekTo(sourceSeconds) ?? Promise.resolve(),
@@ -251,6 +256,8 @@ export function useProtocolSession(
       onSeeking,
       onEnded: onEnd,
       onMediaError,
+      play,
+      pause,
       seekTo,
       trackChange,
       qualityChange,
@@ -278,6 +285,8 @@ export function useProtocolSession(
       onSeeking,
       onEnd,
       onMediaError,
+      play,
+      pause,
       seekTo,
       trackChange,
       qualityChange,

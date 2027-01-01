@@ -623,6 +623,8 @@ function PlayingView({
     onSeeking,
     onEnded,
     onMediaError,
+    play,
+    pause: pausePlayback,
     seekTo,
     mediaError,
   } = playback;
@@ -779,11 +781,13 @@ function PlayingView({
     position,
     duration,
     read: () => reading()?.position ?? null,
+    play: () => {
+      if (sleepDue) chooseSleep(undefined);
+      play();
+    },
+    pause: pausePlayback,
     seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
     leave,
-    onPlay: () => {
-      if (sleepDue) chooseSleep(undefined);
-    },
     skipBackSeconds: skipBack,
     skipForwardSeconds: skipForward,
     menus,
@@ -828,13 +832,13 @@ function PlayingView({
   // The sleep timer's time is up. It pauses as the viewer's press does, which needs a picture: a
   // load that has none yet has nothing to pause. That turns it off, except under the end screen,
   // where it goes on holding what comes next. When playback is paused already, the viewer's Play
-  // turns it off (`onPlay`) and nothing else: after the Home key the TV plays on by itself.
+  // turns it off (`play` above) and nothing else: after the Home key the TV plays on by itself.
   useEffect(() => {
     if (!sleepDue || paused || !showing) return;
-    engine?.pause();
+    pausePlayback();
     onSlept();
     if (!postRoll) chooseSleep(undefined);
-  }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
+  }, [sleepDue, paused, postRoll, showing, pausePlayback, chooseSleep, onSlept]);
   // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
   const barUp = controls.visible && !postRoll;
   // The button comes only while the bar is away: in front of the viewer it would push its neighbours
