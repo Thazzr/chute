@@ -346,7 +346,7 @@ v0.5.0 (2026-12-21) was cut in the middle of this list: the first release under 
   - ✅ this TV (2026-12-22): the profile at launch as the section's first row (automatic, every time, after 1 hour, after 12 hours), over the same choice the avatar menu shows; resume rewind, the still-watching prompt and the player's time display stay. On the TV (2026-12-22): a change in the row shows in the avatar menu at once and the other way round.
   - left out, decided 2026-12-21:
     - later (#154): signed-in sessions, account and password, per-device exceptions, per-library language overrides, exceptions to the metadata language, the badge editor, the watchlist's automatic request (with requests), the web's short speed tests on its own (before a playback and after a change of network; the app measures when asked);
-    - Phase 5: the audiobook intervals, notifications, the editor for Home's rows;
+    - Phase 5: the audiobook intervals, notifications, the rest of the editor for rows (#149);
     - a TV has no keyboard at hand: typing a language code that the list lacks (the web's "Other…"); the list shows the contract's languages and the value the profile holds;
     - browser-only or without a meaning on a TV: decoding in the browser, shortcut buttons on hover (a held OK replaces them), menu links, poster size, subtitle brightness, the advisory age, episode counts on unstarted shows, remembering library pages, Your Data, API keys, watch providers, webhook sync, history import, Connect Apps.
     - the speed test's refusals on a metered connection and while something plays: a TV reports no metered connection, and the settings are not open while a title plays;
@@ -371,8 +371,8 @@ After v0.10.0, before requests. Each package measures before and after: the line
 ## Phase 5 – Extras (after Phase 4)
 
 - ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback
-- ⬜ Edit home rows (#149): a page in the settings with every row of Home, to show, hide and move (user decision 2027-01-01). OK picks a row up, Up and Down carry it, OK puts it down; what was changed is saved once. The plan stands in the issue
-  - ⬜ Home's rows, and the way back to the server's
+- 🟨 Edit home rows (#149): a page in the settings with every row of Home, to show, hide and move (user decision 2027-01-01). OK picks a row up, Up and Down carry it, OK puts it down; what was changed is saved once. The plan stands in the issue
+  - ✅ Home's rows, and the way back to the server's (built 2027-01-01, #326): "Arrange rows" in the section Home & Libraries, on servers that can replace single rows. Only what the profile changed is stored. On the test TV (2027-01-01): moving, cancelling, hiding and the way back were tried by the user with the remote and the pointer, and accepted; a failed save and the large text have run in the browser only
   - ⬜ the same for each library, the choice of the banner, and the "On Now" rows
   - Not on the TV: adding and renaming rows, export and import, which stay in the web app
 - 🟨 Notifications (#150), when the server offers them: an entry of the "Discover" menu below the Calendar, with the number of unread ones beside it (user decision 2026-12-29). The plan stands in the issue
