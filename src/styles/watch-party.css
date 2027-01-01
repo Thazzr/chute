@@ -1,0 +1,430 @@
+/* ---- Watch Party: the start page and the room ---- */
+.party {
+  padding: 12px 80px 0;
+}
+
+/* Above the top bar (z-index 5), whose fade would dim it, like the heading of For You. */
+.party-head {
+  position: relative;
+  z-index: 6;
+}
+
+.party-head h1 {
+  margin: 4px 0 8px;
+  font-size: var(--fs-profile-title);
+  line-height: calc(80px * var(--text-scale));
+}
+
+.party-lead {
+  margin: 0;
+  font-size: var(--fs-card-title);
+  line-height: calc(34px * var(--text-scale));
+  color: var(--text-secondary);
+}
+
+.party-head .party-lead {
+  max-width: 1200px;
+}
+
+.party-panels {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 32px;
+  margin: 36px 0;
+}
+
+.party-panel,
+.party-invite,
+.party-people {
+  box-sizing: border-box;
+  padding: 32px;
+  background: var(--surface-raised);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+
+.party-panel h2,
+.party-invite h2,
+.party-people h2 {
+  display: flex;
+  align-items: center;
+  margin: 0 0 8px;
+  font-size: var(--fs-dialog-title);
+  font-weight: var(--fw-semibold);
+}
+
+.party-panel h2 svg {
+  margin-right: 16px;
+  color: var(--text-secondary);
+}
+
+.party-panel .error {
+  margin: 16px 0 0;
+  font-size: var(--fs-card-title);
+}
+
+.party-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.btn.party-mode {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 16px 24px;
+  text-align: left;
+}
+
+.party-mode svg {
+  flex: none;
+}
+
+.party-mode .grow {
+  margin: 0 20px;
+}
+
+.party-mode.selected:not(:focus) {
+  background: var(--chrome-selected);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.party-mode-label,
+.party-mode-caption,
+.party-step-title,
+.party-step-caption {
+  display: block;
+}
+
+.party-mode-label,
+.party-step-title {
+  font-size: var(--fs-tab);
+  font-weight: var(--fw-semibold);
+}
+
+.party-mode-caption,
+.party-step-caption {
+  font-size: var(--fs-meta);
+  color: var(--text-secondary);
+}
+
+.party-mode:focus .party-mode-caption {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.btn.party-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.party-submit .spinner {
+  box-sizing: border-box;
+  flex: none;
+  margin-right: 14px;
+}
+
+/* On the light fill of the focused button. */
+.party-submit:focus .spinner {
+  border-color: rgba(0, 0, 0, 0.2);
+  border-top-color: var(--focus-content);
+}
+
+.input.party-code-input {
+  height: calc(40px + 76px * var(--text-scale));
+  margin: 24px 0;
+  font-size: var(--fs-section-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.2em;
+}
+
+.party-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-steps li {
+  display: flex;
+}
+
+.party-step-number {
+  flex: none;
+  width: calc(44px * var(--text-scale));
+  height: calc(44px * var(--text-scale));
+  margin-right: 20px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  line-height: calc(44px * var(--text-scale));
+  text-align: center;
+  background: var(--chrome-selected);
+  border-radius: 50%;
+}
+
+/* ---- The room ---- */
+.party-room {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: var(--safe-y) var(--safe-x);
+}
+
+.party-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.party-strip > * {
+  margin: 0;
+}
+
+.party-state {
+  display: flex;
+  align-items: center;
+  font-weight: var(--fw-semibold);
+}
+
+.party-state::before {
+  width: 14px;
+  height: 14px;
+  margin-right: 16px;
+  content: '';
+  background: #34d399;
+  border-radius: 50%;
+}
+
+.party-code {
+  margin: 0;
+  font-size: var(--fs-profile-title);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+}
+
+.party-strip .party-code {
+  margin: 0 48px;
+  font-size: var(--fs-section-title);
+}
+
+.party-strip-mode {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.party-strip-mode svg,
+.party-button svg {
+  flex: none;
+  margin-right: 14px;
+}
+
+.btn.party-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.party-strip .party-button {
+  margin-left: 20px;
+}
+
+/* The stage, the invitation beside it, and the people at the right. With a title on the stage the
+   invitation stands below it. */
+.party-body {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1fr;
+  grid-template-columns: 1fr 520px 440px;
+  gap: 28px;
+  min-height: 0;
+}
+
+.party-body[data-title='true'] {
+  grid-template-rows: 1fr auto;
+  grid-template-columns: 1fr 440px;
+}
+
+.party-body[data-title='true'] .party-people {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+.party-stage {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 48px;
+  overflow: hidden;
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+
+.party-empty {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-style: dashed;
+}
+
+.party-empty .party-lead {
+  max-width: 480px;
+}
+
+.party-empty h2 {
+  margin: 0 0 16px;
+  font-size: var(--fs-section-title);
+}
+
+.party-empty .party-button {
+  margin-top: 32px;
+}
+
+.party-title {
+  justify-content: flex-end;
+}
+
+/* The detail page's shade is made for the whole window; here the text column is 760 px wide. */
+.party-title .detail-shade {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0.7) 0, rgba(0, 0, 0, 0) 50%),
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.9) 0,
+      rgba(0, 0, 0, 0.84) 500px,
+      rgba(0, 0, 0, 0.62) 808px,
+      rgba(0, 0, 0, 0) 1200px
+    );
+}
+
+.party-title > :not(.detail-backdrop-layer) {
+  position: relative;
+  max-width: 760px;
+  margin-top: 12px;
+}
+
+.party-title .detail-title {
+  font-size: var(--fs-profile-title);
+}
+
+.party-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.party-invite h2 {
+  justify-content: center;
+}
+
+.party-invite .party-code {
+  margin: 16px 0 24px;
+}
+
+.party-invite .qr {
+  width: 340px;
+  height: 340px;
+}
+
+[data-title='true'] .party-invite {
+  flex-direction: row;
+  justify-content: space-between;
+  text-align: left;
+}
+
+[data-title='true'] .party-invite h2 {
+  justify-content: flex-start;
+}
+
+[data-title='true'] .party-invite .party-code {
+  margin-bottom: 0;
+}
+
+[data-title='true'] .party-invite .qr {
+  width: 240px;
+  height: 240px;
+}
+
+.party-people ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-people li {
+  display: flex;
+  align-items: center;
+  margin-top: 24px;
+
+  /* One colour per person, by the place in the list, as on the web. */
+  --tint: 165, 180, 252;
+}
+
+.party-people .avatar {
+  flex: none;
+  font-size: var(--fs-card-title);
+  color: rgb(var(--tint));
+  background: rgba(var(--tint), 0.25);
+}
+
+.party-people li:nth-child(4n + 2) {
+  --tint: 253, 164, 175;
+}
+
+.party-people li:nth-child(4n + 3) {
+  --tint: 94, 234, 212;
+}
+
+.party-people li:nth-child(4n) {
+  --tint: 252, 211, 77;
+}
+
+.party-person {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16px;
+}
+
+.party-person-name {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-tab);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-person-state {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+}
+
+.party-person-state svg {
+  margin-right: 8px;
+  color: #34d399;
+}
+
+.party-host {
+  margin-left: 12px;
+  padding: 2px 14px;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+}

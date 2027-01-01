@@ -104,6 +104,7 @@ function renderLists(
         onOpenCollection={() => undefined}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
+        onEnterRoom={() => undefined}
         onSwitchProfile={() => undefined}
         onSwitchServer={() => undefined}
         onOpenSettings={() => {

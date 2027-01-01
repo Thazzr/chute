@@ -93,6 +93,7 @@ function renderMovies(
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={() => undefined}
             onOpenBoxSet={() => undefined}
+            onEnterRoom={() => undefined}
             onSwitchProfile={() => undefined}
             onSwitchServer={() => undefined}
             onOpenSettings={() => undefined}

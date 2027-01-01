@@ -30,6 +30,7 @@ import { SearchScreen } from '../../features/search/SearchScreen';
 import { useSignOut, type CatalogItem } from '../../features/library/queries';
 import { useProfiles } from '../../features/profiles/queries';
 import { PlaybackFeaturesAhead } from '../../features/settings/learnedLimit';
+import { WatchPartyScreen } from '../../features/watchParty/WatchPartyScreen';
 import {
   FocusGroup,
   FocusTrackerContext,
@@ -81,6 +82,8 @@ export interface ShellScreenProps {
   onOpenPerson: (target: PersonTarget) => void;
   /** Opens the page of a box set (a search result). */
   onOpenBoxSet: (target: BoxSetTarget) => void;
+  /** Opens the room of a Watch Party that was created or joined. */
+  onEnterRoom: (roomId: string) => void;
   onSwitchProfile: () => void;
   onSwitchServer: () => void;
   /** Opens the device settings as a screen of its own. */
@@ -109,6 +112,7 @@ function TabContent({
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
+  onEnterRoom,
   onLive,
   onSearchRequests,
 }: {
@@ -124,6 +128,7 @@ function TabContent({
   onOpenCollection: (target: CollectionTarget) => void;
   onOpenPerson: (target: PersonTarget) => void;
   onOpenBoxSet: (target: BoxSetTarget) => void;
+  onEnterRoom: (roomId: string) => void;
 }) {
   switch (tab) {
     case 'home':
@@ -178,6 +183,8 @@ function TabContent({
       );
     case 'yourStuff':
       return <ListsScreen memory={memory.lists} onPlay={onPlay} onOpenDetail={onOpenDetail} />;
+    case 'watchParty':
+      return <WatchPartyScreen onEnterRoom={onEnterRoom} />;
     case 'search':
       return (
         <SearchScreen
@@ -215,6 +222,7 @@ export function ShellScreen({
   onOpenCollection,
   onOpenPerson,
   onOpenBoxSet,
+  onEnterRoom,
   onSwitchProfile,
   onSwitchServer,
   onOpenSettings,
@@ -428,6 +436,7 @@ export function ShellScreen({
                   onOpenCollection={onOpenCollection}
                   onOpenPerson={onOpenPerson}
                   onOpenBoxSet={onOpenBoxSet}
+                  onEnterRoom={onEnterRoom}
                 />
               )}
             </FocusTrackerContext.Provider>

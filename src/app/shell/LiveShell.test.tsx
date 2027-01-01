@@ -130,6 +130,7 @@ function open(
       onOpenCollection={vi.fn()}
       onOpenPerson={vi.fn()}
       onOpenBoxSet={vi.fn()}
+      onEnterRoom={() => undefined}
       onSwitchProfile={vi.fn()}
       onSwitchServer={vi.fn()}
       onOpenSettings={vi.fn()}

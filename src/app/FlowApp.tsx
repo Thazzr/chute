@@ -43,6 +43,7 @@ import type { SleepTimer } from '../playback/sleepTimer';
 import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
+import { PartyRoomScreen } from '../features/watchParty/PartyRoomScreen';
 import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
@@ -70,6 +71,8 @@ type FlowScreen =
   | ({ name: 'sectionGrid' } & ExploreTarget)
   /** Watch Tonight: the question, and with a mode one suggestion at a time. */
   | { name: 'watchTonight'; mode?: WatchTonightMode }
+  /** The room of a Watch Party, which the start page has entered. */
+  | { name: 'partyRoom'; roomId: string }
   /** One collection, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -489,6 +492,7 @@ export function FlowApp({
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
+            onEnterRoom={(roomId) => nav.push({ name: 'partyRoom', roomId })}
             onSwitchProfile={() => {
               session.update({ profileId: undefined, profileToken: undefined });
               setOffer(null);
@@ -535,6 +539,8 @@ export function FlowApp({
             />
           ),
         );
+      case 'partyRoom':
+        return provideCards(<PartyRoomScreen roomId={screen.roomId} onLeave={nav.pop} />);
       case 'collection':
         return provideCards(
           <CollectionScreen

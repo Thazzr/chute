@@ -27,6 +27,7 @@ import { subtitleSearchArea, type SubtitleSearchOptions } from './fake/subtitleS
 import { themesArea, type ThemeOptions } from './fake/themes.ts';
 import { translationArea, type TranslationOptions } from './fake/translation.ts';
 import { watchArea, type WatchOptions } from './fake/watch.ts';
+import { watchPartyArea, type WatchPartyOptions } from './fake/watchParty.ts';
 import { watchTonightArea, type WatchTonightOptions } from './fake/watchTonight.ts';
 
 export type { FakeProfile } from './fake/auth.ts';
@@ -80,6 +81,7 @@ export interface FakeOptions
     ThemeOptions,
     TranslationOptions,
     WatchOptions,
+    WatchPartyOptions,
     WatchTonightOptions {
   /** Requests to these exact paths are answered with 500 (the error screens and their Retry buttons). */
   failing?: string[];
@@ -114,6 +116,7 @@ const AREAS: Area[] = [
   subtitleSearchArea,
   themesArea,
   translationArea,
+  watchPartyArea,
   watchTonightArea,
 ];
 
@@ -144,7 +147,7 @@ export async function startFakeSilo(
     const url = new URL(req.url ?? '/', 'http://localhost');
     const cors = {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] ?? '*',
     };
     if (req.method === 'OPTIONS') {

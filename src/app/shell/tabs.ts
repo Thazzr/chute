@@ -6,6 +6,7 @@ import {
   List,
   Send,
   Sparkles,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import type { MessageKey } from '../../i18n';
@@ -30,6 +31,7 @@ export type TabId =
   | 'calendar'
   | 'notifications'
   | 'yourStuff'
+  | 'watchParty'
   | 'search';
 
 /** One line of a group's menu: the page it shows and, for the viewer's lists, the one it opens on. */
@@ -56,12 +58,18 @@ const GROUPS: Record<GroupId, readonly GroupEntry[]> = {
     { page: 'calendar', label: 'shell.tab.calendar', icon: CalendarDays },
     { page: 'notifications', label: 'shell.tab.notifications', icon: Bell },
   ],
-  yourStuff: PERSONAL_LISTS.map((list) => ({
-    page: 'yourStuff',
-    list,
-    label: LIST_LABELS[list],
-    icon: LIST_ICONS[list],
-  })),
+  // The Watch Party stands before the history.
+  yourStuff: PERSONAL_LISTS.flatMap((list): GroupEntry[] => {
+    const entry = {
+      page: 'yourStuff',
+      list,
+      label: LIST_LABELS[list],
+      icon: LIST_ICONS[list],
+    } as const;
+    return list === 'history'
+      ? [{ page: 'watchParty', label: 'watchParty.title', icon: UsersRound }, entry]
+      : [entry];
+  }),
 };
 
 /** The tabs of the top bar, in their order. */

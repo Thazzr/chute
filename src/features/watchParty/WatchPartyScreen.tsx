@@ -1,0 +1,216 @@
+import { Check, Crown, Sparkles, Ticket, Vote, type LucideIcon } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { SiloApiError } from '../../api/problem';
+import { FocusableInput, FocusGroup, setFocus } from '../../app/nav';
+import { Button } from '../../app/ui';
+import { useT, type MessageKey } from '../../i18n';
+import { uuidV4 } from '../../playback/uuid';
+import { useEnterRoom, type NewRoom } from './queries';
+
+const MODES_KEY = 'party-modes';
+const CREATE_KEY = 'party-create';
+const CODE_KEY = 'party-code';
+/** The longest code the server takes. */
+const CODE_LENGTH = 12;
+
+type Mode = NewRoom['selection_mode'];
+
+const MODES: readonly { mode: Mode; icon: LucideIcon; label: MessageKey; caption: MessageKey }[] = [
+  {
+    mode: 'host_pick',
+    icon: Crown,
+    label: 'watchParty.mode.host_pick',
+    caption: 'watchParty.mode.host_pick.caption',
+  },
+  {
+    mode: 'vote',
+    icon: Vote,
+    label: 'watchParty.mode.vote',
+    caption: 'watchParty.mode.vote.caption',
+  },
+];
+
+const STEPS: readonly { title: MessageKey; caption: MessageKey }[] = [
+  { title: 'watchParty.step.open', caption: 'watchParty.step.open.caption' },
+  { title: 'watchParty.step.share', caption: 'watchParty.step.share.caption' },
+  { title: 'watchParty.step.sync', caption: 'watchParty.step.sync.caption' },
+];
+
+const newRoom = (mode: Mode): NewRoom => ({ room_id: uuidV4(), selection_mode: mode });
+
+function failureText(error: unknown): MessageKey {
+  const status = error instanceof SiloApiError ? error.status : 0;
+  if (status === 404) return 'watchParty.notFound';
+  return status === 409 || status === 410 ? 'watchParty.inactive' : 'watchParty.failed';
+}
+
+function Panel({
+  icon: Icon,
+  title,
+  lead,
+  error,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  lead: string;
+  /** What went wrong with the panel's own action. */
+  error: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <section className="party-panel">
+      <h2>
+        <Icon size={32} aria-hidden="true" />
+        {title}
+      </h2>
+      <p className="party-lead">{lead}</p>
+      {children}
+      {error ? (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** The Watch Party's start page: open a room of one's own, or join one with its code. */
+export function WatchPartyScreen({ onEnterRoom }: { onEnterRoom: (roomId: string) => void }) {
+  const t = useT();
+  const { enter, isPending, error, variables } = useEnterRoom(onEnterRoom);
+  // Made with the choice, not with the press: a repeated attempt must name the same room.
+  const [room, setRoom] = useState(() => newRoom('host_pick'));
+  const [code, setCode] = useState('');
+  const joining = variables !== undefined && 'code' in variables;
+  const failure = error ? t(failureText(error)) : null;
+
+  const join = (e: FormEvent) => {
+    e.preventDefault();
+    if (code) enter({ code });
+    else void setFocus(CODE_KEY);
+  };
+  // Not `disabled`: the focus has to stay on the button that was pressed.
+  const submit = (busy: boolean, label: string) => ({
+    className: 'party-submit',
+    'aria-busy': busy,
+    children: (
+      <>
+        {busy ? <span className="spinner" aria-hidden="true" /> : null}
+        {label}
+      </>
+    ),
+  });
+
+  return (
+    <FocusGroup
+      focusKey="watch-party"
+      enterable
+      preferredChildFocusKey={CREATE_KEY}
+      className="party"
+      data-testid="watch-party"
+    >
+      <header className="party-head">
+        <p className="detail-kicker">{t('watchParty.title')}</p>
+        <h1>{t('watchParty.headline')}</h1>
+        <p className="party-lead">{t('watchParty.intro')}</p>
+      </header>
+      <div className="party-panels">
+        <Panel
+          icon={Sparkles}
+          title={t('watchParty.start')}
+          lead={t('watchParty.start.lead')}
+          error={joining ? null : failure}
+        >
+          <FocusGroup
+            focusKey={MODES_KEY}
+            enterable
+            saveLastFocusedChild={false}
+            preferredChildFocusKey={`party-mode:${room.selection_mode}`}
+            className="party-modes"
+            role="radiogroup"
+            aria-label={t('watchParty.modes')}
+          >
+            {MODES.map(({ mode, icon: Icon, label, caption }) => {
+              const selected = mode === room.selection_mode;
+              return (
+                <Button
+                  key={mode}
+                  focusKey={`party-mode:${mode}`}
+                  role="radio"
+                  aria-checked={selected}
+                  className={selected ? 'party-mode selected' : 'party-mode'}
+                  onClick={() => {
+                    if (!selected) setRoom(newRoom(mode));
+                  }}
+                >
+                  <Icon size={32} aria-hidden="true" />
+                  <span className="grow">
+                    <span className="party-mode-label">{t(label)}</span>
+                    <span className="party-mode-caption">{t(caption)}</span>
+                  </span>
+                  {selected ? <Check size={32} aria-hidden="true" /> : null}
+                </Button>
+              );
+            })}
+          </FocusGroup>
+          <Button
+            focusKey={CREATE_KEY}
+            onClick={() => enter(room)}
+            {...submit(isPending && !joining, t('watchParty.create'))}
+          />
+        </Panel>
+        <Panel
+          icon={Ticket}
+          title={t('watchParty.join')}
+          lead={t('watchParty.join.lead')}
+          error={joining ? failure : null}
+        >
+          <form onSubmit={join}>
+            <FocusableInput
+              focusKey={CODE_KEY}
+              type="text"
+              className="input party-code-input"
+              aria-label={t('watchParty.code')}
+              placeholder="ABCD1234"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              value={code}
+              onChange={(e) =>
+                setCode(
+                  e.target.value
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9]/g, '')
+                    .slice(0, CODE_LENGTH),
+                )
+              }
+            />
+            <Button
+              focusKey="party-join"
+              type="submit"
+              {...submit(isPending && joining, t('watchParty.join.submit'))}
+            />
+          </form>
+        </Panel>
+      </div>
+      <section>
+        <h2 className="detail-kicker">{t('watchParty.steps')}</h2>
+        <ol className="party-steps">
+          {STEPS.map(({ title, caption }, index) => (
+            <li key={title}>
+              <span className="party-step-number" aria-hidden="true">
+                {index + 1}
+              </span>
+              <span className="grow">
+                <span className="party-step-title">{t(title)}</span>
+                <span className="party-step-caption">{t(caption)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </FocusGroup>
+  );
+}
