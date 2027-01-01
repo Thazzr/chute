@@ -79,7 +79,7 @@ The volume belongs to the TV and its remote.
 
 ### Where is the sleep timer?
 
-Use your TV's own. Chute saves your position every few seconds, so you resume where the TV switched off.
+In the player, in the menu of the gear: see [Sleep timer](../guide/player.md#sleep-timer). It pauses playback. To switch the TV off, use the TV's own; Chute saves your position every few seconds, so you resume where it switched off.
 
 ### The app stopped my paused film.
 

@@ -2,35 +2,66 @@ import { useRef, useState } from 'react';
 import { useLanguage, useT } from '../../i18n';
 import { Check } from 'lucide-react';
 import type { ReplanResult } from '../session/types';
+import { SLEEP_MINUTES, type SleepTimerControl } from '../sleepTimer';
 import { MenuPopover, MenuRow } from './MenuPopover';
 import { AUTO, changesQuality, formatBitrate, type QualityMenu } from './qualityMenu';
 
 export const QUALITY_KEY_PREFIX = 'player-menu-quality-';
+const SLEEP_KEY_PREFIX = 'player-menu-sleep-';
 
-/**
- * The gear's menu: the quality, as Silo's web player lists it. A pick is a replan. One that is
- * applied closes the menu (the stream reloads under it and the focus goes back to the gear); a
- * refused one leaves the old stream playing, the menu open, and says so.
- */
-export function SettingsMenu({
-  menu,
-  preference,
-  qualityChange,
-  onApplied,
-  remember,
-  recall,
-  onSide,
+const SLEEP_CHOICES = [undefined, ...SLEEP_MINUTES, 'end'] as const;
+const sleepKey = (choice: number | 'end' | undefined) => SLEEP_KEY_PREFIX + (choice ?? 'off');
+
+/** One choice of a section; the one in effect has the disc with the check. */
+function ChoiceRow({
+  focusKey,
+  name,
+  checked,
+  bitrate,
+  onPick,
 }: {
-  menu: QualityMenu;
+  focusKey: string;
+  name: string;
+  checked: boolean;
+  bitrate?: string | null;
+  onPick(): void;
+}) {
+  return (
+    <MenuRow focusKey={focusKey} role="menuitemradio" aria-checked={checked} onClick={onPick}>
+      <span className="player-menu-row-name">{name}</span>
+      <span className="menu-value">
+        {bitrate ? <span data-testid="menu-bitrate">{bitrate}</span> : null}
+        <span className="player-menu-disc">
+          {checked ? (
+            <span className="player-menu-disc-on" aria-hidden="true" data-testid="menu-selected">
+              <Check size={20} strokeWidth={3} />
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </MenuRow>
+  );
+}
+
+interface QualityProps {
   /** The session's quality preference. */
   preference: string;
   qualityChange(label: string): Promise<ReplanResult>;
   /** The pick was applied: the menu closes. */
   onApplied(): void;
-  remember(key: string): void;
-  recall(): string | null;
-  onSide(direction: 'left' | 'right'): void;
-}) {
+}
+
+/**
+ * The quality, as Silo's web player lists it. A pick is a replan. One that is applied closes the
+ * menu (the stream reloads under it and the focus goes back to the gear); a refused one leaves the
+ * old stream playing, the menu open, and says so.
+ */
+function QualitySection({
+  menu,
+  preference,
+  qualityChange,
+  onApplied,
+}: QualityProps & { menu: QualityMenu }) {
   const t = useT();
   const language = useLanguage();
   const busy = useRef(false);
@@ -50,62 +81,103 @@ export function SettingsMenu({
     }
   };
 
-  const qualityRow = (label: string, name: string, bitrateKbps?: number) => {
-    const checked = menu.checked === label;
-    const bitrate = formatBitrate(bitrateKbps, decimal);
-    return (
-      <MenuRow
-        key={label}
-        focusKey={QUALITY_KEY_PREFIX + label}
-        role="menuitemradio"
-        aria-checked={checked}
-        onClick={() => void pick(label)}
-      >
-        <span className="player-menu-row-name">{name}</span>
-        <span className="menu-value">
-          {bitrate ? <span data-testid="menu-bitrate">{bitrate}</span> : null}
-          <span className="player-menu-disc">
-            {checked ? (
-              <span className="player-menu-disc-on" aria-hidden="true" data-testid="menu-selected">
-                <Check size={20} strokeWidth={3} />
-              </span>
-            ) : null}
-          </span>
-        </span>
-      </MenuRow>
-    );
+  return (
+    <section className="player-menu-section" data-testid="menu-quality">
+      <p className="player-menu-heading">
+        {menu.unmatched !== null
+          ? `${t('player.menu.quality')} · ${menu.unmatched}`
+          : t('player.menu.quality')}
+      </p>
+      <div role="menu" aria-label={t('player.menu.quality')}>
+        {[{ label: AUTO, name: t('player.menu.quality.auto'), bitrateKbps: 0 }, ...menu.rows].map(
+          (row) => (
+            <ChoiceRow
+              key={row.label}
+              focusKey={QUALITY_KEY_PREFIX + row.label}
+              name={row.name}
+              checked={menu.checked === row.label}
+              bitrate={formatBitrate(row.bitrateKbps, decimal)}
+              onPick={() => void pick(row.label)}
+            />
+          ),
+        )}
+      </div>
+      {refused ? (
+        <p className="player-menu-note" role="status" data-testid="menu-quality-note">
+          {t('player.menu.quality.unavailable')}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** The gear's menu: the quality, where the title offers a choice, and the sleep timer. */
+export function SettingsMenu({
+  menu,
+  sleep,
+  isEpisode,
+  onSleepChosen,
+  remember,
+  recall,
+  onSide,
+  ...quality
+}: QualityProps & {
+  /** Null when the title has no quality to choose. */
+  menu: QualityMenu | null;
+  sleep: SleepTimerControl;
+  /** The playing title is an episode, else a film: what the timer calls its end. */
+  isEpisode: boolean;
+  /** The sleep timer was set or turned off: the menu closes. */
+  onSleepChosen(): void;
+  remember(key: string): void;
+  recall(): string | null;
+  onSide(direction: 'left' | 'right'): void;
+}) {
+  const t = useT();
+  const { timer, minutesLeft } = sleep;
+  const chosen = typeof timer === 'object' ? timer.minutes : timer;
+  const sleepName = (choice: number | 'end' | undefined) => {
+    if (choice === undefined) return t('player.menu.off');
+    if (choice === 'end') return t(isEpisode ? 'player.sleep.endEpisode' : 'player.sleep.endFilm');
+    return t('player.sleep.minutes', { minutes: choice });
   };
 
-  const rows = [AUTO, ...menu.rows.map((row) => row.label)].map(
-    (label) => QUALITY_KEY_PREFIX + label,
-  );
-  const fallback = menu.checked ? QUALITY_KEY_PREFIX + menu.checked : rows[0]!;
+  const qualityRows = menu
+    ? [AUTO, ...menu.rows.map((row) => row.label)].map((label) => QUALITY_KEY_PREFIX + label)
+    : [];
+  const fallback = menu?.checked ? QUALITY_KEY_PREFIX + menu.checked : qualityRows[0];
 
   return (
     <MenuPopover
       label={t('player.menu.settings')}
       testId="settings"
-      rows={rows}
-      fallback={fallback}
+      rows={[...qualityRows, ...SLEEP_CHOICES.map(sleepKey)]}
+      fallback={fallback ?? sleepKey(chosen)}
       remember={remember}
       recall={recall}
       onSide={onSide}
     >
-      <section className="player-menu-section" data-testid="menu-quality">
+      {menu ? <QualitySection menu={menu} {...quality} /> : null}
+      <section className="player-menu-section" data-testid="menu-sleep">
         <p className="player-menu-heading">
-          {menu.unmatched !== null
-            ? `${t('player.menu.quality')} · ${menu.unmatched}`
-            : t('player.menu.quality')}
+          {minutesLeft !== undefined
+            ? `${t('player.sleep.title')} · ${t('player.sleep.left', { minutes: minutesLeft })}`
+            : t('player.sleep.title')}
         </p>
-        <div role="menu" aria-label={t('player.menu.quality')}>
-          {qualityRow(AUTO, t('player.menu.quality.auto'))}
-          {menu.rows.map((row) => qualityRow(row.label, row.name, row.bitrateKbps))}
+        <div role="menu" aria-label={t('player.sleep.title')}>
+          {SLEEP_CHOICES.map((choice) => (
+            <ChoiceRow
+              key={sleepKey(choice)}
+              focusKey={sleepKey(choice)}
+              name={sleepName(choice)}
+              checked={choice === chosen}
+              onPick={() => {
+                sleep.choose(choice);
+                onSleepChosen();
+              }}
+            />
+          ))}
         </div>
-        {refused ? (
-          <p className="player-menu-note" role="status" data-testid="menu-quality-note">
-            {t('player.menu.quality.unavailable')}
-          </p>
-        ) : null}
       </section>
     </MenuPopover>
   );

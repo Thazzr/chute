@@ -32,6 +32,7 @@ import { holdAnswers, spoilerValues } from '../../test/spoilerFixtures';
 import { PORTRAIT_HASH, stubCanvas } from '../../test/thumbhashFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
+import type { SleepTimer } from '../sleepTimer';
 import { isStillWatchingGated, recordAutoAdvance, resetStillWatchingStreak } from './stillWatching';
 
 type S = components['schemas'];
@@ -99,6 +100,8 @@ interface Options {
   holdEpisodes?: Promise<void>;
   /** The player was opened by an automatic start. */
   automatic?: boolean;
+  /** The sleep timer the title before left running. */
+  sleep?: SleepTimer;
   /** The settings answer is awaited before the profile's skip label appears (always, here). */
   threshold?: string;
   /** The playback plan of the episode. */
@@ -180,6 +183,7 @@ async function mount(options: Options = {}) {
         onExit={() => onExit(generation)}
         onEpisode={onEpisode}
         automatic={options.automatic}
+        sleep={options.sleep}
       />
     );
   }
@@ -210,7 +214,7 @@ async function mount(options: Options = {}) {
     const name = watch.episode_number === 1 ? 'Next episode' : 'Previous episode';
     await screen.findByRole('button', { name, hidden: true });
   }
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   const at = (seconds: number) => {
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
@@ -1203,5 +1207,142 @@ describe('the credits', () => {
     at(5100);
     expect(state.seeks).toEqual([5400]);
     expect(onEpisode).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sleep timer', () => {
+  const MINUTE = 60_000;
+  const startsIn = () => screen.queryByTestId('player-end-startsin');
+  /** Sets the timer in the gear's menu. */
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Settings', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name, hidden: true }));
+  };
+  const playNext = () => fireEvent.click(screen.getByTestId('player-end-play'));
+
+  it('pauses when its time is up, is off then, and the episode that plays on is followed by the next', async () => {
+    const { at, video, state, calls, onEpisode } = await mount();
+    at(100);
+    choose('15 minutes');
+    advance(15 * MINUTE - 1000);
+    expect(state.pause).not.toHaveBeenCalled();
+    advance(1000);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The sleep timer paused playback.')).toBeInTheDocument();
+    await until(() => calls.progress.some(({ body }) => body.is_paused === true));
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    endStream(video, state);
+    advance(10_000);
+    expect(onEpisode).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the latest choice, and runs on through a pause of the viewer', async () => {
+    const { video, state } = await mount();
+    choose('60 minutes');
+    choose('15 minutes');
+    act(() => video.pause());
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(15 * MINUTE - 1000);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(1000);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it('is only off when its time is up in a pause: Play plays on', async () => {
+    const { video, state } = await mount();
+    choose('15 minutes');
+    act(() => video.pause());
+    advance(15 * MINUTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
+    expect(screen.getByText('Sleep timer')).toBeInTheDocument();
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('The sleep timer paused playback.')).toBeNull();
+  });
+
+  it('pauses what the TV resumes by itself when its time ran out behind the Home key, and Play plays on', async () => {
+    const { video, state } = await mount();
+    choose('15 minutes');
+    state.paused = false;
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(state.pause).toHaveBeenCalledTimes(1);
+    advance(15 * MINUTE);
+    visibility.mockRestore();
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.playing(video);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('The sleep timer paused playback.')).toBeInTheDocument();
+    key(PLAY_KEY);
+    fireEvent.playing(video);
+    advance(MINUTE);
+    expect(state.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['beside the playing picture', false, 'Starts in 25s'],
+    ['after the end', true, 'Starts in 10s'],
+  ])(
+    'stops a count %s when its time is up, and the button still works',
+    async (_case, afterTheEnd, count) => {
+      const { at, video, state, onEpisode } = await mount();
+      choose('15 minutes');
+      advance(15 * MINUTE - 1000);
+      if (afterTheEnd) endStream(video, state);
+      else at(5375);
+      expect(startsIn()).toHaveTextContent(count);
+      advance(1000);
+      expect(startsIn()).toBeNull();
+      if (!afterTheEnd) endStream(video, state);
+      advance(MINUTE);
+      expect(onEpisode).not.toHaveBeenCalled();
+      playNext();
+      expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
+    },
+  );
+
+  it('at the end of the episode leaves the end to the viewer, with the credits skipped by themselves too, and is off then', async () => {
+    const { at, video, state, onEpisode } = await mount({
+      watch: episodeWatch(1, 1, { credits: CREDITS }),
+      values: { 'playback.auto_skip_credits': true },
+    });
+    choose('At the end of this episode');
+    at(5100);
+    expect(state.seeks).toEqual([5400]);
+    at(5375);
+    expect(startsIn()).toBeNull();
+    endStream(video, state);
+    advance(MINUTE);
+    expect(onEpisode).not.toHaveBeenCalled();
+    playNext();
+    expect(onEpisode).toHaveBeenCalledWith({ contentId: 'e12', title: 'Episode 1.2' });
+  });
+
+  it('goes along when the viewer goes on from the credits', async () => {
+    const { at, onEpisode } = await mount({ watch: episodeWatch(1, 1, { credits: CREDITS }) });
+    choose('At the end of this episode');
+    at(5200);
+    key(KEY.enter);
+    expect(onEpisode).toHaveBeenCalledWith({
+      contentId: 'e12',
+      title: 'Episode 1.2',
+      sleep: 'end',
+    });
+  });
+
+  it('pauses an episode whose start its time ran out in at the first picture, not before', async () => {
+    const { video, state } = await mount({
+      sleep: { minutes: 15, until: performance.now() },
+      beforeFirstFrame: true,
+    });
+    expect(state.pause).not.toHaveBeenCalled();
+    fireEvent.playing(video);
+    expect(state.pause).toHaveBeenCalledTimes(1);
   });
 });

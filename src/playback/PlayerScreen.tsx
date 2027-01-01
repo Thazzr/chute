@@ -58,12 +58,10 @@ import { PlayerSubtitles } from './subtitles/SubtitleOverlay';
 import { EndBackdrop } from './upnext/EndBackdrop';
 import { EndScreen } from './upnext/EndScreen';
 import { useEpisodeSource, type NextTitle } from './upnext/nextSource';
-import {
-  isStillWatchingGated,
-  recordAutoAdvance,
-  resetStillWatchingStreak,
-} from './upnext/stillWatching';
+import { useStartsByItself } from './upnext/startsByItself';
+import { recordAutoAdvance, resetStillWatchingStreak } from './upnext/stillWatching';
 import type { StartIntent } from './resume';
+import { useSleepTimer, type SleepTimer, type SleepTimerControl } from './sleepTimer';
 import { isHlsStream } from './engine/PlayerEngine';
 import { authHeadersFor, mediaUrlWithToken } from './mediaUrl';
 import { getTimeMode } from './timeDisplay';
@@ -74,8 +72,8 @@ import type { Heading, MediaFacts, PreviewFacts, Plan, SessionFailure } from './
 
 /** How long the hint about a quality that did not play stays on screen. */
 export const QUALITY_NOTICE_MS = 4_000;
-/** How long the notice about a downloaded subtitle that does not play stays on screen. */
-const SUBTITLE_NOTICE_MS = 4_000;
+/** How long the notices about a downloaded subtitle and the sleep timer stay on screen. */
+const PASSING_NOTICE_MS = 4_000;
 /** How long the buffering notices ("Quality lowered", "can't go lower") stay on screen. */
 export const BUFFERING_NOTICE_MS = 5_000;
 
@@ -103,16 +101,20 @@ export interface PlayerScreenProps {
   onEnded?: () => void;
   /** The shuffle this title belongs to: it says what comes next, in place of the series. */
   shuffle?: ShufflePlay;
+  /** The sleep timer the title before this one left running. */
+  sleep?: SleepTimer;
   /**
    * Opens another title (the previous or next episode, a shuffle's next one) in this player's
    * place. `automatic` is set when nobody asked for it: the countdown of the end screen ran out, or
-   * the profile skips the credits. `shuffle` is set when the title goes on with it.
+   * the profile skips the credits. `shuffle` is set when the title goes on with it, `sleep` while
+   * a sleep timer runs.
    */
   onEpisode: (episode: {
     contentId: string;
     title: string;
     automatic?: true;
     shuffle?: ShufflePlay;
+    sleep?: SleepTimer;
   }) => void;
   /**
    * This player was opened by an automatic start. Any other start is the viewer's and clears the
@@ -127,6 +129,7 @@ export function PlayerScreen({
   title,
   intent,
   shuffle,
+  sleep: carriedSleep,
   onExit,
   onEnded,
   onEpisode,
@@ -222,6 +225,12 @@ export function PlayerScreen({
     ready?.heading?.seasonNumber ?? 0,
     ready?.heading?.episodeNumber ?? 0,
   );
+  // The sleep timer goes with the player from title to title. It is carried only while its moment is
+  // still to come: the end of this title, once reached, turns it off, and so does a viewer who goes
+  // on after the time was up.
+  const sleep = useSleepTimer(carriedSleep);
+  const startsByItself = useStartsByItself(sleep.holds);
+  const nextSleep = ended && sleep.timer === 'end' ? undefined : sleep.timer;
   // The session ends as Back ends it; the host swaps this entry for the title, which starts by the
   // resume rule (from the beginning in a shuffle) with no tracks carried over.
   const startEpisode = useCallback(
@@ -233,9 +242,10 @@ export function PlayerScreen({
         title: target.title,
         automatic: byItself ? true : undefined,
         shuffle: inShuffle,
+        sleep: nextSleep,
       });
     },
-    [stop, onEpisode],
+    [stop, onEpisode, nextSleep],
   );
   const leave = useCallback(() => {
     void stop();
@@ -287,13 +297,17 @@ export function PlayerScreen({
   const searchOffered = useSubtitleProviders();
   const notify = useNotify();
   // A downloaded subtitle does not play (the new plan lacks it, or the viewer picked another one),
-  // or its download failed after the dialog was closed.
-  const [subtitleNotice, setSubtitleNotice] = useState<MessageKey | null>(null);
+  // or its download failed after the dialog was closed; or the sleep timer has paused playback.
+  const [passingNotice, setPassingNotice] = useState<MessageKey | null>(null);
   useEffect(() => {
-    if (!subtitleNotice) return undefined;
-    const handle = setTimeout(() => setSubtitleNotice(null), SUBTITLE_NOTICE_MS);
+    if (!passingNotice) return undefined;
+    const handle = setTimeout(() => setPassingNotice(null), PASSING_NOTICE_MS);
     return () => clearTimeout(handle);
-  }, [subtitleNotice]);
+  }, [passingNotice]);
+  const noticeSlept = useCallback(
+    () => setPassingNotice('player.sleep.paused'),
+    [setPassingNotice],
+  );
   // A message from the server; like the notices above it outlives the playing view.
   const serverNoticeShown = useServerNoticeShown(playback.serverNotice);
   // A server end that carries nothing to read (no administrator, no message) leaves as Back does.
@@ -301,6 +315,9 @@ export function PlayerScreen({
   useOnceWhen(silentEnd, leave);
   // An episode that ends with Show Next Up off starts nothing and leaves as the end screen's Close does.
   useOnceWhen(ended && !asksAtEnd, leave);
+  // The server ended a session that was paused for too long: nothing plays that the timer could pause,
+  // and it must not pause what the viewer continues later.
+  useOnceWhen(sleep.due && state.kind === 'pausedTimeout', () => sleep.choose(undefined));
 
   if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
 
@@ -382,10 +399,13 @@ export function PlayerScreen({
         trackPrefs={trackPrefs}
         searchOffered={searchOffered}
         onSubtitleNotice={(key) => {
-          setSubtitleNotice(key);
+          setPassingNotice(key);
           // The app's notice is quiet over the player; it shows when the viewer has left it.
           notify(t(key));
         }}
+        sleep={sleep}
+        onSlept={noticeSlept}
+        startsByItself={startsByItself}
         started={started}
         onStarted={markStarted}
         contentId={contentId}
@@ -407,9 +427,13 @@ export function PlayerScreen({
           {t('player.menu.quality.unavailable')}
         </p>
       ) : null}
-      {subtitleNotice && !postRoll ? (
-        <p className="player-notice subtitle-notice" role="status">
-          {t(subtitleNotice)}
+      {passingNotice && !postRoll ? (
+        <p
+          className="player-notice player-passing-notice"
+          role="status"
+          data-top={passingNotice === 'player.sleep.paused'}
+        >
+          {t(passingNotice)}
         </p>
       ) : null}
       {shownNotice && !postRoll ? (
@@ -426,6 +450,7 @@ export function PlayerScreen({
           seriesId={state.media.seriesId}
           source={source}
           ended={ended}
+          startsByItself={startsByItself}
           secondsLeft={secondsLeft}
           onPlayNext={(byItself) => {
             if (shuffle) playNextOfShuffle(byItself);
@@ -488,6 +513,9 @@ function PlayingView({
   trackPrefs,
   searchOffered,
   onSubtitleNotice,
+  sleep,
+  onSlept,
+  startsByItself,
   started,
   onStarted,
   contentId,
@@ -520,6 +548,11 @@ function PlayingView({
   searchOffered: boolean;
   /** Says what became of a download that does not play. */
   onSubtitleNotice(key: MessageKey): void;
+  sleep: SleepTimerControl;
+  /** The sleep timer has paused playback. */
+  onSlept(): void;
+  /** The next title may start with nobody asking for it. */
+  startsByItself: boolean;
   started: boolean;
   onStarted(): void;
   contentId: string;
@@ -587,13 +620,12 @@ function PlayingView({
 
   // The menu buttons the playing file has something for, in the order of the row. Audio needs a
   // choice between tracks; Subtitles has the delay besides the tracks, so any subtitle is enough,
-  // and the search finds one where there is none.
+  // and the search finds one where there is none. The gear always has the sleep timer.
   const qualities = useMemo(
     () => qualityMenu(plan, quality, activeQualityFeature),
     [plan, quality, activeQualityFeature],
   );
   const hasEpisodes = seriesId !== undefined;
-  const hasSettings = qualities !== null;
   const hasChapters = previews.chapters.length > 0;
   const hasAudio = media.audioTracks.length > 1;
   const hasSubtitles = searchOffered || plan.subtitle.inventory.length > 0;
@@ -602,13 +634,13 @@ function PlayingView({
       MENU_ORDER.filter(
         (id) =>
           id === 'info' ||
+          id === 'settings' ||
           (id === 'episodes' && hasEpisodes) ||
           (id === 'audio' && hasAudio) ||
           (id === 'subtitles' && hasSubtitles) ||
-          (id === 'chapters' && hasChapters) ||
-          (id === 'settings' && hasSettings),
+          (id === 'chapters' && hasChapters),
       ),
-    [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasSettings],
+    [hasEpisodes, hasAudio, hasSubtitles, hasChapters],
   );
   // A menu the new stream has nothing for (its chapters or choices are gone) closes.
   const hidePanel = panel.hide;
@@ -666,10 +698,7 @@ function PlayingView({
     autoSkipCredits: settings.values['playback.auto_skip_credits'],
     seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
     startNext: nextEpisode && ((byItself) => startEpisode(nextEpisode, byItself)),
-    startsByItself: () =>
-      settings.values['playback.next_up_enabled'] &&
-      settings.values['playback.auto_play_next'] &&
-      !isStillWatchingGated(),
+    startsByItself: startsByItself && settings.values['playback.next_up_enabled'],
   });
   // The buffering prompt or undo pill takes the skip pill's corner once the skip pill is gone,
   // and the end screen takes everything.
@@ -704,6 +733,7 @@ function PlayingView({
   useEffect(() => {
     if (lastStretch) onPostRoll(duration);
   }, [lastStretch, onPostRoll, duration]);
+  const { due: sleepDue, choose: chooseSleep } = sleep;
   const controls = usePlayerControls({
     engine,
     started,
@@ -715,6 +745,9 @@ function PlayingView({
     read: () => reading()?.position ?? null,
     seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
     leave,
+    onPlay: () => {
+      if (sleepDue) chooseSleep(undefined);
+    },
     skipBackSeconds: skipBack,
     skipForwardSeconds: skipForward,
     menus,
@@ -743,6 +776,16 @@ function PlayingView({
             move: bufferingPill.move,
           },
   });
+  // The sleep timer's time is up. It pauses as the viewer's press does, which needs a picture: a
+  // load that has none yet has nothing to pause. That turns it off, except under the end screen,
+  // where it goes on holding what comes next. When playback is paused already, the viewer's Play
+  // turns it off (`onPlay`) and nothing else: after the Home key the TV plays on by itself.
+  useEffect(() => {
+    if (!sleepDue || paused || !showing) return;
+    engine?.pause();
+    onSlept();
+    if (!postRoll) chooseSleep(undefined);
+  }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
   // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
   const barUp = controls.visible && !postRoll;
 
@@ -967,13 +1010,16 @@ function PlayingView({
         onSide={controls.menuSide}
       />
     );
-  } else if (panel.open === 'settings' && qualities) {
+  } else if (panel.open === 'settings') {
     popover = (
       <SettingsMenu
         menu={qualities}
         preference={quality}
         qualityChange={playback.qualityChange}
         onApplied={() => panel.finish('settings')}
+        sleep={sleep}
+        isEpisode={media.isEpisode}
+        onSleepChosen={controls.closeMenu}
         remember={panel.remember}
         recall={panel.recall}
         onSide={controls.menuSide}

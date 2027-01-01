@@ -39,6 +39,7 @@ import type { CollectionTarget, ExploreTarget } from '../features/library/target
 import { PlayerScreen } from '../playback/PlayerScreen';
 import type { StartIntent } from '../playback/resume';
 import type { ShufflePlay } from '../playback/shuffle';
+import type { SleepTimer } from '../playback/sleepTimer';
 import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
@@ -82,6 +83,7 @@ type FlowScreen =
    * The intent says how it starts; without one the player asks when there is something to resume.
    * `automatic`: a countdown opened it, not the viewer (see the player's still-watching gate).
    * `shuffle`: the shuffle the title was picked by, which says what plays after it.
+   * `sleep`: the sleep timer still running from the title before; leaving the player ends it.
    */
   | {
       name: 'player';
@@ -90,6 +92,7 @@ type FlowScreen =
       intent?: StartIntent;
       automatic?: boolean;
       shuffle?: ShufflePlay;
+      sleep?: SleepTimer;
     }
   /** The device settings. */
   | { name: 'settings' };
@@ -608,6 +611,7 @@ export function FlowApp({
               intent={screen.intent}
               automatic={screen.automatic}
               shuffle={screen.shuffle}
+              sleep={screen.sleep}
               onExit={nav.pop}
               // Back from the new episode goes where Back from this one would have gone.
               onEpisode={(episode) =>
@@ -618,6 +622,7 @@ export function FlowApp({
                   intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
                   automatic: episode.automatic,
                   shuffle: episode.shuffle,
+                  sleep: episode.sleep,
                 })
               }
             />

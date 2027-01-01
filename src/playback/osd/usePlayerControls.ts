@@ -26,6 +26,8 @@ interface Args {
   read(): number | null;
   seekTo(sourceSeconds: number): void;
   leave(): void;
+  /** The viewer lets a paused playback go on; called before it does. */
+  onPlay(): void;
   skipBackSeconds: number;
   skipForwardSeconds: number;
   /** The menu buttons that are present, in the order of the row. */
@@ -244,8 +246,10 @@ export function usePlayerControls(args: Args): PlayerControls {
 
   const togglePlay = useCallback(() => {
     if (!engine) return;
-    if (engine.paused) void engine.play();
-    else engine.pause();
+    if (engine.paused) {
+      latest.current.args.onPlay();
+      void engine.play();
+    } else engine.pause();
   }, [engine]);
 
   /** Enters scrub mode (from the pending target, else the live position) or steps its rate. */
