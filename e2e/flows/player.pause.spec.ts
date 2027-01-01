@@ -205,9 +205,31 @@ for (const [size, playerBar] of [
       [/A Show/, 4],
     ] as const) {
       await play(page, name);
+      // Chromium 79 can ignore the clamp when the description loads behind the playing picture.
+      // Check the first pause before a settings change can trigger another layout.
+      const ignoredClamp = await page.addStyleTag({
+        content: '.player-pause-overview p { -webkit-line-clamp: none !important; }',
+      });
       await armPlayState(page);
+      const overview = view.locator('.player-pause-overview p');
+      await expect(overview).toHaveText(/\S/);
+      await expect(overview).toBeHidden();
       await page.keyboard.press('Enter');
       await expect(view).toHaveCSS('opacity', '1');
+      await expect(overview).toBeVisible();
+      const { shown, fit, gap } = await overview.evaluate((p) => {
+        const line = parseFloat(p.ownerDocument.defaultView!.getComputedStyle(p).lineHeight);
+        const { height, bottom } = p.getBoundingClientRect();
+        const cast = p.ownerDocument.querySelector('.player-pause-cast')!;
+        return {
+          shown: height / line,
+          fit: Math.floor(p.parentElement!.getBoundingClientRect().height / line),
+          gap: cast.getBoundingClientRect().top - bottom,
+        };
+      });
+      expect(shown, `${name}, first pause`).toBeCloseTo(Math.min(most, Math.max(1, fit)), 1);
+      if (wide) expect(gap).toBeGreaterThanOrEqual(24);
+      await ignoredClamp.evaluate((el) => el.parentNode!.removeChild(el));
       for (const head of ['img', 'heading'] as const) {
         for (const [textSize, scale] of [
           ['default', 1],
