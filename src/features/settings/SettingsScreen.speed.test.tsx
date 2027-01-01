@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
+import { useState, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setTransportMode } from '../../api/transport';
 import { Session } from '../../api/session';
@@ -18,6 +19,8 @@ import {
 } from '../../test/settingsFixtures';
 import { getPlatform, setPlatformForTests, type NetworkTransport } from '../../platform';
 import { BUFFERING_FEATURE } from '../../playback/session/bufferingQuality';
+import { usePlaybackFeatures } from './learnedLimit';
+import { useProfileSettings } from './profileSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { measureDownload, type DownloadOutcome } from './speedRun';
 
@@ -72,21 +75,39 @@ interface Open extends LearnedLimitServe {
   results?: SpeedResultsServe;
 }
 
-async function openConnection(options: Open = {}) {
+/**
+ * Opens the settings once both reads that decide the list of sections are in, as the shell has them
+ * in the app. Left to race, capabilities that answer last leave Connection out for the whole visit.
+ */
+function AfterShellReads({ children }: { children: ReactNode }) {
+  const features = usePlaybackFeatures();
+  const { known } = useProfileSettings();
+  const [opened, setOpened] = useState(false);
+  if (features && known && !opened) setOpened(true);
+  return opened ? children : null;
+}
+
+async function openSettings(options: Open = {}) {
   serveSettings(server, { values: options.values });
   const calls = serveLearnedLimit(server, { features: FEATURES, ...options });
   const results = serveSpeedResults(server, options.results);
-  const view = renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
-    lang: options.lang,
-    queryClient: options.queryClient,
-    session: signedIn(),
-  });
-  const nav = await screen.findByRole('button', {
+  const view = renderWithSilo(
+    <AfterShellReads>
+      <SettingsScreen onBack={() => undefined} {...launchProps()} />
+    </AfterShellReads>,
+    { lang: options.lang, queryClient: options.queryClient, session: signedIn() },
+  );
+  const connection = await screen.findByRole('button', {
     name: options.lang === 'de' ? 'Verbindung' : 'Connection',
   });
-  await selectSection(nav);
+  return { calls, results, view, connection };
+}
+
+async function openConnection(options: Open = {}) {
+  const { connection, ...opened } = await openSettings(options);
+  await selectSection(connection);
   await screen.findByTestId('settings-speed-test');
-  return { calls, results, view };
+  return opened;
 }
 
 const reading = () => screen.getByTestId('settings-speed-reading');
@@ -236,15 +257,8 @@ describe('the Connection section', () => {
   });
 
   it('is reached by keyboard: Down in the list, Right onto the button, Back to the list', async () => {
-    serveSettings(server);
-    const calls = serveLearnedLimit(server, { features: FEATURES });
-    renderWithSilo(<SettingsScreen onBack={() => undefined} {...launchProps()} />, {
-      session: signedIn(),
-    });
-    const connection = await screen.findByRole('button', { name: 'Connection' });
-    const playback = await screen.findByRole('button', { name: 'Playback' });
-    // The first section to appear holds the focus; the pointer moves it to the first in the list.
-    await selectSection(playback);
+    const { calls, connection } = await openSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Playback' })).toHaveFocus());
     const before = await connectionReads(calls);
     for (let i = 0; i < 4; i += 1) await pressKey(KEY.down);
     await waitFor(() => expect(connection).toHaveFocus());
