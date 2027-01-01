@@ -686,6 +686,58 @@ describe('live catalog artwork', () => {
     await waitFor(() => expect(poster()).toBe(`${BASE_URL}/img/series.webp?v=2`));
   });
 
+  it('keeps the card of an episode whose file has arrived until the season lists it', async () => {
+    serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    const of = (n: number) => episodeOf(1, n, { content_id: `e${n}`, air_date: '2008-01-20' });
+    const season = { type: 'season', series_id: 's1', season_number: 1 } as const;
+    serveDetail(server, { item: (id) => itemDetail({ content_id: id, ...season }) });
+    let gaps = [of(2)];
+    const listed = vi.fn(() => HttpResponse.json({ items: [of(1)] }) as Response);
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/unavailable-episodes`, () =>
+        HttpResponse.json({ allowed: true, revision: 'r1', state: 'available' }),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/items/season-1/unavailable-episodes`, () =>
+        HttpResponse.json({ items: gaps }),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/items/season-1/request-state`, () =>
+        problemResponse('not_found', 404),
+      ),
+      http.get(`${BASE_URL}/api/v2/catalog/series/s1/seasons/1/episodes`, async () => {
+        const answer = listed();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return answer;
+      }),
+    );
+    flow('', undefined, 'season-1');
+    await screen.findByTestId('episode-grid');
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    const card = document.activeElement;
+    expect(card).toHaveClass('card-gap');
+    const socket = await connect();
+    vi.useFakeTimers();
+
+    // The event of an episode renews only the lists it was in. The season's own fails at first.
+    gaps = [];
+    listed.mockImplementationOnce(() => problemResponse('not_found', 404));
+    socket.receive(metadata('e2', 'arrived'));
+    await advance(1000);
+    expect(listed).toHaveBeenCalledTimes(2);
+    expect(card).toHaveFocus();
+
+    listed.mockImplementation(() => HttpResponse.json({ items: [of(1), of(2)] }));
+    socket.receive(metadata('e2', 'edited'));
+    await advance(1400);
+    expect(listed).toHaveBeenCalledTimes(3);
+    expect(card).toHaveFocus();
+    await advance(400);
+    expect(getCurrentFocusKey()).toBe(gridCardKey('episodes:season-1', 'e2'));
+    expect(document.activeElement).toHaveClass('card-episode');
+  });
+
   it.each(['Home', 'Browse', 'Search', 'Details'])('refreshes %s art in place', async (page) => {
     serveData();
     signedIn(BASE_URL, 'p1');

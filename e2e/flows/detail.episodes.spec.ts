@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { distIndexUrl } from '../paths.ts';
-import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
+import { pressPlayKey, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { openSeriesDetail } from './support.ts';
 
 test.afterAll(stopFakeServers);
@@ -264,6 +264,157 @@ test('a file that holds several episodes: its range in the grid, on its page and
   await page.getByTestId('detail-primary').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('player-detail')).toContainText('S1 · E2–E3 — EPISODE 1.2');
+});
+
+test('a season with missing and upcoming episodes: a long run unfolds, a missing one requests the season once, and Back finds its card, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, posters: true, gaps: true });
+  await openSeasonPage(page, origin);
+  const card = (n: number) => page.getByRole('button', { name: new RegExp(`Episode 1\\.${n}\\b`) });
+  const stack = page.getByRole('button', { name: '5 fehlende Folgen' });
+  const gaps = page.getByTestId('gap-title');
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await expect(gaps).toHaveText(['S01F01 · Episode 1.1', 'S01F04–F08', 'S01F10 · Episode 1.10']);
+  // The episodes that are there.
+  await expect(page.getByTestId('episodes-head-total')).toHaveText('3 insgesamt');
+
+  // The grid starts on the first episode that is there. OK on a missing one only asks, and Back leaves
+  // it at that; the Play key does nothing.
+  await press('ArrowDown');
+  await expect(card(2)).toBeFocused();
+  await press('ArrowLeft');
+  await expect(card(1)).toBeFocused();
+  await expect(card(1)).toContainText('Lief am 1. Feb. 2008');
+  await expect(card(1)).toContainText('FehltAnfragen');
+  await pressPlayKey(page);
+  const dialog = page.getByRole('dialog', { name: 'Staffel 1 anfragen?' });
+  await expect(dialog).toHaveCount(0);
+  await press('Enter');
+  await expect(dialog).toBeVisible();
+  await press('Escape');
+  await expect(card(1)).toBeFocused();
+
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight');
+  await expect(stack).toBeFocused();
+  await expect(stack).toContainText(/24\. Dez\. 2008\s–\s28\. Sept\. 2009/);
+  await press('Enter');
+  await expect(card(4)).toBeFocused();
+  await expect(gaps).toHaveCount(7);
+
+  const requests = () => seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/requests');
+  await press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Anfragen' })).toBeFocused();
+  expect(requests()).toHaveLength(0);
+  await press('Enter');
+  await expect(card(4)).toBeFocused();
+  await expect(card(4)).toContainText('Angefragt');
+  await expect(card(4)).not.toContainText('Anfragen');
+  await expect(page.getByTestId('episode-grid').getByText('Angefragt')).toHaveCount(6);
+  await press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(requests().map(({ body }) => JSON.parse(body) as unknown)).toEqual([
+    {
+      media_type: 'series',
+      tmdb_id: 4711,
+      title: 'A Show',
+      seasons: [1],
+      catalog_season_id: 'season-1',
+    },
+  ]);
+
+  // OK on one that is still to air does nothing.
+  await press('ArrowDown', 'ArrowRight');
+  await expect(card(10)).toBeFocused();
+  await expect(card(10)).toContainText('in 5 Tagen');
+  await press('Enter');
+  await expect(card(10)).toBeFocused();
+
+  // The row of an episode's page has the same cards, folded, and starts on its own episode. The
+  // season's page is left unfolded, and Back finds the episode the walk ended on.
+  await press('ArrowLeft', 'Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.9');
+  await expect(gaps).toHaveCount(3);
+  await press('ArrowDown', 'ArrowDown');
+  await expect(card(9)).toBeFocused();
+  await press('ArrowLeft');
+  await expect(stack).toBeFocused();
+  await press('ArrowLeft', 'Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.3');
+  await expect(card(3)).toBeFocused();
+  await press('Escape');
+  await expect(gaps).toHaveCount(7);
+  await expect(card(3)).toBeFocused();
+});
+
+test('a refused request for a season says so, gives the focus back to its card and shows what holds then; a held OK asks nothing', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, posters: true, gaps: 'refused' });
+  await openSeasonPage(page, origin);
+  const missing = page.getByRole('button', { name: /Episode 1\.1\b/ });
+  const card = page.getByRole('button', { name: /Episode 1\.2\b/ });
+  const dialog = page.getByRole('dialog');
+  const requests = () => seen.filter((e) => e.method === 'POST' && e.path === '/api/v2/requests');
+  const refused = page.getByText('Die Anfrage kam nicht an. Versuch es noch einmal.');
+
+  // From "More Episodes" on the page of an episode.
+  await expect(missing).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Episode 1.2');
+  await expect(missing).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(missing).toBeFocused();
+  await expect(missing).toContainText('Anfragen');
+
+  // Held, by the key (which repeats) and by the button under the pointer.
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(800);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await missing.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+  await expect(missing).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('card-menu')).toHaveCount(0);
+
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(missing).toBeFocused();
+  expect(requests()).toHaveLength(0);
+
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Anfragen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(refused).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(missing).toBeFocused();
+  await expect(missing).toContainText('Anfragen');
+
+  // Back on the season's page the same, and by now someone else has asked for the season.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('detail-breadcrumb')).toHaveText('A ShowStaffel 1');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(missing).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Anfragen' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(missing).toContainText('Angefragt');
+  await expect(missing).toBeFocused();
+  await expect(refused).toBeVisible();
+  expect(requests()).toHaveLength(2);
 });
 
 test('detail page: Back from a crew card of an episode page lands on the episode card of the season page', async ({

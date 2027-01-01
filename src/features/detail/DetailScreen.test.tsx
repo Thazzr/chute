@@ -1099,6 +1099,8 @@ describe('DetailScreen: the collections that hold the title', () => {
       });
       const { unmount } = setup({ itemId: 't1' });
       await ready();
+      if (type === 'series') await row();
+      await waitFor(() => expect(calls.capabilities).toBe(1));
       await sleep(50);
       expect(calls.collections.map(({ id }) => id)).toEqual(type === 'series' ? ['t1'] : []);
       expect(screen.queryAllByTestId('row-also-in')).toHaveLength(type === 'series' ? 1 : 0);

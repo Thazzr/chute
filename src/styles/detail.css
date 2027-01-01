@@ -973,6 +973,139 @@
   font-style: italic;
 }
 
+/* An episode the library has no file for (GapCard.tsx): faded art in a frame of its own, dashed while the
+   episode is still to air, amber (--warning at half strength, so that it is no focus ring) when it is
+   missing. */
+.card-gap {
+  --gap-frame: rgba(244, 200, 105, 0.5);
+}
+
+.gap-art {
+  box-sizing: border-box;
+  border: 2px solid var(--gap-frame);
+}
+
+.card-gap-upcoming .gap-art {
+  border: 2px dashed rgba(237, 237, 237, 0.4);
+}
+
+/* The focus ring stands in its place. */
+.card-gap:focus .gap-art {
+  border-color: transparent;
+}
+
+.gap-art .art-img {
+  opacity: 0.4;
+}
+
+.card-gap-upcoming .art-img {
+  opacity: 0.25;
+}
+
+.gap-art .gap-poster {
+  object-fit: contain;
+}
+
+.gap-blank {
+  display: block;
+  margin: 20px auto 0;
+  color: var(--text-secondary);
+}
+
+/* Two cards behind the front one, of which only the lower edges show. */
+.card-gap-stack .card-art::before,
+.card-gap-stack .card-art::after {
+  position: absolute;
+  right: 4%;
+  bottom: -6px;
+  left: 4%;
+  height: 40px;
+  content: '';
+  background: var(--surface-raised);
+  border: 2px solid var(--gap-frame);
+  border-radius: var(--radius-card);
+  opacity: 0.8;
+}
+
+.card-gap-stack .card-art::before {
+  right: 8%;
+  bottom: -12px;
+  left: 8%;
+  opacity: 0.5;
+}
+
+.gap-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* In the middle, but clear of the pill in the corner: the dates of a long run can take two lines. */
+.gap-marks::before,
+.gap-marks::after {
+  flex: 1 0 0;
+  content: '';
+}
+
+.card-pill-end + .gap-marks::after {
+  min-height: calc(18px + 26px * var(--text-scale));
+}
+
+.gap-marks .card-pill {
+  flex: none;
+  position: static;
+  text-align: center;
+  white-space: normal;
+}
+
+.gap-marks .card-pill + .card-pill {
+  margin-top: 8px;
+}
+
+.gap-marks .gap-pill {
+  color: #000000;
+  background: var(--warning);
+  border-color: transparent;
+}
+
+.card-gap-upcoming .gap-pill {
+  background: var(--text);
+}
+
+.gap-pill svg {
+  margin-right: 8px;
+  vertical-align: -4px;
+}
+
+/* In the largest text the day an episode airs takes a line of its own under the tag. */
+.gap-line {
+  margin-top: 6px;
+  white-space: normal;
+}
+
+.gap-note {
+  display: inline-block;
+}
+
+.gap-tag {
+  display: inline-block;
+  margin-right: 12px;
+  padding: 0 8px;
+  font-weight: var(--fw-bold);
+  color: var(--warning);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.card-gap-upcoming .gap-tag {
+  color: var(--text);
+}
+
 /* The hero's stand-in for a description that spoiler protection leaves out. */
 .detail-synopsis-hidden {
   color: var(--text-secondary);

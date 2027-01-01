@@ -310,19 +310,13 @@ export function FlowApp({
     // so walking through a season adds no pages; the page under it, if it shows the episode in a
     // grid, restores its focus on that episode's card.
     const openDetail = (target: DetailTarget) => {
-      const { fromSibling } = target;
-      if (fromSibling === undefined) {
+      if (!target.fromSibling) {
         nav.push({ name: 'detail', ...target });
         return;
       }
       nav.replace({ name: 'detail', ...target }, (below) =>
         below.name === 'detail'
-          ? restoreViewedEpisode(
-              detailMemory.of(below),
-              below.itemId,
-              target.itemId,
-              fromSibling.index,
-            )
+          ? restoreViewedEpisode(detailMemory.of(below), below.itemId, target.itemId)
           : null,
       );
     };

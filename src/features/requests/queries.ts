@@ -125,6 +125,27 @@ export function useMyRequests({ shown = false, enabled = true } = {}) {
   });
 }
 
+/**
+ * Whether a season of a series in the library can be requested or has been, with the request the server
+ * offers for it. A server or a profile without requests is offered nothing.
+ */
+export function useSeasonRequestState(seasonId: string | undefined, enabled: boolean) {
+  const { client, owner } = useReader();
+  return useQuery({
+    queryKey: [ROOT, 'season', seasonId, ...owner],
+    enabled: enabled && seasonId !== undefined,
+    retry: retryUnlessMissing,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        '/api/v2/catalog/items/{id}/request-state',
+        { params: { path: { id: seasonId ?? '' } } },
+      );
+      if (!data) throw toApiError(error, response);
+      return data;
+    },
+  });
+}
+
 /** The id of a title's request if the account can take it back. */
 async function withdrawable(
   client: SiloClient,
