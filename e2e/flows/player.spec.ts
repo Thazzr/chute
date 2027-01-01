@@ -569,10 +569,8 @@ test('player: OK with the overlay hidden and a click on the picture pause and re
   await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible();
 });
 
-test('player: OK, held on, opens the Chapters menu or seeks to a chapter and closes it, once per press, keyboard only', async ({
-  page,
-}) => {
-  const { origin } = await startFakeSilo({ playerTracks: true });
+/** Plays "Second Title" from Home, a file of 90 minutes that can be sought in as a whole. */
+async function playSeekable(page: Page, origin: string) {
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -592,19 +590,56 @@ test('player: OK, held on, opens the Chapters menu or seeks to a chapter and clo
     video.dispatchEvent(new Event('loadedmetadata'));
   })()`);
   await expect(page.getByTestId('player-cue')).toHaveCount(0);
+}
+
+/** Opens the bar, goes to one of its buttons and holds OK on it. */
+async function holdOkOnButton(page: Page, name: string) {
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowDown');
-  const button = page.getByRole('button', { name: 'Kapitel', exact: true });
-  for (let i = 0; i < 8 && !(await button.evaluate((el) => el.matches(':focus'))); i += 1) {
-    await page.keyboard.press('ArrowRight');
-  }
+  const button = page.getByRole('button', { name, exact: true });
+  await pressUntilFocused(page, 'ArrowRight', button);
   await hold(page, 'Enter');
+  return button;
+}
+
+test('player: OK, held on, opens the Chapters menu or seeks to a chapter and closes it, once per press, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ playerTracks: true });
+  await playSeekable(page, origin);
+  const button = await holdOkOnButton(page, 'Kapitel');
   const menu = page.getByTestId('player-menu-chapters');
   await expect(menu.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: /Chapter 2/ })).toBeFocused();
   await hold(page, 'Enter');
   await expect.poll(() => page.evaluate("document.querySelector('video').currentTime")).toBe(1800);
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test('player: "Just said" lists the lines before the place of the video, and OK plays one from a second before it, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    playerTracks: true,
+    subtitleOn: true,
+    justSaid: true,
+  });
+  await playSeekable(page, origin);
+  await moveTo(page, 2530.6);
+  const button = await holdOkOnButton(page, 'Gerade gesagt');
+  const menu = page.getByTestId('player-menu-justSaid');
+  await expect(menu).toContainText('Vor 42:10');
+  await expect(menu.getByRole('menuitem', { name: /Then we wait/ })).toBeFocused();
+  const reads = seen.filter(({ path }) => path.endsWith('/dialogue/lines'));
+  expect(reads.map(({ search }) => search)).toEqual(['?file_id=file-m2&at=2530&language=en']);
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('menuitem', { name: /Nobody has opened/ })).toBeFocused();
+  await hold(page, 'Enter');
+  await expect
+    .poll(() => page.evaluate("document.querySelector('video').currentTime"))
+    .toBe(2510.2);
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
 });

@@ -9,6 +9,7 @@ import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HELD_STEP_MS } from '../../app/nav';
+import { readFailures, recordWindowFailures } from '../../app/failure/record';
 import { Session } from '../../api/session';
 import type { components } from '../../api/generated/schema';
 import { BASE_URL, account } from '../../test/apiFixtures';
@@ -34,6 +35,7 @@ import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { serveSettings, type SettingsServe } from '../../test/settingsFixtures';
 import { PlayerScreen } from '../PlayerScreen';
 import { clearInstallationCache } from '../session/startSession';
+import { textSubtitleLanguage } from './justSaid';
 import type { OsdMenu } from './usePanelState';
 
 type S = components['schemas'];
@@ -1148,6 +1150,287 @@ describe('chapters', () => {
     expect(overlayOpen()).toBe(true);
     expect(osdFocused('chapters')).toBe(true);
     expect(screen.getByRole('button', { name: 'Chapters' })).toHaveFocus();
+  });
+});
+
+describe('just said', () => {
+  const companion: S['WatchCompanionCapability'] = {
+    state: 'available',
+    allowed: true,
+    just_said: true,
+    recaps: false,
+    text_provider: 'none',
+    revision: 'r1',
+  };
+
+  it.each([
+    ['a server that offers it', companion, 'movie', true],
+    ['an older server', null, 'movie', false],
+    ['a server that has it off', { ...companion, just_said: false }, 'movie', false],
+    ['a viewer who may not use it', { ...companion, allowed: false }, 'movie', false],
+    ['an extra', companion, 'extra', false],
+  ])('has its button, or not, for %s', async (_case, answer, type, shown) => {
+    let asked = false;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/watch-companion`, () => {
+        asked = true;
+        return answer ? HttpResponse.json(answer) : new HttpResponse(null, { status: 404 });
+      }),
+    );
+    const audio = { default: true, language: 'en', codec: 'eac3', channels: 6 };
+    const versions = [watchVersion({ chapters: CHAPTERS, audio_tracks: [audio, audio] })];
+    const { view } = await mount({ watch: watchDetail({ versions, type }) });
+    await waitFor(() => expect(asked && view.queryClient.isFetching() === 0).toBe(true));
+    key(KEY.up);
+    expect(screen.queryByRole('button', { name: 'Just said' }) !== null).toBe(shown);
+    // Its room comes from the name beside the Chapters glyph and from the channels of the audio.
+    expect(screen.getByRole('button', { name: 'Chapters' })).toBeInTheDocument();
+    expect(screen.queryByTestId('player-choice-chapters') === null).toBe(shown);
+    expect(screen.getByTestId('player-choice-audio').textContent).toBe(
+      shown ? 'English' : 'English 5.1',
+    );
+  });
+
+  type Answer = S['WatchDialogueLines'];
+  const answer = (state: Answer['state'], ...lines: Answer['lines']): Answer => ({
+    state,
+    lines,
+    fallback: false,
+  });
+  const LINES = answer(
+    'ready',
+    { start_seconds: 0.4, end_seconds: 2, text: 'Who is there?' },
+    { start_seconds: 20, end_seconds: 22, text: 'Nobody opens that door.' },
+  );
+  const NEWEST = 'player-menu-just-said-1';
+  const PREPARING = 'Reading the subtitles …';
+  const FAILED = 'The subtitles could not be read. Try again later.';
+
+  /** Answers the reads in turn, the last answer for good (a number is an error); returns what they ask for. */
+  function serveLines(...answers: (Answer | number | (() => Response))[]) {
+    const reads: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/watch-companion`, () =>
+        HttpResponse.json(companion),
+      ),
+      http.get(`${BASE_URL}/api/v2/watch/:id/dialogue/lines`, ({ request }) => {
+        const next = answers[Math.min(reads.length, answers.length - 1)]!;
+        reads.push(new URL(request.url).searchParams);
+        if (typeof next === 'function') return next();
+        return typeof next === 'number'
+          ? new HttpResponse(null, { status: next })
+          : HttpResponse.json(next);
+      }),
+    );
+    return reads;
+  }
+
+  const settled = (view: Awaited<ReturnType<typeof mount>>['view']) =>
+    waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+  /** The player with the menu just opened; only its repeats run on a fake clock. */
+  async function open(options: MountOptions = {}, at = 0) {
+    const mounted = await mount(options);
+    await settled(mounted.view);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    mounted.state.currentTime = at;
+    fireEvent.timeUpdate(mounted.video());
+    toButton('justSaid');
+    key(KEY.enter);
+    await settled(mounted.view);
+    return mounted;
+  }
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('asks again while the server reads the subtitles, past failures too, and then opens on the newest line', async () => {
+    const reads = serveLines(answer('preparing'), 500, 429, LINES);
+    const { view } = await open();
+    for (const asked of [1, 2, 3]) {
+      expect(reads).toHaveLength(asked);
+      expect(screen.getByText(PREPARING)).toBeInTheDocument();
+      await wait(3000);
+      await waitFor(() => expect(reads).toHaveLength(asked + 1));
+      await settled(view);
+    }
+    await focusOn(NEWEST);
+    expect(screen.getByRole('menuitem', { name: /Nobody opens that door/ })).toHaveTextContent(
+      '0:20',
+    );
+    await wait(9000);
+    expect(reads).toHaveLength(4);
+  });
+
+  it.each([
+    ['subtitles that cannot be read', [answer('failed')], FAILED],
+    ['a first read that fails', [500], FAILED],
+    ['a refused repeat', [answer('preparing'), 400], FAILED],
+    ['no text subtitles', [answer('no_subtitles')], 'This video has no subtitles in text form.'],
+    ['silence', [answer('ready')], 'Nothing was said in the last 30 seconds.'],
+  ])('says so for %s, and asks no more', async (_case, answers, sentence) => {
+    const reads = serveLines(...answers);
+    await open();
+    await wait(3000);
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    await wait(9000);
+    expect(reads).toHaveLength(answers.length);
+  });
+
+  it('asks no more once Back has closed the menu, which leaves the focus on its button', async () => {
+    const reads = serveLines(answer('preparing'));
+    await open();
+    key(KEY.back);
+    expect(menu('justSaid')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Just said' })).toHaveFocus();
+    await wait(9000);
+    expect(reads).toHaveLength(1);
+  });
+
+  it('asks no more once the video has ended', async () => {
+    const reads = serveLines(answer('preparing'));
+    const { video } = await open({ watch: watchDetail({ type: 'episode', series_id: 's1' }) });
+    fireEvent.ended(video());
+    await waitFor(() => expect(screen.getByTestId('player')).toHaveAttribute('data-end', 'ended'));
+    await wait(9000);
+    expect(reads).toHaveLength(1);
+  });
+
+  it('looks before the place of the opening, on the time of the source, until it is opened again', async () => {
+    const timeline = { ...playbackPlan().timeline, timeline_offset_seconds: 600 };
+    const reads = serveLines(LINES);
+    const { video, state } = await open(
+      { start: [playableDecision(planOnStream(1, { timeline }))] },
+      100.7,
+    );
+    await focusOn(NEWEST);
+    state.currentTime = 130;
+    fireEvent.timeUpdate(video());
+    expect(screen.getByText('Before 11:40')).toBeInTheDocument();
+    key(KEY.back);
+    key(KEY.enter);
+    expect(await screen.findByText('Before 12:10')).toBeInTheDocument();
+    await waitFor(() => expect(reads.map((read) => read.get('at'))).toEqual(['700', '730']));
+  });
+
+  it('keeps the place, the lines and the focus when the stream loads anew under the menu', async () => {
+    const reads = serveLines(LINES, 500);
+    const { video } = await open({ replan: [playableDecision(planOnStream(2))] }, 42);
+    await focusOn(NEWEST);
+    await pressKey(KEY.up);
+    const before = video();
+    fakeVideo(before).error = { code: 4, message: 'unsupported' };
+    fireEvent.error(before);
+    await waitFor(() => expect(video()).not.toBe(before));
+    await focusOn('player-menu-just-said-0');
+    expect(screen.getByText('Before 0:42')).toBeInTheDocument();
+    expect(screen.getByText('Nobody opens that door.')).toBeInTheDocument();
+    expect(reads).toHaveLength(1);
+  });
+
+  it('has the lines of the same place again after the end screen came up over the menu', async () => {
+    const reads = serveLines(LINES);
+    const watch = watchDetail({ type: 'episode', series_id: 's1' });
+    const { video, state } = await open({ watch }, 5300);
+    await focusOn(NEWEST);
+    state.currentTime = 5380;
+    fireEvent.timeUpdate(video());
+    fireEvent.click(await screen.findByTestId('player-end-mini'));
+    await focusOn(NEWEST);
+    expect(screen.getByText('Before 1:28:20')).toBeInTheDocument();
+    expect(reads.map((read) => read.get('at'))).toEqual(['5300', '5300']);
+  });
+
+  it('plays a line of the first second from the beginning, and then holds no line any more', async () => {
+    serveLines(LINES);
+    const { state, view } = await open({}, 42);
+    const held = () =>
+      JSON.stringify(
+        view.queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => query.state.data),
+      );
+    await focusOn(NEWEST);
+    expect(held()).toContain('Who is there?');
+    await pressKey(KEY.up);
+    await pressKey(KEY.enter);
+    await waitFor(() => expect(state.seeks.at(-1)).toBe(0));
+    expect(menu('justSaid')).toBeNull();
+    await waitFor(() => expect(held()).not.toContain('Who is there?'));
+  });
+
+  it('waits with its button until the bar is hidden when the server answers late', async () => {
+    let release = () => {};
+    const late = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(`${BASE_URL}/api/v2/capabilities/watch-companion`, async () => {
+        await late;
+        return HttpResponse.json(companion);
+      }),
+    );
+    const { view } = await mount({ watch: withChapters() });
+    toButton('chapters');
+    release();
+    await settled(view);
+    expect(screen.queryByRole('button', { name: 'Just said' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Chapters' })).toHaveFocus();
+    key(KEY.back);
+    key(KEY.up);
+    expect(screen.getByRole('button', { name: 'Just said' })).toBeInTheDocument();
+  });
+
+  /** A stream with a text or picture track in its inventory, which is on when it has a codec. */
+  function subtitled(codec: string | undefined, language: string) {
+    const track = {
+      track_id: 'sub-1',
+      combined_index: 0,
+      language,
+      source: 'embedded',
+      delivery: 'sidecar',
+      forced: false,
+      default: false,
+      hearing_impaired: false,
+      codec,
+    };
+    return planOnStream(1, {
+      subtitle: { mode: 'sidecar', inventory: [track] },
+      selected_tracks: codec ? { subtitle: { id: 'sub-1', index: 0 } } : {},
+    });
+  }
+
+  it.each([
+    ['none', undefined, 'en', undefined],
+    ['text', 'subrip', 'en', 'en'],
+    ['text without a language', 'subrip', '', undefined],
+    ['pictures', 'hdmv_pgs_subtitle', 'en', undefined],
+  ])('asks in the language of the subtitles that are on: %s', (_case, codec, language, asked) => {
+    expect(textSubtitleLanguage(subtitled(codec, language))).toBe(asked);
+  });
+
+  it.each([
+    ['names the language of lines that are not in it', true, 'Vor 0:42 · Untertitel: Französisch'],
+    ['names no language when it got its own', false, 'Vor 0:42'],
+  ])('asks in the language of the subtitles and %s', async (_case, fallback, note) => {
+    const reads = serveLines({ ...LINES, fallback, language: 'fr' });
+    const watch = watchDetail({
+      effective_subtitle_mode: 'always',
+      effective_subtitle_language: 'en',
+    });
+    const start = [playableDecision(subtitled('subrip', 'en'))];
+    await open({ lang: 'de', watch, start }, 42);
+    await focusOn(NEWEST);
+    expect(reads[0]!.get('language')).toBe('en');
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a failure', () => HttpResponse.json({ title: 'Nobody opens that door.' }, { status: 500 })],
+    ['no JSON', () => HttpResponse.text('Nobody opens that door.')],
+    ['no list of lines', () => HttpResponse.json({ ...LINES, lines: 'Nobody opens that door.' })],
+  ])('leaves nothing in the error list for an answer that is %s', async (_case, respond) => {
+    recordWindowFailures();
+    serveLines(respond);
+    await open();
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
+    expect(readFailures()).toEqual([]);
   });
 });
 

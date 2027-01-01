@@ -55,6 +55,7 @@ screenTest('player skip pill', RICH, async (page) => {
 for (const [label, button] of [
   ['audio menu', 'Ton'],
   ['chapters menu', 'Kapitel'],
+  ['just said menu', 'Gerade gesagt'],
   ['subtitles menu', 'Untertitel'],
   ['settings menu', 'Einstellungen'],
 ] as const) {

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { suspendWheel, useBackHandler, useKeyHandover } from '../app/nav';
 import { Button, Screen } from '../app/ui';
 import { useNotify } from '../app/notice';
@@ -23,6 +31,8 @@ import { formatClock, redact } from './format';
 import { AudioMenu } from './menus/AudioMenu';
 import { ChaptersMenu } from './menus/ChaptersMenu';
 import { EpisodesMenu } from './menus/EpisodesMenu';
+import { JustSaidMenu } from './menus/JustSaidMenu';
+import { textSubtitleLanguage, useJustSaid, type JustSaid } from './menus/justSaid';
 import { currentChapter, routeOf, type Route } from './menus/info';
 import { InfoColumn } from './menus/InfoColumn';
 import { qualityLabel, qualityMenu } from './menus/qualityMenu';
@@ -40,7 +50,14 @@ import {
   type InventoryItem,
   type TrackText,
 } from './menus/trackMenus';
-import { isPopover, MENU_ORDER, usePanelState, type PanelState } from './menus/usePanelState';
+import {
+  isPopover,
+  MENU_ORDER,
+  usePanelState,
+  type OsdMenu,
+  type PanelState,
+  type PopoverMenu,
+} from './menus/usePanelState';
 import { useEpisodeNeighbours, type EpisodeNeighbours } from './episodes/useEpisodeNeighbours';
 import { PlayerOsd } from './osd/PlayerOsd';
 import { useEpisodeNaming, type CatalogItem } from '../ui/media';
@@ -305,6 +322,8 @@ export function PlayerScreen({
   const shownNotice = bufferingNotice && bufferingNotice.id !== goneNotice ? bufferingNotice : null;
   // Asked here and not in the playing view, which every load mounts anew.
   const searchOffered = useSubtitleProviders();
+  // The end screen covers the menu, so nothing is read for it then.
+  const justSaid = useJustSaid(panel.open === 'justSaid' && !postRoll);
   const notify = useNotify();
   // A downloaded subtitle does not play (the new plan lacks it, or the viewer picked another one),
   // or its download failed after the dialog was closed; or the sleep timer has paused playback.
@@ -408,6 +427,7 @@ export function PlayerScreen({
         subtitleDelay={subtitleDelay}
         trackPrefs={trackPrefs}
         searchOffered={searchOffered}
+        justSaid={justSaid}
         onSubtitleNotice={(key) => {
           setPassingNotice(key);
           // The app's notice is quiet over the player; it shows when the viewer has left it.
@@ -523,6 +543,7 @@ function PlayingView({
   subtitleDelay,
   trackPrefs,
   searchOffered,
+  justSaid,
   onSubtitleNotice,
   sleep,
   onSlept,
@@ -557,6 +578,7 @@ function PlayingView({
   trackPrefs: TrackPrefWriter;
   /** The server can search its subtitle providers. */
   searchOffered: boolean;
+  justSaid: JustSaid;
   /** Says what became of a download that does not play. */
   onSubtitleNotice(key: MessageKey): void;
   sleep: SleepTimerControl;
@@ -638,21 +660,22 @@ function PlayingView({
   );
   const hasEpisodes = seriesId !== undefined;
   const hasChapters = previews.chapters.length > 0;
+  const justSaidOffered = justSaid.offered && (media.isMovie === true || media.isEpisode);
+  const [hasJustSaid, setHasJustSaid] = useState(justSaidOffered);
   const hasAudio = media.audioTracks.length > 1;
   const hasSubtitles = searchOffered || plan.subtitle.inventory.length > 0;
-  const menus = useMemo(
-    () =>
-      MENU_ORDER.filter(
-        (id) =>
-          id === 'info' ||
-          id === 'settings' ||
-          (id === 'episodes' && hasEpisodes) ||
-          (id === 'audio' && hasAudio) ||
-          (id === 'subtitles' && hasSubtitles) ||
-          (id === 'chapters' && hasChapters),
-      ),
-    [hasEpisodes, hasAudio, hasSubtitles, hasChapters],
-  );
+  const menus = useMemo(() => {
+    const present: Record<OsdMenu, boolean> = {
+      episodes: hasEpisodes,
+      audio: hasAudio,
+      chapters: hasChapters,
+      justSaid: hasJustSaid,
+      subtitles: hasSubtitles,
+      settings: true,
+      info: true,
+    };
+    return MENU_ORDER.filter((id) => present[id]);
+  }, [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid]);
   // A menu the new stream has nothing for (its chapters or choices are gone) closes.
   const hidePanel = panel.hide;
   useEffect(() => {
@@ -766,7 +789,20 @@ function PlayingView({
     menus,
     episodes,
     onEpisode: openEpisode,
-    panel,
+    panel: {
+      ...panel,
+      show: (menu) => {
+        if (menu === 'justSaid') {
+          justSaid.look({
+            contentId,
+            fileId: media.fileId,
+            at: Math.floor(reading()?.position ?? 0),
+            language: textSubtitleLanguage(plan),
+          });
+        }
+        panel.show(menu);
+      },
+    },
     pill:
       skipPill !== null || !bufferingPill.visible
         ? {
@@ -801,6 +837,9 @@ function PlayingView({
   }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
   // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
   const barUp = controls.visible && !postRoll;
+  // The button comes only while the bar is away: in front of the viewer it would push its neighbours
+  // aside, and with them the one that has the focus.
+  if (justSaidOffered !== hasJustSaid && !barUp) setHasJustSaid(justSaidOffered);
 
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
   useBackHandler(controls.back);
@@ -942,7 +981,6 @@ function PlayingView({
   const block = titleBlock(heading, title, media.year, nameEpisode, neighbours.lastNumber);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
-  /** The popover of the open menu, drawn above its button by the overlay. */
   const trackText: TrackText = {
     unknown: (n) => t('player.menu.track.unknown', { n }),
     audio: t('player.menu.audio.generic'),
@@ -951,7 +989,8 @@ function PlayingView({
     forced: t('player.menu.subtitles.forced'),
     sdh: t('player.menu.subtitles.sdh'),
   };
-  // The menu buttons say what is in effect: the plan's tracks, which the menus check too.
+  // The menu buttons say what is in effect: the plan's tracks, which the menus check too. The audio's
+  // channels and the name of Chapters give their room to "Just said" when it is there.
   const playingAudio = media.audioTracks[currentAudioIndex(plan) ?? -1];
   const playingSubtitle = plan.selected_tracks.subtitle;
   const choices = {
@@ -960,7 +999,7 @@ function PlayingView({
       lang,
       t('player.menu.audio.heading'),
       trackText,
-      audioChannelsBadge(playingAudio?.channels, trackText.stereo),
+      hasJustSaid ? null : audioChannelsBadge(playingAudio?.channels, trackText.stereo),
     ),
     subtitles: playingSubtitle
       ? trackChoice(
@@ -970,7 +1009,7 @@ function PlayingView({
           trackText,
         )
       : t('player.menu.subtitles.off'),
-    chapters: t('player.menu.chapters'),
+    chapters: hasJustSaid ? null : t('player.menu.chapters'),
     settings: qualityInUse?.kind === 'auto' ? t('player.menu.quality.auto') : qualityInUse?.name,
   };
   // Where a pick is remembered: the episode's series, else the movie.
@@ -978,22 +1017,27 @@ function PlayingView({
   const saveSubtitle = (item: InventoryItem | null) => {
     if (prefKey) void trackPrefs.subtitle(prefKey, item);
   };
-  let popover = null;
-  if (panel.open === 'episodes' && seriesId !== undefined) {
-    popover = (
-      <EpisodesMenu
-        seriesId={seriesId}
-        playing={{ season: heading?.seasonNumber ?? 0, episode: heading?.episodeNumber ?? 0 }}
-        labels={heading?.episodeLabels}
-        onChoose={(episode) => startEpisode(episode, false)}
-        onCurrent={controls.closeMenu}
-        remember={panel.remember}
-        recall={panel.recall}
-        onSide={controls.menuSide}
-      />
-    );
-  } else if (panel.open === 'audio') {
-    popover = (
+  /** The jump shows: the menu closes and the overlay stays on its button. */
+  const jumpTo = (sourceSeconds: number) => {
+    void seekTo(sourceSeconds);
+    controls.closeMenu();
+  };
+  /** The popover of each menu, drawn above its button by the overlay. */
+  const popovers: Record<PopoverMenu, () => ReactNode> = {
+    episodes: () =>
+      seriesId !== undefined && (
+        <EpisodesMenu
+          seriesId={seriesId}
+          playing={{ season: heading?.seasonNumber ?? 0, episode: heading?.episodeNumber ?? 0 }}
+          labels={heading?.episodeLabels}
+          onChoose={(episode) => startEpisode(episode, false)}
+          onCurrent={controls.closeMenu}
+          remember={panel.remember}
+          recall={panel.recall}
+          onSide={controls.menuSide}
+        />
+      ),
+    audio: () => (
       <AudioMenu
         rows={audioRows(plan, media, lang, trackText)}
         pick={(index) => playback.trackChange(tracksForAudioPick(plan, index), 'audio')}
@@ -1005,9 +1049,8 @@ function PlayingView({
         recall={panel.recall}
         onSide={controls.menuSide}
       />
-    );
-  } else if (panel.open === 'subtitles') {
-    popover = (
+    ),
+    subtitles: () => (
       <SubtitlesMenu
         rows={subtitleRows(plan, lang, trackText)}
         offChecked={playingSubtitle === undefined}
@@ -1023,9 +1066,8 @@ function PlayingView({
         recall={panel.recall}
         onSide={controls.menuSide}
       />
-    );
-  } else if (panel.open === 'settings') {
-    popover = (
+    ),
+    settings: () => (
       <SettingsMenu
         menu={qualities}
         preference={quality}
@@ -1038,9 +1080,8 @@ function PlayingView({
         recall={panel.recall}
         onSide={controls.menuSide}
       />
-    );
-  } else if (panel.open === 'chapters') {
-    popover = (
+    ),
+    chapters: () => (
       <ChaptersMenu
         chapters={previews.chapters}
         current={currentChapter(previews.chapters, position)}
@@ -1048,14 +1089,19 @@ function PlayingView({
         remember={panel.remember}
         recall={panel.recall}
         onSide={controls.menuSide}
-        onChoose={(start) => {
-          // The jump shows: the menu closes and the overlay stays on the Chapters button.
-          void seekTo(start);
-          controls.closeMenu();
-        }}
+        onChoose={jumpTo}
       />
-    );
-  }
+    ),
+    justSaid: () => (
+      <JustSaidMenu
+        justSaid={justSaid}
+        remember={panel.remember}
+        recall={panel.recall}
+        onSide={controls.menuSide}
+        onChoose={jumpTo}
+      />
+    ),
+  };
 
   return (
     <div
@@ -1110,7 +1156,7 @@ function PlayingView({
         choices={choices}
         timeMode={timeMode}
         timeFormat={timeFormat}
-        popover={popover}
+        popover={isPopover(panel.open) ? popovers[panel.open]() : null}
         info={
           panel.open === 'info' ? (
             <InfoColumn

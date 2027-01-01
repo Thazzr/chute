@@ -1,0 +1,41 @@
+/* The player's "Just said": a menu like the others (player-menus.css) whose rows are whole lines of
+   dialogue, so they wrap and keep their line breaks. */
+.player-just-said-note {
+  margin: 0 16px 12px;
+  color: var(--text-secondary);
+}
+
+/* As tall as a row, and as far in as its text. */
+.player-just-said-sentence {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  margin: 0;
+  padding: 8px 16px;
+  font-size: var(--fs-tab);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.player-just-said-line {
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 16px;
+  padding-top: 18px;
+  padding-bottom: 18px;
+  font-weight: var(--fw-medium);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.player-just-said-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-just-said-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  text-align: start;
+}

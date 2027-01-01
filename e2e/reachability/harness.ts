@@ -128,6 +128,7 @@ export const RICH: FakeOptions = {
   genres: 3,
   markers: true,
   playerTracks: true,
+  justSaid: true,
   shuffle: true,
   translation: 'button',
 };
