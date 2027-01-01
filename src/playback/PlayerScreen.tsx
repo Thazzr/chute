@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { suspendWheel, useBackHandler } from '../app/nav';
+import { suspendWheel, useBackHandler, useKeyHandover } from '../app/nav';
 import { Button, Screen } from '../app/ui';
 import { useNotify } from '../app/notice';
 import { useSilo } from '../app/SiloContext';
@@ -734,6 +734,8 @@ function PlayingView({
     if (lastStretch) onPostRoll(duration);
   }, [lastStretch, onPostRoll, duration]);
   const { due: sleepDue, choose: chooseSleep } = sleep;
+  // Null: the controls have the keys. The subtitle search reports its own coming and going.
+  useKeyHandover(postRoll ? 'end' : appearanceOpen ? 'appearance' : panel.open);
   const controls = usePlayerControls({
     engine,
     started,

@@ -12,6 +12,7 @@ import {
   getCurrentFocusKey,
   HOLD_OK_MS,
   setFocus,
+  useKeyHandover,
 } from '.';
 import { startHoldTracking } from './hold';
 
@@ -709,6 +710,38 @@ describe('the repeats of OK', () => {
       down(KEY.enter, true);
       await pass(50);
       expect(clicks).toEqual(['again']);
+    },
+  );
+});
+
+describe('a handover of the keys', () => {
+  function Screen({ holder }: { holder: string | null }) {
+    useKeyHandover(holder);
+    return <KeepOkRepeats />;
+  }
+
+  it.each([
+    ['one part of the screen to another', <Screen holder={null} />, <Screen holder="menu" />],
+    ['the page to the screen', null, <Screen holder={null} />],
+    ['the screen to the page', <Screen holder={null} />, null],
+  ])(
+    'from %s ends the press under way until the next one, also without a keyup',
+    (_, before, after) => {
+      const heard = vi.fn();
+      window.addEventListener('keydown', heard);
+      const view = render(before);
+      for (const key of [KEY.enter, KEY.right, KEY.back]) {
+        view.rerender(before);
+        down(key);
+        view.rerender(after);
+        heard.mockClear();
+        expect(down(key, true)).toBe(false);
+        expect(down(key, true)).toBe(false);
+        expect(heard).not.toHaveBeenCalled();
+        down(key);
+        expect(heard).toHaveBeenCalledTimes(1);
+      }
+      window.removeEventListener('keydown', heard);
     },
   );
 });

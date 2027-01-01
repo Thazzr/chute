@@ -6,6 +6,7 @@ import {
   moveFocusTo,
   setFocus,
   useBackHandler,
+  useKeyHandover,
   useReturnFocus,
   type ArrowHandler,
 } from '../../app/nav';
@@ -55,6 +56,7 @@ export function SubtitleSearchDialog({
   const [preselected] = useState(values['playback.subtitle_language']?.trim() || lang);
   const [language, setLanguage] = useState(preselected);
   const [choosing, setChoosing] = useState(false);
+  useKeyHandover(choosing ? 'languages' : null);
   const search = useSubtitleSearch(mediaFileId);
   const download = useSubtitleDownload(mediaFileId, onDownload);
   useBackHandler(() => onClose(false));
