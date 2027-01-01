@@ -13,14 +13,16 @@ export interface LibraryOptions {
    * pages of 1 and 2 answer like the first library's, those of 3 like the series library's.
    */
   homeLibraries?: boolean;
+  /** The library list goes on with five libraries whose names are long. */
+  manyLibraries?: boolean;
   /** How many rows the Movies library's Recommended view answers (one, "Recommended for You", by default). */
   movieRows?: number;
   /** How many collections the series library lists (one, "Space Saga", by default). */
   collections?: number;
 }
 
-export const libraryArea: Area = (options, { profileSettings }) => ({
-  answer({ route, params, send }) {
+export const libraryArea: Area = (options, { profileSettings, arranged }) => ({
+  answer({ route, path, params, send }) {
     // The libraries of `homeLibraries` have numeric ids, as the real server's do.
     const known = options.homeLibraries
       ? route.replace(
@@ -28,6 +30,11 @@ export const libraryArea: Area = (options, { profileSettings }) => ({
           (_match, id: string) => ` /api/v2/library/lib-${id === '3' ? 2 : 1}/`,
         )
       : route;
+    const shown = <S extends { id: string }>(sections: S[]) =>
+      arranged?.shown(path.split('/')[4]!, sections) ?? sections;
+    // Any row can be the banner once a profile has chosen it.
+    const banner = /^GET \/api\/v2\/library\/lib-1\/sections\/([\w-]+)\/items$/.exec(known);
+    if (banner) return send(200, featuredSection(banner[1]!));
     switch (known) {
       case 'GET /api/v2/user/libraries': {
         if (options.homeLibraries) {
@@ -48,14 +55,21 @@ export const libraryArea: Area = (options, { profileSettings }) => ({
           items: [
             { id: 'lib-1', name: 'Movies', type: 'movies' },
             ...(options.seriesLibrary ? [{ id: 'lib-2', name: 'Shows', type: 'series' }] : []),
+            ...(options.manyLibraries
+              ? [
+                  'Documentaries and Reports',
+                  'Cartoons for the Youngest',
+                  'Series in the Original Language',
+                  'Concerts and Recordings',
+                  'Films of the National Archive',
+                ].map((name, i) => ({ id: `lib-long-${i}`, name, type: 'mixed' }))
+              : []),
           ],
         });
       }
-      case 'GET /api/v2/library/lib-1/sections/lib-trending/items':
-        return send(200, featuredSection('lib-trending'));
       case 'GET /api/v2/library/lib-1/sections':
         return send(200, {
-          sections: [
+          sections: shown([
             ...(options.featured ? [featuredSection('lib-trending')] : []),
             {
               id: 'rec',
@@ -80,10 +94,10 @@ export const libraryArea: Area = (options, { profileSettings }) => ({
               total_count: 2,
               items: MOVIES.slice(0, 2).map((movie) => asCard(movie)),
             })),
-          ],
+          ]),
         });
       case 'GET /api/v2/library/lib-2/sections':
-        return send(200, { sections: options.collectionRow ? [collectionSection()] : [] });
+        return send(200, { sections: shown(options.collectionRow ? [collectionSection()] : []) });
       case 'GET /api/v2/library/lib-2/collections': {
         const cards = Array.from({ length: options.collections ?? 1 }, (_, i) => ({
           id: `c${i + 1}`,

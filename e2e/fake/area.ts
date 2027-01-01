@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 import type { FakeOptions } from '../fakeSilo.ts';
+import type { arrangedRows } from './homeRows.ts';
 
 /** What more than one area of the fake server reads or writes; every server has its own. */
 export interface FakeContext {
@@ -11,6 +12,8 @@ export interface FakeContext {
   translated: boolean;
   /** The subtitles downloaded for the playing file, by release name; every plan after that lists them, and so does the file's own list. */
   storedSubtitles: string[];
+  /** With `arrangeRows`, how the profile has arranged Home and the libraries, whose pages follow it. */
+  arranged?: ReturnType<typeof arrangedRows>;
 }
 
 /**

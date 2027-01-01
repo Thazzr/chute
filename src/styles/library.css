@@ -194,13 +194,16 @@
   padding-right: 40px;
 }
 
-/* The label's invisible bold twin sets the segment's width, so picking a view moves nothing. */
+/* The label's invisible bold twin sets the segment's width, so picking a view moves nothing; the same
+   for the pages of "Arrange rows". */
+.arrange-page .lib-pill-label,
 .lib-switch .lib-pill-label {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
 }
 
+.arrange-page .lib-pill-label::after,
 .lib-switch .lib-pill-label::after {
   display: block;
   height: 0;

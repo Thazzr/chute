@@ -1,5 +1,6 @@
-/* The page that arranges Home's rows (src/features/homeRows): the title, a line on how to move a row,
-   and the list, which scrolls by transform in the pane of the settings. */
+/* The page that arranges the rows of Home and the libraries (src/features/homeRows): the title, the
+   pills of the pages, a line on how to move a row, and the list with the banner above it, which scrolls
+   by transform in the pane of the settings. */
 .screen.arrange {
   display: flex;
   flex-direction: column;
@@ -12,8 +13,28 @@
   margin-bottom: 8px;
 }
 
-.arrange > .settings-hint {
+.arrange-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* More pills than fit are cut at the safe area, so that the focused one always stands inside it. */
+.arrange-page > .lib-pills {
+  padding: 8px 0 16px;
+}
+
+.arrange-page > .settings-hint {
   margin-bottom: 24px;
+}
+
+.arrange-banner .arrange-row {
+  justify-content: space-between;
+}
+
+.arrange-banner .settings-name {
+  margin-top: 0;
 }
 
 .arrange-item {
@@ -78,6 +99,7 @@
 }
 
 /* While a row is carried, all but its surface steps back: nothing else can be used. */
+[data-carrying='true'] .lib-pills,
 [data-carrying='true'] .settings-choices {
   opacity: 0.3;
 }

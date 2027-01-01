@@ -11,6 +11,7 @@ import { detailArea, type DetailOptions } from './fake/detail.ts';
 import { episodesArea, type EpisodeOptions } from './fake/episodes.ts';
 import { routeStills, type ExtrasOptions, type StillRequest } from './fake/extras.ts';
 import { homeArea, type HomeOptions } from './fake/home.ts';
+import { arrangedRows } from './fake/homeRows.ts';
 import { libraryArea, type LibraryOptions } from './fake/library.ts';
 import { listsArea, type ListOptions } from './fake/lists.ts';
 import { liveArea, type LiveOptions } from './fake/live.ts';
@@ -135,6 +136,7 @@ export async function startFakeSilo(
     profileSettings: new Map(),
     translated: false,
     storedSubtitles: [],
+    arranged: options.arrangeRows ? arrangedRows() : undefined,
   };
   const areas = AREAS.map((area) => area(options, context));
   const seen: Seen[] = [];
