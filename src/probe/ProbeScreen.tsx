@@ -8,6 +8,7 @@ import {
   Header,
   MediaSection,
   ServerSection,
+  TizenSection,
 } from './ProbeSections';
 import { runProbe, type ProbeReport } from './runProbe';
 
@@ -84,6 +85,7 @@ export function ProbeScreen({ probe = runProbe }: { probe?: () => Promise<ProbeR
       <ServerSection report={report} />
       <DisplaySection display={report?.display ?? null} />
       {report ? <MediaSection media={report.media} /> : null}
+      <TizenSection facts={report?.device?.tizenFacts} />
       <DeviceSection device={report?.device ?? null} />
       <section>
         <h2>{t('platform.keys')}</h2>

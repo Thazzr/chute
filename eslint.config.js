@@ -16,11 +16,15 @@ const RAW_REQUEST_SELECTORS = [
   },
 ];
 
-// webOS globals and Luna belong to src/platform/webos only.
+// webOS globals and Luna belong to src/platform/webos only, Samsung's globals to src/platform/tizen.
 const PLATFORM_SELECTORS = [
   {
     selector: 'Identifier[name=/^(webOSSystem|PalmSystem|WebOSServiceBridge|PalmServiceBridge)$/]',
     message: 'webOS globals are only allowed inside src/platform; use getPlatform().',
+  },
+  {
+    selector: 'Identifier[name=/^(tizen|webapis)$/]',
+    message: 'Tizen globals are only allowed inside src/platform; use getPlatform().',
   },
   {
     selector: 'Literal[value=/luna:/], TemplateElement[value.raw=/luna:/]',
@@ -45,6 +49,8 @@ const PLATFORM_IMPORTS = {
   group: [
     '**/platform/webos',
     '**/platform/webos/**',
+    '**/platform/tizen',
+    '**/platform/tizen/**',
     '**/platform/browser',
     '**/platform/browser/**',
     '**/platform/shared',

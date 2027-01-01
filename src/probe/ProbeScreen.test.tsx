@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
-import { getPlatform } from '../platform';
+import { getPlatform, setPlatformForTests } from '../platform';
+import { installFakeTizen } from '../test/fakeTizen';
 import { makeReport } from '../test/probeFixture';
 import { ProbeScreen } from './ProbeScreen';
-import type { ProbeReport } from './runProbe';
+import { runProbe, type ProbeReport } from './runProbe';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -119,6 +120,43 @@ describe('ProbeScreen sections', () => {
     renderScreen(() => Promise.resolve(makeReport()), 'de');
     expect(await screen.findByRole('heading', { level: 2, name: 'Anzeige' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Erneut ausführen' })).toBeInTheDocument();
+  });
+});
+
+describe('ProbeScreen on a Samsung TV', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setPlatformForTests(null);
+  });
+
+  async function probeFacts() {
+    setPlatformForTests(null);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    renderScreen(() => runProbe());
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tizen' })).toBeInTheDocument();
+    const facts = screen.getByTestId('tizen-facts');
+    return (query: string) => within(facts).getByText(query).nextElementSibling;
+  }
+
+  it('shows what the TV answers and refuses, and never asks for its identifier', async () => {
+    const fake = installFakeTizen();
+    const answer = await probeFacts();
+    expect(answer('http://tizen.org/feature/platform.version')).toHaveTextContent('8.0');
+    expect(answer('systeminfo PANEL')).toHaveTextContent('3840 × 2160');
+    expect(answer('productinfo.getModelCode')).toHaveTextContent('24_PONTUSM');
+    expect(answer('productinfo.getFirmware')).toHaveTextContent('SecurityError: no privilege');
+    expect(answer('avinfo.isHdrTvSupport')).toHaveTextContent('true');
+    expect(answer('typeof webapis.avplay')).toHaveTextContent('object');
+    expect(fake.getDuid).not.toHaveBeenCalled();
+    expect(fake.getCapability).not.toHaveBeenCalledWith('http://tizen.org/system/tizenid');
+  });
+
+  it('shows the section with every API missing', async () => {
+    vi.stubGlobal('tizen', {});
+    const answer = await probeFacts();
+    for (const query of ['systeminfo PANEL', 'productinfo.getModel', 'typeof webapis.avplay']) {
+      expect(answer(query)).toHaveTextContent('TypeError');
+    }
   });
 });
 
