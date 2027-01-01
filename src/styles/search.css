@@ -137,6 +137,18 @@
   padding: 12px 72px 0 64px;
   overflow: hidden;
   --arrow-out: 72px;
+  /* The titles take what is left of the content under the count: the content is the window minus
+     141 px (the band the top bar floats over), 12 px padding, the pills (87 px) and the count line (48 px). */
+  --results-grid: calc(100vh - 240px - 48px * var(--text-scale));
+}
+
+/* In a 1280 px window the pills and the texts end where it does, 24 px outside the safe area: the texts
+   wrap, and the pill with the focus is scrolled to. */
+.lib-pills.search-pills,
+.search-hint,
+.search-message {
+  box-sizing: border-box;
+  max-width: calc(95vw - 712px);
 }
 
 .lib-pills.search-pills {
@@ -173,10 +185,25 @@
   color: var(--text-secondary);
 }
 
-/* The titles take what is left of the content under the count: the content is the window minus
-   141 px (the band the top bar floats over), 12 px padding, the pills (87 px) and the count line (48 px). */
 .search-results .grid-viewport {
-  height: calc(100vh - 240px - 48px * var(--text-scale));
+  height: var(--results-grid);
+}
+
+/* The row under the titles starts at the grid's top and is moved down by the grid's rows. It is not in
+   the grid's box, which would cut off the row's arrows. */
+.search-results .grid-foot {
+  position: relative;
+  margin-top: calc(-1 * var(--results-grid));
+  transition: transform var(--transition);
+  will-change: transform;
+}
+
+/* A 720 px window has room for the whole row only from the top of the count's line, which is empty while
+   the row has the focus. */
+@media (max-height: 800px) {
+  .search-results .grid-foot {
+    margin-top: calc(-1 * var(--results-grid) - 48px * var(--text-scale));
+  }
 }
 
 /* The column ends 24 px outside the safe area. */
@@ -194,7 +221,6 @@
 }
 
 .search-message {
-  max-width: 900px;
   padding: 24px;
 }
 
@@ -206,6 +232,11 @@
 
 .search-hint {
   padding: 160px 24px 0;
+}
+
+/* Under the pills and the count line it stands where it did before the first character. */
+.search-page .search-hint {
+  padding-top: calc(73px - 48px * var(--text-scale));
 }
 
 .search-hint-title {

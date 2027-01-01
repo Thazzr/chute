@@ -53,6 +53,7 @@ afterAll(() => server.close());
 const handlers = () => ({
   onPlay: vi.fn(),
   onOpenDetail: vi.fn(),
+  onOpenRequest: vi.fn(),
   onOpenPerson: vi.fn(),
   onOpenBoxSet: vi.fn(),
   onOpenCollection: vi.fn(),

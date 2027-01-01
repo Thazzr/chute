@@ -468,3 +468,234 @@ test('Requests, a long list: every step shows its row whole and moves the others
   expect(await jumps()).toEqual([]);
   expect(await page.evaluate('[...window.empty]')).toEqual([]);
 });
+
+test('search for titles to request: from the Requests page and back to it, under the titles of the library and in their place, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ requests: true }, page);
+  const focused = page.locator(':focus');
+  const cards = page.getByTestId('grid-track').locator('.card');
+  const hint = page.getByText('Finde Filme und Serien zum Anfragen', { exact: true });
+  const magnifier = page.getByRole('button', { name: 'Suche', exact: true });
+  const key = (id: string) => page.getByTestId(`osk-${id}`);
+  const typeWith = async (id: string, ...path: [arrow: string, past: string][]) => {
+    for (const [arrow, past] of path) await pressUntilFocused(page, arrow, key(past));
+    await expect(key(id)).toBeFocused();
+    await page.keyboard.press('Enter');
+  };
+  await openRequests(page, origin);
+
+  // The button before the switch opens the search on its keyboard.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('tab', { name: 'Entdecken' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(focused).toHaveText('Suchen');
+  await page.keyboard.press('Enter');
+  await expect(key('a')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Titel zum Anfragen suchen' })).toBeVisible();
+  await expect(hint).toBeVisible();
+
+  // "ti": what the library has of it is left out, and its own search is not asked.
+  await typeWith('t', ['ArrowDown', 'o'], ['ArrowRight', 't']);
+  await expect(page.getByRole('tab', { name: 'Anfragen' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(hint).toBeVisible();
+  await expect(cards).toHaveCount(0);
+  await typeWith('i', ['ArrowUp', 'm'], ['ArrowLeft', 'i']);
+  await expect(cards).toContainText([
+    /^Limit erreichtFields of TinFilm · 2024$/,
+    /^Nicht verfügbarTidewater Clerk/,
+    /^Orchard on StiltsFilm · 2026$/,
+  ]);
+  expect(seen.filter(({ path }) => path === '/api/v2/catalog')).toEqual([]);
+
+  // A title is asked for on its page, and its card says so once the viewer is back on it.
+  await pressUntilFocused(page, 'ArrowRight', key('n'));
+  await page.keyboard.press('ArrowRight');
+  await expect(focused).toContainText('Fields of Tin');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Orchard on Stilts');
+  await expect(focused).toHaveText('Film anfragen');
+  await page.keyboard.press('Enter');
+  await expect(focused).toHaveText('Anfragen');
+  await page.keyboard.press('Enter');
+  await expect(focused).toHaveText('Angefragt');
+  await page.keyboard.press('Escape');
+  await expect(focused).toContainText(/^AngefragtOrchard on Stilts/);
+  await expect(page.getByTestId('search-text')).toHaveText('ti');
+
+  // Up to the filter and on to "Alle": what can be requested follows the two rows the library has.
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('tab', { name: 'Anfragen' })).toBeFocused();
+  await pressUntilFocused(page, 'ArrowLeft', page.getByRole('tab', { name: 'Alle' }));
+  await page.keyboard.press('Enter');
+  await expect(cards.first()).toContainText('First Title');
+  const row = page.getByTestId('row-search-requests');
+  await expect(row.locator('.card')).toContainText([/Fields of Tin/, /Tidewater Clerk/]);
+  await page.keyboard.press('ArrowDown');
+  await expect(focused).toContainText('First Title');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(row.locator(':focus')).toContainText('Fields of Tin');
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Tidewater Clerk');
+  await page.keyboard.press('Escape');
+  await expect(row.locator(':focus')).toContainText('Tidewater Clerk');
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('ArrowLeft');
+
+  // "til" is in no title of the library: what can be requested takes their place.
+  await page.keyboard.press('ArrowLeft');
+  await expect(key('n')).toBeFocused();
+  await typeWith('l', ['ArrowLeft', 'l']);
+  await expect(page.getByTestId('search-count')).toHaveText(
+    'Kein Titel in der Mediathek. Zum Anfragen:',
+  );
+  await expect(cards).toContainText([/^AngefragtOrchard on Stilts/]);
+  await pressUntilFocused(page, 'ArrowRight', key('n'));
+  await page.keyboard.press('ArrowRight');
+  await expect(focused).toContainText('Orchard on Stilts');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('detail-title')).toHaveText('Orchard on Stilts');
+  await page.keyboard.press('Escape');
+  await expect(focused).toContainText('Orchard on Stilts');
+
+  // Back leads to the keyboard and on to the button it all began with.
+  await page.keyboard.press('Escape');
+  await expect(key('n')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(focused).toHaveText('Suchen');
+  await expect(page.getByRole('heading', { level: 1, name: 'Anfragen' })).toBeVisible();
+
+  // Not once the viewer has left the search by the bar.
+  await page.keyboard.press('Enter');
+  await expect(key('n')).toBeFocused();
+  await pressUntilFocused(page, 'ArrowUp', magnifier);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(key('g')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(magnifier).toBeFocused();
+});
+
+test('search for titles to request: Back leads to the top bar once the profile may no longer request, though its Requests page is still there', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ requests: true, requested: true }, page);
+  // Home reads the status, then the page does. The search joins a read that is still under way, and that one
+  // would say that the profile may request.
+  let reads = 0;
+  const readByPage = page.waitForResponse(
+    (response) => response.url().endsWith('/api/v2/requests/status') && ++reads === 2,
+  );
+  await openRequests(page, origin);
+  await (await readByPage).finished();
+  await page.route('**/api/v2/requests/status', async (route) => {
+    const response = await route.fetch();
+    const status = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...status, allowed: false } });
+  });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator(':focus')).toHaveText('Suchen');
+  const read = page.waitForResponse('**/api/v2/requests/status');
+  await page.keyboard.press('Enter');
+  await read;
+  await expect(page.getByRole('heading', { name: 'Suche in E2E Silo' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Suche', exact: true })).toBeFocused();
+});
+
+test('search for titles to request with the pointer: the row under the titles stands still until a click, turns by its arrows, and its cards and those of the grid open', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ requests: true }, page);
+  // More titles than the row has room for.
+  await page.route('**/api/v2/requests/search?*', async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { results: { library_content_id?: string }[] };
+    const [like] = answer.results.filter((title) => !title.library_content_id);
+    const more = Array.from({ length: 6 }, (_, index) => ({
+      ...like,
+      tmdb_id: 901 + index,
+      title: `Further ${index + 1}`,
+    }));
+    await route.fulfill({ response, json: { ...answer, results: [...answer.results, ...more] } });
+  });
+  await openRequests(page, origin);
+  await page.getByRole('button', { name: 'Suche', exact: true }).click();
+  for (const letter of ['t', 'i']) await page.getByTestId(`osk-${letter}`).click();
+  const row = page.getByTestId('row-search-requests');
+  const titles = page.getByTestId('grid-track');
+  const title = page.getByTestId('detail-title');
+  await expect(row).toBeAttached();
+
+  // With the focus in the last of the library's titles the row's upper part shows below them.
+  await titles.locator('.card').first().hover();
+  await page.keyboard.press('ArrowDown');
+  const card = row.locator('.card', { hasText: 'Tidewater Clerk' });
+  await expect(titles).toHaveCSS('transform', /, -\d+\)$/);
+  await page.waitForTimeout(500);
+  const at = async () => (await card.boundingBox())!;
+  const before = await at();
+  await page.mouse.move(before.x + 40, before.y + 60, { steps: 4 });
+  await expect(card).toBeFocused();
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  expect((await at()).y).toBeCloseTo(before.y, 0);
+  await page.mouse.up();
+  await expect(title).toHaveText('Tidewater Clerk');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 1 });
+
+  await page.mouse.move(before.x, before.y - 300, { steps: 4 });
+  await row.getByTestId('page-on').click();
+  await expect(row.locator('.card', { hasText: 'Further 6' })).toBeInViewport({ ratio: 1 });
+  await row.getByTestId('page-back').click();
+  await expect(card).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('tab', { name: 'Anfragen' }).click();
+  await titles.locator('.card', { hasText: 'Fields of Tin' }).click();
+  await expect(title).toHaveText('Fields of Tin');
+});
+
+test('search for titles to request in a 1280x720 window with the largest text: every segment and the row under the titles are on screen with the focus', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ requests: true, largeText: true }, page);
+  await openRequests(page, origin);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Suche', exact: true }).click();
+  for (const letter of ['t', 'i']) await page.getByTestId(`osk-${letter}`).click();
+  const row = page.getByTestId('row-search-requests');
+  await expect(row).toBeAttached();
+  const focused = page.locator(':focus');
+
+  await page.getByRole('tab', { name: 'Alle' }).focus();
+  for (const [key, name] of [
+    ['ArrowRight', 'Filme'],
+    ['ArrowRight', 'Serien'],
+    ['ArrowRight', 'Anfragen'],
+    ['ArrowLeft', 'Serien'],
+    ['ArrowLeft', 'Filme'],
+    ['ArrowLeft', 'Alle'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(focused).toHaveText(name);
+    await expect(focused).toBeInViewport({ ratio: 1 });
+  }
+
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowDown');
+  await expect(row.locator(':focus')).toContainText('Fields of Tin');
+  await expect(row.locator(':focus').getByTestId('card-sub')).toBeInViewport({ ratio: 1 });
+  const segments = (await page.getByTestId('search-segments').boundingBox())!;
+  const heading = (await row.getByTestId('row-title').boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(segments.y + segments.height);
+});

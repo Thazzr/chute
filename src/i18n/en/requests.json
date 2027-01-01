@@ -42,6 +42,7 @@
   "requests.view.discover": "Discover",
   "requests.view.yours": "Yours",
   "requests.view.yoursCount": "Yours ({count})",
+  "requests.search": "Search",
   "requests.yours.lead": "Everything requested through this account.",
   "requests.yours.error": "Your requests could not be loaded.",
   "requests.yours.refreshFailed": "Your requests could not be refreshed.",

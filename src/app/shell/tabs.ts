@@ -132,7 +132,19 @@ export class ShellMemory {
   /** Where the focus was in the grids that open over the shell: a row's full list, a collection. */
   readonly grids = new FocusIndexMemory();
 
+  private fromRequests = false;
+
+  /** The search was opened from the Requests page, which Back leads to until another page is picked. */
+  get searchFromRequests(): boolean {
+    return this.fromRequests;
+  }
+
+  noteSearchFromRequests(): void {
+    this.fromRequests = true;
+  }
+
   selectTab(tab: TabId): void {
+    this.fromRequests = false;
     if (tab !== this.tab) {
       this.lists.endVisit();
       // What is new stands at the top, so the page starts anew there.

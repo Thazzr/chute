@@ -11,7 +11,12 @@ import {
 } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { SEASON_CARD } from '../detail/layout';
-import type { RequestSeason, RequestTarget, RequestTitle } from './queries';
+import {
+  requestTitleKey,
+  type RequestSeason,
+  type RequestTarget,
+  type RequestTitle,
+} from './queries';
 import { seasonFacts, seasonTag } from './seasonChoice';
 import { standing } from './standing';
 
@@ -41,8 +46,14 @@ export function openTitle(
   }
 }
 
-const posterUrl = (title: RequestTitle) =>
-  tmdbPicture(title.poster_path, 'poster', imageSlots.rowPoster());
+type CardPlace = 'poster' | 'grid';
+
+const posterUrl = (title: RequestTitle, place: CardPlace) =>
+  tmdbPicture(
+    title.poster_path,
+    'poster',
+    place === 'grid' ? imageSlots.gridPoster() : imageSlots.rowPoster(),
+  );
 
 /**
  * A poster card like every other one, with a word in the corner for where the title stands. The library
@@ -50,11 +61,13 @@ const posterUrl = (title: RequestTitle) =>
  */
 function RequestCard({
   title,
+  place,
   focusKey,
   onFocused,
   onOpen,
 }: {
   title: RequestTitle;
+  place: CardPlace;
   focusKey: string;
   onFocused: () => void;
   onOpen: () => void;
@@ -64,13 +77,13 @@ function RequestCard({
   return (
     <CardFrame
       focusKey={focusKey}
-      variant="poster"
+      variant={place}
       className={title.request.requestable ? undefined : 'card-quiet'}
       onClick={onOpen}
       onFocused={onFocused}
       art={
         <>
-          <Artwork src={posterUrl(title)} title={title.title} />
+          <Artwork src={posterUrl(title, place)} title={title.title} />
           {state ? <CardPill place="corner" text={t(state.word)} /> : null}
         </>
       }
@@ -88,23 +101,26 @@ function RequestCard({
   );
 }
 
-/** What a `Row` of such titles is drawn with; the same as long as the handlers are. */
-export function useRequestCards({ onOpenDetail, onOpenRequest }: RequestCardHandlers) {
+/** What a `Row` or a `Grid` of such titles is drawn with; the same as long as the handlers are. */
+export function useRequestCards(
+  { onOpenDetail, onOpenRequest }: RequestCardHandlers,
+  place: CardPlace = 'poster',
+) {
   return useMemo(
     () => ({
-      shape: 'poster' as const,
-      getKey: (title: RequestTitle) => `${title.media_type}:${title.tmdb_id}`,
-      artUrl: posterUrl,
+      getKey: requestTitleKey,
+      artUrl: (title: RequestTitle) => posterUrl(title, place),
       renderCard: (title: RequestTitle, { focusKey, onFocused }: CardContext) => (
         <RequestCard
           title={title}
+          place={place}
           focusKey={focusKey}
           onFocused={onFocused}
           onOpen={() => openTitle(title, { onOpenDetail, onOpenRequest })}
         />
       ),
     }),
-    [onOpenDetail, onOpenRequest],
+    [onOpenDetail, onOpenRequest, place],
   );
 }
 

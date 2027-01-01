@@ -19,6 +19,7 @@ describe('rowsScrolledOut', () => {
 
   it('moves the rows of box sets and people out of the way for the titles', () => {
     expect(rowsScrolledOut('grid', true, true)).toEqual(['poster', 'person']);
+    expect(rowsScrolledOut('foot', true, true)).toEqual(['poster', 'person']);
     expect(rowsScrolledOut('grid', true, false)).toEqual(['poster']);
     expect(rowsScrolledOut('grid', false, true)).toEqual(['person']);
     expect(rowsScrolledOut('grid', false, false)).toEqual([]);

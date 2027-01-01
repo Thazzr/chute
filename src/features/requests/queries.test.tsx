@@ -5,11 +5,12 @@ import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { SiloProvider } from '../../app/SiloContext';
+import type { components } from '../../api/generated/schema';
 import { BASE_URL, problemResponse } from '../../test/apiFixtures';
 import { testDevice } from '../../test/renderFlow';
 import { mediaRequest, REQUESTS, requestsStatus } from '../../test/requestsFixtures';
 import { signedInSession } from '../../test/spoilerFixtures';
-import { useMyRequests, useRequestsOffered } from './queries';
+import { useMyRequests, useRequestSearch, useRequestsOffered } from './queries';
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -176,4 +177,112 @@ it("reads two pages of the account's requests at most, and again every half minu
   expect(asked).toHaveLength(6);
   await halfMinute();
   expect(asked).toHaveLength(6);
+});
+
+/** A title a search finds; the library has the ones with an id there. */
+const found = (tmdb_id: number, library_content_id?: string) => ({
+  media_type: 'movie',
+  tmdb_id,
+  title: `Title ${tmdb_id}`,
+  availability: library_content_id ? 'available' : 'missing',
+  library_content_id,
+  in_watchlist: false,
+  request: { requestable: true, following: false, requested_by_viewer: false },
+});
+const ids = (titles: { tmdb_id: number }[]) => titles.map(({ tmdb_id }) => tmdb_id);
+
+it('searches for titles outside the library, passes over pages without one, and stops at a page that fails', async () => {
+  const asked: string[] = [];
+  const pages = [[found(1, 'm1')], [found(2, 'm2')], [found(3, 'm3'), found(4)], [found(5)]];
+  let broken = true;
+  server.use(
+    http.get(`${REQUESTS}/search`, ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      asked.push(`${query.get('q')} ${query.get('media_type')} ${query.get('page')}`);
+      const page = Number(query.get('page'));
+      if (broken && page === 2) return problemResponse('unavailable', 503);
+      return HttpResponse.json({
+        page,
+        total_pages: 4,
+        total_results: 5,
+        results: pages[page - 1]!,
+      } satisfies components['schemas']['RequestMediaPage']);
+    }),
+  );
+  const { wrapper } = setup();
+  const { result, rerender } = renderHook(({ text }) => useRequestSearch(text, 'movie'), {
+    wrapper,
+    initialProps: { text: 'a' },
+  });
+  const rest = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  await rest();
+  // One character is no search.
+  expect(asked).toEqual([]);
+  expect(result.current).toMatchObject({ titles: [], searching: false, nothing: false });
+
+  rerender({ text: 'ab' });
+  expect(result.current.searching).toBe(true);
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  await rest();
+  // The page that failed has its retries, and that is the end of it.
+  expect(asked).toEqual(['ab movie 1', 'ab movie 2', 'ab movie 2', 'ab movie 2', 'ab movie 2']);
+
+  broken = false;
+  asked.length = 0;
+  await act(() => result.current.refetch());
+  await waitFor(() => expect(result.current.titles).toHaveLength(1));
+  await rest();
+  expect(ids(result.current.titles)).toEqual([4]);
+  expect(result.current).toMatchObject({ searching: false, failed: false, hasNextPage: true });
+  expect(asked).toEqual(['ab movie 1', 'ab movie 2', 'ab movie 3']);
+
+  // `first` stays what it is while more pages come.
+  await act(() => result.current.fetchNextPage());
+  await waitFor(() => expect(ids(result.current.titles)).toEqual([4, 5]));
+  expect(ids(result.current.first)).toEqual([4]);
+});
+
+it('has a title of two pages once, and ends a search after five pages in a row without a new one', async () => {
+  const owned = found(1, 'm1');
+  const pages = [
+    [found(4)],
+    [found(5), found(4)],
+    [owned],
+    [found(4)],
+    [owned],
+    [owned],
+    [found(5)],
+  ];
+  let asked = 0;
+  server.use(
+    http.get(`${REQUESTS}/search`, ({ request }) => {
+      asked += 1;
+      const query = new URL(request.url).searchParams;
+      const page = Number(query.get('page'));
+      return HttpResponse.json({
+        page,
+        total_pages: 50,
+        total_results: 1_000,
+        results: (query.get('q') === 'ab' && pages[page - 1]) || [owned],
+      } satisfies components['schemas']['RequestMediaPage']);
+    }),
+  );
+  const { wrapper } = setup();
+  const { result, rerender } = renderHook(({ text }) => useRequestSearch(text, 'all'), {
+    wrapper,
+    initialProps: { text: 'ab' },
+  });
+  await waitFor(() => expect(result.current.titles).toHaveLength(1));
+  for (let page = 2; page <= 7; page += 1) {
+    expect(result.current.hasNextPage).toBe(true);
+    await act(() => result.current.fetchNextPage());
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+  }
+  expect(ids(result.current.titles)).toEqual([4, 5]);
+  expect(result.current.hasNextPage).toBe(false);
+
+  asked = 0;
+  rerender({ text: 'cd' });
+  await waitFor(() => expect(result.current.nothing).toBe(true));
+  expect(asked).toBe(5);
 });
