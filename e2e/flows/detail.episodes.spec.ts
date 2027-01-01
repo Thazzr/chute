@@ -263,7 +263,7 @@ test('a file that holds several episodes: its range in the grid, on its page and
   await expect(page.getByTestId('detail-actions').locator(':focus')).toHaveCount(1);
   await page.getByTestId('detail-primary').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('player-detail')).toContainText('S1 · E2–E3 — EPISODE 1.2');
+  await expect(page.getByTestId('player-detail')).toContainText('S1 · F2–F3 — EPISODE 1.2');
 });
 
 test('a season with missing and upcoming episodes: a long run unfolds, a missing one requests the season once, and Back finds its card, keyboard only', async ({

@@ -2,8 +2,11 @@
 // be tested on its own.
 import { episodeCode } from '../menus/info';
 import type { Heading } from '../session/types';
+import type { MessageKey } from '../../i18n';
 import type { NameEpisode } from '../../ui/media';
 import type { TimeRange } from '../engine/PlayerEngine';
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The overlay hides this long after the last key or pointer activity. */
 export const OSD_HIDE_MS = 5_000;
@@ -73,6 +76,7 @@ export function titleBlock(
   heading: Heading | null,
   fallbackTitle: string,
   year: number | undefined,
+  t: Translate,
   nameEpisode: NameEpisode,
   last?: number,
 ): { title: string; detail: string } {
@@ -85,7 +89,7 @@ export function titleBlock(
       air_date: heading.airDate,
       episode_labels: heading.episodeLabels,
     },
-    episodeCode(heading, last),
+    episodeCode(heading, t, last),
   );
   const detail = [label, title].filter(Boolean).join(' — ');
   return { title: heading.seriesTitle, detail: detail.toUpperCase() };

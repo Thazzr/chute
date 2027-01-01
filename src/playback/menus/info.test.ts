@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { translate } from '../../i18n';
 import { playbackPlan } from '../../test/playbackFixtures';
 import type { MediaFacts } from '../session/types';
 import {
@@ -12,6 +13,11 @@ import {
   selectedAudio,
   streamKind,
 } from './info';
+
+const en = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+  translate('en', key, params);
+const de = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+  translate('de', key, params);
 
 const media = (overrides: Partial<MediaFacts> = {}): MediaFacts => ({
   fileId: 'file-1',
@@ -36,13 +42,14 @@ describe('routeOf', () => {
 
 describe('episodeCode', () => {
   it('words the numbers as "S1 · E2", and is null without any', () => {
-    expect(episodeCode({ title: 'x', seasonNumber: 1, episodeNumber: 2 })).toBe('S1 · E2');
-    expect(episodeCode({ title: 'x', episodeNumber: 2 })).toBe('E2');
+    expect(episodeCode({ title: 'x', seasonNumber: 1, episodeNumber: 2 }, en)).toBe('S1 · E2');
+    expect(episodeCode({ title: 'x', episodeNumber: 2 }, en)).toBe('E2');
+    expect(episodeCode({ title: 'x', episodeNumber: 2 }, de, 3)).toBe('F2–F3');
     // Specials are season 0 and episode 0: no truthiness check may drop them.
-    expect(episodeCode({ title: 'x', seasonNumber: 0, episodeNumber: 0 })).toBe('S0 · E0');
-    expect(episodeCode({ title: 'x', seasonNumber: 0 })).toBe('S0');
-    expect(episodeCode({ title: 'x' })).toBeNull();
-    expect(episodeCode(null)).toBeNull();
+    expect(episodeCode({ title: 'x', seasonNumber: 0, episodeNumber: 0 }, en)).toBe('S0 · E0');
+    expect(episodeCode({ title: 'x', seasonNumber: 0 }, en)).toBe('S0');
+    expect(episodeCode({ title: 'x' }, en)).toBeNull();
+    expect(episodeCode(null, en)).toBeNull();
   });
 });
 

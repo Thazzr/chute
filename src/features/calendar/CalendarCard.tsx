@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { useLanguage, useT, type MessageKey } from '../../i18n';
 import { formatWallClock, type TimeFormat } from '../../i18n/clock';
-import { Artwork, CardFrame, useMediaUrl, WatchStatus } from '../../ui/media';
+import { Artwork, CardFrame, episodeNumbers, useMediaUrl, WatchStatus } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import type { CalendarEvent } from './queries';
 
@@ -21,9 +21,7 @@ function subtitleOf(event: CalendarEvent, t: ReturnType<typeof useT>): string {
   if (type === 'season_premiere' || episode === undefined) {
     return season === 0 ? t('detail.specials') : t('calendar.season', { season });
   }
-  return title
-    ? t('calendar.episodeTitled', { season, episode, title })
-    : t('calendar.episode', { season, episode });
+  return [episodeNumbers(event, t), title].filter(Boolean).join(' – ');
 }
 
 /** One release or airing. An entry is no catalog title: it has no menu and no play disc. */

@@ -1,13 +1,16 @@
 // What the Info panel says about the title and the stream, as pure functions. Nothing here reads or
 // returns a path, a file name, a URL or a token.
-import type { Language } from '../../i18n';
+import type { Language, MessageKey } from '../../i18n';
 import { isLanguageWord, knownLanguageName, languageName } from '../../i18n/languages';
 import { isHlsStream } from '../engine/PlayerEngine';
 import type { Chapter } from '../osd/previewMath';
 import { isAudioCodecWord } from './infoFormat';
 import type { Heading, MediaFacts, Plan } from '../session/types';
+import { episodeNumbers } from '../../ui/media/cardInfo';
 import { rangeTail } from '../../ui/media/episodeName';
 import type { TrackText } from './trackMenus';
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export type Route = 'direct' | 'remux' | 'transcode';
 
@@ -103,14 +106,18 @@ export function currentChapter(chapters: readonly Chapter[], position: number): 
   return current;
 }
 
-/** The episode's numbers as "S1 · E2", or "S1 · E2–E3" up to `last`; null for anything else. */
-export function episodeCode(heading: Heading | null, last?: number): string | null {
-  const parts: string[] = [];
-  if (heading?.seasonNumber !== undefined) parts.push(`S${heading.seasonNumber}`);
-  if (heading?.episodeNumber !== undefined) {
-    parts.push(`E${heading.episodeNumber}${rangeTail(last, (number) => `E${number}`)}`);
+/**
+ * The episode's numbers as "S1 · E2" (German "S1 · F2"), or "S1 · E2–E3" up to `last`. The server
+ * leaves out a 0, so a special has only its episode number, and an episode 0 only its season.
+ */
+export function episodeCode(heading: Heading | null, t: Translate, last?: number): string | null {
+  const { seasonNumber: season, episodeNumber: episode } = heading ?? {};
+  if (episode === undefined) {
+    return season === undefined ? null : t('detail.seasonShort', { season });
   }
-  return parts.length > 0 ? parts.join(' · ') : null;
+  const short = (number: number) => t('detail.episodeShort', { episode: number });
+  const numbers = episodeNumbers({ season_number: season, episode_number: episode }, t);
+  return (numbers ?? short(episode)) + rangeTail(last, short);
 }
 
 /** What a plan's stream is made of: one file, or HLS in MPEG-TS or fragmented MP4 segments. */

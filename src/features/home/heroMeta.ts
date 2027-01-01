@@ -39,7 +39,7 @@ export function heroMeta(
     const { season_number: season, episode_number: episode } = item;
     const numbers =
       wholeNumber(season) && wholeNumber(episode)
-        ? t('hero.episodeIdentity', { season, episode })
+        ? t('media.episode.numbers', { season, episode })
         : null;
     parts.push(nameEpisode(item, numbers).label, runtimeText(item, t), contentRating);
   } else {

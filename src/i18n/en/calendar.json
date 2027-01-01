@@ -19,8 +19,6 @@
   "calendar.refreshFailed": "Couldn't refresh the calendar.",
   "calendar.movie": "Movie",
   "calendar.season": "Season {season}",
-  "calendar.episode": "S{season} · E{episode}",
-  "calendar.episodeTitled": "S{season} · E{episode} – {title}",
   "calendar.badge.seriesPremiere": "Premiere",
   "calendar.badge.seasonPremiere": "New Season",
   "calendar.badge.finale": "Finale",
