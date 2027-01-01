@@ -437,6 +437,22 @@ describe('live catalog artwork', () => {
     expect(catalog).toHaveLength(before + (retry ? 1 : 0));
   });
 
+  it('reads once after an access change, not again when the connection is back', async () => {
+    const { catalog } = serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    flow();
+    await screen.findByRole('button', { name: /Title of/ });
+    const first = await connect();
+    const before = catalog.length;
+    vi.useFakeTimers();
+    first.drop(4001);
+    await advance(100);
+    await connect(2);
+    await advance(12_000);
+    expect(catalog).toHaveLength(before + 1);
+  });
+
   it('catches up missed poster edits on reconnect and resume without another event', async () => {
     serveData();
     signedIn(BASE_URL, 'p1');
