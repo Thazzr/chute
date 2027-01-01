@@ -3,7 +3,7 @@ import { toApiError } from '../../api/client';
 import { lacksRoute, SiloApiError } from '../../api/problem';
 import { catalogRead } from '../../app/catalogReads';
 import { useSilo, type SiloContextValue } from '../../app/SiloContext';
-import { BACKDROP_WIDTH, imageSlots, slotWidth } from '../../ui/media';
+import { BACKDROP_WIDTH, CARD_BACKDROP_WIDTH, imageSlots, slotWidth } from '../../ui/media';
 import { DETAIL_LOGO_WIDTH, EPISODE_ROW_CARD, SEASON_CARD } from './layout';
 
 /**
@@ -195,7 +195,11 @@ export function useSimilar(itemId: string, enabled: boolean) {
         {
           params: {
             path: { item_id: itemId },
-            query: { limit: SIMILAR_LIMIT, ...detailImageQuery() },
+            query: {
+              limit: SIMILAR_LIMIT,
+              ...detailImageQuery(),
+              backdrop_width: CARD_BACKDROP_WIDTH,
+            },
           },
         },
       );

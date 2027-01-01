@@ -38,7 +38,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-/** What every detail read asks for in its image query, spelled out so a width change shows up. */
+/** Default detail image sizes, spelled out so a width change shows up. */
 const IMAGE_PARAMS = {
   poster_width: '231',
   backdrop_width: '1920',
@@ -412,7 +412,7 @@ describe('useSimilar', () => {
     const { wrapper, client } = harness('p1');
     const { result } = renderHook(() => useSimilar('m1', true), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(paramsOf(seen[0]!.url)).toEqual({ limit: '12', ...IMAGE_PARAMS });
+    expect(paramsOf(seen[0]!.url)).toEqual({ limit: '12', ...IMAGE_PARAMS, backdrop_width: '300' });
     expect(seen[0]!.profile).toBe('p1');
     expect(result.current.data?.map((i) => i.content_id)).toEqual(['x1']);
     expect(client.getQueryData(['detail', 'similar', BASE_URL, 'p1', 'm1'])).toBe(

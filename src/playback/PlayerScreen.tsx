@@ -43,7 +43,7 @@ import {
 import { isPopover, MENU_ORDER, usePanelState, type PanelState } from './menus/usePanelState';
 import { useEpisodeNeighbours, type EpisodeNeighbours } from './episodes/useEpisodeNeighbours';
 import { PlayerOsd } from './osd/PlayerOsd';
-import { useEpisodeNaming } from '../ui/media';
+import { useEpisodeNaming, type CatalogItem } from '../ui/media';
 import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './osd/timing';
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
@@ -97,6 +97,8 @@ export interface PlayerScreenProps {
   /** How to start; the default asks when there is something to resume. */
   intent?: StartIntent;
   onExit: () => void;
+  /** Replaces the player with a recommended title's page. */
+  onOpenDetail?: (itemId: string) => void;
   /** The stream played to its end and the session is stopped. Defaults to leaving the player. */
   onEnded?: () => void;
   /** The shuffle this title belongs to: it says what comes next, in place of the series. */
@@ -131,6 +133,7 @@ export function PlayerScreen({
   shuffle,
   sleep: carriedSleep,
   onExit,
+  onOpenDetail = onExit,
   onEnded,
   onEpisode,
   automatic = false,
@@ -251,6 +254,13 @@ export function PlayerScreen({
     void stop();
     onExit();
   }, [stop, onExit]);
+  const openSimilar = useCallback(
+    (item: CatalogItem) => {
+      void stop();
+      onOpenDetail(item.content_id);
+    },
+    [stop, onOpenDetail],
+  );
   const episodeSource = useEpisodeSource(neighbours, ready?.heading ?? null);
   const { playNext: playNextOfShuffle, ...shuffleSource } = useShuffleSource(
     shuffle,
@@ -448,6 +458,7 @@ export function PlayerScreen({
       {postRoll ? (
         <EndScreen
           seriesId={state.media.seriesId}
+          onOpenSimilar={seriesId ? openSimilar : undefined}
           source={source}
           ended={ended}
           startsByItself={startsByItself}

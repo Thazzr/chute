@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session } from '../api/session';
 import { account } from '../test/apiFixtures';
+import { serveDetail } from '../test/detailFixtures';
 import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
 import { KEY, pressKey } from '../test/keys';
@@ -447,6 +448,23 @@ describe('when nothing else can play', () => {
     seconds(60);
     expect(onEpisode).not.toHaveBeenCalled();
   });
+
+  it.each([null, 409])(
+    'skips series recommendations when an episode ends a shuffle (error: %s)',
+    async (error) => {
+      const { similar } = serveDetail(server);
+      const episode = film('e11', { type: 'episode', series_title: 'A Show' });
+      const { end, shuffles } = await mount({
+        watch: firstEpisodeWatch(),
+        shuffle: shuffleOf(episode, episode),
+      });
+      shuffles.failing = error;
+      end();
+      await finished();
+      await waitFor(() => expect(screen.queryByTestId('row-skeleton')).toBeNull());
+      expect(similar).toEqual([]);
+    },
+  );
 
   it('takes the server’s word over the title read before, but keeps it when the read merely fails', async () => {
     const { at, end, shuffles } = await mount();
