@@ -16359,6 +16359,59 @@
         ],
         "type": "object"
       },
+      "WatchCompanionCapability": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "ask": {
+            "description": "Whether the viewer can ask a question about the story: the capability is available, a text provider is set and working, and the session is not a granted app",
+            "type": "boolean"
+          },
+          "just_said": {
+            "description": "Whether the Just said read answers: the capability is available. It needs no AI provider",
+            "type": "boolean"
+          },
+          "recaps": {
+            "description": "Whether the viewer can ask for recaps: the capability is available, a text provider is set and working, and the session is not a granted app",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "text_provider": {
+            "description": "Whether the server has an AI text provider, for the disclosure of what recaps and questions send. none: the settings were read and name no usable text provider (none is selected, or the selected one lacks a model or endpoint), so no subtitle text is sent. set: a provider is selected, including a ChatGPT account that is usage-paused, needs sign-in or is plan-ineligible; recaps and questions send subtitle text to it once it works, and recaps and ask may be false meanwhile. unknown: the provider settings could not be read; show the disclosure that a provider may be set",
+            "enum": [
+              "none",
+              "set",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "just_said",
+          "recaps",
+          "text_provider",
+          "revision",
+          "state",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "WatchDetail": {
         "additionalProperties": false,
         "properties": {
@@ -16509,6 +16562,79 @@
           "title",
           "versions",
           "subtitles"
+        ],
+        "type": "object"
+      },
+      "WatchDialogueLine": {
+        "additionalProperties": false,
+        "properties": {
+          "end_seconds": {
+            "description": "When the line goes away",
+            "examples": [
+              1122.1
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "start_seconds": {
+            "description": "When the line appears, in seconds from the start of the video; replay from one second before",
+            "examples": [
+              1119.8
+            ],
+            "format": "double",
+            "type": "number"
+          },
+          "text": {
+            "description": "The line as subtitles show it, markup removed",
+            "examples": [
+              "So that's it, we're stranded?"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_seconds",
+          "end_seconds",
+          "text"
+        ],
+        "type": "object"
+      },
+      "WatchDialogueLines": {
+        "additionalProperties": false,
+        "properties": {
+          "fallback": {
+            "description": "True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read",
+            "type": "boolean"
+          },
+          "language": {
+            "description": "The subtitle language read, as a BCP 47 tag",
+            "examples": [
+              "en"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "description": "Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/WatchDialogueLine"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read",
+            "enum": [
+              "ready",
+              "preparing",
+              "failed",
+              "no_subtitles"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "lines",
+          "fallback"
         ],
         "type": "object"
       },
@@ -20296,6 +20422,193 @@
         "x-silo-capability-for": [
           "listCatalogItemUnavailableEpisodes",
           "getCatalogItemRequestState"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "a capability read: what the server offers this caller",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/capabilities/watch-companion": {
+      "get": {
+        "operationId": "getWatchCompanionCapability",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchCompanionCapability"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether this server offers the Watch Companion to the viewer, and which of its reads answer.",
+        "tags": [
+          "watch"
+        ],
+        "x-silo-capability-for": [
+          "getWatchDialogueLines"
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
@@ -47367,6 +47680,200 @@
         "x-silo-origin-decisions": {
           "granted_app": {
             "reason": "the profile's own state, which the person allowed the app to keep",
+            "verdict": "allowed"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/watch/{id}/dialogue/lines": {
+      "get": {
+        "operationId": "getWatchDialogueLines",
+        "parameters": [
+          {
+            "description": "The movie or episode playing, or the series it belongs to",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The movie or episode playing, or the series it belongs to",
+              "examples": [
+                "episode:example-s03e15"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file playing; it must be one the viewer may play under the item",
+            "explode": false,
+            "in": "query",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "The file playing; it must be one the viewer may play under the item",
+              "examples": [
+                "48213"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The playhead, in seconds from the start of the video",
+            "explode": false,
+            "in": "query",
+            "name": "at",
+            "required": true,
+            "schema": {
+              "description": "The playhead, in seconds from the start of the video",
+              "examples": [
+                1120.5
+              ],
+              "format": "double",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "schema": {
+              "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
+              "examples": [
+                "en"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchDialogueLines"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "What was just said: the last lines of the playing file's transcript that ended in the 30 seconds before the playhead.",
+        "tags": [
+          "watch"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "reason": "reading the catalog",
             "verdict": "allowed"
           }
         },

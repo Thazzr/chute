@@ -98,6 +98,8 @@
   { "path": "/api/v2/capabilities/trailers", "method": "get" },
   { "path": "/api/v2/images/capabilities", "method": "get" },
   { "path": "/api/v2/watch/{id}/trickplay", "method": "get" },
+  { "path": "/api/v2/capabilities/watch-companion", "method": "get" },
+  { "path": "/api/v2/watch/{id}/dialogue/lines", "method": "get" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "get" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "put" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "delete" },
