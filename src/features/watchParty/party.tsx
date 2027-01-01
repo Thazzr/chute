@@ -14,16 +14,18 @@ import { toApiError } from '../../api/client';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import type { SocketState } from '../../app/ticketSocket';
-import { useT } from '../../i18n';
+import { useT, type MessageKey } from '../../i18n';
 import {
   isRefusal,
   newest,
   useReader,
   useRoomRead,
   watchPartyRoomKey,
+  type RoomSnapshot,
   type WatchPartyRoom,
 } from './queries';
 import { connectRoom, type RoomEnd } from './room/roomConnection';
+import { suggestionsKey, useSuggestions, withOwnVotes, type Suggestion } from './suggestions';
 
 /** How the connection to the room stands. What the room itself is like stands in its cache entry. */
 interface Live {
@@ -46,7 +48,13 @@ function useLiveRoom(roomId: string) {
   if (!party) throw new Error('A Watch Party needs a PartyProvider');
   const [live, setLive] = party;
   const { data, error } = useRoomRead(roomId);
-  return { ...live, setLive, room: data?.room, over: isRefusal(error) ? 'refused' : live.end };
+  return {
+    ...live,
+    setLive,
+    room: data?.room,
+    suggestions: useSuggestions(roomId, live.connection === 'connected'),
+    over: isRefusal(error) ? 'refused' : live.end,
+  };
 }
 
 /**
@@ -62,38 +70,72 @@ export function PartyConnection({ roomId }: { roomId: string }) {
     const key = watchPartyRoomKey(baseUrl, profileId, roomId);
     const roomToken = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
     if (over || !roomToken) return;
+    const suggested = suggestionsKey(baseUrl, profileId, roomId);
     const socket = connectRoom(
       silo,
       { roomId, roomToken },
       {
-        // The renewal of a connection goes from one straight to the next: nothing is lost by it.
-        onState: (next) =>
+        onState: (next) => {
+          // Also after a renewal: what happened between two connections was told to neither.
+          if (next === 'connected') void queryClient.invalidateQueries({ queryKey: suggested });
+          // To a viewer it is no interruption, as it goes from one connection straight to the next.
           setLive((now) =>
             now.connection === 'connected' && next === 'connecting'
               ? now
               : { ...now, connection: next },
-          ),
+          );
+        },
         onSnapshot: (room) =>
           queryClient.setQueryData<WatchPartyRoom>(
             key,
             (known) => known && newest(known, { room }),
           ),
+        onSuggestions: (told) =>
+          queryClient.setQueryData<Suggestion[]>(suggested, (known) => withOwnVotes(told, known)),
         onEnd: (end) => setLive((now) => ({ ...now, end })),
       },
     );
     setLive((now) => ({ ...now, socket }));
     return socket.stop;
   }, [silo, queryClient, baseUrl, profileId, roomId, over, setLive]);
-  // After the connection, whose stop still tells its state. The entry goes a moment later, as
-  // strict mode unmounts and mounts in one go: one that is read again by then stays.
+  // After the connection, whose stop still tells its state. The entries go a moment later, as
+  // strict mode unmounts and mounts in one go: those that are read again by then stay.
   useEffect(() => {
     const queryKey = watchPartyRoomKey(baseUrl, profileId, roomId);
     return () => {
       setLive(NOT_YET);
-      queueMicrotask(() => queryClient.removeQueries({ queryKey, exact: true, type: 'inactive' }));
+      queueMicrotask(() => queryClient.removeQueries({ queryKey, type: 'inactive' }));
     };
   }, [queryClient, baseUrl, profileId, roomId, setLive]);
   return null;
+}
+
+/**
+ * Something a viewer does about the room. After it the suggestions are read again: a refusal means
+ * that they are others than shown, and an answer that was under way does not know of the change.
+ */
+function useAction<V>(
+  roomId: string,
+  failed: MessageKey,
+  act: (
+    value: V,
+    params: { path: { room_id: string }; header: { 'X-Room-Token': string | undefined } },
+  ) => Promise<unknown>,
+) {
+  const { baseUrl, profileId } = useReader();
+  const queryClient = useQueryClient();
+  const notify = useNotify();
+  const t = useT();
+  return useMutation({
+    mutationFn: (value: V) => {
+      const key = watchPartyRoomKey(baseUrl, profileId, roomId);
+      const token = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
+      return act(value, { path: { room_id: roomId }, header: { 'X-Room-Token': token } });
+    },
+    onError: () => notify(t(failed)),
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: suggestionsKey(baseUrl, profileId, roomId) }),
+  });
 }
 
 /** The room for its page, with what can be done about it. */
@@ -102,36 +144,84 @@ export function useRoom(roomId: string) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  const { room, connection, over, socket, setLive } = useLiveRoom(roomId);
-  const path = { room_id: roomId };
-  const onError = () => notify(t('watchParty.failed'));
+  const { room, suggestions, connection, over, socket, setLive } = useLiveRoom(roomId);
 
-  const openVoting = useMutation({
-    mutationFn: async () => {
-      const { data, error, response } = await client.PATCH(
-        '/api/v2/watch-together/rooms/{room_id}/selection-mode',
-        { params: { path }, body: { selection_mode: 'vote' } },
-      );
-      if (!data) throw toApiError(error, response);
-      queryClient.setQueryData<WatchPartyRoom>(
-        watchPartyRoomKey(baseUrl, profileId, roomId),
-        (known) => known && newest(known, data),
+  const done = ({ error, response }: { error?: unknown; response: Response }) => {
+    if (!response.ok) throw toApiError(error, response);
+  };
+  const learn = ({
+    data,
+    error,
+    response,
+  }: {
+    data?: WatchPartyRoom;
+    error?: unknown;
+    response: Response;
+  }) => {
+    if (!data) throw toApiError(error, response);
+    queryClient.setQueryData<WatchPartyRoom>(
+      watchPartyRoomKey(baseUrl, profileId, roomId),
+      (known) => known && newest(known, data),
+    );
+  };
+
+  const setMode = useAction<RoomSnapshot['selection_mode']>(
+    roomId,
+    'watchParty.mode.failed',
+    async (selection_mode, { path }) =>
+      learn(
+        await client.PATCH('/api/v2/watch-together/rooms/{room_id}/selection-mode', {
+          params: { path },
+          body: { selection_mode },
+        }),
+      ),
+  );
+  const putUpNext = useAction<string>(
+    roomId,
+    'watchParty.putUpNext.failed',
+    async (content_id, { path }) =>
+      learn(
+        await client.PUT('/api/v2/watch-together/rooms/{room_id}/staged-selection', {
+          params: { path },
+          body: { content_id },
+        }),
+      ),
+  );
+  const vote = useAction<Suggestion>(
+    roomId,
+    'watchParty.vote.failed',
+    async ({ id, voted_by_me }, { path, header }) => {
+      const params = { path: { ...path, suggestion_id: id }, header };
+      const url = '/api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote';
+      done(await (voted_by_me ? client.DELETE(url, { params }) : client.POST(url, { params })));
+      queryClient.setQueryData<Suggestion[]>(suggestionsKey(baseUrl, profileId, roomId), (known) =>
+        known?.map((one) => (one.id === id ? { ...one, voted_by_me: !voted_by_me } : one)),
       );
     },
-    onError,
-  });
+  );
+  const removeSuggestion = useAction<Suggestion>(
+    roomId,
+    'watchParty.remove.failed',
+    async ({ id }, { path, header }) =>
+      done(
+        await client.DELETE('/api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}', {
+          params: { path: { ...path, suggestion_id: id }, header },
+        }),
+      ),
+  );
   const endParty = useMutation({
     mutationFn: async () => {
       const { error, response } = await client.DELETE('/api/v2/watch-together/rooms/{room_id}', {
-        params: { path },
+        params: { path: { room_id: roomId } },
       });
       // A room that is over already or unknown is as ended as it can be.
       if (!response.ok && ![404, 409].includes(response.status)) throw toApiError(error, response);
     },
-    onError,
+    onError: () => notify(t('watchParty.failed')),
   });
   return {
     room,
+    suggestions,
     connection,
     /** Why the room can no longer be followed, once that is final. */
     over,
@@ -141,7 +231,11 @@ export function useRoom(roomId: string) {
     setReady(ready: boolean) {
       if (!socket?.lobbyReady(ready)) notify(t('watchParty.notConnected'));
     },
-    openVoting,
+    setMode,
+    /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
+    vote: vote.mutate,
+    removeSuggestion: removeSuggestion.mutate,
+    putUpNext: putUpNext.mutate,
     endParty,
   };
 }

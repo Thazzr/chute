@@ -1,5 +1,5 @@
 // The room's page against a fake socket: what it makes of what the room and the server tell. The
-// tests' layout stacks everything, so Down leads from Leave to End room and on to the stage.
+// tests' layout stacks everything, so Up leads from the stage to End room and on to Leave.
 import { QueryClient } from '@tanstack/react-query';
 import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -10,12 +10,13 @@ import { createQueryClient } from '../../app/queryClient';
 import { BASE_URL, problemResponse } from '../../test/apiFixtures';
 import { FakeSocket } from '../../test/fakeSocket';
 import { KEY, pressKey } from '../../test/keys';
-import { partyMember, partyRoom, roomTicket } from '../../test/partyFixtures';
+import { partyMember, partyRoom, partySuggestion, roomTicket } from '../../test/partyFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
 import { signedInSession } from '../../test/spoilerFixtures';
 import { PartyConnection, PartyProvider } from './party';
 import { PartyRoomScreen } from './PartyRoomScreen';
 import { watchPartyRoomKey, type RoomSnapshot, type WatchPartyRoom } from './queries';
+import type { Suggestion } from './suggestions';
 import { WatchPartyScreen } from './WatchPartyScreen';
 
 const PARTY = `${BASE_URL}/api/v2/watch-together`;
@@ -27,7 +28,10 @@ configure({ reactStrictMode: true });
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  vi.useRealTimers();
+  server.resetHandlers();
+});
 afterAll(() => server.close());
 
 let tickets: Headers[];
@@ -46,8 +50,14 @@ beforeEach(() => {
       tickets.push(request.headers);
       return HttpResponse.json(roomTicket(`one-use-${tickets.length}`));
     }),
+    suggested(),
   );
 });
+
+/** What reading the suggestions brings. */
+function suggested(...items: Suggestion[]) {
+  return http.get(`${ROOM}/suggestions`, () => HttpResponse.json({ items }));
+}
 
 const answer = (room: RoomSnapshot, room_access_token = 'proof'): WatchPartyRoom => ({
   room,
@@ -112,8 +122,6 @@ it('shows the newest room whoever tells of it, and keeps the newest proof of hav
   const voting = { ...people, selection_mode: 'vote' } as const;
   const vote = held(() => HttpResponse.json(answer({ ...voting, generation: 6 }, 'newest proof')));
   server.use(http.patch(`${ROOM}/selection-mode`, vote.handler));
-  await pressKey(KEY.down);
-  await pressKey(KEY.down);
   await pressKey(KEY.enter);
   const members = [...people.members!, kim];
   await tell(socket, { ...voting, generation: 7, members, member_count: 3 });
@@ -167,7 +175,7 @@ it.each<[string, string, () => void]>([
   const { onLeave } = openPage();
   const socket = await connected(1);
   // Also over the question whether to end it.
-  await pressKey(KEY.down);
+  await pressKey(KEY.up);
   await pressKey(KEY.enter);
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   act(happens);
@@ -221,7 +229,7 @@ it.each([
       status === 204 ? new HttpResponse(null, { status }) : problemResponse('no', status),
     );
     server.use(http.delete(ROOM, ended.handler));
-    await pressKey(KEY.down);
+    await pressKey(KEY.up);
     await pressKey(KEY.enter);
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
@@ -343,4 +351,163 @@ it('does not go back to an older room when it is joined again', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Join' }));
   await waitFor(() => expect(onEnterRoom).toHaveBeenCalledWith('room-1'));
   expect(queryClient.getQueryData(KEY_OF_ROOM)).toEqual(answer(known, 'newer'));
+});
+
+const rows = () =>
+  screen
+    .getAllByTestId('party-suggestion')
+    .map((row) => row.querySelector('.line-title')!.textContent);
+const row = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}.*vote`) });
+/** Everyone is told the same: nobody's votes are marked. */
+const tellSuggestions = (socket: FakeSocket, ...suggestions: Suggestion[]) =>
+  settled(() =>
+    socket.receive({
+      type: 'suggestions_update',
+      suggestions: suggestions.map((one) => ({ ...one, voted_by_me: false })),
+    }),
+  );
+const at = (minute: number) => ({ created_at: `2027-01-01T20:0${minute}:00.000Z` });
+
+it('ranks what is suggested, and keeps the viewer’s own votes, of which the socket does not tell', async () => {
+  const reed = partySuggestion('Reed', { ...at(2), vote_count: 1, voted_by_me: true });
+  const moss = partySuggestion('Moss', { ...at(1), vote_count: 1, poster_url: '/img/moss.png' });
+  const fern = partySuggestion('Fern', { ...at(0), poster_url: 'https://elsewhere.test/f.png' });
+  const voting = partyRoom({ selection_mode: 'vote' });
+  server.use(suggested(fern, reed, moss));
+  openPage(voting);
+  const first = await connected(1, voting);
+  await waitFor(() => expect(rows()).toEqual(['Moss', 'Reed', 'Fern']));
+  expect(row('Reed')).toHaveAttribute('aria-pressed', 'true');
+  expect(row('Moss')).toHaveAttribute('aria-pressed', 'false');
+  // The address comes from whoever suggested it, and no other host is asked.
+  expect(
+    [...document.querySelectorAll('.line-poster img')].map((img) => img.getAttribute('src')),
+  ).toEqual([`${BASE_URL}/img/moss.png`]);
+
+  await tellSuggestions(first, { ...reed, vote_count: 2 }, moss, fern);
+  expect(rows()).toEqual(['Reed', 'Moss', 'Fern']);
+  expect(row('Reed')).toHaveAttribute('aria-pressed', 'true');
+
+  // Every connection reads them anew, and the socket can tell of a newer list before the answer.
+  const read = held(() =>
+    HttpResponse.json({ items: [fern, { ...moss, voted_by_me: true }] satisfies Suggestion[] }),
+  );
+  server.use(http.get(`${ROOM}/suggestions`, read.handler));
+  act(() => first.drop(4003));
+  const second = await connected(2, voting);
+  await tellSuggestions(second, { ...moss, vote_count: 3 }, partySuggestion('Kelp'));
+  await settled(read.release);
+  await waitFor(() => expect(row('Moss')).toHaveAttribute('aria-pressed', 'true'));
+  expect(rows()).toEqual(['Moss', 'Kelp']);
+});
+
+it('marks a vote as soon as the server has it, and reads the list again when it refuses one', async () => {
+  const voting = partyRoom({ selection_mode: 'vote' });
+  const moss = partySuggestion('Moss');
+  server.use(suggested(moss));
+  openPage(voting);
+  await connected(1, voting);
+  await waitFor(() => expect(row('Moss')).toHaveFocus());
+
+  const read = held(() => HttpResponse.json({ items: [{ ...moss, voted_by_me: true }] }));
+  server.use(
+    http.get(`${ROOM}/suggestions`, read.handler),
+    http.post(`${ROOM}/suggestions/Moss/vote`, ({ request }) =>
+      request.headers.get('X-Room-Token') === 'proof'
+        ? new HttpResponse(null, { status: 204 })
+        : problemResponse('permission_denied', 403),
+    ),
+    http.delete(`${ROOM}/suggestions/Moss/vote`, () => problemResponse('not_found', 404)),
+  );
+  await pressKey(KEY.enter);
+  await waitFor(() => expect(row('Moss')).toHaveAttribute('aria-pressed', 'true'));
+  await settled(read.release);
+  expect(row('Moss')).toHaveAttribute('aria-pressed', 'true');
+
+  server.use(suggested(partySuggestion('Kelp')));
+  await pressKey(KEY.enter);
+  expect(await screen.findByText('Vote failed')).toBeInTheDocument();
+  await waitFor(() => expect(rows()).toEqual(['Kelp']));
+  await waitFor(() => expect(row('Kelp')).toHaveFocus());
+});
+
+const asGuest = (changes: Partial<RoomSnapshot> = {}) =>
+  partyRoom({
+    self_can_manage_room: false,
+    self_role: 'guest',
+    members: [partyMember('Mia', { is_host: true }), partyMember('Alex', { is_self: true })],
+    ...changes,
+  });
+
+it.each<[string, RoomSnapshot, Suggestion[], string | RegExp]>([
+  ['being ready', asGuest({ selected_content_id: 'lost' }), [partySuggestion('Moss')], "I'm ready"],
+  [
+    'the first suggestion',
+    partyRoom({ selection_mode: 'vote' }),
+    [partySuggestion('Moss')],
+    /^Moss/,
+  ],
+  ['the way back to host picks', partyRoom({ selection_mode: 'vote' }), [], 'Host picks'],
+  ['the vote', partyRoom(), [], 'Open the floor to votes'],
+  ['the suggestions', asGuest(), [partySuggestion('Moss')], 'Suggestions · 1'],
+  ['leaving, as there is nothing else', asGuest(), [], 'Leave'],
+])('opens with the focus on %s', async (_, room, suggestions, name) => {
+  server.use(
+    suggested(...suggestions),
+    http.get(`${BASE_URL}/api/v2/catalog/items/lost`, () => problemResponse('gone', 404)),
+  );
+  const { queryClient } = openPage(room);
+  // The app knows them before it can open this page.
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await connected(1, room);
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await settled(() => undefined);
+  const target = screen
+    .getAllByRole('button', { name })
+    .find((button) => !button.classList.contains('party-remove'));
+  expect(target).toHaveFocus();
+});
+
+it('leaves the focus where it is when something better comes later', async () => {
+  const { queryClient } = openPage(asGuest());
+  const socket = await connected(1, asGuest());
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await tellSuggestions(socket, partySuggestion('Moss'));
+  expect(screen.getByRole('button', { name: 'Suggestions · 1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
+});
+
+it('leaves the focus to a viewer who was quicker than the suggestions', async () => {
+  const read = held(() => HttpResponse.json({ items: [partySuggestion('Moss')] }));
+  server.use(http.get(`${ROOM}/suggestions`, read.handler));
+  openPage(asGuest());
+  await connected(1, asGuest());
+  await pressKey(KEY.up, document.activeElement!);
+  await settled(read.release);
+  expect(await screen.findByRole('button', { name: 'Suggestions · 1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
+});
+
+it('says that the host is away once that has lasted three seconds, but not to the host', async () => {
+  openPage(asGuest());
+  const socket = await connected(1, asGuest());
+  vi.useFakeTimers();
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const host = async (host_connected: boolean, room = asGuest()) => {
+    act(() => socket.receive({ type: 'snapshot', room: { ...room, host_connected } }));
+    await pass(20);
+  };
+  await host(false);
+  await pass(2900);
+  await host(true);
+  await host(false);
+  await pass(2900);
+  expect(screen.getByText('Live · 2 here')).toBeInTheDocument();
+  await pass(100);
+  expect(screen.getByText('The host is not connected right now')).toBeInTheDocument();
+  await host(true);
+  expect(screen.getByText('Live · 2 here')).toBeInTheDocument();
+  await host(false, partyRoom());
+  await pass(3100);
+  expect(screen.getByText('Live · 1 here')).toBeInTheDocument();
 });

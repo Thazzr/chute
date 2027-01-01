@@ -4,6 +4,7 @@ import type { Area } from './area.ts';
 
 type S = components['schemas'];
 type Room = S['WatchTogetherRoomSnapshot'];
+type Suggestion = S['WatchTogetherSuggestion'];
 
 export interface WatchPartyOptions {
   /**
@@ -22,6 +23,24 @@ export const partyPerson = (name: string, more: Partial<S['WatchTogetherRoomMemb
   is_host: false,
   is_self: false,
   lobby_ready: false,
+  ...more,
+});
+
+/** A film Mia Sommer suggests, unless said otherwise; the earlier in the list, the older. */
+export const partySuggestion = (title: string, more: Partial<Suggestion> = {}): Suggestion => ({
+  id: title,
+  room_id: '',
+  content_id: title,
+  content_type: 'movie',
+  title,
+  subtitle: '2021',
+  note: '',
+  poster_url: '',
+  created_at: '2026-01-01T00:00:00.000Z',
+  suggester_user_id: '1',
+  suggester_profile_id: 'Mia Sommer',
+  vote_count: 0,
+  voted_by_me: false,
   ...more,
 });
 
@@ -53,12 +72,30 @@ const newRoom = (
 
 /** The open rooms by their id: the routes answer with them, and the socket tells of them. */
 const rooms = new Map<string, Room>();
+/** What is suggested in them, in the order of its creation. */
+const suggested = new Map<string, Suggestion[]>();
+/** Speaks to the page that is connected to a room. */
+const sockets = new Map<string, (frame: object) => void>();
+
+/** Everyone in the room is told the whole list, and nobody which votes are theirs. */
+function changeSuggestions(roomId: string, change: (known: Suggestion[]) => Suggestion[]) {
+  const list = change(suggested.get(roomId) ?? []);
+  suggested.set(roomId, list);
+  sockets.get(roomId)?.({
+    type: 'suggestions_update',
+    suggestions: [...list]
+      .sort((a, b) => b.vote_count - a.vote_count)
+      .map((one) => ({ ...one, voted_by_me: false })),
+  });
+}
 
 export interface RoomSocketHandle {
   /** Whether the app is not connected to a room. */
   closed(): boolean;
   /** Changes the room the app is connected to, which the app is told. */
   change(changes: Partial<Room>): void;
+  /** Changes what is suggested in it, which the app is told. */
+  suggest(change: (known: Suggestion[]) => Suggestion[]): void;
   send(frame: Record<string, unknown>): void;
 }
 
@@ -80,6 +117,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
   };
   await page.routeWebSocket(/\/api\/v2\/watch-together\/rooms\/[^/]+\/ws$/, (ws) => {
     open = { id: new URL(ws.url()).pathname.split('/').at(-2)!, ws };
+    sockets.set(open.id, send);
     change({});
     ws.onMessage((message) => {
       const { type, ready } = JSON.parse(String(message)) as { type: string; ready: boolean };
@@ -90,10 +128,16 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
       });
     });
     ws.onClose(() => {
+      sockets.delete(open!.id);
       open = undefined;
     });
   });
-  return { closed: () => !open, change, send };
+  return {
+    closed: () => !open,
+    change,
+    suggest: (change) => changeSuggestions(open!.id, change),
+    send,
+  };
 }
 
 export const watchPartyArea: Area = ({ watchParty }) => {
@@ -147,6 +191,8 @@ export const watchPartyArea: Area = ({ watchParty }) => {
         );
       }
       if (route === 'POST /api/v2/watch-together/join') {
+        // The room has the same id in every test.
+        suggested.delete('room-of-mia');
         return send(
           200,
           answer(
@@ -172,15 +218,43 @@ export const watchPartyArea: Area = ({ watchParty }) => {
       const room = rooms.get(path.split('/')[5] ?? '');
       if (!room) return false;
       if (path.endsWith('/selection-mode')) {
-        const { generation } = room;
-        return send(200, answer({ ...room, selection_mode: 'vote', generation: generation + 1 }));
+        const { selection_mode } = JSON.parse(body) as Pick<Room, 'selection_mode'>;
+        const generation = room.generation + 1;
+        return send(
+          200,
+          answer({ ...room, selection_mode, generation, selected_content_id: undefined }),
+        );
       }
-      if (method === 'DELETE') {
+      if (path.endsWith('/staged-selection')) {
+        const { content_id } = JSON.parse(body) as { content_id: string };
+        const generation = room.generation + 1;
+        return send(200, answer({ ...room, selected_content_id: content_id, generation }));
+      }
+      if (method === 'DELETE' && path.endsWith(room.room_id)) {
         rooms.delete(room.room_id);
+        suggested.delete(room.room_id);
         return sendNothing();
       }
       if (headers['x-room-token'] !== `proof-${room.room_id}`)
         return send(403, { title: 'forbidden', status: 403 });
+      if (path.endsWith('/suggestions'))
+        return send(200, {
+          items: suggested.get(room.room_id) ?? [],
+        } satisfies S['CollectionWatchTogetherSuggestion']);
+      const id = decodeURIComponent(path.split('/')[7] ?? '');
+      if (id) {
+        const votes = path.endsWith('/vote');
+        const voted_by_me = method === 'POST';
+        changeSuggestions(room.room_id, (known) =>
+          known.flatMap((one) => {
+            if (one.id !== id) return [one];
+            if (!votes) return [];
+            const change = Number(voted_by_me) - Number(one.voted_by_me);
+            return [{ ...one, voted_by_me, vote_count: one.vote_count + change }];
+          }),
+        );
+        return sendNothing();
+      }
       return path.endsWith('/ws-ticket')
         ? send(200, {
             ticket: 'one-use',

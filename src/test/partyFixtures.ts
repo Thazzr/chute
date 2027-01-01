@@ -48,6 +48,27 @@ export const partyRoom = (
   };
 };
 
+/** A film nobody has voted for, suggested by someone who is no longer there unless said otherwise. */
+export const partySuggestion = (
+  title: string,
+  changes: Partial<S['WatchTogetherSuggestion']> = {},
+): S['WatchTogetherSuggestion'] => ({
+  content_id: title,
+  content_type: 'movie',
+  created_at: '2027-01-01T20:00:00.000Z',
+  id: title,
+  note: '',
+  poster_url: '',
+  room_id: 'room-1',
+  subtitle: '2021',
+  suggester_profile_id: 'gone',
+  suggester_user_id: '7',
+  title,
+  vote_count: 0,
+  voted_by_me: false,
+  ...changes,
+});
+
 export const roomTicket = (ticket: string): S['EventsSocketTicket'] => ({
   ticket,
   protocol: 'silo.room.v2',

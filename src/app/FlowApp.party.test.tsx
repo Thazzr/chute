@@ -172,7 +172,9 @@ it.each<[string, (app: { session: Session; socket: FakeSocket }) => unknown]>([
 ])('leaves the party for good when %s', async (_, happens) => {
   const { queryClient, session, socket } = await joinParty();
   await happens({ session, socket });
-  await waitFor(() => expect(queryClient.getQueryData(roomKey('room-1'))).toBeUndefined());
+  // With what was read of it beside the room itself, its suggestions.
+  const read = () => queryClient.getQueryCache().findAll({ queryKey: roomKey('room-1') });
+  await waitFor(() => expect(read()).toEqual([]));
   expect(screen.queryByTestId('party-room')).toBeNull();
   expect(socket.readyState).toBe(3);
   const kept = [
