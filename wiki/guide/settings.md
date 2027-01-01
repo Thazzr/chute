@@ -75,10 +75,12 @@ A section or a row shows only when your server knows that setting.
 - **Next up episodes:** **With Continue Watching** or as a **Separate row**.
 - **Show new episodes first**
 - **Hide watched items:** takes finished titles out of Home's ordinary rows.
-- **Arrange rows:** **Arrange** opens a page with every row of Home, when your server offers it.
+- **Arrange rows:** **Arrange** opens a page with every row of Home and of your libraries, when your server offers it.
+  - Pick **Home** or a library at the top. What you change applies to that page only.
   - **OK** on a row picks it up, **Up** and **Down** move it, and **OK** puts it down. **Back** cancels.
   - **Show** or **Hide** beside a row takes effect at once.
-  - **Use the server's rows** goes back to what your server sets. Rows you added in Silo's web app are deleted with it, and the app asks first.
+  - **Banner** names the row whose titles fill the large area at the top of the page. **Change** picks another row, or **No banner**.
+  - **Use the server's rows** goes back to what your server sets for this page. Rows you added in Silo's web app are deleted with it, and the app asks first.
 - **Libraries:** **Show** or **Hide** each library, and move it up or down. **Show all** and **Hide all** do it for every library. Hidden libraries leave the Movies and Series tabs too.
 
 ## Connection

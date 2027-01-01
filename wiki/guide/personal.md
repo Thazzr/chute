@@ -62,6 +62,8 @@ When the suggestions run out, the app says **That's all for now** and offers **S
 
 A title that has arrived has the button **Open in the library**. **Limit reached**, **Blocked** or **Unavailable** mean that your server takes no request for this title right now.
 
+**Search**, above the rows, finds a movie or series by its name. **Back** in the search returns to **Requests**.
+
 **Yours**, at the right end of the page's title, lists everything that was requested through your account: what needs attention, what is on the way and how far its download is, what has arrived, and what was withdrawn. The button at the end of a row withdraws the request, or removes one that failed. **What do these mean?** explains the states.
 
 **Requests** is in the menu only when your server takes requests. A profile that may not request anything sees only what it asked for before.
