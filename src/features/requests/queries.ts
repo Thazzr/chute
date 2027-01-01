@@ -1,11 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { toApiError, type SiloClient } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { lacksRoute } from '../../api/problem';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import { useT, type MessageKey } from '../../i18n';
+import { useNextPage } from '../../ui/media';
 import { retryUnlessMissing } from '../detail/queries';
+import { quietPeriod } from '../search/queries';
 import { mayWithdraw } from './standing';
 
 type S = components['schemas'];
@@ -92,6 +101,80 @@ export function useRequestRows() {
       });
     },
   });
+}
+
+/** The server searches from two characters on. */
+const SEARCH_LEAST = 2;
+
+/** So many pages in a row without a title to request end a search. */
+const PAGES_IN_VAIN = 5;
+
+const NO_TITLES: RequestTitle[] = [];
+export const requestTitleKey = (title: RequestTitle) => `${title.media_type}:${title.tmdb_id}`;
+
+/** What each page has that the library does not, and no page before it. */
+const missingByPage = (pages: S['RequestMediaPage'][]) => {
+  const seen = new Set<string>();
+  return pages.map(({ results }) =>
+    results.filter((title) => {
+      const key = requestTitleKey(title);
+      if (title.library_content_id || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
+};
+const missingTitles = ({ pages }: InfiniteData<S['RequestMediaPage']>) => {
+  const missing = missingByPage(pages);
+  return { titles: missing.flat(), first: missing.find((page) => page.length > 0) ?? NO_TITLES };
+};
+
+/**
+ * The titles that match `query` and are not in the library, and none for a text that is too short. They
+ * wait for the typing like the search of the library does. Pages that hold only titles of the library are
+ * passed over until one has something to show (`first` is what it has); a page that fails ends that, and
+ * so do five of them in a row, here and for whoever asks for more pages.
+ */
+export function useRequestSearch(query: string, mediaType: 'all' | 'movie' | 'series') {
+  const { client, owner } = useReader();
+  const enabled = query.length >= SEARCH_LEAST;
+  const read = useInfiniteQuery({
+    queryKey: [ROOT, 'search', mediaType, query, ...owner],
+    enabled,
+    initialPageParam: 1,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ pageParam, signal }) => {
+      if (pageParam === 1) await quietPeriod(signal);
+      const { data, error, response } = await client.GET('/api/v2/requests/search', {
+        params: { query: { q: query, media_type: mediaType, page: pageParam } },
+        signal,
+      });
+      if (!data) throw toApiError(error, response);
+      return data;
+    },
+    getNextPageParam: ({ page, total_pages }, pages) => {
+      const latest = missingByPage(pages).slice(-PAGES_IN_VAIN);
+      const inVain = latest.length === PAGES_IN_VAIN && latest.flat().length === 0;
+      return page < total_pages && !inVain ? page + 1 : undefined;
+    },
+    select: missingTitles,
+  });
+  const { titles, first } = (enabled && read.data) || { titles: NO_TITLES, first: NO_TITLES };
+  const none = enabled && titles.length === 0;
+  useNextPage(
+    {
+      hasMore: read.hasNextPage,
+      busy: read.isFetching,
+      answeredAt: read.dataUpdatedAt,
+      load: () => void read.fetchNextPage(),
+    },
+    0,
+    none,
+  );
+  const failed = none && read.isError;
+  const searching =
+    enabled && !failed && (read.isPending || read.isPlaceholderData || (none && read.hasNextPage));
+  return { ...read, titles, first, searching, failed, nothing: none && !searching };
 }
 
 const MINE_PAGE = 50;

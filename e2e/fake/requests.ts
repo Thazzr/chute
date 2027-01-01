@@ -146,6 +146,9 @@ const SEASONS = [
   poster_path: `/season-${index + 1}.jpg`,
 }));
 
+/** Small, so that a search has more than one page. */
+const SEARCH_PAGE = 3;
+
 const CAST = ['Ada Quill', 'Bram Tolland', 'Cleo Marsh', 'Dorian Pike', 'Edda Lowe', 'Finn Aldous'];
 
 const ownRequest = (
@@ -256,7 +259,7 @@ export const requestsArea: Area = ({ requests, requested, barred }) => {
 
   return {
     recordedBodies: /^\/api\/v2\/requests$/,
-    answer({ method, path, route, body, send, sendNothing }) {
+    answer({ method, path, route, params, body, send, sendNothing }) {
       if (!requests || !path.startsWith('/api/v2/requests')) return false;
       const [, detail, id] =
         /^\/api\/v2\/requests\/(?:detail\/(\w+\/\d+)|(own-\d+)(?:\/cancel)?)$/.exec(path) ?? [];
@@ -266,7 +269,7 @@ export const requestsArea: Area = ({ requests, requested, barred }) => {
           allowed: !barred,
           remove_failed_supported: requested !== 'many',
         });
-      if (barred && (detail || /^(GET .*discover|POST .*requests)$/.test(route)))
+      if (barred && (detail || /^(GET .*(discover|search)|POST .*requests)$/.test(route)))
         return send(403, {
           type: 'about:blank',
           title: 'Forbidden',
@@ -300,6 +303,22 @@ export const requestsArea: Area = ({ requests, requested, barred }) => {
             row('upcoming_movies', 'Upcoming Movies', []),
             row('trending_movies', 'Trending Movies', MOVIES),
           ],
+        };
+        return send(200, answer);
+      }
+      if (route === 'GET /api/v2/requests/search') {
+        const text = params.get('q')!.toLowerCase();
+        const type = params.get('media_type');
+        const page = Number(params.get('page'));
+        const found = [...MOVIES, ...SERIES].filter(
+          ({ title, media_type }) =>
+            title.toLowerCase().includes(text) && (type === 'all' || type === media_type),
+        );
+        const answer: S['RequestMediaPage'] = {
+          page,
+          total_pages: Math.ceil(found.length / SEARCH_PAGE),
+          total_results: found.length,
+          results: found.slice((page - 1) * SEARCH_PAGE, page * SEARCH_PAGE).map(now),
         };
         return send(200, answer);
       }

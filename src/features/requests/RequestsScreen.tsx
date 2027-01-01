@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { FocusGroup, getCurrentFocusKey, isInside, setFocus, stackArrows } from '../../app/nav';
 import { useRefreshNotice } from '../../app/notice';
@@ -31,7 +32,7 @@ const RequestRow = memo(function RequestRow({
   cards: ReturnType<typeof useRequestCards>;
 }) {
   const rowFocused = useCallback(() => onRowFocused(rowIndex), [onRowFocused, rowIndex]);
-  return <Row {...row} {...cards} items={titles} onRowFocused={rowFocused} />;
+  return <Row {...row} {...cards} shape="poster" items={titles} onRowFocused={rowFocused} />;
 });
 
 const HEAD_KEY = 'requests-head';
@@ -47,6 +48,8 @@ const LEADS: Record<RequestView, MessageKey> = {
 
 export interface RequestsScreenProps extends RequestCardHandlers {
   memory: RequestsMemory;
+  /** Opens the search for titles to request. */
+  onSearch: () => void;
 }
 
 /**
@@ -58,7 +61,7 @@ export interface RequestsScreenProps extends RequestCardHandlers {
  * A profile that is barred from requests gets the list of those it has made and nothing else, so there is no
  * switch either, and Back leads from the list to the bar.
  */
-export function RequestsScreen({ memory, ...handlers }: RequestsScreenProps) {
+export function RequestsScreen({ memory, onSearch, ...handlers }: RequestsScreenProps) {
   const t = useT();
   const barred = useRequestAccess() === 'own';
   const { view: chosen, show, atHead, toHead, viewFocusWithin } = useViews(memory);
@@ -88,6 +91,7 @@ export function RequestsScreen({ memory, ...handlers }: RequestsScreenProps) {
         barred={barred}
         view={view}
         onView={show}
+        onSearch={onSearch}
         onExplain={() => setExplaining(true)}
         onFocused={toHead}
       />
@@ -145,12 +149,14 @@ function RequestsHead({
   barred,
   view,
   onView,
+  onSearch,
   onExplain,
   onFocused,
 }: {
   barred: boolean;
   view: RequestView;
   onView: (view: RequestView) => void;
+  onSearch: () => void;
   onExplain: () => void;
   onFocused: () => void;
 }) {
@@ -170,6 +176,12 @@ function RequestsHead({
       {view === 'yours' ? (
         <Button focusKey="requests-meanings" onFocused={onFocused} onClick={onExplain}>
           {t('requests.meanings')}
+        </Button>
+      ) : null}
+      {view === 'discover' ? (
+        <Button focusKey="requests-search" onFocused={onFocused} onClick={onSearch}>
+          <Search size={28} aria-hidden="true" />
+          {t('requests.search')}
         </Button>
       ) : null}
       {barred ? null : (

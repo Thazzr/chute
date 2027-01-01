@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardFocusKey, gridCardKey, gridFocusKey, rowFocusKey } from '../../ui/media';
+import { LIBRARY_SEGMENTS, SEGMENTS } from './info';
 import { keyFocusKey } from './keys';
 
 const moved = vi.hoisted(() => [] as string[]);
@@ -17,12 +18,13 @@ beforeEach(() => {
   moved.length = 0;
 });
 
-const ALL = { pills: true, boxSets: true, people: true, grid: true };
+const ALL = { pills: true, boxSets: true, people: true, grid: true, requests: true };
 const press = (
   direction: 'left' | 'right' | 'up' | 'down',
   from: string,
   present: Parameters<typeof presentBlocks>[0] = ALL,
-) => searchArrows(() => present)(direction, from);
+  segments: Parameters<typeof searchArrows>[1] = LIBRARY_SEGMENTS,
+) => searchArrows(() => present, segments)(direction, from);
 
 const pills = 'search-pills';
 const boxSets = rowFocusKey('search-boxsets');
@@ -31,6 +33,8 @@ const grid = gridFocusKey('search');
 const boxCard = cardFocusKey('search-boxsets', 'b1');
 const personCard = cardFocusKey('search-people', 'p1');
 const titleCard = gridCardKey('search', 't1');
+const requests = rowFocusKey('search-requests');
+const requestCard = cardFocusKey('search-requests', 'movie:1');
 
 describe('blockOf', () => {
   it('tells every focus key of the tab to its block', () => {
@@ -42,6 +46,8 @@ describe('blockOf', () => {
     expect(blockOf(personCard)).toBe('people');
     expect(blockOf(titleCard)).toBe('grid');
     expect(blockOf(grid)).toBe('grid');
+    expect(blockOf(requestCard)).toBe('requests');
+    expect(blockOf(requests)).toBe('requests');
     expect(blockOf('search-retry')).toBe('retry');
     expect(blockOf('shell-tab-search')).toBeNull();
     expect(blockOf(gridCardKey('browse:x', 'a'))).toBeNull();
@@ -85,6 +91,8 @@ describe('searchArrows from the results', () => {
     expect(press('left', 'search-pill:movies')).toBe(false);
     expect(press('right', 'search-pill:all')).toBe(false);
     expect(press('right', 'search-pill:series')).toBe(true);
+    expect(press('right', 'search-pill:series', ALL, SEGMENTS)).toBe(false);
+    expect(press('right', 'search-pill:requests', ALL, SEGMENTS)).toBe(true);
   });
 
   it('treats Right at the edge of a row or the grid as an edge', () => {
@@ -96,17 +104,19 @@ describe('searchArrows from the results', () => {
     press('down', 'search-pill:all');
     press('down', boxCard);
     press('down', personCard);
+    press('down', titleCard);
+    press('up', requestCard);
     press('up', titleCard);
     press('up', personCard);
     press('up', boxCard);
-    expect(moved).toEqual([boxSets, people, grid, people, boxSets, pills]);
+    expect(moved).toEqual([boxSets, people, grid, requests, grid, people, boxSets, pills]);
   });
 
   it('skips missing blocks, hands Up from the first block to the library and ends at the last', () => {
     press('down', 'search-pill:all', { pills: true, grid: true });
     expect(moved).toEqual([grid]);
     expect(press('up', 'search-pill:all')).toBe(false);
-    expect(press('down', titleCard)).toBe(true);
+    expect(press('down', titleCard, { pills: true, grid: true })).toBe(true);
     expect(moved).toEqual([grid]);
   });
 

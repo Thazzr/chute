@@ -5,6 +5,7 @@ import {
   FocusGroup,
   focusFromPointer,
   getCurrentFocusKey,
+  returnFocusTo,
   setFocus,
   type ArrowHandler,
 } from '../../app/nav';
@@ -14,6 +15,7 @@ import { useT } from '../../i18n';
 import {
   BoxSetCard,
   Grid,
+  gridFocusKey,
   GridSkeleton,
   keepAtOrigin,
   PersonCard,
@@ -23,6 +25,7 @@ import {
   useNameEpisode,
   type CatalogBoxSet,
   type CatalogItem,
+  type GridProps,
   useMeasures,
 } from '../../ui/media';
 import { useBranding } from '../branding/queries';
@@ -34,10 +37,19 @@ import { PillRow } from '../library/PillRow';
 import { useSearchCapabilities } from '../library/queries';
 import type { Person } from '../person/info';
 import type { PersonTarget } from '../person/personMemory';
+import { useRequestCards } from '../requests/cards';
+import {
+  useRequestAccess,
+  useRequestSearch,
+  requestTitleKey,
+  type RequestTarget,
+  type RequestTitle,
+} from '../requests/queries';
 import {
   blockOf,
   BOX_SET_ROW_ID,
   PEOPLE_ROW_ID,
+  REQUEST_ROW_ID,
   SEARCH_GRID_ID,
   SEARCH_KEYBOARD_KEY,
   SEARCH_PILL_PREFIX,
@@ -48,11 +60,13 @@ import {
 } from './arrows';
 import {
   countLabel,
+  hintText,
+  LIBRARY_SEGMENTS,
   normaliseQuery,
+  REQUEST_TYPES,
   resultSubtitle,
   SEGMENT_LABELS,
   SEGMENTS,
-  wantsPeople,
   type Segment,
 } from './info';
 import { Keyboard } from './Keyboard';
@@ -73,6 +87,7 @@ export interface SearchScreenProps {
   memory: SearchMemory;
   onPlay: (item: CatalogItem, intent?: StartIntent) => void;
   onOpenDetail: (target: DetailTarget) => void;
+  onOpenRequest: (target: RequestTarget) => void;
   onOpenPerson: (target: PersonTarget) => void;
   onOpenBoxSet: (target: BoxSetTarget) => void;
 }
@@ -80,6 +95,10 @@ export interface SearchScreenProps {
 const boxSetKey = (boxSet: CatalogBoxSet) => boxSet.id;
 const personKey = (person: Person) => person.id;
 const titleKey = (item: CatalogItem) => item.content_id;
+const NONE: readonly RequestTitle[] = [];
+/** Where a card of the last list is in this one: a read in the background can add and take titles. */
+const placeOf = <T,>(card: T, items: readonly (T | undefined)[], getKey: (item: T) => string) =>
+  items.findIndex((item) => item !== undefined && getKey(item) === getKey(card));
 
 interface CardContext {
   focusKey: string;
@@ -94,11 +113,16 @@ interface CardContext {
  * in the titles the rows above them make way. Text, segment and the focused card are kept in
  * `memory`, and the results come back from the query cache, so a page opened from a result returns
  * to the same screen.
+ *
+ * A profile that may request titles also finds those the library does not have: in a segment of
+ * their own, and in the others in a row under the last of the library's titles, or in their place
+ * where the library has none for the text.
  */
 export function SearchScreen({
   memory,
   onPlay,
   onOpenDetail,
+  onOpenRequest,
   onOpenPerson,
   onOpenBoxSet,
 }: SearchScreenProps) {
@@ -108,32 +132,47 @@ export function SearchScreen({
   const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
 
   const [text, setText] = useState(() => memory.query);
-  const [segment, setSegment] = useState<Segment>(() => memory.segment);
+  const mayRequest = useRequestAccess() === 'all';
+  const segments = mayRequest ? SEGMENTS : LIBRARY_SEGMENTS;
+  const [picked, setPicked] = useState<Segment>(() => memory.segment);
+  const segment = segments.find((id) => id === picked) ?? 'all';
   const [zone, setZone] = useState<SearchZone>('top');
   const query = normaliseQuery(text);
   const hasQuery = query !== '';
 
-  const titles = useSearchTitles(query, segment);
-  const boxSets = useSearchBoxSets(query, segment);
-  const people = useSearchPeople(query, segment);
+  const inLibrary = hasQuery && segment !== 'requests';
+  const libraryQuery = inLibrary ? query : '';
+
+  const titles = useSearchTitles(libraryQuery, segment);
+  const boxSets = useSearchBoxSets(libraryQuery, segment);
+  const people = useSearchPeople(libraryQuery, segment);
   const items = useMemo(
-    () => titles.data?.pages.flatMap((page) => page.items) ?? [],
-    [titles.data],
+    () => (inLibrary && titles.data?.pages.flatMap((page) => page.items)) || [],
+    [inLibrary, titles.data],
   );
   const lastPage = titles.data?.pages[titles.data.pages.length - 1];
 
-  const searching =
-    hasQuery && (titles.capabilitiesPending || titles.isPending || titles.isPlaceholderData);
-  const failed = hasQuery && titles.isError && items.length === 0;
-  const noMatch =
-    hasQuery &&
-    !searching &&
-    !failed &&
-    items.length === 0 &&
-    boxSets.items.length === 0 &&
-    people.items.length === 0 &&
-    !boxSets.loading &&
-    !people.loading;
+  const searchingLibrary =
+    inLibrary && (titles.capabilitiesPending || titles.isPending || titles.isPlaceholderData);
+  const libraryFailed = inLibrary && titles.isError && !titles.data;
+  const noTitle = inLibrary && !searchingLibrary && !libraryFailed && items.length === 0;
+
+  const requests = useRequestSearch(mayRequest ? query : '', REQUEST_TYPES[segment]);
+  // Only in their own segment do the titles of the last text stay up while the viewer types.
+  const requestsKnown = !inLibrary || !(searchingLibrary || requests.searching);
+  const takeGrid = !inLibrary || noTitle;
+  const inGridPlace = requestsKnown && takeGrid ? requests.titles : NONE;
+  const underTitles =
+    requestsKnown && items.length > 0 && !titles.hasNextPage ? requests.first : NONE;
+  const searching = searchingLibrary || (takeGrid && requests.searching);
+  const failed = libraryFailed || (!inLibrary && requests.failed);
+  const nothing = inLibrary
+    ? noTitle &&
+      boxSets.items.length === 0 &&
+      people.items.length === 0 &&
+      !boxSets.loading &&
+      !people.loading
+    : requests.nothing;
 
   // --- The text of the field: left-aligned, shifted left only when it is wider than the field ---
   const boxRef = useRef<HTMLSpanElement>(null);
@@ -169,7 +208,7 @@ export function SearchScreen({
   const pickSegment = useCallback(
     (id: string) => {
       memory.setSegment(id as Segment);
-      setSegment(id as Segment);
+      setPicked(id as Segment);
       setZone('top');
     },
     [memory],
@@ -180,13 +219,17 @@ export function SearchScreen({
   const inGrid = useCallback(() => {
     if (!focusFromPointer()) setZone('grid');
   }, []);
+  const inFoot = useCallback(() => {
+    if (!focusFromPointer()) setZone('foot');
+  }, []);
 
   // --- Arrow keys and Back ----------------------------------------------------------------------
   const present: PresentBlocks = {
     pills: hasQuery,
     boxSets: boxSets.items.length > 0,
     people: people.items.length > 0,
-    grid: items.length > 0,
+    grid: items.length > 0 || inGridPlace.length > 0,
+    requests: underTitles.length > 0,
     retry: failed,
   };
   const presentRef = useRef(present);
@@ -194,9 +237,20 @@ export function SearchScreen({
     presentRef.current = present;
   });
   const arrows = useCallback<ArrowHandler>(
-    (direction, fromKey) => searchArrows(() => presentRef.current)(direction, fromKey),
-    [],
+    (direction, fromKey) => searchArrows(() => presentRef.current, segments)(direction, fromKey),
+    [segments],
   );
+
+  // Titles to request can leave while one has the focus (the library has the last of them now, or the
+  // profile may no longer request): from the row it goes to the titles above, from the grid to the pills.
+  const requestBlock = inGridPlace.length > 0 ? 'grid' : underTitles.length > 0 ? 'requests' : null;
+  const shownBlock = useRef(requestBlock);
+  useEffect(() => {
+    const left = shownBlock.current;
+    shownBlock.current = requestBlock;
+    if (left === null || left === requestBlock || blockOf(getCurrentFocusKey()) !== left) return;
+    returnFocusTo(...(left === 'requests' ? [gridFocusKey(SEARCH_GRID_ID)] : []), SEARCH_PILLS_KEY);
+  }, [requestBlock]);
 
   useContentBack(() => {
     const focused = getCurrentFocusKey();
@@ -264,16 +318,20 @@ export function SearchScreen({
         item={item}
         subtitle={resultSubtitle(item, nameEpisode)}
         focusKey={ctx.focusKey}
-        onFocused={() => {
-          ctx.onFocused();
-          inGrid();
-        }}
+        onFocused={ctx.onFocused}
         onOpen={openTitle}
         onPlay={playTitle}
         onHold={menu}
       />
     ),
-    [inGrid, openTitle, playTitle, menu, nameEpisode],
+    [openTitle, playTitle, menu, nameEpisode],
+  );
+
+  const requestGridCards = useRequestCards({ onOpenDetail, onOpenRequest }, 'grid');
+  const requestRowCards = useRequestCards({ onOpenDetail, onOpenRequest });
+  const followInRow = useCallback(
+    (title: RequestTitle) => placeOf(title, underTitles, requestTitleKey),
+    [underTitles],
   );
 
   // --- The results column -----------------------------------------------------------------------
@@ -284,23 +342,63 @@ export function SearchScreen({
   useBarAway(offset > 0);
   let count = '';
   if (searching) count = t('search.searching');
-  else if (lastPage && items.length > 0) {
+  else if (noTitle && inGridPlace.length > 0) count = t('search.requestable');
+  else if (lastPage && items.length > 0 && zone !== 'foot') {
     count = countLabel(lastPage.total, lastPage.total_exact, t);
   }
 
+  const gridOf = <T,>(
+    read: Pick<
+      typeof titles | typeof requests,
+      'hasNextPage' | 'isFetchingNextPage' | 'dataUpdatedAt' | 'fetchNextPage'
+    >,
+    cards: Pick<GridProps<T>, 'items' | 'getKey' | 'artUrl' | 'renderCard' | 'foot'>,
+  ) => (
+    <Grid
+      key={requestKey}
+      gridId={SEARCH_GRID_ID}
+      {...cards}
+      hasMore={read.hasNextPage}
+      loadingMore={read.isFetchingNextPage}
+      answeredAt={read.dataUpdatedAt}
+      // A read under way is not cut off: after a request it brings the title's new state.
+      onLoadMore={() => void read.fetchNextPage({ cancelRefetch: false })}
+      memory={memory.indices}
+      follow={(card) => placeOf(card, cards.items, cards.getKey)}
+      layout={SEARCH_GRID}
+      onGridFocused={inGrid}
+      atFoot={zone === 'foot'}
+    />
+  );
+  const hint = (
+    <div className="search-hint" data-testid="search-hint">
+      <h2 className="search-hint-title">
+        {segment === 'requests'
+          ? t('search.hint.titleRequests')
+          : t('search.hint.title', { server: branding.serverName })}
+      </h2>
+      <p className="note">{t(hintText(segment, capabilities.data))}</p>
+    </div>
+  );
+
   let body = null;
-  if (searching && items.length === 0) {
+  if (searching && items.length === 0 && inGridPlace.length === 0) {
     body = <GridSkeleton layout={SEARCH_GRID} />;
   } else if (failed) {
     body = (
       <div className="search-message" role="alert" data-testid="search-error">
         <p className="error">{t('search.error')}</p>
-        <Button focusKey={SEARCH_RETRY_KEY} onClick={() => void titles.refetch()}>
+        <Button
+          focusKey={SEARCH_RETRY_KEY}
+          onClick={() => void (inLibrary ? titles : requests).refetch()}
+        >
           {t('common.retry')}
         </Button>
       </div>
     );
-  } else if (noMatch) {
+  } else if (inGridPlace.length > 0) {
+    body = gridOf(requests, { items: inGridPlace, ...requestGridCards });
+  } else if (nothing) {
     body = (
       <div className="search-message" data-testid="search-empty">
         <h2 className="search-message-title">{t('search.empty.title')}</h2>
@@ -308,22 +406,29 @@ export function SearchScreen({
       </div>
     );
   } else if (items.length > 0) {
-    body = (
-      <Grid
-        key={requestKey}
-        gridId={SEARCH_GRID_ID}
-        items={items}
-        getKey={titleKey}
-        hasMore={titles.hasNextPage}
-        loadingMore={titles.isFetchingNextPage}
-        answeredAt={titles.dataUpdatedAt}
-        onLoadMore={() => void titles.fetchNextPage()}
-        memory={memory.indices}
-        artUrl={artUrl}
-        layout={SEARCH_GRID}
-        renderCard={renderTitle}
-      />
-    );
+    body = gridOf(titles, {
+      items,
+      getKey: titleKey,
+      artUrl,
+      renderCard: renderTitle,
+      foot:
+        underTitles.length > 0 ? (
+          <Row
+            rowId={REQUEST_ROW_ID}
+            title={t('search.requests')}
+            shape="poster"
+            items={underTitles}
+            {...requestRowCards}
+            memory={memory.indices}
+            follow={followInRow}
+            inset={SEARCH_ROW_INSET}
+            visibleCards={SEARCH_ROW_VISIBLE}
+            onRowFocused={inFoot}
+          />
+        ) : null,
+    });
+  } else if (!inLibrary) {
+    body = hint;
   }
 
   const results = hasQuery ? (
@@ -332,7 +437,7 @@ export function SearchScreen({
         focusKey={SEARCH_PILLS_KEY}
         keyPrefix={SEARCH_PILL_PREFIX}
         label={t('search.segments')}
-        items={SEGMENTS.map((id) => ({ id, label: t(SEGMENT_LABELS[id]) }))}
+        items={segments.map((id) => ({ id, label: t(SEGMENT_LABELS[id]) }))}
         selected={segment}
         onPick={pickSegment}
         onFocused={inTop}
@@ -383,14 +488,7 @@ export function SearchScreen({
       </div>
     </>
   ) : (
-    <div className="search-hint" data-testid="search-hint">
-      <h2 className="search-hint-title">
-        {t('search.hint.title', { server: branding.serverName })}
-      </h2>
-      <p className="note">
-        {t(wantsPeople('all', capabilities.data) ? 'search.hint.textPeople' : 'search.hint.text')}
-      </p>
-    </div>
+    hint
   );
 
   return (

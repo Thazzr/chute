@@ -42,6 +42,7 @@
   "requests.view.discover": "Entdecken",
   "requests.view.yours": "Deine",
   "requests.view.yoursCount": "Deine ({count})",
+  "requests.search": "Suchen",
   "requests.yours.lead": "Alles, was über dieses Konto angefragt wurde.",
   "requests.yours.error": "Deine Anfragen ließen sich nicht laden.",
   "requests.yours.refreshFailed": "Deine Anfragen konnten nicht aktualisiert werden.",

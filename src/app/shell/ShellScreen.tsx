@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { StartIntent } from '../../playback/resume';
 import type { ShufflePlay } from '../../playback/shuffle';
 import { useBranding } from '../../features/branding/queries';
@@ -23,7 +24,7 @@ import type { PersonTarget } from '../../features/person/personMemory';
 import { SEARCH_KEYBOARD_KEY } from '../../features/search/arrows';
 import { NotificationsScreen } from '../../features/notifications/NotificationsScreen';
 import { useUnreadCount } from '../../features/notifications/queries';
-import type { RequestTarget } from '../../features/requests/queries';
+import { useRequestAccess, type RequestTarget } from '../../features/requests/queries';
 import { RequestsScreen } from '../../features/requests/RequestsScreen';
 import { SearchScreen } from '../../features/search/SearchScreen';
 import { useSignOut, type CatalogItem } from '../../features/library/queries';
@@ -72,7 +73,7 @@ export interface ShellScreenProps {
   onExploreSection: (section: ExploreTarget) => void;
   /** Opens Watch Tonight, one suggestion at a time (For You). */
   onWatchTonight: () => void;
-  /** Opens the page of a title the library does not have (Requests). */
+  /** Opens the page of a title the library does not have (Requests, a search result). */
   onOpenRequest: (target: RequestTarget) => void;
   /** Opens a collection as a screen of its own. */
   onOpenCollection: (target: CollectionTarget) => void;
@@ -109,9 +110,11 @@ function TabContent({
   onOpenPerson,
   onOpenBoxSet,
   onLive,
+  onSearchRequests,
 }: {
   tab: Exclude<TabId, 'live'>;
   onLive?: (row: TVHomeRow, channel?: TVChannel) => void;
+  onSearchRequests: () => void;
   memory: ShellMemory;
   onPlay: (item: CatalogItem, intent?: StartIntent, shuffle?: ShufflePlay) => void;
   onOpenDetail: (target: DetailTarget) => void;
@@ -160,6 +163,7 @@ function TabContent({
       return (
         <RequestsScreen
           memory={memory.requests}
+          onSearch={onSearchRequests}
           onOpenDetail={onOpenDetail}
           onOpenRequest={onOpenRequest}
         />
@@ -180,6 +184,7 @@ function TabContent({
           memory={memory.search}
           onPlay={onPlay}
           onOpenDetail={onOpenDetail}
+          onOpenRequest={onOpenRequest}
           onOpenPerson={onOpenPerson}
           onOpenBoxSet={onOpenBoxSet}
         />
@@ -224,6 +229,7 @@ export function ShellScreen({
   const signOut = useSignOut();
   const tv = useTVCapabilities();
   const missing = useMissingPages(!!tv, memory.tab);
+  const mayRequest = useRequestAccess() === 'all';
   const unread = useUnreadCount(!missing.includes('notifications'));
   const [player, setPlayer] = useState<{ channel: TVChannel; initialFilter: Filter }>();
   if (!tv && player) setPlayer(undefined);
@@ -271,6 +277,17 @@ export function ShellScreen({
     if (list) memory.lists.show(list);
     select(page);
     setMenu(null);
+  };
+
+  /** Shows a page with the focus in it, where the page opens; its content has to be mounted for that. */
+  const enter = (tab: TabId) => {
+    flushSync(() => select(tab));
+    void setFocus(contentKey(tab));
+  };
+  const searchRequests = () => {
+    memory.search.setSegment('requests');
+    enter('search');
+    memory.noteSearchFromRequests();
   };
 
   // Every focusable of the content reports here.
@@ -338,6 +355,10 @@ export function ShellScreen({
       return;
     }
     if (contentBack.current?.()) return;
+    if (memory.searchFromRequests && mayRequest) {
+      enter('requests');
+      return;
+    }
     const focused = getCurrentFocusKey();
     const onBar = isTabKey(focused) || focused === AVATAR_KEY;
     if (!onBar) {
@@ -398,6 +419,7 @@ export function ShellScreen({
                   tab={selected}
                   memory={memory}
                   onLive={tv?.home_rows ? openLive : undefined}
+                  onSearchRequests={searchRequests}
                   onPlay={onPlay}
                   onOpenDetail={onOpenDetail}
                   onExploreSection={onExploreSection}

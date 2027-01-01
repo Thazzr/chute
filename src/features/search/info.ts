@@ -18,13 +18,25 @@ export const SEARCH_DELAY_MS = 300;
 export const BOX_SET_LIMIT = 4;
 export const PEOPLE_LIMIT = 12;
 
-export const SEGMENTS = ['all', 'movies', 'series'] as const;
+/** The segments that search the library. */
+export const LIBRARY_SEGMENTS = ['all', 'movies', 'series'] as const;
+/** With the one for titles the library does not have, for a profile that may request them. */
+export const SEGMENTS = [...LIBRARY_SEGMENTS, 'requests'] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 export const SEGMENT_LABELS: Record<Segment, MessageKey> = {
   all: 'search.segment.all',
   movies: 'search.segment.movies',
   series: 'search.segment.series',
+  requests: 'search.segment.requests',
+};
+
+/** The kind of titles each segment offers to request. */
+export const REQUEST_TYPES: Record<Segment, 'all' | 'movie' | 'series'> = {
+  all: 'all',
+  movies: 'movie',
+  series: 'series',
+  requests: 'all',
 };
 
 /** What the server is sent: the typed text without the spaces around it, cut to 200 characters. */
@@ -56,6 +68,12 @@ export function wantsBoxSets(segment: Segment, capabilities: Capabilities | unde
 /** People are offered for "All" only, and only where the server can scope and filter them. */
 export function wantsPeople(segment: Segment, capabilities: Capabilities | undefined): boolean {
   return capabilities?.people_media_scope === true && segment === 'all';
+}
+
+/** What an empty field says can be found; for the whole library whichever of its segments is set. */
+export function hintText(segment: Segment, capabilities: Capabilities | undefined): MessageKey {
+  if (segment === 'requests') return 'search.hint.textRequests';
+  return wantsPeople('all', capabilities) ? 'search.hint.textPeople' : 'search.hint.text';
 }
 
 /** "12 results", "1 result", or "40+ results" when the server only estimates. */

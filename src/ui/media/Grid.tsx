@@ -90,6 +90,14 @@ export interface GridProps<T> {
   hideRowsAbove?: boolean;
   /** A heading over the first row (`GRID_HEAD_HEIGHT` high) that scrolls away with the rows. */
   head?: ReactNode;
+  /**
+   * What follows the last row, outside the grid's box and its focus group. While it has the focus
+   * (`atFoot`) all rows have scrolled away above it. The screen's stylesheet lays it over the box.
+   */
+  foot?: ReactNode;
+  atFoot?: boolean;
+  /** Any card of the grid got the focus (for the screen's vertical scroll). */
+  onGridFocused?: () => void;
 }
 
 /**
@@ -115,6 +123,9 @@ export function Grid<T>({
   jumpTo,
   hideRowsAbove = false,
   head,
+  foot,
+  atFoot = false,
+  onGridFocused,
 }: GridProps<T>) {
   const { columns } = layout;
   const measures = useMeasures();
@@ -130,8 +141,9 @@ export function Grid<T>({
   const totalRows = Math.ceil(count / columns) + (loadingMore ? 1 : 0);
   const focusedRow = Math.floor(focused / columns);
   const effectiveScroll = nextScrollIndex(scroll, scrolledTo, 1, totalRows);
+  const topRow = foot && atFoot ? totalRows : effectiveScroll;
   // A grid scrolled off its first row has left the top of the page, so the shell's top bar leaves.
-  useBarAway(effectiveScroll > 0);
+  useBarAway(topRow > 0);
 
   // A jump scrolls to the row of its index; it is not a focus move, so the focused card stays put.
   // The scroll is set while rendering (the new jump is told apart from the one handled), so the
@@ -155,6 +167,10 @@ export function Grid<T>({
     focused >= count - loadAhead,
   );
 
+  const gridFocused = useRef(onGridFocused);
+  useEffect(() => {
+    gridFocused.current = onGridFocused;
+  });
   // What a card does when the focus arrives. It changes only with the row count (a page loading),
   // so the cards, which are memoised, are not redrawn by a focus move.
   const focusIndex = useCallback(
@@ -171,6 +187,7 @@ export function Grid<T>({
             },
       );
       memory?.set(gridId, index);
+      gridFocused.current?.();
     },
     [columns, gridId, memory, move, totalRows],
   );
@@ -259,80 +276,90 @@ export function Grid<T>({
   }, [artUrl, columns, firstRow, focusedRow, items, lastRow, totalRows]);
 
   return (
-    <div
-      className="grid-viewport"
-      data-testid="grid-viewport"
-      data-transform-scrolled="box"
-      onScroll={keepAtOrigin}
-    >
-      <FocusGroup
-        focusKey={gridFocusKey(gridId)}
-        enterable
-        saveLastFocusedChild
-        preferredChildFocusKey={
-          focusedItem === undefined ? undefined : gridCardKey(gridId, getKey(focusedItem))
-        }
-        className="grid-track"
-        data-columns={columns}
-        data-testid="grid-track"
-        onArrow={arrow}
-        style={{
-          // At the top the rows make room for the heading; from the second row on it has gone.
-          transform: `translateY(${
-            head && effectiveScroll === 0 ? measures.gridHeadHeight : -effectiveScroll * rowPitch
-          }px)`,
-          height: totalRows * rowPitch,
-          left: layout.inset,
-          // The cards are absolute, so the track needs its width for the navigation to see its box.
-          width: columns * step - layout.gap,
-        }}
+    <>
+      <div
+        className="grid-viewport"
+        data-testid="grid-viewport"
+        data-transform-scrolled="box"
+        onScroll={keepAtOrigin}
       >
-        <GridHead>{head}</GridHead>
-        {rows.flatMap((row) => {
-          const cells: ReactNode[] = [];
-          for (let col = 0; col < columns; col += 1) {
-            const index = row * columns + col;
-            const style = {
-              left: col * step,
-              top: row * rowPitch,
-              ...(hideRowsAbove && row < effectiveScroll ? { opacity: 0 } : {}),
-            };
-            const item = items[index];
-            if (item === undefined) {
-              // A title that is not loaded yet, and the row of placeholders that stands in for the
-              // page that is loading.
-              if (index < count || loadingMore) {
-                cells.push(
-                  <div className="grid-slot" key={`s${index}`} style={style}>
-                    <CardSkeleton shape="grid" />
-                  </div>,
-                );
-              }
-              continue;
-            }
-            const key = getKey(item);
-            cells.push(
-              <div
-                className="grid-slot"
-                key={key}
-                style={style}
-                data-nav-rect={`${style.left},${style.top},${layout.card.width},${layout.card.height}`}
-              >
-                <GridCell
-                  item={item}
-                  index={index}
-                  focusKey={gridCardKey(gridId, key)}
-                  autoFocus={index === focused}
-                  renderCard={renderCard}
-                  focusIndex={focusIndex}
-                />
-              </div>,
-            );
+        <FocusGroup
+          focusKey={gridFocusKey(gridId)}
+          enterable
+          saveLastFocusedChild
+          preferredChildFocusKey={
+            focusedItem === undefined ? undefined : gridCardKey(gridId, getKey(focusedItem))
           }
-          return cells;
-        })}
-      </FocusGroup>
-    </div>
+          className="grid-track"
+          data-columns={columns}
+          data-testid="grid-track"
+          onArrow={arrow}
+          style={{
+            // At the top the rows make room for the heading; from the second row on it has gone.
+            transform: `translateY(${
+              head && topRow === 0 ? measures.gridHeadHeight : -topRow * rowPitch
+            }px)`,
+            height: totalRows * rowPitch,
+            left: layout.inset,
+            // The cards are absolute, so the track needs its width for the navigation to see its box.
+            width: columns * step - layout.gap,
+          }}
+        >
+          <GridHead>{head}</GridHead>
+          {rows.flatMap((row) => {
+            const cells: ReactNode[] = [];
+            for (let col = 0; col < columns; col += 1) {
+              const index = row * columns + col;
+              const style = {
+                left: col * step,
+                top: row * rowPitch,
+                ...(hideRowsAbove && row < effectiveScroll ? { opacity: 0 } : {}),
+              };
+              const item = items[index];
+              if (item === undefined) {
+                // A title that is not loaded yet, and the row of placeholders that stands in for the
+                // page that is loading.
+                if (index < count || loadingMore) {
+                  cells.push(
+                    <div className="grid-slot" key={`s${index}`} style={style}>
+                      <CardSkeleton shape="grid" />
+                    </div>,
+                  );
+                }
+                continue;
+              }
+              const key = getKey(item);
+              cells.push(
+                <div
+                  className="grid-slot"
+                  key={key}
+                  style={style}
+                  data-nav-rect={`${style.left},${style.top},${layout.card.width},${layout.card.height}`}
+                >
+                  <GridCell
+                    item={item}
+                    index={index}
+                    focusKey={gridCardKey(gridId, key)}
+                    autoFocus={index === focused}
+                    renderCard={renderCard}
+                    focusIndex={focusIndex}
+                  />
+                </div>,
+              );
+            }
+            return cells;
+          })}
+        </FocusGroup>
+      </div>
+      {foot ? (
+        <div
+          className="grid-foot"
+          style={{ transform: `translateY(${(totalRows - topRow) * rowPitch}px)` }}
+        >
+          {foot}
+        </div>
+      ) : null}
+    </>
   );
 }
 

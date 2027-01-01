@@ -19,15 +19,15 @@ export function fieldShift(contentWidth: number, boxWidth: number): number {
   return Math.max(0, Math.ceil(contentWidth - boxWidth));
 }
 
-/** Which part of the results the page is scrolled to. */
-export type SearchZone = 'top' | 'grid';
+/** Which part of the results the page is scrolled to; `foot` is the row under the titles. */
+export type SearchZone = 'top' | 'grid' | 'foot';
 
 /**
- * The rows the results page is moved up by. With the focus in the titles the rows of box sets and
+ * The rows the results page is moved up by. With the focus in the titles or under them the rows of box sets and
  * people above them make way, so the count and the grid take the whole column; otherwise the page
  * rests at the top.
  */
 export function rowsScrolledOut(zone: SearchZone, boxSets: boolean, people: boolean): CardShape[] {
-  if (zone !== 'grid') return [];
+  if (zone === 'top') return [];
   return [...(boxSets ? (['poster'] as const) : []), ...(people ? (['person'] as const) : [])];
 }

@@ -158,6 +158,7 @@ function RequestTitleBody({
         <div data-zone="similar" data-faded={fade('similar')}>
           <Row
             {...cards}
+            shape="poster"
             rowId="similar"
             title={t('detail.similar')}
             items={title.recommendations}

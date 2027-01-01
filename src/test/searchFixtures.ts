@@ -62,8 +62,8 @@ export interface SearchServe {
   people?: (query: URLSearchParams) => S['Person'][] | 'fail';
   /** What the server says about the total; exact unless given. */
   totalExact?: boolean;
-  /** Answers the first titles read only after this promise. */
-  holdTitles?: Promise<void>;
+  /** Answers a titles read only after the promise it gives for it. */
+  holdTitles?: (query: URLSearchParams) => Promise<void> | undefined;
   /** Answers the page after this cursor with `invalid_cursor` the first time it is asked for. */
   staleCursorAfter?: string;
   pageSize?: number;
@@ -101,7 +101,7 @@ export function serveSearch(server: SetupServer, options: SearchServe = {}): Sea
     http.get(`${BASE_URL}/api/v2/catalog`, async ({ request }) => {
       const query = new URL(request.url).searchParams;
       calls.titles.push({ query, signal: request.signal });
-      if (options.holdTitles && calls.titles.length === 1) await options.holdTitles;
+      await options.holdTitles?.(query);
       const all = options.titles ? options.titles(query) : matches('Title', 3);
       if (all === 'fail') return new HttpResponse(null, { status: 500 });
       const size = options.pageSize ?? PAGE;

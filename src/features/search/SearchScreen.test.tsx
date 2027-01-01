@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { setupServer } from 'msw/node';
 import { useCallback, useRef, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { components } from '../../api/generated/schema';
 import { Session } from '../../api/session';
 import {
   getCurrentFocusKey,
@@ -23,6 +24,7 @@ import { branding } from '../../test/flowFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { pressPlayKey } from '../../test/playKey';
 import { memoryStorage, newQueryClient, testDevice, withCardMenu } from '../../test/renderFlow';
+import { REQUESTS, requestsStatus } from '../../test/requestsFixtures';
 import {
   episodeMatch,
   matches,
@@ -32,10 +34,12 @@ import {
   type SearchServe,
 } from '../../test/searchFixtures';
 import { cardFocusKey, gridCardKey } from '../../ui/media';
+import { rowStep } from '../../ui/media/layout';
 import { gridRowPitch, rowHeight } from '../../ui/media/measures';
 import type { BoxSetTarget } from '../boxset/boxSetMemory';
 import type { DetailTarget } from '../detail/detailMemory';
 import type { PersonTarget } from '../person/personMemory';
+import { REQUEST_READS, type RequestTarget } from '../requests/queries';
 import { http, HttpResponse } from 'msw';
 import { SEARCH_GRID } from './layout';
 import { keyFocusKey } from './keys';
@@ -73,7 +77,8 @@ type Screen =
   | { name: 'search' }
   | ({ name: 'detail' } & DetailTarget)
   | ({ name: 'boxSet' } & BoxSetTarget)
-  | ({ name: 'person' } & PersonTarget);
+  | ({ name: 'person' } & PersonTarget)
+  | ({ name: 'request' } & RequestTarget);
 
 /** What the shell does with Back for a tab's content: ask it first, then act itself. */
 function BackHost({ onShellBack, children }: { onShellBack: () => void; children: ReactNode }) {
@@ -106,6 +111,8 @@ function setup(
     /** Where the screen tells the shell's top bar that it has left its top. */
     barStore?: BarAwayStore;
     lang?: Language;
+    /** The profile may request titles; asked at every read of its status. */
+    mayRequest?: () => boolean;
   } = {},
 ) {
   const {
@@ -114,10 +121,16 @@ function setup(
     onShellBack = vi.fn(),
     barStore = new BarAwayStore(),
     lang = 'en',
+    mayRequest = () => false,
     ...serve
   } = options;
   const calls = serveSearch(server, serve);
-  server.use(http.get(`${BASE_URL}/api/v2/theme/branding`, () => HttpResponse.json(branding())));
+  server.use(
+    http.get(`${BASE_URL}/api/v2/theme/branding`, () => HttpResponse.json(branding())),
+    http.get(`${REQUESTS}/status`, () =>
+      HttpResponse.json(requestsStatus({ allowed: mayRequest() })),
+    ),
+  );
   const session = new Session(memoryStorage());
   session.set({
     accessToken: 'a',
@@ -137,12 +150,16 @@ function setup(
     if (current.name === 'person') {
       return <div data-testid="person-stub">{JSON.stringify(current)}</div>;
     }
+    if (current.name === 'request') {
+      return <div data-testid="request-stub">{JSON.stringify(current)}</div>;
+    }
     return (
       <BackHost onShellBack={onShellBack}>
         <SearchScreen
           memory={memory}
           onPlay={onPlay}
           onOpenDetail={(target) => nav.push({ name: 'detail', ...target })}
+          onOpenRequest={(target) => nav.push({ name: 'request', ...target })}
           onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
           onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
         />
@@ -194,9 +211,12 @@ describe('SearchScreen: before a query', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('adds "and people" to the hint only when the server offers people', async () => {
-    setup({ capabilities: { people_media_scope: true } });
+  it('adds "and people" to the hint only when the server offers people, whichever of its segments is picked', async () => {
+    const memory = new SearchMemory();
+    memory.setSegment('movies');
+    setup({ memory, capabilities: { people_media_scope: true } });
     expect(await found('Find movies, series and people')).toBeInTheDocument();
+    expect(await found('Search Test Server')).toBeInTheDocument();
   });
 
   it('lays the keyboard out in seven columns, with the focus on "a"', async () => {
@@ -355,7 +375,10 @@ describe('SearchScreen: searching', () => {
     const hold = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { calls } = setup({ capabilities: {}, holdTitles: hold });
+    const { calls } = setup({
+      capabilities: {},
+      holdTitles: (q) => (q.get('q') === 's' ? hold : undefined),
+    });
     type('s');
     await waitFor(() => expect(calls.titles).toHaveLength(1));
     const first = calls.titles[0]!;
@@ -655,6 +678,426 @@ describe('SearchScreen: nothing found', () => {
     expect(await screen.findByTestId('search-hint')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryAllByText('Title 1')).toHaveLength(0);
+  });
+});
+
+describe('SearchScreen: titles to request', () => {
+  const yes = () => true;
+  /** Records the searches for titles to request as "<type> <page>"; each is answered with `answer`. */
+  const serveRequestSearch = (
+    answer: (page: number, text: string) => Response | Promise<Response>,
+  ) => {
+    const asked: string[] = [];
+    server.use(
+      http.get(`${REQUESTS}/search`, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        asked.push(`${query.get('media_type')} ${query.get('page')}`);
+        return answer(Number(query.get('page')), query.get('q')!);
+      }),
+    );
+    return asked;
+  };
+  /** One of `pages` pages with the movies `first` to `last`; the library has those in `owned`. */
+  const requestPage = (
+    first: number,
+    last: number,
+    { page = 1, pages = 1, owned = [] as number[] },
+  ) =>
+    HttpResponse.json({
+      page,
+      total_pages: pages,
+      total_results: last,
+      results: Array.from({ length: last - first + 1 }, (_, index) => first + index).map((id) => ({
+        media_type: 'movie',
+        tmdb_id: id,
+        title: `Missing ${id}`,
+        availability: 'missing',
+        library_content_id: owned.includes(id) ? `m${id}` : undefined,
+        in_watchlist: false,
+        request: { requestable: true, following: false, requested_by_viewer: false },
+      })),
+    } satisfies components['schemas']['RequestMediaPage']);
+  /** The filter for titles to request is chosen before the text is typed. */
+  const underTheFilter = () => {
+    const memory = new SearchMemory();
+    memory.setSegment('requests');
+    return memory;
+  };
+  /** Holds back an answer until it is let go. */
+  const held = () => {
+    let letGo: () => void = () => undefined;
+    const until = new Promise<void>((resolve) => (letGo = resolve));
+    return { until, letGo: () => act(async () => letGo()) };
+  };
+  const pick = (segment: string) => fireEvent.click(screen.getByRole('tab', { name: segment }));
+  const requestCard = (id: number) => cardFocusKey('search-requests', `movie:${id}`);
+  const requestGridCard = (id: number) => titleCard(`movie:${id}`);
+  const count = () => screen.getByTestId('search-count').textContent;
+  const requestRow = () => screen.queryByTestId('row-search-requests');
+
+  it('has no segment and no search for them where the profile may not request, and then a kept "Requests" is "All"', async () => {
+    const asked = serveRequestSearch(() => HttpResponse.error());
+    const { calls } = setup({ memory: underTheFilter(), titles: () => [] });
+    type('xyz');
+    expect(await found('No results')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'All',
+      'Movies',
+      'Series',
+    ]);
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
+    expect(lastTitleRead(calls).get('type')).toBe('video');
+    await sleep(400);
+    expect(asked).toEqual([]);
+  });
+
+  it('shows the skeleton while it looks for them where the library has nothing, and "No results" when that fails', async () => {
+    let fail: (answer: Response) => void = () => undefined;
+    const asked = serveRequestSearch(() => new Promise<Response>((resolve) => (fail = resolve)));
+    setup({ mayRequest: yes, titles: () => [], queryClient: keepingClient() });
+    type('xyz');
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.getByTestId('grid-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-empty')).toBeNull();
+    await act(async () => fail(new HttpResponse(null, { status: 500 })));
+    expect(await found('No results')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('puts them under the people where the library has no title, and the people make way for them', async () => {
+    serveRequestSearch(() => requestPage(1, 1, {}));
+    setup({ ...FULL, mayRequest: yes, titles: () => [], boxSets: () => [] });
+    type('sag');
+    await found('Missing 1');
+    expect(screen.getByTestId('search-count')).toHaveTextContent('No title in the library.');
+    await focusOn(personCard('pers-1'));
+    await pressKey(KEY.down);
+    await focusKeyIs(requestGridCard(1));
+    expect(screen.getByTestId('search-page')).toHaveStyle({
+      transform: `translateY(${-rowHeight('person', 1)}px)`,
+    });
+    await pressKey(KEY.up);
+    await focusKeyIs(personCard('pers-1'));
+  });
+
+  it("does not hold up the library's titles, and adds its row under them when it answers", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const asked = serveRequestSearch(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const barStore = new BarAwayStore();
+    setup({ mayRequest: yes, barStore });
+    type('tit');
+    await found('Title 1');
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.getByTestId('search-count')).toHaveTextContent('3 results');
+    await focusOn(titleCard('title-3'));
+    await act(async () => answer(requestPage(1, 2, {})));
+    await waitFor(() => expect(requestRow()).toHaveTextContent('To request'));
+    const track = screen.getByTestId('grid-track');
+    expect(track).toHaveStyle({ transform: 'translateY(0px)' });
+
+    // With the focus in the row the titles have left the grid's box above it, and so has the top bar.
+    expect(barStore.isAway()).toBe(false);
+    await pressKey(KEY.down);
+    await focusKeyIs(requestCard(1));
+    expect(barStore.isAway()).toBe(true);
+    expect(track).toHaveStyle({ transform: `translateY(${-gridRowPitch(SEARCH_GRID, 1)}px)` });
+    await pressKey(KEY.up);
+    await focusKeyIs(titleCard('title-3'));
+    expect(track).toHaveStyle({ transform: 'translateY(0px)' });
+  });
+
+  it('has the row only once all titles of the library are loaded', async () => {
+    const asked = serveRequestSearch(() => requestPage(1, 1, {}));
+    const { calls } = setup({ mayRequest: yes, titles: () => matches('Title', 40), pageSize: 20 });
+    type('tit');
+    await found('Title 1');
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await sleep(50);
+    expect(requestRow()).toBeNull();
+    await focusOn(titleCard('title-9'));
+    await waitFor(() => expect(requestRow()).toBeInTheDocument());
+    expect(calls.titles).toHaveLength(2);
+  });
+
+  it('shows no row and no error when its search fails', async () => {
+    const asked = serveRequestSearch(() => new HttpResponse(null, { status: 500 }));
+    setup({ mayRequest: yes });
+    type('tit');
+    await found('Title 1');
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await sleep(50);
+    expect(requestRow()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('search-count')).toHaveTextContent('3 results');
+  });
+
+  it('asks for the kind of the segment', async () => {
+    const asked = serveRequestSearch(() => requestPage(1, 1, {}));
+    setup({ mayRequest: yes });
+    type('tit');
+    await waitFor(() => expect(asked).toEqual(['all 1']));
+    for (const [segment, type] of [
+      ['Movies', 'movie'],
+      ['Series', 'series'],
+      ['Requests', 'all'],
+    ] as const) {
+      asked.length = 0;
+      pick(segment);
+      await waitFor(() => expect(asked).toEqual([`${type} 1`]));
+    }
+  });
+
+  it('has no row of the next text under the titles of the last one, and leaves the focus on the keyboard when the row goes', async () => {
+    const library = held();
+    const asked = serveRequestSearch(() => requestPage(1, 1, {}));
+    setup({
+      mayRequest: yes,
+      holdTitles: (q) => (q.get('q') === 'titl' ? library.until : undefined),
+    });
+    type('tit');
+    await found('Missing 1');
+    await focusOn(key('l'));
+    type('l');
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await sleep(400);
+    expect(shown('Title 1')).toBeInTheDocument();
+    expect(requestRow()).toBeNull();
+    expect(getCurrentFocusKey()).toBe(key('l'));
+    await library.letGo();
+    await waitFor(() => expect(requestRow()).toBeInTheDocument());
+  });
+
+  it('has none of the last text where the library has nothing for the next one', async () => {
+    const next = held();
+    serveRequestSearch(async (_, text) => {
+      if (text === 'xyz') await next.until;
+      return text === 'xyz' ? requestPage(2, 2, {}) : requestPage(1, 1, {});
+    });
+    const { calls } = setup({ mayRequest: yes, titles: () => [] });
+    type('xy');
+    await found('Missing 1');
+    type('z');
+    await waitFor(() => expect(calls.titles).toHaveLength(2));
+    await sleep(50);
+    expect(screen.queryByText('Missing 1')).toBeNull();
+    expect(screen.getByTestId('grid-skeleton')).toBeInTheDocument();
+    await next.letGo();
+    expect(await found('Missing 2')).toBeInTheDocument();
+  });
+
+  it('shows the skeleton in their segment while they are looked for, and not the titles of the segment before', async () => {
+    serveRequestSearch(() => new Promise<Response>(() => undefined));
+    setup({ mayRequest: yes });
+    type('tit');
+    await found('Title 1');
+    pick('Requests');
+    expect(await screen.findByTestId('grid-skeleton')).toBeInTheDocument();
+    expect(screen.queryByText('Title 1')).toBeNull();
+  });
+
+  it('keeps those of the last text in their segment while the next is searched, and has the first page of them under "All"', async () => {
+    const next = held();
+    serveRequestSearch(async (page, text) => {
+      if (text === 'tit') await next.until;
+      return requestPage(page * 2 - 1, page * 2, { page, pages: 2 });
+    });
+    setup({ mayRequest: yes, memory: underTheFilter() });
+    type('ti');
+    await found('Missing 4');
+    expect(count()).toBe('');
+    type('t');
+    await waitFor(() => expect(count()).toBe('Searching …'));
+    await sleep(400);
+    expect(shown('Missing 4')).toBeInTheDocument();
+    await next.letGo();
+    await waitFor(() => expect(count()).toBe(''));
+    await found('Missing 4');
+
+    pick('All');
+    await waitFor(() => expect(requestRow()).toHaveTextContent('Missing 2'));
+    expect(requestRow()).not.toHaveTextContent('Missing 3');
+  });
+
+  it('offers Retry, and does not say that the library has nothing, where only the search of the library fails', async () => {
+    const asked = serveRequestSearch(() => requestPage(1, 1, {}));
+    setup({ mayRequest: yes, titles: () => 'fail' });
+    type('tit');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await sleep(50);
+    expect(count()).toBe('');
+    await focusOn(key('g'));
+    await pressKey(KEY.right);
+    await focusKeyIs('search-retry');
+  });
+
+  it('keeps them when a later read of the library, which has nothing, fails', async () => {
+    serveRequestSearch(() => requestPage(1, 1, {}));
+    let broken = false;
+    const queryClient = newQueryClient();
+    const { calls } = setup({ mayRequest: yes, queryClient, titles: () => (broken ? 'fail' : []) });
+    type('xyz');
+    await found('Missing 1');
+    broken = true;
+    await act(() => queryClient.refetchQueries());
+    await sleep(50);
+    expect(calls.titles).toHaveLength(2);
+    expect(shown('Missing 1')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /** The text has six titles in the library, and the focus goes down from the fifth into the row. */
+  const intoTheRow = async () => {
+    type('tit');
+    await found('Missing 1');
+    expect(count()).toBe('6 results');
+    await focusOn(titleCard('title-5'));
+    await pressKey(KEY.down);
+    await focusKeyIs(requestCard(1));
+  };
+  const readAgain = (queryClient: QueryClient) =>
+    act(() => queryClient.invalidateQueries({ queryKey: REQUEST_READS }));
+
+  it.each(['the library has its last title', 'the profile may no longer request'])(
+    'gives the focus of the row to the last titles of the library when %s',
+    async (reason) => {
+      let gone = false;
+      const queryClient = newQueryClient();
+      const owned = reason.startsWith('the library') ? [1] : [];
+      serveRequestSearch(() => requestPage(1, 1, gone ? { owned } : {}));
+      setup({
+        mayRequest: () => !gone || owned.length > 0,
+        queryClient,
+        titles: () => matches('Title', 6),
+      });
+      await intoTheRow();
+      // The number of the library's titles is not that of the row.
+      expect(count()).toBe('');
+      gone = true;
+      await readAgain(queryClient);
+      await waitFor(() => expect(requestRow()).toBeNull());
+      await focusKeyIs(titleCard('title-5'));
+      await waitFor(() => expect(count()).toBe('6 results'));
+      await sleep(400);
+      expect(getCurrentFocusKey()).toBe(titleCard('title-5'));
+    },
+  );
+
+  it('gives the focus of a title that leaves the grid to the one in its place, and that of the last one to the pills', async () => {
+    let owned: number[] = [];
+    let allowed = true;
+    const queryClient = newQueryClient();
+    serveRequestSearch(() => requestPage(1, 3, { owned }));
+    setup({ mayRequest: () => allowed, queryClient, memory: underTheFilter() });
+    type('mis');
+    await found('Missing 2');
+    await focusOn(requestGridCard(2));
+    owned = [2];
+    await readAgain(queryClient);
+    await focusKeyIs(requestGridCard(3));
+    owned = [1, 2, 3];
+    await readAgain(queryClient);
+    await focusKeyIs(pill('requests'));
+    await sleep(400);
+    expect(getCurrentFocusKey()).toBe(pill('requests'));
+
+    // The pill goes with the right to request, from under the focus on it as from under one on a title.
+    allowed = false;
+    await readAgain(queryClient);
+    await focusKeyIs(pill('all'));
+    owned = [];
+    allowed = true;
+    await readAgain(queryClient);
+    await found('Missing 1');
+    await focusOn(requestGridCard(1));
+    allowed = false;
+    await readAgain(queryClient);
+    await focusKeyIs(pill('all'));
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('comes back to the card a title was opened from, also when titles before it came or went meanwhile', async () => {
+    let owned: number[] = [];
+    let added = 0;
+    serveRequestSearch(() => requestPage(1, 14, { owned }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const titles = () => [...matches('New', added), ...matches('Title', 30)];
+    setup({ mayRequest: yes, queryClient, titles });
+    type('tit');
+    await found('Missing 1');
+    await focusOn(requestCard(1));
+    for (let step = 0; step < 6; step += 1) await pressKey(KEY.right);
+    await pressKey(KEY.enter);
+    await screen.findByTestId('request-stub');
+    const strip = () => within(requestRow()!).getByTestId('row-track').style.transform;
+    owned = [1, 2, 3, 4, 5];
+    await pressKey(KEY.back);
+    await focusKeyIs(requestCard(7));
+    await waitFor(() => expect(within(requestRow()!).queryByText('Missing 1')).toBeNull());
+    // The second card now, and the row has gone back to where it is on screen.
+    expect(strip()).toBe(`translateX(${-rowStep('poster')}px)`);
+    expect(getCurrentFocusKey()).toBe(requestCard(7));
+
+    await pressKey(KEY.up);
+    await focusKeyIs(titleCard('title-1'));
+    for (let step = 0; step < 5; step += 1) await pressKey(KEY.down);
+    await focusKeyIs(titleCard('title-21'));
+    await pressKey(KEY.enter);
+    await screen.findByTestId('detail-stub');
+    added = 8;
+    await pressKey(KEY.back);
+    await focusKeyIs(titleCard('title-21'));
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-track')).toHaveStyle({
+        transform: `translateY(${-7 * gridRowPitch(SEARCH_GRID, 1)}px)`,
+      }),
+    );
+    expect(getCurrentFocusKey()).toBe(titleCard('title-21'));
+  });
+
+  it('offers Retry where its search is the only one, and keeps its titles when a later page fails, which the next step asks for again', async () => {
+    let broken = [1, 2];
+    const asked = serveRequestSearch((page) =>
+      broken.includes(page)
+        ? new HttpResponse(null, { status: page === 1 ? 429 : 503 })
+        : requestPage(page * 8 - 7, page * 8, { page, pages: 2 }),
+    );
+    setup({ mayRequest: yes, memory: underTheFilter() });
+    type('mis');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The search failed.');
+    await sleep(400);
+    expect(asked).toEqual(['all 1']);
+
+    broken = [2];
+    await focusOn(key('g'));
+    await pressKey(KEY.right);
+    await focusKeyIs('search-retry');
+    await pressKey(KEY.enter);
+    await found('Missing 8');
+    await focusOn(requestGridCard(1));
+    await sleep(400);
+    expect(asked).toEqual(['all 1', 'all 1', 'all 2']);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    broken = [];
+    await pressKey(KEY.right);
+    expect(await found('Missing 16')).toBeInTheDocument();
+    expect(asked).toHaveLength(4);
+  });
+
+  it('reads the new state of its titles to the end when the focus nears the last of them meanwhile', async () => {
+    let owned: number[] = [];
+    const queryClient = newQueryClient();
+    serveRequestSearch((page) => requestPage(page * 16 - 15, page * 16, { page, pages: 2, owned }));
+    setup({ mayRequest: yes, queryClient, memory: underTheFilter() });
+    type('mis');
+    await found('Missing 1');
+    await focusOn(requestGridCard(1));
+    owned = [2];
+    act(() => void queryClient.invalidateQueries({ queryKey: REQUEST_READS }));
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.queryByText('Missing 2')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('grid-track')).toHaveTextContent('Missing 17'));
   });
 });
 
