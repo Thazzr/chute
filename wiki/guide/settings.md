@@ -79,6 +79,7 @@ A section or a row shows only when your server knows that setting.
   - Pick **Home** or a library at the top. What you change applies to that page only.
   - **OK** on a row picks it up, **Up** and **Down** move it, and **OK** puts it down. **Back** cancels.
   - **Show** or **Hide** beside a row takes effect at once.
+  - With Live TV, the **On Now** rows are on the page of Home too. They cannot be the banner.
   - **Banner** names the row whose titles fill the large area at the top of the page. **Change** picks another row, or **No banner**.
   - **Use the server's rows** goes back to what your server sets for this page. Rows you added in Silo's web app are deleted with it, and the app asks first.
 - **Libraries:** **Show** or **Hide** each library, and move it up or down. **Show all** and **Hide all** do it for every library. Hidden libraries leave the Movies and Series tabs too.
