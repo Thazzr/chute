@@ -36,6 +36,8 @@ export interface NavApi<S> {
   /** Number of entries; 1 means the current screen is the root. */
   readonly depth: number;
   readonly current: S;
+  /** All entries, the root first. Only the last one is mounted. */
+  readonly screens: readonly S[];
 }
 
 interface Entry<S> {
@@ -181,8 +183,9 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
       askExit: () => setExit(true),
       depth: stack.length,
       current: top.screen,
+      screens: stack.map(({ screen }) => screen),
     }),
-    [push, pop, replace, reset, setExit, stack.length, top.screen],
+    [push, pop, replace, reset, setExit, stack, top.screen],
   );
   const internals = useMemo<NavInternals>(
     () => ({

@@ -43,6 +43,7 @@ import type { SleepTimer } from '../playback/sleepTimer';
 import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
+import { PartyConnection, PartyProvider } from '../features/watchParty/party';
 import { PartyRoomScreen } from '../features/watchParty/PartyRoomScreen';
 import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
@@ -213,6 +214,16 @@ function ProfileWatcher() {
     if (active) return watchProfile(silo, queryClient);
   }, [active, silo, queryClient]);
   return null;
+}
+
+/**
+ * The app is in the party whose room stands in the screen stack, whatever covers the room's page:
+ * every way that takes the page off the stack leaves it. Of two rooms the later one counts.
+ */
+function PartyWatcher() {
+  const { screens } = useNavigator<FlowScreen>();
+  const room = screens.findLast((screen) => screen.name === 'partyRoom');
+  return room ? <PartyConnection key={room.roomId} roomId={room.roomId} /> : null;
 }
 
 /** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
@@ -657,12 +668,15 @@ export function FlowApp({
   return (
     <NoticeProvider>
       <SiloProvider baseUrl={origin} session={session} device={device}>
-        <Navigator initial={initial} renderScreen={renderScreen}>
-          <SignedOutWatcher session={session} onEnd={clearOffer} />
-          <ProfileLockedWatcher session={session} onLocked={clearOffer} />
-          <RelaunchWatcher onTitle={openLaunchedTitle} />
-          {session ? <ProfileWatcher /> : null}
-        </Navigator>
+        <PartyProvider>
+          <Navigator initial={initial} renderScreen={renderScreen}>
+            <SignedOutWatcher session={session} onEnd={clearOffer} />
+            <ProfileLockedWatcher session={session} onLocked={clearOffer} />
+            <RelaunchWatcher onTitle={openLaunchedTitle} />
+            {session ? <ProfileWatcher /> : null}
+            <PartyWatcher />
+          </Navigator>
+        </PartyProvider>
       </SiloProvider>
     </NoticeProvider>
   );

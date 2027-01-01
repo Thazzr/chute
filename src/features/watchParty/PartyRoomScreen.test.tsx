@@ -13,6 +13,7 @@ import { KEY, pressKey } from '../../test/keys';
 import { partyMember, partyRoom, roomTicket } from '../../test/partyFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
 import { signedInSession } from '../../test/spoilerFixtures';
+import { PartyConnection, PartyProvider } from './party';
 import { PartyRoomScreen } from './PartyRoomScreen';
 import { watchPartyRoomKey, type RoomSnapshot, type WatchPartyRoom } from './queries';
 import { WatchPartyScreen } from './WatchPartyScreen';
@@ -65,12 +66,14 @@ function openPage(room = partyRoom(), read?: () => Response | Promise<Response>)
   const queryClient = createQueryClient();
   queryClient.setQueryData(KEY_OF_ROOM, answer(room));
   const onLeave = vi.fn();
-  const { unmount } = renderWithSilo(<PartyRoomScreen roomId="room-1" onLeave={onLeave} />, {
-    session: signedInSession(),
-    queryClient,
-    cardPrefs: false,
-  });
-  return { onLeave, queryClient, unmount };
+  renderWithSilo(
+    <PartyProvider>
+      <PartyRoomScreen roomId="room-1" onLeave={onLeave} />
+      <PartyConnection roomId="room-1" />
+    </PartyProvider>,
+    { session: signedInSession(), queryClient, cardPrefs: false },
+  );
+  return { onLeave, queryClient };
 }
 
 /** Lets something happen, and what React Query tells of it a moment later reach the page. */
@@ -190,8 +193,8 @@ it.each([403, 404, 409, 410])(
   },
 );
 
-it('can take the room over again after the profile joined on another device, and forgets it with the page', async () => {
-  const { queryClient, unmount } = openPage();
+it('can take the room over again after the profile joined on another device', async () => {
+  openPage();
   const first = await connected(1);
   act(() => first.receive({ type: 'connection_replaced', reason: 'elsewhere' }));
   await screen.findByRole('heading', { name: 'Joined on another device' });
@@ -202,8 +205,6 @@ it('can take the room over again after the profile joined on another device, and
   await pressKey(KEY.enter);
   await connected(2);
   expect(screen.getByText('Live · 1 here')).toBeInTheDocument();
-  await settled(unmount);
-  expect(queryClient.getQueryData(KEY_OF_ROOM)).toBeUndefined();
 });
 
 it.each([

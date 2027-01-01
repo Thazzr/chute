@@ -17,7 +17,8 @@ import { DetailBackdrop } from '../detail/DetailHero';
 import { initials, runtimeChip, type ItemDetail } from '../detail/info';
 import { useItemDetail } from '../detail/queries';
 import { inviteAddress } from './invite';
-import { useRoom, useWatchParty, type RoomSnapshot } from './queries';
+import { useRoom } from './party';
+import { useWatchParty, type RoomSnapshot } from './queries';
 import type { RoomEnd } from './room/roomConnection';
 
 const VOTING_KEY = 'party-voting';
