@@ -370,7 +370,7 @@ After v0.10.0, before requests. Each package measures before and after: the line
 
 ## Phase 5 – Extras (after Phase 4)
 
-- ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback. Planned as a whole from the start (user decision 2027-01-01); the plan and its six steps stand in the issue
+- ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback. Planned as a whole from the start (user decision 2027-01-01); the plan and its six steps stand in the issue. First try on the test TV against a real server (2027-01-01, webOS 26): the TV opened a room, somebody joined it from the web app on a phone and showed on the TV, and opening the vote on the TV reached the web app. Choosing a title, voting and playing together are not built yet
   - The entry stands under "Your Stuff" between the watchlist and the history, as in the web app
   - The steps are collected on a branch of their own and reach `main` together, so that no release carries half of it. It starts after the "On Now" rows (#149) and "Just said" (#331)
   - First a measurement: whether the TV bears playing 1 to 4 % faster or slower, which is how the web player closes small gaps. At 1.5 times the speed the test TV stuttered without sound (see *Playback speed* in this file). If it does not, the TV seeks instead
