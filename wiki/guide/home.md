@@ -34,7 +34,7 @@ The big picture at the top changes by itself, like a slideshow.
 
 ## The rows
 
-The rows are your server's: **Continue Watching**, **Next Up**, **Recently Added** and whatever else it is set up to show.
+The rows are your server's: **Continue Watching**, **Next Up**, **Recently Added** and whatever else it is set up to show. You can move and hide them under [Settings → Home & Libraries](settings.md#home-libraries).
 
 - **Left** and **Right** move along a row. **Up** and **Down** move between rows.
 - While a card has the focus, the area above the row shows that title's art and details.
