@@ -103,6 +103,7 @@ Shortly before an episode ends, the **Up next** screen appears. The episode keep
 - **Close** stays with the current episode.
 - **On Deck**, under the small picture, shows other titles you are in the middle of. **Left** leads there, **Right** back to the next episode.
 - **Coming Up** takes that place when nothing is on deck: up to three episodes after the next one. Choose one with **OK** to jump ahead.
+- **More like this** takes it after the last episode of a series: titles your server recommends. **OK** opens a title's page.
 
 When the screen comes is **Show Next Up** in the settings. After several episodes that started on their own, the next one waits for you. That number is **Still watching?** in the settings.
 
