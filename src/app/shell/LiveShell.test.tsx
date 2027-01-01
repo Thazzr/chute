@@ -22,7 +22,10 @@ vi.mock('../../features/live/guide/LiveGuide', () => ({
   LiveGuide({ onTune, initialFilter }: ComponentProps<typeof LiveGuide>) {
     return (
       <>
-        <Focusable focusKey="guide-tune" onClick={() => onTune(onNow().items[0]!.channel)}>
+        <Focusable
+          focusKey="guide-tune"
+          onClick={() => onTune({ channel: onNow().items[0]!.channel, initialFilter: {} })}
+        >
           Tune {initialFilter?.group}
         </Focusable>
       </>

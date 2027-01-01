@@ -13,11 +13,19 @@ export type Channel = TV['TVChannel'];
 export type Program = TV['TVProgram'];
 export type Filter = Pick<
   NonNullable<operations['getTVGuide']['parameters']['query']>,
-  'collection_id' | 'group' | 'mode'
+  'collection_id' | 'group' | 'mode' | 'favorites_only'
 >;
 export type Page = TV['TVOnNow'] | TV['TVGuide'];
 export const HALF_HOUR = 30 * 60_000;
 export const SPAN = 3 * HALF_HOUR;
+
+export function rowFilter(
+  row: Pick<TV['TVHomeRow'], 'source' | 'collection_id' | 'group'>,
+): Filter {
+  if (row.source === 'favorites') return { favorites_only: true };
+  if (row.source === 'collection') return { collection_id: row.collection_id };
+  return { group: row.group };
+}
 
 function useViewer() {
   const { client, session, baseUrl } = useSilo();
@@ -44,9 +52,9 @@ function useFreshCursor(query: {
 }
 
 /** With no start the viewer chose On Now, which is always a read of the server's present. */
-export function useListings(filter: Filter, favorites: boolean, search: string, start?: number) {
+export function useListings(filter: Filter, search: string, start?: number) {
   const { client, viewer } = useViewer();
-  const params = { ...filter, favorites_only: favorites || undefined, q: search || undefined };
+  const params = { ...filter, q: search || undefined };
   const query = useInfiniteQuery({
     queryKey: ['tv', 'listings', ...viewer, params, start],
     initialPageParam: undefined as string | undefined,
@@ -147,6 +155,7 @@ export function useFavorite(onChanged: (channel: Channel) => void) {
       return Promise.all([
         cache.invalidateQueries({ queryKey: ['tv', 'listings', ...viewer] }),
         cache.invalidateQueries({ queryKey: ['tv', 'home', ...viewer] }),
+        cache.invalidateQueries({ queryKey: ['tv', 'player', ...viewer] }),
       ]);
     },
     onError: () => notify(t('live.guide.favoriteError')),

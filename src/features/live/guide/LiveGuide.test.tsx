@@ -156,7 +156,7 @@ describe('Live TV guide', () => {
     expect(requests[0]?.get('backdrop_width')).toBe('300');
     await focus('live:1:0');
     await pressKey(KEY.enter);
-    expect(onTune).toHaveBeenCalledWith(channel('1'));
+    expect(onTune).toHaveBeenCalledWith({ channel: channel('1'), initialFilter: {} });
     await pressKey(KEY.right);
     await pressKey(KEY.enter);
     expect(await screen.findByText('A preview of the next program.')).toBeInTheDocument();
@@ -324,7 +324,10 @@ describe('Live TV guide', () => {
     expect(screen.getByText('CH')).toBeInTheDocument();
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
-    expect(onTune).toHaveBeenCalledWith(expect.objectContaining({ id: '5' }));
+    expect(onTune).toHaveBeenCalledWith({
+      channel: expect.objectContaining({ id: '5' }),
+      initialFilter: {},
+    });
   });
   it('starts On Now in the row opened from Home', async () => {
     const { render, requests } = setup({ initialFilter: { source: 'group', group: 'Late night' } });
@@ -334,7 +337,7 @@ describe('Live TV guide', () => {
     expect(screen.getByText('On Now')).toHaveAttribute('aria-pressed', 'true');
   });
   it('combines search, source and favorites filters, and cancels an edit on Back', async () => {
-    const { render, requests } = setup();
+    const { render, requests, onTune } = setup();
     server.use(
       http.get(base + 'collections', () =>
         HttpResponse.json<TV['TVCollectionList']>({
@@ -383,6 +386,12 @@ describe('Live TV guide', () => {
     await pressKey(KEY.back);
     await focused('live-search');
     expect(screen.getByText('ab')).toBeInTheDocument();
+    await focus('live:1:0');
+    await pressKey(KEY.enter);
+    expect(onTune).toHaveBeenCalledWith({
+      channel: channel('1'),
+      initialFilter: { collection_id: '11', favorites_only: true },
+    });
   });
   it('persists favorites for the active profile, reloads the lineup and reports a failed write', async () => {
     const { render, start } = setup();
@@ -454,7 +463,7 @@ describe('Live TV guide', () => {
     expect(await screen.findByText('This channel can’t be played.')).toBeInTheDocument();
     expect(onTune).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByText('No listings').at(-1)!);
-    expect(onTune).toHaveBeenCalledWith(data.items[0]!.channel);
+    expect(onTune).toHaveBeenCalledWith({ channel: data.items[0]!.channel, initialFilter: {} });
   });
   it('restarts a changed lineup, follows the next cursor and only mounts nearby rows', async () => {
     const { render, start } = setup();

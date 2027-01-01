@@ -18,12 +18,12 @@ import { useProfileSetting } from '../../settings/profileSettings';
 import { FilterDialog, SearchDialog, SlotDialog, type Selection } from './GuideDialogs';
 import { GuideRows, GuideSkeleton, Highlights, ROWS, FAVORITE, guideKey } from './GuideRows';
 import { guideClock, halfHour, listings, slotAt, type Line, type Slot } from './listings';
-import { SPAN, useFavorite, useListings, type Channel } from './queries';
+import { SPAN, rowFilter, useFavorite, useListings, type Channel, type Filter } from './queries';
 import './guide.css';
 
 type TV = components['schemas'];
 interface Props {
-  onTune: (channel: Channel) => void;
+  onTune: (target: { channel: Channel; initialFilter: Filter }) => void;
   initialFilter?: Pick<TV['TVHomeRow'], 'source' | 'collection_id' | 'group'>;
   capabilities?: TV['TVCapabilities'];
 }
@@ -31,9 +31,8 @@ interface Props {
 type Panel = 'filters' | 'search' | { channel: Channel; slot: Slot };
 
 function initialSelection(source: Props['initialFilter']): Selection {
-  if (source?.source === 'collection') return { filter: { collection_id: source.collection_id } };
-  if (source?.source === 'group') return { filter: { group: source.group }, label: source.group };
-  return { filter: {} };
+  if (!source || source.source === 'favorites') return { filter: {} };
+  return { filter: rowFilter(source), label: source.group };
 }
 
 export function LiveGuide({ onTune, initialFilter, capabilities }: Props) {
@@ -50,7 +49,8 @@ export function LiveGuide({ onTune, initialFilter, capabilities }: Props) {
   const [following, setFollowing] = useState(true);
   const [advance, setAdvance] = useState<{ start: number; channelId: string; last: boolean }>();
   const start = full ? windowStart : undefined;
-  const query = useListings(selection.filter, favorites, search, start);
+  const filter = { ...selection.filter, favorites_only: favorites || undefined };
+  const query = useListings(filter, search, start);
   const { rows, end } = useMemo(() => listings(query.data?.pages ?? []), [query.data]);
   const page = query.data?.pages[0];
   const timeFormat = useProfileSetting('ui.time_format').value;
@@ -178,7 +178,7 @@ export function LiveGuide({ onTune, initialFilter, capabilities }: Props) {
   }
   function tune(channel: Channel) {
     if (channel.unplayable) notify(t('live.guide.unsupported'));
-    else onTune(channel);
+    else onTune({ channel, initialFilter: filter });
   }
   function choose(row: Line, slot: Slot) {
     if (row.channel.unplayable) return notify(t('live.guide.unsupported'));

@@ -13,19 +13,24 @@ import {
 import { Button } from '../../../app/ui';
 import { useT } from '../../../i18n';
 import type { S } from '../../../playback/session/types';
+import type { Filter } from '../guide/queries';
 
 type Channel = S['TVChannel'];
 type Page = { around: string } | { cursor: string } | { offset: number };
 const PAGE_SIZE = 8;
 
-function channelPage({ client, session, baseUrl }: SiloContextValue, page: Page) {
+function channelPage({ client, session, baseUrl }: SiloContextValue, filter: Filter, page: Page) {
   return queryOptions({
-    queryKey: ['tv', baseUrl, session.get()?.profileId, 'player', page],
+    queryKey: ['tv', 'player', baseUrl, session.get()?.profileId, filter, page],
     queryFn: async ({ signal }) => {
-      const result = await client.GET('/api/v2/tv/channels', {
-        params: { query: { limit: PAGE_SIZE, ...page } },
-        signal,
-      });
+      const read = (position: Page) =>
+        client.GET('/api/v2/tv/channels', {
+          params: { query: { limit: PAGE_SIZE, ...filter, ...position } },
+          signal,
+        });
+      let result = await read(page);
+      // A list can exclude the channel still playing. Start at its first page in that case.
+      if ('around' in page && result.response.status === 404) result = await read({ offset: 0 });
       if (!result.data) throw toApiError(result.error, result.response);
       return result.data;
     },
@@ -35,7 +40,11 @@ function channelPage({ client, session, baseUrl }: SiloContextValue, page: Page)
 }
 
 /** The current channel generally sits in the middle. At an edge, follow the cursor or wrap. */
-export function useChannelStep(channel: Channel, select: (channel: Channel) => void) {
+export function useChannelStep(
+  channel: Channel,
+  filter: Filter,
+  select: (channel: Channel) => void,
+) {
   const cache = useQueryClient();
   const silo = useSilo();
   const sequence = useRef(0);
@@ -43,26 +52,30 @@ export function useChannelStep(channel: Channel, select: (channel: Channel) => v
     () => () => {
       sequence.current++;
     },
-    [channel.id],
+    [channel.id, filter],
   );
   return useCallback(
     async (step: 1 | -1) => {
       const request = ++sequence.current;
-      const read = (page: Page) => cache.fetchQuery(channelPage(silo, page));
-      const page = await read(channel.listed ? { around: channel.id } : { offset: 0 });
-      if (request !== sequence.current) return;
-      const at = page.items.findIndex((item) => item.id === channel.id);
-      let picked = at < 0 ? page.items[0] : page.items[at + step];
-      if (!picked) {
-        const cursor = step === 1 ? page.page?.next_cursor : page.position?.previous_cursor;
-        const offset =
-          step === 1 ? 0 : Math.max(0, (page.position?.total ?? page.items.length) - PAGE_SIZE);
-        const next = await read(cursor ? { cursor } : { offset });
-        picked = next.items[step === 1 ? 0 : next.items.length - 1];
+      const read = (page: Page) => cache.fetchQuery(channelPage(silo, filter, page));
+      try {
+        const page = await read(channel.listed ? { around: channel.id } : { offset: 0 });
+        if (request !== sequence.current || !page.items.length) return;
+        const at = page.items.findIndex((item) => item.id === channel.id);
+        let picked = page.items[at + step];
+        if (!picked) {
+          const cursor = step === 1 ? page.page?.next_cursor : page.position?.previous_cursor;
+          const offset =
+            step === 1 ? 0 : Math.max(0, (page.position?.total ?? page.items.length) - PAGE_SIZE);
+          const next = await read(cursor ? { cursor } : { offset });
+          picked = next.items[step === 1 ? 0 : next.items.length - 1];
+        }
+        if (request === sequence.current && picked && picked.id !== channel.id) select(picked);
+      } catch (error) {
+        if (request === sequence.current) throw error;
       }
-      if (request === sequence.current && picked && picked.id !== channel.id) select(picked);
     },
-    [cache, channel, select, silo],
+    [cache, channel, filter, select, silo],
   );
 }
 
@@ -163,10 +176,12 @@ export function TrackList({ title, choices, close }: Options) {
 
 export function ChannelList({
   channel,
+  filter,
   select,
   close,
 }: {
   channel: Channel;
+  filter: Filter;
   select: (channel: Channel) => void;
   close: () => void;
 }) {
@@ -174,10 +189,10 @@ export function ChannelList({
   const silo = useSilo();
   const first = channel.listed ? { around: channel.id } : { offset: 0 };
   const [page, setPage] = useState<Page>(first);
-  const query = useQuery(channelPage(silo, page));
+  const query = useQuery(channelPage(silo, filter, page));
   const before = query.data?.position?.previous_cursor;
   const after = query.data?.page?.next_cursor;
-  useReturnFocus('live-toggle');
+  useReturnFocus('live-lists');
   useBackHandler(close);
   useEffect(() => {
     if (query.isPending) void setFocus('live-cancel');
@@ -212,7 +227,13 @@ export function ChannelList({
     <OptionsPage
       key={JSON.stringify(page)}
       title={t('live.player.channels')}
-      error={query.isLoadingError ? t('live.player.listFailed') : undefined}
+      error={
+        query.isLoadingError
+          ? t('live.player.listFailed')
+          : !choices?.length
+            ? t('live.guide.empty')
+            : undefined
+      }
       close={close}
       choices={
         choices?.length

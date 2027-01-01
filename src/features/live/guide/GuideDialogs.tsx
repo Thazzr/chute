@@ -34,7 +34,7 @@ function Dialog({
   onArrow?: ArrowHandler;
   children: ReactNode;
 }) {
-  useReturnFocus('live-full');
+  useReturnFocus('live-lists', 'live-full');
   const [initial] = useState(first);
   useEffect(() => {
     void setFocus(initial);
@@ -117,11 +117,13 @@ const optionKey = (index: number) => 'live-filter-' + index;
 
 export function FilterDialog({
   selection,
+  player = false,
   modes,
   onPick,
   onClose,
 }: {
   selection: Selection;
+  player?: boolean;
   modes: Channel['mode'][];
   onPick: (selection: Selection) => void;
   onClose: () => void;
@@ -130,6 +132,7 @@ export function FilterDialog({
   const { collections, groups } = useLineupFilters(modes.includes('live'));
   const options: Selection[] = [
     { label: t('live.guide.all'), filter: {} },
+    ...(player ? [{ label: t('live.guide.favorites'), filter: { favorites_only: true } }] : []),
     ...(modes.length > 1
       ? modes.map((mode) => ({
           label: t(mode === 'scheduled' ? 'live.guide.scheduled' : 'live.guide.live'),
@@ -144,12 +147,22 @@ export function FilterDialog({
       page.items.map((item) => ({ label: item.name, filter: { group: item.name } })),
     ),
   ];
-  const selected = options.findIndex(
+  let selected = options.findIndex(
     ({ filter }) =>
       filter.mode === selection.filter.mode &&
       filter.group === selection.filter.group &&
       filter.collection_id === selection.filter.collection_id,
   );
+  // The guide's star can narrow a collection, mode or group to just its favorites.
+  if (selection.filter.favorites_only) {
+    if (selected > 0) {
+      options.unshift({
+        label: t('live.guide.favorites') + ' · ' + options[selected]!.label,
+        filter: selection.filter,
+      });
+      selected = 0;
+    } else if (selected === 0) selected = options.findIndex(({ filter }) => filter.favorites_only);
+  }
   const [top, setTop] = useState(() => nextScrollIndex(0, selected, VISIBLE, options.length));
   const error = collections.isError || groups.isError;
   const count = options.length + (error || groups.hasNextPage ? 1 : 0);
@@ -164,7 +177,7 @@ export function FilterDialog({
   };
   return (
     <Dialog
-      title={t('live.guide.filters')}
+      title={t(player ? 'live.player.lists' : 'live.guide.filters')}
       first={optionKey(Math.max(0, selected))}
       onClose={onClose}
       onArrow={arrow}

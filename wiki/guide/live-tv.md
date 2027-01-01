@@ -24,12 +24,22 @@ Above the rows you see the picture and the description of the program that has t
 
 You start a channel from the guide, or from a row of channels on [Home](home.md) when your server shows one there. **Back** or **Stop watching** ends it and returns to where you were.
 
-- **Changing the channel:** the channel keys of your remote, or **Previous channel** and **Next channel** on the screen. **Up**, **Down** or **Channels** open the list of channels.
+- Use the channel keys on your remote or **Previous channel** and **Next channel** on screen. Press **Up** or **Down** on the arrow pad, or choose **Channels**, to browse the current list.
 - **Pausing:** **Play/Pause** stops the picture and goes on from there. **Go to live** jumps to what is on right now.
 - **Audio** and **Subtitles** show when the channel has them.
 - On a channel your server plays from its library, a program starts where it stands right now, and does not change what you have watched.
 
 If the picture stops often, try a longer **Extra buffer for live channels** under **Settings → Playback**, when your server offers it. You are then a little further behind live.
+
+## Switching channel lists
+
+When you start watching, the player uses the filters and favorites you selected in the guide or the channel list from the Home row. A search in the guide only affects the guide.
+
+1. Open **Channel lists** on the player bar.
+2. Choose **Favorites**, a collection, a group or a channel type. Choose **All channels** to see the full lineup for your profile.
+3. The current program keeps playing. Choose a channel with **OK**, or press **Back** to keep watching with the new list selected.
+
+**Channel Up** and **Channel Down** wrap around within that list. If the current channel is outside the list, **Channel Up** starts at the first channel and **Channel Down** starts at the last.
 
 ## Your favorite channels
 
