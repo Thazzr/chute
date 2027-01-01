@@ -80,7 +80,7 @@ interface Props {
   onReturn(): void;
   /** Plays the next title: `automatic` from the countdown, else the viewer's start. */
   onPlayNext(automatic: boolean): void;
-  /** OK on a card of the On Deck row: resumes that item. */
+  /** OK on a card under the mini player: plays that item. */
   onPlayItem(item: CatalogItem): void;
   /** The X and Back: stops playback and leaves the player. */
   onClose(): void;
@@ -90,7 +90,7 @@ interface Props {
  * The post-roll screen, like the web's "Up next" page on a wide screen, from the moment the
  * profile's "Show Next Up" names (or the end of the stream): on the left the finishing title in a
  * mini player (the picture itself, which the player shrinks; this screen only frames it and takes
- * its focus) with the On Deck row under it, on the right the next title, Play now with its
+ * its focus) with On Deck or Coming Up under it, on the right the next title, Play now with its
  * countdown and the auto-play switch. The countdown runs to the end of the stream (see
  * `useCountdown`), only with auto-play on and the still-watching gate open; moving the focus does
  * not stop it. What comes next is the source's: the series' next episode, or a shuffle's pick, which
@@ -106,6 +106,9 @@ export function EndScreen(props: Props) {
   const nameEpisode = useEpisodeNaming();
   const onDeck = useOnDeck(seriesId);
   const { next, settled, finished, shuffle } = source;
+  const hasDeck = onDeck.items.length > 0;
+  const rowId = hasDeck ? ON_DECK_ROW : 'player-end-comingup';
+  const items = hasDeck || onDeck.pending ? onDeck.items : source.comingUp;
 
   useBackHandler(onClose);
 
@@ -164,9 +167,9 @@ export function EndScreen(props: Props) {
 
   // Every press is decided here, but for Left and Right between two cards. In the left column Up on
   // the mini player and Down on a card name the place the focus is in, and it stays. A press towards
-  // the On Deck row is dropped when there is none.
+  // the card row is dropped when there is none.
   const mini = ended ? null : END_MINI_KEY;
-  const deck = rowFocusKey(ON_DECK_ROW);
+  const deck = rowFocusKey(rowId);
   const arrows = (direction: ArrowDirection, fromKey: string) => {
     const at = rows.findIndex((keys) => keys.includes(fromKey));
     const row = rows[at];
@@ -211,9 +214,9 @@ export function EndScreen(props: Props) {
           >
             <span className="player-end-mini-caption">{t('player.upNext.stillPlaying')}</span>
           </Focusable>
-          {onDeck.items.length > 0 ? (
-            <CardPrefsProvider>
-              <OnDeckRow items={onDeck.items} onPlayItem={onPlayItem} />
+          {items?.length ? (
+            <CardPrefsProvider readOverlays={hasDeck}>
+              <EndRow rowId={rowId} items={items} onPlayItem={onPlayItem} />
             </CardPrefsProvider>
           ) : onDeck.pending ? (
             <div className="player-end-row">
@@ -381,11 +384,7 @@ export function EndScreen(props: Props) {
                     : t('player.upNext.endOfPlayback')}
                 </p>
                 <p className="player-end-meta" data-testid="player-end-hint">
-                  {t(
-                    onDeck.items.length > 0
-                      ? 'player.upNext.noMoreEpisodesPick'
-                      : 'player.upNext.noMoreEpisodes',
-                  )}
+                  {t(hasDeck ? 'player.upNext.noMoreEpisodesPick' : 'player.upNext.noMoreEpisodes')}
                 </p>
                 <Focusable
                   focusKey={END_BACK_KEY}
@@ -404,11 +403,13 @@ export function EndScreen(props: Props) {
   );
 }
 
-/** The wide cards of what is in progress; they read the card preferences, so this sits under their provider. */
-function OnDeckRow({
+/** Both rows use the same wide cards and read preferences under their provider. */
+function EndRow({
+  rowId,
   items,
   onPlayItem,
 }: {
+  rowId: string;
   items: readonly CatalogItem[];
   onPlayItem(item: CatalogItem): void;
 }) {
@@ -428,10 +429,17 @@ function OnDeckRow({
     [onPlayItem],
   );
   return (
-    <div className="player-end-row" data-testid="player-end-ondeck">
+    <div
+      className="player-end-row"
+      data-testid={rowId}
+      onKeyDown={(event) => {
+        // The card already played its own title. Don't also play the featured one.
+        if (getPlatform().mapKey(event.nativeEvent) === 'play') event.stopPropagation();
+      }}
+    >
       <Row
-        rowId={ON_DECK_ROW}
-        title={t('player.upNext.onDeck')}
+        rowId={rowId}
+        title={t(rowId === ON_DECK_ROW ? 'player.upNext.onDeck' : 'player.upNext.comingUp')}
         shape="landscape"
         metrics={ROW_CARDS}
         visibleCards={ROW_VISIBLE_CARDS}

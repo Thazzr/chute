@@ -145,6 +145,7 @@
   "player.upNext.startsIn": "Starts in {seconds}s",
   "player.upNext.autoplay": "Auto-play",
   "player.upNext.onDeck": "On Deck",
+  "player.upNext.comingUp": "Coming Up",
   "player.upNext.headingFinished": "Finished",
   "player.upNext.finishedSeries": "You've finished {series}",
   "player.upNext.endOfPlayback": "End of playback",

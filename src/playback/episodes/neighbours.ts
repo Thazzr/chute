@@ -22,7 +22,6 @@ export interface EpisodeRef {
   episodeNumber: number;
   /** The last episode of a file that holds several; absent for a single episode. */
   episodeNumberEnd?: number;
-  spannedCount?: number;
   title: string;
 }
 
@@ -73,7 +72,6 @@ const toRef = (e: NeighbourEpisode): EpisodeRef => ({
   seasonNumber: e.season_number,
   episodeNumber: e.episode_number,
   episodeNumberEnd: e.episode_number_end,
-  spannedCount: e.spanned_episodes?.length,
   title: e.title,
 });
 
@@ -82,30 +80,36 @@ const toRef = (e: NeighbourEpisode): EpisodeRef => ({
  * (when it exists), in the order the server lists them, playable ones only. The previous season
  * is never part of it, so Previous stops at the first episode of the current season.
  */
-export function neighbourList(
-  current: readonly NeighbourEpisode[],
-  next: readonly NeighbourEpisode[] = [],
-): EpisodeRef[] {
-  return [...current, ...next].filter(isPlayable).map(toRef);
+export function neighbourList<T extends NeighbourEpisode>(
+  current: readonly T[],
+  next: readonly T[] = [],
+) {
+  return [...current, ...next].filter(isPlayable);
 }
 
 /** The entries before and after the one that holds the episode with these numbers; none when it is not in the list. */
 export function neighboursOf(
-  list: readonly EpisodeRef[],
+  list: readonly NeighbourEpisode[],
   seasonNumber: number,
   episodeNumber: number,
-): Neighbours {
+): Neighbours & { nextIndex?: number } {
   const index = list.findIndex(
-    (e) =>
-      e.seasonNumber === seasonNumber &&
-      holdsEpisode(e.episodeNumber, e.episodeNumberEnd, episodeNumber),
+    (entry) =>
+      entry.season_number === seasonNumber &&
+      holdsEpisode(entry.episode_number, entry.episode_number_end, episodeNumber),
   );
   if (index < 0) return NO_NEIGHBOURS;
   const row = list[index]!;
+  const previous = list[index - 1];
+  const next = list[index + 1];
   return {
-    singleEpisode: row.episodeNumberEnd === undefined && !row.spannedCount ? row : undefined,
-    lastNumber: row.episodeNumber === episodeNumber ? row.episodeNumberEnd : undefined,
-    previous: list[index - 1] ?? null,
-    next: list[index + 1] ?? null,
+    singleEpisode:
+      row.episode_number_end === undefined && !row.spanned_episodes?.length
+        ? toRef(row)
+        : undefined,
+    lastNumber: row.episode_number === episodeNumber ? row.episode_number_end : undefined,
+    previous: previous ? toRef(previous) : null,
+    next: next ? toRef(next) : null,
+    nextIndex: next ? index + 1 : undefined,
   };
 }

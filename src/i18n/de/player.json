@@ -145,6 +145,7 @@
   "player.upNext.startsIn": "Startet in {seconds} Sek.",
   "player.upNext.autoplay": "Autoplay",
   "player.upNext.onDeck": "Laufend",
+  "player.upNext.comingUp": "Weitere Folgen",
   "player.upNext.headingFinished": "Beendet",
   "player.upNext.finishedSeries": "Du hast {series} beendet",
   "player.upNext.endOfPlayback": "Ende der Wiedergabe",

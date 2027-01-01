@@ -344,8 +344,9 @@ jobs:
           path: nightly
 
       # The tag moves first, and only forward: from then on no older run can write here, even when a later
-      # call fails. The files come last, so a failed upload leaves them missing or one build behind in a
-      # release that is marked as a pre-release, until this job or the next push repairs it.
+      # call fails. The files come last, so a call that fails leaves them one build behind, and an upload that
+      # fails on every try may leave them missing, in a release that is marked as a pre-release, until this
+      # job or the next push repairs it.
       - name: Update the nightly release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -376,7 +377,13 @@ jobs:
           if gh release view nightly > /dev/null; then
             # GitHub makes a draft of a release whose tag was deleted; --draft=false brings it back.
             gh release edit nightly --draft=false "${release[@]}"
-            gh release upload nightly --clobber out/*
+            # --clobber deletes the old files first, so an upload that fails can leave the release without any.
+            # Each try reads anew which files are there, so it also completes one that stopped halfway.
+            for pause in 0 15 45 90; do
+              sleep "$pause"
+              if gh release upload nightly --clobber out/*; then exit 0; fi
+            done
+            exit 1
           else
             gh release create nightly "${release[@]}" out/*
           fi

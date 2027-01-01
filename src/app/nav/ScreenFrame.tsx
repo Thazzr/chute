@@ -24,6 +24,11 @@ export interface FrameApi {
    * place because it is gone, or nothing when it is not known to be.
    */
   replaceReturn(standIn: (focusKey: string) => string | undefined): void;
+  /**
+   * The element with the focus leaves, and a neighbour gets it in a moment: until the returned
+   * function is called, a plain element that appears leaves the focus to that neighbour.
+   */
+  awaitHeir(): () => void;
 }
 
 export const FrameContext = createContext<FrameApi | null>(null);
@@ -46,7 +51,8 @@ const NAV_KEY_CODES: readonly number[] = Object.values(NAV_KEYS);
  * 1. the element the user came from (focus memory, `restoreKey`) always wins;
  * 2. an element marked `autoFocus` wins over a plain one, also when it appears later (a list
  *    that finished loading);
- * 3. otherwise the first element that appears takes the focus when nothing on the screen has it.
+ * 3. otherwise the first element that appears takes the focus when nothing on the screen has it, and
+ *    no neighbour is about to get it from the element that had it.
  */
 export function ScreenFrame({
   entryId,
@@ -64,6 +70,7 @@ export function ScreenFrame({
   const pending = useRef<string | null>(restoreKey);
   const claim = useRef<Claim | null>(null);
   const restored = useRef<string | null>(null);
+  const heirAwaited = useRef(false);
   // The viewer pressed a navigation key or clicked since the screen appeared. The focus is not a
   // sign of it: a page may move the focus between its own buttons while it loads.
   const acted = useRef(false);
@@ -140,7 +147,8 @@ export function ScreenFrame({
           void setFocus(key);
           return;
         }
-        if (claim.current || isInside(getCurrentFocusKey(), frameKey)) return;
+        if (claim.current || heirAwaited.current) return;
+        if (isInside(getCurrentFocusKey(), frameKey)) return;
         claim.current = { kind: 'plain', key };
         void setFocus(key);
       },
@@ -160,6 +168,10 @@ export function ScreenFrame({
         pending.current = key;
         // It has appeared already; from here on it is the element the viewer came from.
         frame.onMounted(key, false);
+      },
+      awaitHeir() {
+        heirAwaited.current = true;
+        return () => (heirAwaited.current = false);
       },
     };
     return frame;

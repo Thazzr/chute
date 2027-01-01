@@ -141,11 +141,32 @@ export const liveArea: Area = ({ live }) => {
           } satisfies TV['TVHomeRowList']);
         case 'GET /api/v2/tv/on-now':
           return send(200, params.has('group') ? { ...now, items: now.items.slice(1) } : now);
-        case 'GET /api/v2/tv/channels':
+        case 'GET /api/v2/tv/collections':
           return send(200, {
-            items: now.items.map(({ channel }) => channel),
+            items: [],
+            uncollected_count: 0,
+            lineup_revision: now.lineup_revision,
+          } satisfies TV['TVCollectionList']);
+        case 'GET /api/v2/tv/groups':
+          return send(200, {
+            items: [{ name: 'City', channel_count: now.items.length - 1 }],
+            lineup_revision: now.lineup_revision,
+          } satisfies TV['TVGroupList']);
+        case 'GET /api/v2/tv/channels': {
+          const items = now.items
+            .map(({ channel }) => channel)
+            .filter(
+              (channel) =>
+                (!params.has('group') || channel.mode === 'live') &&
+                (!params.has('favorites_only') || channel.favorite),
+            );
+          if (params.has('around') && !items.some(({ id }) => id === params.get('around')))
+            return send(404, {});
+          return send(200, {
+            items,
             lineup_revision: now.lineup_revision,
           } satisfies TV['TVChannelList']);
+        }
         case 'GET /api/v2/tv/guide':
           return send(200, {
             ...lineup(Date.parse(params.get('start')!)).guide,

@@ -23,16 +23,20 @@ import { ScheduledChannelSession } from './ScheduledChannelSession';
 import type { ControllerDeps } from '../../../playback/session/PlaybackController';
 import { LiveControls, type PlaybackActions } from './LiveControls';
 import type { Choice } from './ChannelList';
+import type { Filter } from '../guide/queries';
 import './player.css';
 
 export interface LivePlayerProps {
   channel: S['TVChannel'];
+  initialFilter?: Filter;
   capabilities?: S['TVCapabilities'];
   onClose: () => void;
   onChannel: (channel: S['TVChannel']) => void;
 }
 
-interface PlayerView extends LivePlayerProps {
+export interface PlayerView extends LivePlayerProps {
+  filter: Filter;
+  setFilter: (filter: Filter) => void;
   controller: ChannelSession;
   values: ReturnType<typeof useProfileSettings>['values'];
   retry: () => void;
@@ -53,6 +57,7 @@ function Fullscreen({ onClose }: Pick<LivePlayerProps, 'onClose'>) {
 /** Leaving the player releases the active channel session. */
 export function LivePlayer(props: LivePlayerProps) {
   const { client, baseUrl } = useSilo();
+  const [filter, setFilter] = useState(props.initialFilter ?? {});
   const { known, values } = useProfileSettings();
   // A missing settings contract falls back to the defaults. Another observer (e.g. subtitles)
   // can retry the read later, but must never trigger another tune of a playing channel.
@@ -85,7 +90,7 @@ export function LivePlayer(props: LivePlayerProps) {
   }, [id, controller, settled]);
   useEffect(() => () => controller.dispose(), [controller]);
 
-  const view = { ...props, controller, retry, values };
+  const view = { ...props, controller, retry, values, filter, setFilter };
   return (
     <SelfFocusing>
       <div className="live-picture" data-testid="live-player">

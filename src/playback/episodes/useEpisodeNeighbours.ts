@@ -14,6 +14,8 @@ export interface EpisodeNeighbours extends Neighbours {
   settled: boolean;
   /** The catalog's own entry of `next` (still, overview, air date), for the Up Next screens. */
   nextEntry: components['schemas']['Episode'] | null;
+  /** Playable entries after the one featured on the end screen. */
+  comingUp?: readonly components['schemas']['Episode'][];
 }
 
 const UNKNOWN: EpisodeNeighbours = { ...NO_NEIGHBOURS, settled: false, nextEntry: null };
@@ -46,15 +48,20 @@ export function useEpisodeNeighbours(
     if (!settled || (!currentItems && !currentFailed)) return UNKNOWN;
     // The season's own list failed: there is nothing to step to.
     if (!currentItems) return { ...NO_NEIGHBOURS, settled: true, nextEntry: null };
-    const neighbours = neighboursOf(
-      neighbourList(currentItems, followingItems),
-      seasonNumber,
-      episodeNumber,
-    );
-    const nextEntry =
-      [...currentItems, ...(followingItems ?? [])].find(
-        (episode) => episode.content_id === neighbours.next?.contentId,
-      ) ?? null;
-    return { ...neighbours, settled: true, nextEntry };
+    const list = neighbourList(currentItems, followingItems);
+    const { nextIndex, ...neighbours } = neighboursOf(list, seasonNumber, episodeNumber);
+    if (nextIndex === undefined) return { ...neighbours, settled: true, nextEntry: null };
+    // IDs can repeat. Use the actual next row and its predecessor in playable order, even
+    // when the current episode is partway through a multi-episode file.
+    const featured = list[nextIndex]!;
+    const seen = new Set([list[nextIndex - 1]!.content_id, featured.content_id]);
+    const comingUp = [];
+    for (let i = nextIndex + 1; i < list.length && comingUp.length < 3; i++) {
+      const entry = list[i]!;
+      if (seen.has(entry.content_id)) continue;
+      seen.add(entry.content_id);
+      comingUp.push(entry);
+    }
+    return { ...neighbours, settled: true, nextEntry: featured, comingUp };
   }, [currentItems, currentFailed, followingItems, settled, seasonNumber, episodeNumber]);
 }

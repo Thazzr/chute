@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { checkBudgets, exitCodeOf, formatBudgetTable } from './tv-budgets-lib.mjs';
 import {
   FOCUS_EXPRESSION,
   HOME_READY_EXPRESSION,
   HAS_FOCUS_EXPRESSION,
+  MEASURE_BUDGETS,
   PAIRS,
   PAIR_NAMES,
   RECORDER_SOURCE,
@@ -30,6 +32,7 @@ import {
   summarizeTrace,
   summarizeWarm,
   tracePath,
+  warmFps,
 } from './tv-measure-lib.mjs';
 
 const NOW = new Date(2026, 11, 20, 9, 5, 7);
@@ -47,13 +50,16 @@ describe('parseMeasureArgs', () => {
   it('uses the defaults, a local timestamp label and the device tv', () => {
     expect(parseMeasureArgs([], {}, NOW)).toEqual({
       label: '20261220-090507',
-      passes: 4,
+      passes: 3,
+      launch: true,
       only: PAIR_NAMES,
       compare: null,
       trace: false,
       out: 'perf-results/tv-measure-20261220-090507.json',
       device: 'tv',
       waitSec: 60,
+      checkBudgets: true,
+      budgets: null,
     });
   });
 
@@ -63,7 +69,7 @@ describe('parseMeasureArgs', () => {
         '--label',
         'a.b_c-1',
         '--passes',
-        '3',
+        '5',
         '--only',
         'rows-held,rows',
         '--compare',
@@ -75,19 +81,25 @@ describe('parseMeasureArgs', () => {
         'lg',
         '--wait',
         '12.5',
+        '--no-launch',
+        '--budgets',
+        'b.json',
       ],
       {},
       NOW,
     );
     expect(args).toEqual({
       label: 'a.b_c-1',
-      passes: 3,
+      passes: 5,
+      launch: false,
       only: ['rows', 'rows-held'],
       compare: 'old.json',
       trace: true,
       out: 'x.json',
       device: 'lg',
       waitSec: 12.5,
+      checkBudgets: true,
+      budgets: 'b.json',
     });
   });
 
@@ -775,7 +787,7 @@ describe('measureScenario and runMeasurement', () => {
     expect(result).toMatchObject({ name: 'rows-down', sent: 6, seen: 0, moves: 2 });
   });
 
-  it('throws when the focus moved but the page reported no focus event', async () => {
+  it('names the screensaver when the focus moved but the page reported no focus event', async () => {
     const { deps } = fake();
     const evaluate = deps.evaluate;
     const silent = {
@@ -784,7 +796,7 @@ describe('measureScenario and runMeasurement', () => {
         expression === RECORDER_STOP ? JSON.stringify(rawSamples()) : evaluate(expression),
     };
     await expect(measureScenario(PAIRS.rows[0], silent)).rejects.toThrow(
-      'The focus moved but the page reported no focus event: the app may not have the system focus (a system overlay?). Press a key on the remote and run again.',
+      /screensaver.*Press a key on the remote and run again/,
     );
   });
 
@@ -809,7 +821,7 @@ describe('measureScenario and runMeasurement', () => {
         expression === HAS_FOCUS_EXPRESSION ? false : evaluate(expression),
     };
     await expect(runMeasurement({ deps: blurred, only: ['rows'], passes: 1 })).rejects.toThrow(
-      'the app may not have the system focus',
+      "The app does not have the TV's focus",
     );
     expect(log).not.toContain('play');
   });
@@ -1638,6 +1650,45 @@ describe('warm summary', () => {
       pass(sc({ stepMs: 140 })),
     ])!;
     expect(summary[0]!.stats.stepMs).toEqual({ median: 120, min: 100, max: 140 });
+  });
+});
+
+describe('the floors of the held keys', () => {
+  const pass = (fps: Record<string, number>) => ({
+    scenarios: Object.entries(fps).map(([name, value]) => ({ name, fps: value })),
+  });
+  const set = {
+    spec: MEASURE_BUDGETS,
+    device: 'test TV',
+    measured: '2026-12-31',
+    budgets: { 'rows-held-down': 32, 'rows-held-up': 37 },
+  };
+  const table = (checks: ReturnType<typeof checkBudgets>) => formatBudgetTable(checks, set);
+
+  it('holds the warm median against the floor: at it is ok, below it exits 3', () => {
+    const checks = checkBudgets(
+      warmFps([
+        pass({ 'rows-held-down': 5, 'rows-held-up': 60 }),
+        pass({ 'rows-held-down': 32, 'rows-held-up': 30 }),
+        pass({ 'rows-held-down': 32, 'rows-held-up': 38 }),
+      ]),
+      set,
+    );
+    expect(table(checks)).toMatch(/rows-held-down\s+32\s+32\s+ok/);
+    expect(table(checks)).toMatch(/rows-held-up\s+34\s+37\s+under by 3 fps/);
+    expect(exitCodeOf({ failed: false, checks })).toBe(3);
+  });
+
+  it('does not measure without the pair (--only) or without a warm pass', () => {
+    const one = pass({ 'rows-held-down': 5, 'rows-held-up': 5 });
+    for (const passes of [[pass({ 'rows-down': 5 }), pass({ 'rows-down': 5 })], [one]]) {
+      const checks = checkBudgets(warmFps(passes), set);
+      expect(checks.map((c: { verdict: string }) => c.verdict)).toEqual([
+        'not measured',
+        'not measured',
+      ]);
+      expect(exitCodeOf({ failed: false, checks })).toBe(0);
+    }
   });
 });
 

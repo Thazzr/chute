@@ -133,10 +133,12 @@ describe('the scripts of the nightly build', () => {
   });
 
   // Runs the publishing step against a GitHub with this `nightly` tag, how the run's commit relates to it
-  // and whether there is a release. Returns the calls that write.
+  // and whether there is a release. The call `failing` is refused `failures` times. Returns the calls that
+  // write.
   const publish = (
     github: { tag?: string; order?: string; release?: boolean },
     failing = 'none',
+    failures = 99,
   ) => {
     const bin = join(dir, 'bin');
     mkdirSync(bin);
@@ -147,7 +149,10 @@ describe('the scripts of the nightly build', () => {
       join(bin, 'gh'),
       `#!/bin/bash
 case "$*" in
-  *${failing}*) exit 1 ;;
+  *${failing}*)
+    echo >> '${dir}/refused'
+    [ "$(wc -l < '${dir}/refused')" -gt ${failures} ] || exit 1
+    ;;
   *matching-refs*) echo '${github.tag ?? ''}' ;;
   *compare/${github.tag}...new-sha*) echo '${github.order}' ;;
   'release view nightly') exit ${github.release ? 0 : 1} ;;
@@ -159,6 +164,9 @@ esac
 `,
       { mode: 0o755 },
     );
+    writeFileSync(join(bin, 'sleep'), `#!/bin/bash\necho "$1" >> '${dir}/pauses'\n`, {
+      mode: 0o755,
+    });
     const { status } = bash('Update the nightly release', {
       PATH: `${bin}:${process.env.PATH}`,
       GH_REPO: 'owner/repo',
@@ -195,6 +203,22 @@ esac
     });
   });
 
+  it('upload the files again when GitHub refuses them a few times', () => {
+    const github = { tag: 'old-sha', order: 'ahead', release: true };
+    const { status, writes } = publish(github, 'upload', 2);
+    expect(status).toBe(0);
+    expect(writes.at(-1)).toBe('release upload nightly --clobber out/app.ipk');
+  });
+
+  it("wait longer before each new upload, and give up well inside the job's 10 minutes", () => {
+    const github = { tag: 'old-sha', order: 'ahead', release: true };
+    expect(publish(github, 'upload').status).not.toBe(0);
+    const pauses = readFileSync(join(dir, 'pauses'), 'utf-8').trim().split('\n').map(Number);
+    expect(pauses.length).toBeGreaterThan(2);
+    expect(pauses).toEqual([...new Set(pauses)].sort((a, b) => a - b));
+    expect(pauses.reduce((sum, pause) => sum + pause, 0)).toBeLessThan(300);
+  });
+
   it('leave a newer nightly build alone', () => {
     const newer = { tag: 'newer-sha', order: 'behind', release: true };
     expect(publish(newer)).toEqual({ status: 0, writes: [] });
@@ -205,11 +229,8 @@ esac
     expect(publish(foreign)).toEqual({ status: 1, writes: [] });
   });
 
-  it.each(['matching-refs', 'compare', 'upload'])(
-    'fail when GitHub refuses the call "%s"',
-    (call) => {
-      const github = { tag: 'old-sha', order: 'ahead', release: true };
-      expect(publish(github, call).status).not.toBe(0);
-    },
-  );
+  it.each(['matching-refs', 'compare'])('fail when GitHub refuses the call "%s"', (call) => {
+    const github = { tag: 'old-sha', order: 'ahead', release: true };
+    expect(publish(github, call).status).not.toBe(0);
+  });
 });

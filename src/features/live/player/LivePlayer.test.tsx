@@ -183,6 +183,24 @@ function holdChannels() {
   return answer;
 }
 
+function serveLists() {
+  server.use(
+    http.get(api + '/collections', () =>
+      HttpResponse.json<S['TVCollectionList']>({
+        items: [{ id: 'a', name: 'Arts', channel_count: 10, channel_ids: [], hidden: false }],
+        uncollected_count: 0,
+        lineup_revision: '1',
+      }),
+    ),
+    http.get(api + '/groups', () =>
+      HttpResponse.json<S['TVGroupList']>({
+        items: [],
+        lineup_revision: '1',
+      }),
+    ),
+  );
+}
+
 async function picture() {
   await screen.findByRole('button', { name: 'Pause' }, { timeout: 5000 });
   const video = screen.getByTestId('live-player').querySelector('video')!;
@@ -545,6 +563,8 @@ describe('Live TV', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/channel list/i);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     await pressKey(KEY.back);
+    await pressKey(33);
+    expect(await screen.findByText('Could not read the channel list.')).toBeInTheDocument();
     await pressKey(413);
     await waitFor(() => expect(stops).toEqual(['session-one']));
   });
@@ -587,6 +607,105 @@ describe('Live TV', () => {
     await pressKey(413);
     await waitFor(() => expect(stops).toEqual(['session-one']));
   });
+
+  it('enters a different collection from the end, wraps and pages within it in either direction', async () => {
+    const { render, tunes, pages, stops } = setup();
+    serveLists();
+    const arts = Array.from({ length: 10 }, (_, i) => channel(String(i)));
+    server.use(
+      http.get(api + '/channels', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        if (query.get('collection_id') !== 'a') return;
+        pages.push(query);
+        const around = query.get('around');
+        if (around === 'one') return new HttpResponse(null, { status: 404 });
+        const cursor = query.get('cursor');
+        const offset = Number(query.get('offset') ?? cursor ?? Math.floor(Number(around) / 8) * 8);
+        return HttpResponse.json<S['TVChannelList']>({
+          items: arts.slice(offset, offset + 8),
+          lineup_revision: '1',
+          position: { offset, total: arts.length, previous_cursor: offset ? '0' : undefined },
+          page: offset ? { has_more: false } : { has_more: true, next_cursor: '8' },
+        });
+      }),
+    );
+    render().queryClient.setQueryDefaults(['tv'], { gcTime: Infinity });
+    await picture();
+    await pressKey(KEY.up);
+    await screen.findByRole('button', { name: 'Station one' });
+    await pressKey(KEY.back);
+    fireEvent.click(screen.getByRole('button', { name: 'Channel lists' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arts' }));
+    await screen.findByRole('button', { name: 'Station 0' });
+    expect(tunes).toEqual(['one']);
+    await pressKey(34);
+    await waitFor(() => expect(tunes.at(-1)).toBe('9'));
+    await picture();
+    fireEvent.click(screen.getByRole('button', { name: 'Next channel' }));
+    await waitFor(() => expect(tunes.at(-1)).toBe('0'));
+    await picture();
+    await pressKey(34);
+    await waitFor(() => expect(tunes.at(-1)).toBe('9'));
+    await picture();
+    await pressKey(KEY.down);
+    fireEvent.click(await screen.findByRole('button', { name: 'Station 8' }));
+    await waitFor(() => expect(tunes.at(-1)).toBe('8'));
+    await picture();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous channel' }));
+    await waitFor(() => expect(tunes.at(-1)).toBe('7'));
+    await picture();
+    await pressKey(33);
+    await waitFor(() => expect(tunes).toEqual(['one', '9', '0', '9', '8', '7', '8']));
+    expect(pages.slice(1).every((page) => page.get('collection_id') === 'a')).toBe(true);
+    await picture();
+    await pressKey(413);
+    await waitFor(() => expect(stops).toHaveLength(tunes.length));
+  });
+
+  it.each([200, 503])(
+    'keeps playing on an empty list and ignores a late %i from the old list',
+    async (status) => {
+      const { render, tunes, stops } = setup();
+      serveLists();
+      if (status === 503)
+        server.use(
+          http.get(api + '/channels', () => new HttpResponse(null, { status }), { once: true }),
+        );
+      const answer = holdChannels();
+      server.use(
+        http.get(api + '/channels', ({ request }) => {
+          if (new URL(request.url).searchParams.get('favorites_only') === 'true')
+            return HttpResponse.json<S['TVChannelList']>({ items: [], lineup_revision: '1' });
+        }),
+      );
+      const { queryClient } = render();
+      await picture();
+      await pressKey(33);
+      const lists = screen.getByRole('button', { name: 'Channel lists' });
+      fireEvent.click(lists);
+      fireEvent.click(await screen.findByRole('button', { name: 'Favorites' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No channels found');
+      answer();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      await pressKey(KEY.back);
+      expect(screen.queryByText('Could not read the channel list.')).toBeNull();
+      expect(tunes).toEqual(['one']);
+      await pressKey(34);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(tunes).toEqual(['one']);
+      fireEvent.click(lists);
+      expect(screen.getByRole('button', { name: 'Favorites' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'All channels' }));
+      await screen.findByRole('button', { name: 'Station one' });
+      await pressKey(KEY.back);
+      expect(lists).toHaveFocus();
+      await pressKey(413);
+      await waitFor(() => expect(stops).toEqual(['session-one']));
+    },
+  );
 
   it('follows lineup pages and replaces the previous stream on remote channel changes', async () => {
     const { render, starts, stops, tunes, pages } = setup();
@@ -750,6 +869,41 @@ describe('Live TV', () => {
     expect(stops).toEqual(['session-one']);
     expect(read).toHaveBeenCalledOnce();
     expect(source).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a late 503 recovery after Channel Up starts the next stream', async () => {
+    const { render, stops } = setup();
+    const source = mediaError(503);
+    const next = live({ id: 'session-two', channel_id: 'two', master_url: '/granted/two.m3u8' });
+    let answer!: () => void;
+    const pending = new Promise<void>((resolve) => (answer = resolve));
+    let reads = 0;
+    server.use(
+      http.post(api + '/channels/two/session', () => HttpResponse.json(next, { status: 201 })),
+      http.get(api + '/sessions/session-one', async () => {
+        reads++;
+        await pending;
+        return HttpResponse.json(live({ master_url: '/granted/recovered.m3u8' }));
+      }),
+    );
+    render();
+    fireEvent.error(await picture());
+    await waitFor(() => expect(reads).toBe(1));
+    await pressKey(33);
+    await waitFor(() => expect(stops).toEqual(['session-one']));
+    const video = await picture();
+
+    // The old session answers after its replacement is already playing.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    await advance(10_000);
+    vi.useRealTimers();
+    expect(reads).toBe(1);
+    expect(source).toHaveBeenCalledTimes(2);
+    expect(video.src).toBe(BASE_URL + next.master_url);
+    expect(stops).toEqual(['session-one']);
+    await pressKey(413);
+    await waitFor(() => expect(stops).toEqual(['session-one', 'session-two']));
   });
 
   it('shows a lost permission instead of retrying a 503 when access was revoked', async () => {

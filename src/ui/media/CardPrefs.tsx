@@ -30,12 +30,12 @@ interface CardPrefs {
 const CardPrefsContext = createContext<CardPrefs | null>(null);
 
 /** The server-wide card overlay defaults, one read for the cards and the settings row. */
-export function useOverlayConfig() {
+export function useOverlayConfig(enabled = true) {
   const { client, baseUrl, session } = useSilo();
   const profileId = session.get()?.profileId ?? '';
   return useQuery({
     queryKey: ['settings', 'overlay-config', baseUrl, profileId],
-    enabled: profileId !== '',
+    enabled: enabled && profileId !== '',
     staleTime: ONE_MINUTE,
     retry: false,
     queryFn: async () => {
@@ -65,10 +65,10 @@ function badgePictures(baseUrl: string, images: readonly OverlayImage[] = []): B
  * registry's own, like a server without any. The spoiler settings count as off until the server
  * has answered, and when it cannot: the registry default of both keys is off.
  */
-function useCardPrefsValue(): CardPrefs {
+function useCardPrefsValue(readOverlays: boolean): CardPrefs {
   const { baseUrl } = useSilo();
   const { values, known } = useProfileSettings();
-  const config = useOverlayConfig();
+  const config = useOverlayConfig(readOverlays);
   // Without a profile the defaults query is disabled and stays pending, so nothing is drawn.
   const settled = known && !config.isPending;
   const document = values['ui.card_overlays'];
@@ -101,9 +101,17 @@ function useCardPrefsValue(): CardPrefs {
 }
 
 /** Reads the preferences once for everything below it; it needs the Silo and Query providers. */
-export function CardPrefsProvider({ children }: { children: ReactNode }) {
+export function CardPrefsProvider({
+  children,
+  readOverlays = true,
+}: {
+  children: ReactNode;
+  readOverlays?: boolean;
+}) {
   return (
-    <CardPrefsContext.Provider value={useCardPrefsValue()}>{children}</CardPrefsContext.Provider>
+    <CardPrefsContext.Provider value={useCardPrefsValue(readOverlays)}>
+      {children}
+    </CardPrefsContext.Provider>
   );
 }
 

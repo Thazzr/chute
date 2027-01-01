@@ -12,6 +12,7 @@ import {
   type TVHomeRow,
 } from '../../features/live/capabilities';
 import { LiveGuide } from '../../features/live/guide/LiveGuide';
+import { rowFilter, type Filter } from '../../features/live/guide/queries';
 import { LivePlayer } from '../../features/live/player/LivePlayer';
 import { keepAtOrigin } from '../../ui/media';
 import { LibraryScreen } from '../../features/library/LibraryScreen';
@@ -224,10 +225,10 @@ export function ShellScreen({
   const tv = useTVCapabilities();
   const missing = useMissingPages(!!tv, memory.tab);
   const unread = useUnreadCount(!missing.includes('notifications'));
-  const [channel, setChannel] = useState<TVChannel>();
-  if (!tv && channel) setChannel(undefined);
+  const [player, setPlayer] = useState<{ channel: TVChannel; initialFilter: Filter }>();
+  if (!tv && player) setPlayer(undefined);
   const [liveRow, setLiveRow] = useState<TVHomeRow>();
-  const stop = useCallback(() => setChannel(undefined), []);
+  const stop = useCallback(() => setPlayer(undefined), []);
 
   // The tab that has the focus first; later changes of the selection must not move it.
   const [initialTab] = useState(() => (missing.includes(memory.tab) ? 'home' : memory.tab));
@@ -257,7 +258,7 @@ export function ShellScreen({
     (tab: TabId) => {
       if (tab !== 'live') {
         setLiveRow(undefined);
-        setChannel(undefined);
+        setPlayer(undefined);
       }
       selectedRef.current = tab;
       memory.selectTab(tab);
@@ -312,7 +313,7 @@ export function ShellScreen({
     (row: TVHomeRow, target?: TVChannel) => {
       if (target) {
         // Keep Home mounted so the player returns focus to its originating card.
-        setChannel(target);
+        setPlayer({ channel: target, initialFilter: rowFilter(row) });
       } else {
         returnFocusTo(tabKey('live'));
         select('live');
@@ -391,7 +392,7 @@ export function ShellScreen({
           >
             <FocusTrackerContext.Provider value={report}>
               {selected === 'live' ? (
-                tv && <LiveGuide capabilities={tv} initialFilter={liveRow} onTune={setChannel} />
+                tv && <LiveGuide capabilities={tv} initialFilter={liveRow} onTune={setPlayer} />
               ) : (
                 <TabContent
                   tab={selected}
@@ -456,8 +457,13 @@ export function ShellScreen({
             />
           ) : null}
         </main>
-        {tv && channel ? (
-          <LivePlayer capabilities={tv} channel={channel} onChannel={setChannel} onClose={stop} />
+        {tv && player ? (
+          <LivePlayer
+            capabilities={tv}
+            {...player}
+            onChannel={(channel) => setPlayer({ ...player, channel })}
+            onClose={stop}
+          />
         ) : null}
       </ShellBarContext.Provider>
     </ShellBackContext.Provider>
