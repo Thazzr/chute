@@ -7,6 +7,7 @@ import { useSilo } from '../../../app/SiloContext';
 import { useNotify } from '../../../app/notice';
 import { useT } from '../../../i18n';
 import { CARD_BACKDROP_WIDTH, slotWidth } from '../../../ui/media';
+import { tvKey } from '../capabilities';
 
 type TV = components['schemas'];
 export type Channel = TV['TVChannel'];
@@ -29,7 +30,7 @@ export function rowFilter(
 
 function useViewer() {
   const { client, session, baseUrl } = useSilo();
-  return { client, viewer: [baseUrl, session.get()?.profileId] };
+  return { client, viewer: [baseUrl, session.get()?.profileId] as const };
 }
 
 function nextPage(last: { page?: TV['PageInfo'] }) {
@@ -154,7 +155,7 @@ export function useFavorite(onChanged: (channel: Channel) => void) {
       onChanged(channel);
       return Promise.all([
         cache.invalidateQueries({ queryKey: ['tv', 'listings', ...viewer] }),
-        cache.invalidateQueries({ queryKey: ['tv', 'home', ...viewer] }),
+        cache.invalidateQueries({ queryKey: tvKey('home', ...viewer) }),
         cache.invalidateQueries({ queryKey: ['tv', 'player', ...viewer] }),
       ]);
     },

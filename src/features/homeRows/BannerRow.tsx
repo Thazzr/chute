@@ -5,7 +5,7 @@ import { useSectionTitle } from '../../i18n/sectionTitle';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { canBeFeatured } from '../home/featured';
 import { OverScreen, SaveFailed } from '../settings/settingsRows';
-import type { PageRow } from './queries';
+import type { SectionRow } from './onNow';
 
 export const BANNER_KEY = 'arrange-banner';
 const choiceKey = (id: string | undefined) => `${BANNER_KEY}-${id ?? 'none'}`;
@@ -19,8 +19,8 @@ export function BannerRow({
   onPick,
 }: {
   /** The rows that are not hidden. */
-  shown: readonly PageRow[];
-  banner: PageRow | undefined;
+  shown: readonly SectionRow[];
+  banner: SectionRow | undefined;
   /** The button can do nothing now: a write runs, or a row is carried. */
   busy: boolean;
   failed: boolean;

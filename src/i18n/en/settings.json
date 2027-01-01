@@ -83,6 +83,8 @@
   "settings.homeRows.banner.change": "Change",
   "settings.homeRows.banner.off": "No banner",
   "settings.homeRows.custom": "Added by you",
+  "settings.homeRows.unavailable": "Channels unavailable",
+  "settings.homeRows.changed": "The rows were changed elsewhere in the meantime. Try again with the new list.",
   "settings.homeRows.reset": "Use the server's rows",
   "settings.homeRows.reset.title": "Use the server's rows?",
   "settings.homeRows.reset.text": "Your order, hidden rows, and names and options set in the web app are lost.",

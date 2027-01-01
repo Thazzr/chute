@@ -83,6 +83,8 @@
   "settings.homeRows.banner.change": "Ändern",
   "settings.homeRows.banner.off": "Kein Banner",
   "settings.homeRows.custom": "Von dir angelegt",
+  "settings.homeRows.unavailable": "Sender nicht verfügbar",
+  "settings.homeRows.changed": "Die Reihen wurden inzwischen woanders geändert. Versuch es mit der neuen Liste noch einmal.",
   "settings.homeRows.reset": "Reihen des Servers verwenden",
   "settings.homeRows.reset.title": "Reihen des Servers verwenden?",
   "settings.homeRows.reset.text": "Deine Reihenfolge, ausgeblendete Reihen sowie Namen und Einstellungen aus der Web-App gehen verloren.",
