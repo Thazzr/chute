@@ -15,9 +15,10 @@ import { I18nProvider } from '../../i18n';
 import { recommendationRow } from '../../test/forYouFixtures';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { catalogItem, catalogPage } from '../../test/flowFixtures';
-import { homeCapabilities, homeSection } from '../../test/homeFixtures';
+import { homeCapabilities, homeLayout, homeSection } from '../../test/homeFixtures';
 import { memoryStorage, testDevice } from '../../test/renderFlow';
 import { useLibrarySections } from '../library/queries';
+import { useHomeLayout } from './layout';
 import {
   GRID_PAGE_SIZE,
   ROW_ITEM_LIMIT,
@@ -331,6 +332,10 @@ describe('useDismissItem', () => {
     );
     const { wrapper, client } = harness('p1');
     const { rows, pages } = lists(client);
+    // Home's layout lies under the key of its rows, and has no cards to take out.
+    server.use(http.get(`${BASE_URL}/api/v2/home/layout`, () => homeLayout(['cw'])));
+    const layout = renderHook(() => useHomeLayout(true), { wrapper });
+    await waitFor(() => expect(layout.result.current.isSuccess).toBe(true));
     const { result } = renderHook(() => useDismissItem(), { wrapper });
     act(() => result.current.mutate({ surface: 'continue_watching', item: resumed }));
     await waitFor(() =>

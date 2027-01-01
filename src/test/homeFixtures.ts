@@ -81,6 +81,8 @@ export interface HomeCalls {
   capabilities: number;
   /** The query strings of the list reads. */
   lists: URLSearchParams[];
+  /** Reads of the layout. */
+  layouts: number;
   /** Section ids of the single-row reads. */
   rows: { id: string; query: URLSearchParams }[];
   /** `surface/item` of each dismissal, with its body. */
@@ -89,9 +91,25 @@ export interface HomeCalls {
   pages: URLSearchParams[];
 }
 
+/** The answer of a layout read: the sections by their ids, without cards. */
+export function homeLayout(ids: string[]) {
+  const sections = ids.map((id): S['SectionLayoutEntry'] => ({
+    id,
+    title: `Row ${id}`,
+    section_type: 'recently_added',
+    featured: false,
+    item_limit: 20,
+    customized: false,
+    is_custom: false,
+  }));
+  return HttpResponse.json({ sections, included_sections: [] } satisfies S['HomeLayout']);
+}
+
 export interface HomeServe {
   capabilities?: S['HomeCapabilities'] | 'fail';
   sections?: S['Section'][] | 'fail';
+  /** Answers a read of the layout; defaults to the sections of the list. */
+  layout?: () => Response | Promise<Response>;
   /** Answers a single-row read; defaults to the section of the list. */
   row?: (id: string, calls: HomeCalls) => Response | undefined;
   /** Answers a catalog page of a row. */
@@ -103,7 +121,14 @@ export interface HomeServe {
 
 /** Registers the Home endpoints; the returned object records what the app asked for. */
 export function serveHome(server: SetupServer, options: HomeServe = {}): HomeCalls {
-  const calls: HomeCalls = { capabilities: 0, lists: [], rows: [], dismissals: [], pages: [] };
+  const calls: HomeCalls = {
+    capabilities: 0,
+    lists: [],
+    layouts: 0,
+    rows: [],
+    dismissals: [],
+    pages: [],
+  };
   const sections = options.sections ?? [homeSection('recent')];
   server.use(
     noTVEndpoint(),
@@ -117,6 +142,12 @@ export function serveHome(server: SetupServer, options: HomeServe = {}): HomeCal
       calls.lists.push(new URL(request.url).searchParams);
       if (sections === 'fail') return new HttpResponse(null, { status: 500 });
       return HttpResponse.json({ sections });
+    }),
+    http.get(`${BASE_URL}/api/v2/home/layout`, () => {
+      calls.layouts += 1;
+      return (
+        options.layout?.() ?? homeLayout(sections === 'fail' ? [] : sections.map(({ id }) => id))
+      );
     }),
     http.get(`${BASE_URL}/api/v2/home/sections/:id/items`, ({ request, params }) => {
       const id = String(params.id);
