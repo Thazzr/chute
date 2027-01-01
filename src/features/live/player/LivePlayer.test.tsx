@@ -752,6 +752,41 @@ describe('Live TV', () => {
     expect(source).toHaveBeenCalledOnce();
   });
 
+  it('ignores a late 503 recovery after Channel Up starts the next stream', async () => {
+    const { render, stops } = setup();
+    const source = mediaError(503);
+    const next = live({ id: 'session-two', channel_id: 'two', master_url: '/granted/two.m3u8' });
+    let answer!: () => void;
+    const pending = new Promise<void>((resolve) => (answer = resolve));
+    let reads = 0;
+    server.use(
+      http.post(api + '/channels/two/session', () => HttpResponse.json(next, { status: 201 })),
+      http.get(api + '/sessions/session-one', async () => {
+        reads++;
+        await pending;
+        return HttpResponse.json(live({ master_url: '/granted/recovered.m3u8' }));
+      }),
+    );
+    render();
+    fireEvent.error(await picture());
+    await waitFor(() => expect(reads).toBe(1));
+    await pressKey(33);
+    await waitFor(() => expect(stops).toEqual(['session-one']));
+    const video = await picture();
+
+    // The old session answers after its replacement is already playing.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answer();
+    await advance(10_000);
+    vi.useRealTimers();
+    expect(reads).toBe(1);
+    expect(source).toHaveBeenCalledTimes(2);
+    expect(video.src).toBe(BASE_URL + next.master_url);
+    expect(stops).toEqual(['session-one']);
+    await pressKey(413);
+    await waitFor(() => expect(stops).toEqual(['session-one', 'session-two']));
+  });
+
   it('shows a lost permission instead of retrying a 503 when access was revoked', async () => {
     const { render, starts, stops } = setup();
     const source = mediaError(503);
