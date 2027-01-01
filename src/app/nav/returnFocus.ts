@@ -131,19 +131,24 @@ export function useReturnStandIn(standIn: (focusKey: string) => string | undefin
 /**
  * For an element of a list that can leave it while it has the focus (a card whose title was marked
  * watched): the focus goes at once to the place it left. The library would do that too, but 300 ms
- * later, and until then no key works. Returns what the element calls when it gets the focus.
+ * later, and until then no key works. A card that appears in the same step (a list that draws only a
+ * part of itself fills up at its end) does not take it. Returns what the element calls when it gets
+ * the focus.
  */
 export function useFocusHeir(focusKey: string): () => void {
+  const frame = useContext(FrameContext);
   const groups = useRef<readonly Element[]>([]);
   useEffect(
     () => () => {
       const left = groups.current;
+      const settled = getCurrentFocusKey() === focusKey ? frame?.awaitHeir() : undefined;
       setTimeout(() => {
         // Not when something else has the focus (a menu that is open over the list).
         if (getCurrentFocusKey() === focusKey) enterNearest(left);
+        settled?.();
       }, 0);
     },
-    [focusKey],
+    [focusKey, frame],
   );
   return useCallback(() => {
     groups.current = groupsAround(focusKey);
