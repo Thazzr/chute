@@ -989,7 +989,8 @@ function PlayingView({
     forced: t('player.menu.subtitles.forced'),
     sdh: t('player.menu.subtitles.sdh'),
   };
-  // The menu buttons say what is in effect: the plan's tracks, which the menus check too.
+  // The menu buttons say what is in effect: the plan's tracks, which the menus check too. The audio's
+  // channels and the name of Chapters give their room to "Just said" when it is there.
   const playingAudio = media.audioTracks[currentAudioIndex(plan) ?? -1];
   const playingSubtitle = plan.selected_tracks.subtitle;
   const choices = {
@@ -998,7 +999,7 @@ function PlayingView({
       lang,
       t('player.menu.audio.heading'),
       trackText,
-      audioChannelsBadge(playingAudio?.channels, trackText.stereo),
+      hasJustSaid ? null : audioChannelsBadge(playingAudio?.channels, trackText.stereo),
     ),
     subtitles: playingSubtitle
       ? trackChoice(
@@ -1008,7 +1009,6 @@ function PlayingView({
           trackText,
         )
       : t('player.menu.subtitles.off'),
-    // "Just said" beside it needs the room of its name.
     chapters: hasJustSaid ? null : t('player.menu.chapters'),
     settings: qualityInUse?.kind === 'auto' ? t('player.menu.quality.auto') : qualityInUse?.name,
   };

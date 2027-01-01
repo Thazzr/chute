@@ -1177,13 +1177,18 @@ describe('just said', () => {
         return answer ? HttpResponse.json(answer) : new HttpResponse(null, { status: 404 });
       }),
     );
-    const { view } = await mount({ watch: { ...withChapters(), type } });
+    const audio = { default: true, language: 'en', codec: 'eac3', channels: 6 };
+    const versions = [watchVersion({ chapters: CHAPTERS, audio_tracks: [audio, audio] })];
+    const { view } = await mount({ watch: watchDetail({ versions, type }) });
     await waitFor(() => expect(asked && view.queryClient.isFetching() === 0).toBe(true));
     key(KEY.up);
     expect(screen.queryByRole('button', { name: 'Just said' }) !== null).toBe(shown);
-    // Its room comes from the name beside the Chapters glyph.
+    // Its room comes from the name beside the Chapters glyph and from the channels of the audio.
     expect(screen.getByRole('button', { name: 'Chapters' })).toBeInTheDocument();
     expect(screen.queryByTestId('player-choice-chapters') === null).toBe(shown);
+    expect(screen.getByTestId('player-choice-audio').textContent).toBe(
+      shown ? 'English' : 'English 5.1',
+    );
   });
 
   type Answer = S['WatchDialogueLines'];
@@ -1247,6 +1252,9 @@ describe('just said', () => {
       await settled(view);
     }
     await focusOn(NEWEST);
+    expect(screen.getByRole('menuitem', { name: /Nobody opens that door/ })).toHaveTextContent(
+      '0:20',
+    );
     await wait(9000);
     expect(reads).toHaveLength(4);
   });
@@ -1254,7 +1262,7 @@ describe('just said', () => {
   it.each([
     ['subtitles that cannot be read', [answer('failed')], FAILED],
     ['a first read that fails', [500], FAILED],
-    ['a refused repeat', [answer('preparing'), 403], FAILED],
+    ['a refused repeat', [answer('preparing'), 400], FAILED],
     ['no text subtitles', [answer('no_subtitles')], 'This video has no subtitles in text form.'],
     ['silence', [answer('ready')], 'Nothing was said in the last 30 seconds.'],
   ])('says so for %s, and asks no more', async (_case, answers, sentence) => {
@@ -1317,14 +1325,36 @@ describe('just said', () => {
     expect(reads).toHaveLength(1);
   });
 
-  it('plays a line of the first second from the beginning', async () => {
-    serveLines(LINES);
-    const { state } = await open({}, 42);
+  it('has the lines of the same place again after the end screen came up over the menu', async () => {
+    const reads = serveLines(LINES);
+    const watch = watchDetail({ type: 'episode', series_id: 's1' });
+    const { video, state } = await open({ watch }, 5300);
     await focusOn(NEWEST);
+    state.currentTime = 5380;
+    fireEvent.timeUpdate(video());
+    fireEvent.click(await screen.findByTestId('player-end-mini'));
+    await focusOn(NEWEST);
+    expect(screen.getByText('Before 1:28:20')).toBeInTheDocument();
+    expect(reads.map((read) => read.get('at'))).toEqual(['5300', '5300']);
+  });
+
+  it('plays a line of the first second from the beginning, and then holds no line any more', async () => {
+    serveLines(LINES);
+    const { state, view } = await open({}, 42);
+    const held = () =>
+      JSON.stringify(
+        view.queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => query.state.data),
+      );
+    await focusOn(NEWEST);
+    expect(held()).toContain('Who is there?');
     await pressKey(KEY.up);
     await pressKey(KEY.enter);
     await waitFor(() => expect(state.seeks.at(-1)).toBe(0));
     expect(menu('justSaid')).toBeNull();
+    await waitFor(() => expect(held()).not.toContain('Who is there?'));
   });
 
   it('waits with its button until the bar is hidden when the server answers late', async () => {
@@ -1347,15 +1377,12 @@ describe('just said', () => {
     expect(screen.getByRole('button', { name: 'Just said' })).toBeInTheDocument();
   });
 
-  it.each([
-    ['none', undefined, undefined],
-    ['text', 'subrip', 'en'],
-    ['pictures', 'hdmv_pgs_subtitle', undefined],
-  ])('asks in the language of the subtitles that are on: %s', (_case, codec, language) => {
+  /** A stream with a text or picture track in its inventory, which is on when it has a codec. */
+  function subtitled(codec: string | undefined, language: string) {
     const track = {
       track_id: 'sub-1',
       combined_index: 0,
-      language: 'en',
+      language,
       source: 'embedded',
       delivery: 'sidecar',
       forced: false,
@@ -1363,11 +1390,35 @@ describe('just said', () => {
       hearing_impaired: false,
       codec,
     };
-    const plan = playbackPlan({
+    return planOnStream(1, {
       subtitle: { mode: 'sidecar', inventory: [track] },
       selected_tracks: codec ? { subtitle: { id: 'sub-1', index: 0 } } : {},
     });
-    expect(textSubtitleLanguage(plan)).toBe(language);
+  }
+
+  it.each([
+    ['none', undefined, 'en', undefined],
+    ['text', 'subrip', 'en', 'en'],
+    ['text without a language', 'subrip', '', undefined],
+    ['pictures', 'hdmv_pgs_subtitle', 'en', undefined],
+  ])('asks in the language of the subtitles that are on: %s', (_case, codec, language, asked) => {
+    expect(textSubtitleLanguage(subtitled(codec, language))).toBe(asked);
+  });
+
+  it.each([
+    ['names the language of lines that are not in it', true, 'Vor 0:42 · Untertitel: Französisch'],
+    ['names no language when it got its own', false, 'Vor 0:42'],
+  ])('asks in the language of the subtitles and %s', async (_case, fallback, note) => {
+    const reads = serveLines({ ...LINES, fallback, language: 'fr' });
+    const watch = watchDetail({
+      effective_subtitle_mode: 'always',
+      effective_subtitle_language: 'en',
+    });
+    const start = [playableDecision(subtitled('subrip', 'en'))];
+    await open({ lang: 'de', watch, start }, 42);
+    await focusOn(NEWEST);
+    expect(reads[0]!.get('language')).toBe('en');
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it.each([

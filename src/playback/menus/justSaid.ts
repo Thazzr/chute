@@ -25,7 +25,7 @@ function useJustSaidOffered(): boolean {
       return answer.data;
     },
   });
-  return data?.state === 'available' && data.allowed && data.just_said;
+  return data !== undefined && data.allowed && data.just_said;
 }
 
 /** The language of the text subtitles that are on; the server cannot read pictures. */
