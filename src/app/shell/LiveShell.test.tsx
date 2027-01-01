@@ -8,7 +8,13 @@ import type { LiveGuide } from '../../features/live/guide/LiveGuide';
 import type { LivePlayer } from '../../features/live/player/LivePlayer';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { branding, profile, profileCollection } from '../../test/flowFixtures';
-import { homeSection, serveHome, serveRecipes } from '../../test/homeFixtures';
+import {
+  homeLayout,
+  homeSection,
+  serveHome,
+  serveRecipes,
+  type HomeServe,
+} from '../../test/homeFixtures';
 import { KEY, pressKey } from '../../test/keys';
 import { onNow, tvCapabilities, tvRow } from '../../test/liveShellFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
@@ -74,6 +80,7 @@ const api = `${BASE_URL}/api/v2/tv`;
 function open(
   document: ReturnType<typeof tvCapabilities> | null,
   rows: ReturnType<typeof tvRow>[] = [],
+  page: HomeServe = {},
 ) {
   const session = new Session(memoryStorage());
   session.set({
@@ -84,8 +91,11 @@ function open(
     profileId: 'p1',
   });
   serveSettings(server);
-  serveRecipes(server, []);
-  serveHome(server, { sections: [homeSection('first', 1), homeSection('last', 1)] });
+  serveRecipes(server, ['marked']);
+  const calls = serveHome(server, {
+    sections: [homeSection('first', 1), homeSection('last', 1)],
+    ...page,
+  });
   const caps: Request[] = [];
   const params: URLSearchParams[] = [];
   const home = vi.fn(() => HttpResponse.json({ items: rows }));
@@ -126,9 +136,10 @@ function open(
     />,
     { session },
   );
-  return { memory, onPlay, caps, params, home, ...view };
+  return { memory, onPlay, caps, params, home, calls, ...view };
 }
 
+const rowTitles = () => screen.getAllByTestId('row-title').map((el) => el.textContent);
 const button = (name: string) => screen.getByRole('button', { name });
 
 describe('Live TV in the shell', () => {
@@ -216,8 +227,106 @@ describe('Live TV in the shell', () => {
     ).toBeNull();
   });
 
+  it('keeps the place of an On Now row whose section has no cards, but not of one after the banner', async () => {
+    const first = homeSection('first', 1);
+    open(
+      tvCapabilities({ home_rows: true }),
+      [
+        tvRow('After banner', { after: 'banner' }),
+        tvRow('After empty', { after: 'empty' }),
+        tvRow('After repeated', { after: 'repeated' }),
+      ],
+      {
+        sections: [
+          first,
+          homeSection('banner', 1, { featured: true }),
+          homeSection('empty', 0),
+          homeSection('second', 1),
+          // The recipe drops the cards a row above shows, here all of them.
+          homeSection('repeated', 1, { section_type: 'marked', items: first.items }),
+          homeSection('last', 1),
+        ],
+      },
+    );
+    await waitFor(() =>
+      expect(rowTitles()).toEqual([
+        'After banner',
+        'Row first',
+        'After empty',
+        'Row second',
+        'After repeated',
+        'Row last',
+      ]),
+    );
+  });
+
+  describe('after sections Home was not sent', () => {
+    const rows = [
+      tvRow('At start', { after: 'start' }),
+      tvRow('Lost', { after: 'unknown' }),
+      tvRow('Known', { after: 'first' }),
+      tvRow('Gone', { after: 'gone' }),
+      tvRow('Gone too', { after: 'gone too' }),
+    ];
+
+    it('draws the On Now rows at their place in the layout once that is read', async () => {
+      let answer!: (layout: Response) => void;
+      const layout = new Promise<Response>((resolve) => (answer = resolve));
+      open(tvCapabilities({ home_rows: true }), rows, { layout: () => layout });
+      await screen.findByText('Known');
+      expect(rowTitles()).toEqual(['Row first', 'Known', 'Row last']);
+      answer(homeLayout(['start', 'first', 'gone', 'gone too', 'last']));
+      await screen.findByText('Gone');
+      expect(rowTitles()).toEqual([
+        'Lost',
+        'At start',
+        'Row first',
+        'Known',
+        'Gone',
+        'Gone too',
+        'Row last',
+      ]);
+    });
+
+    it('keeps the focus on an On Now row whose section loses its last card', async () => {
+      const sections = [homeSection('resume', 1), homeSection('last', 1)];
+      const { queryClient } = open(
+        tvCapabilities({ home_rows: true }),
+        [tvRow('Stations', { after: 'resume' })],
+        { sections, layout: () => homeLayout(['resume', 'last']) },
+      );
+      const card = await screen.findByRole('button', { name: /Local.*Morning Report/ });
+      await waitFor(() => expect(queryClient.isFetching({ queryKey: ['home'] })).toBe(0));
+      await pressKey(KEY.down);
+      await pressKey(KEY.down);
+      expect(card).toHaveFocus();
+      sections.shift();
+      await act(() => queryClient.invalidateQueries({ queryKey: ['home'] }));
+      await waitFor(() => expect(rowTitles()).toEqual(['Stations', 'Row last']));
+      expect(card).toHaveFocus();
+    });
+
+    it('draws them at the top when the layout cannot be read', async () => {
+      const { calls } = open(tvCapabilities({ home_rows: true }), rows, {
+        layout: () => new HttpResponse(null, { status: 503 }),
+      });
+      await screen.findByText('Gone');
+      expect(rowTitles()).toEqual([
+        'At start',
+        'Lost',
+        'Gone',
+        'Gone too',
+        'Row first',
+        'Known',
+        'Row last',
+      ]);
+      expect(calls.layouts).toBe(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
   it('follows a Home channel in the hero and returns to the exact card without starting a library video', async () => {
-    const { onPlay } = open(tvCapabilities({ home_rows: true }), [
+    const { onPlay, calls } = open(tvCapabilities({ home_rows: true }), [
       tvRow('Stations', { source: 'group', group: 'News' }),
     ]);
     const channel = await screen.findByRole('button', { name: /7 · Local · Morning Report/ });
@@ -236,6 +345,8 @@ describe('Live TV in the shell', () => {
     await waitFor(() => expect(button('8 · Music · No listings')).toHaveFocus());
     expect(screen.queryByText('Watching Music')).toBeNull();
     expect(onPlay).not.toHaveBeenCalled();
+    // The row stands at the top, which takes no layout.
+    expect(calls.layouts).toBe(0);
   });
 
   it('keeps a focused On Now card when either background refresh fails', async () => {

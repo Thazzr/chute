@@ -71,6 +71,13 @@ export function useHomeCapabilities() {
   });
 }
 
+export const homeSectionsKey = (baseUrl: string, profileId: string) => [
+  'home',
+  'sections',
+  baseUrl,
+  profileId,
+];
+
 /**
  * The home sections in server order, each with its first cards. They load at once; the capabilities
  * are read alongside (so later requests can use their limit) but never waited for.
@@ -83,7 +90,7 @@ export function useHomeSections() {
   const limit = useSectionLimit();
 
   const query = useQuery({
-    queryKey: ['home', 'sections', baseUrl, profileId],
+    queryKey: homeSectionsKey(baseUrl, profileId),
     meta: catalogRead('rows', baseUrl, profileId),
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/home/sections', {

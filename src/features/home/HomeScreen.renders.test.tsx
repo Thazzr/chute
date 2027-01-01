@@ -148,7 +148,7 @@ describe('HomeScreen: focus moves', () => {
     expect(rowDraws).toEqual([]);
   });
 
-  it('gives no row a new prop when the focus moves along an On Now row', async () => {
+  it('gives no row a new prop when the focus moves along an On Now row or its channels refresh', async () => {
     serveHome(server, { sections: [homeSection('a', 5)] });
     server.use(
       http.get(`${BASE_URL}/api/v2/tv/home-rows`, () =>
@@ -179,6 +179,16 @@ describe('HomeScreen: focus moves', () => {
     expect(getCurrentFocusKey()).toBe(cardFocusKey('tv:stations', 'two'));
     expect(screen.getByTestId('live-hero')).toHaveTextContent('Music');
     expect(rowDraws).toEqual([]);
+
+    const [local, music] = onNow().items;
+    server.use(
+      http.get(`${BASE_URL}/api/v2/tv/on-now`, () =>
+        HttpResponse.json(onNow({ items: [music!, local!] })),
+      ),
+    );
+    await act(() => view.queryClient.invalidateQueries({ queryKey: ['tv', 'home'] }));
+    await waitFor(() => expect(rowDraws).toContain('tv:stations'));
+    expect(rowDraws).not.toContain('a');
   });
 
   it('does not draw the hidden carousel again when the focus moves from card to card', async () => {
