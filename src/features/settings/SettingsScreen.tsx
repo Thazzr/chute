@@ -116,7 +116,7 @@ export function SettingsScreen({
   origin,
 }: {
   onBack: () => void;
-  /** Opens the page that arranges the rows of Home. */
+  /** Opens the page that arranges the rows of Home and the libraries. */
   onArrangeRows: () => void;
   /** The section to open on, when the viewer comes back from a page one of its rows opened. */
   initialSection?: string;

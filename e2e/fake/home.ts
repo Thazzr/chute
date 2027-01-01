@@ -1,5 +1,4 @@
 import type { Area } from './area.ts';
-import { homeRows } from './homeRows.ts';
 import { collectionSection, featuredSection, FULL_BADGES } from './titles.ts';
 
 /** Home's sections, and what its cards write. */
@@ -38,18 +37,18 @@ export interface HomeOptions {
    */
   collectionRow?: boolean;
   /**
-   * The server lets the profile arrange Home's rows (see `homeRows.ts`): what it saves decides which
-   * sections Home answers and in which order.
+   * The server lets the profile arrange the rows of Home and the libraries (see `homeRows.ts`): what
+   * it saves decides which sections these answer, in which order, and which of them is the banner.
    */
   arrangeRows?: boolean;
   /** The home capabilities request never gets an answer (the real server sometimes takes minutes). */
   homeCapabilitiesNeverAnswer?: boolean;
 }
 
-export const homeArea: Area = (options, { watched }) => {
+export const homeArea: Area = (options, { watched, arranged }) => {
   const dismissed = new Set<string>();
-  const arranged = options.arrangeRows ? homeRows() : undefined;
-  const shown = <S extends { id: string }>(sections: S[]) => arranged?.shown(sections) ?? sections;
+  const shown = <S extends { id: string }>(sections: S[]) =>
+    arranged?.shown('home', sections) ?? sections;
   /** What the profile has done with a movie of Home. */
   const cardState = (id: string) =>
     options.cardStates

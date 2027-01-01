@@ -46,12 +46,14 @@ const KIND_TYPES: Record<LibraryKind, Set<string>> = {
 
 const normalised = (library: UserLibrary) => library.type.trim().toLowerCase();
 
-/** The libraries a tab can show, in the server's order; a mixed library counts for both tabs. */
+/** The libraries the tabs of these kinds can show, in the order given; a mixed library counts for both tabs. */
 export function librariesOfKind(
   libraries: readonly UserLibrary[],
-  kind: LibraryKind,
+  ...kinds: LibraryKind[]
 ): UserLibrary[] {
-  return libraries.filter((library) => KIND_TYPES[kind].has(normalised(library)));
+  return libraries.filter((library) =>
+    kinds.some((kind) => KIND_TYPES[kind].has(normalised(library))),
+  );
 }
 
 /** A mixed library holds both kinds, so its tabs have to cut their own kind out of its lists. */

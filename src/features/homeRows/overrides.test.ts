@@ -31,10 +31,12 @@ const sent = (given: Partial<SectionOverride>) => {
   return rest;
 };
 
+/** Rows by their ids: `-a` is hidden, `a*` is flagged as the banner. */
 const rows = (...ids: string[]) =>
   ids.map((id) => ({
-    id: id.replace('-', ''),
+    id: id.replace(/[-*]/g, ''),
     hidden: id.startsWith('-'),
+    featured: id.endsWith('*'),
     is_custom: id.startsWith('own'),
   }));
 
@@ -49,11 +51,9 @@ const OWN = {
 
 describe('what a save of the rows sends', () => {
   it('neither lists nor sends a row of the profile whose override was not read, so that the server keeps it', () => {
-    const body = overridesToSave(
-      rows('b', 'own2', 'own', 'a'),
-      ['a', 'b', 'own', 'own2'],
-      [override(OWN)],
-    );
+    const body = overridesToSave(rows('b', 'own2', 'own', 'a'), rows('a', 'b', 'own', 'own2'), [
+      override(OWN),
+    ]);
 
     expect(body.listed_ids).toEqual(['b', 'own', 'a']);
     expect(body.overrides.map((o) => [o.section_id || o.id, o.position])).toEqual([
@@ -64,7 +64,7 @@ describe('what a save of the rows sends', () => {
   });
 
   it('hides one row with one override and gives no row a position, while the profile never ordered the page', () => {
-    const body = overridesToSave(rows('a', '-b', 'own'), ['a', 'b', 'own'], [override(OWN)]);
+    const body = overridesToSave(rows('a', '-b', 'own'), rows('a', 'b', 'own'), [override(OWN)]);
 
     expect(body).toEqual({
       listed_ids: ['a', 'b', 'own'],
@@ -84,11 +84,10 @@ describe('what a save of the rows sends', () => {
       config: { days: 7 },
       hidden: true,
     };
-    const body = overridesToSave(
-      rows('own', 'b', 'a'),
-      ['a', 'b', 'own'],
-      [override(renamed), override(OWN)],
-    );
+    const body = overridesToSave(rows('own', 'b*', 'a'), rows('a', '-b*', 'own'), [
+      override(renamed),
+      override(OWN),
+    ]);
 
     expect(body.overrides).toEqual([
       sent({ ...OWN, position: 0 }),
@@ -98,11 +97,9 @@ describe('what a save of the rows sends', () => {
   });
 
   it('keeps giving positions when only a row is hidden on a page the profile has ordered before', () => {
-    const body = overridesToSave(
-      rows('b', '-a'),
-      ['b', 'a'],
-      [override({ section_id: 'b', position: 0 })],
-    );
+    const body = overridesToSave(rows('b', '-a'), rows('b', 'a'), [
+      override({ section_id: 'b', position: 0 }),
+    ]);
 
     expect(body.overrides).toEqual([
       sent({ section_id: 'b', position: 0 }),
@@ -111,19 +108,59 @@ describe('what a save of the rows sends', () => {
   });
 
   it('neither lists nor sends the override of a row that is not on the page, and takes the last of two for one row', () => {
-    const body = overridesToSave(
-      rows('a'),
-      ['a'],
-      [
-        override({ id: 'gone', section_id: 'x', removed: true }),
-        override({ id: 'old', section_id: 'a', title: 'Old' }),
-        override({ id: 'new', section_id: 'a', title: 'New' }),
-      ],
-    );
+    const body = overridesToSave(rows('a'), rows('a'), [
+      override({ id: 'gone', section_id: 'x', removed: true }),
+      override({ id: 'old', section_id: 'a', title: 'Old' }),
+      override({ id: 'new', section_id: 'a', title: 'New' }),
+    ]);
 
     expect(body).toEqual({
       listed_ids: ['a'],
       overrides: [sent({ id: 'new', section_id: 'a', title: 'New' })],
     });
+  });
+
+  it('makes another row the banner with one save for both, and gives no row a position', () => {
+    const body = overridesToSave(rows('a', 'b*', 'c'), rows('a*', 'b', 'c'), []);
+
+    expect(body).toEqual({
+      listed_ids: ['a', 'b', 'c'],
+      overrides: [
+        {
+          id: expect.stringMatching(UUID) as string,
+          section_id: 'a',
+          hidden: false,
+          featured: false,
+        },
+        {
+          id: expect.stringMatching(UUID) as string,
+          section_id: 'b',
+          hidden: false,
+          featured: true,
+        },
+      ],
+    });
+  });
+
+  it('takes the banner away with one override for the row that was it', () => {
+    const body = overridesToSave(rows('a', 'b'), rows('a', 'b*'), [
+      override({ section_id: 'b', title: 'Kept' }),
+    ]);
+
+    expect(body.overrides).toEqual([sent({ section_id: 'b', title: 'Kept', featured: false })]);
+  });
+
+  it('sends a saved banner choice again with the flag of the row, and none for a row without', () => {
+    const body = overridesToSave(rows('-a*', 'b', '-c*'), rows('a*', 'b', '-c*'), [
+      override({ section_id: 'a' }),
+      override({ section_id: 'b', featured: true }),
+      override({ section_id: 'c', hidden: true, featured: true }),
+    ]);
+
+    expect(body.overrides.map((o) => [o.section_id, o.hidden, o.featured])).toEqual([
+      ['a', true, null],
+      ['b', false, false],
+      ['c', true, true],
+    ]);
   });
 });

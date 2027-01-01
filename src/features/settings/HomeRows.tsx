@@ -9,7 +9,7 @@ export const NEXT_UP_MODE_RESET_KEY = `${NEXT_UP_MODE_KEY}-reset`;
 export const NEW_EPISODES_FIRST_KEY = 'settings-new-episodes-first';
 export const NEW_EPISODES_FIRST_RESET_KEY = `${NEW_EPISODES_FIRST_KEY}-reset`;
 
-/** "Arrange rows": the way to the page that orders, shows and hides the rows of Home. */
+/** "Arrange rows": the way to the page that orders, shows and hides the rows of Home and the libraries. */
 export function ArrangeRowsRow({ onOpen }: { onOpen: () => void }) {
   const t = useT();
   return (

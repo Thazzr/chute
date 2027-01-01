@@ -3,16 +3,15 @@ import type { CatalogItem } from '../../ui/media';
 /** Slides of the carousel when the section does not say how many its layout allows. */
 export const FEATURED_DEFAULT_SLIDES = 10;
 
-/**
- * The section that is the hero carousel: the first one of the layout that is flagged `featured`. A
- * row of collections has no title to show there, so it stays a row, flagged or not.
- */
+/** A row of collections has no title to show in the hero carousel, so it stays a row, flagged or not. */
+export const canBeFeatured = (section: { section_type: string }): boolean =>
+  section.section_type !== 'collection_posters';
+
+/** The section that is the hero carousel: the first one of the layout that is flagged `featured`. */
 export function firstFeatured<S extends { featured: boolean; section_type: string }>(
   sections: readonly S[],
 ): S | undefined {
-  return sections.find(
-    (section) => section.featured && section.section_type !== 'collection_posters',
-  );
+  return sections.find((section) => section.featured && canBeFeatured(section));
 }
 
 /**

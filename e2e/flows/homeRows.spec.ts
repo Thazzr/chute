@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { components } from '../../src/api/generated/schema';
 import { startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
 import { OWN_ROW } from '../fake/homeRows.ts';
+import { distIndexUrl } from '../paths.ts';
 import { hold, openSettingsFromHome, pressUntilFocused } from './support.ts';
 
 test.afterAll(stopFakeServers);
@@ -18,8 +19,10 @@ const rowsOn = (page: Page) =>
 async function toEntry(page: Page) {
   await pressUntilFocused(page, 'ArrowDown', page.getByTestId('settings-nav-home'));
   await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowRight');
   const entry = page.getByTestId('settings-arrange-rows');
+  // It does not join the rows while the focus is in them.
+  await expect(entry).toBeVisible();
+  await page.keyboard.press('ArrowRight');
   await expect(entry).toBeFocused();
   return entry;
 }
@@ -237,6 +240,8 @@ test('Arrange rows: with the pointer a press picks a row up, and the next one pu
   // The carried row keeps the focus under the moving cursor, and no other control can be used.
   await surface('trending').click();
   await surface('continue_watching').hover();
+  await page.getByRole('tab', { name: 'Movies', exact: true }).click();
+  await page.getByTestId('arrange-banner').click({ force: true });
   await page.locator('[data-focus-key="arrange-row-recently_added-hide"]').click({ force: true });
   await page.waitForTimeout(200);
   await expect(surface('trending')).toBeFocused();
@@ -247,4 +252,156 @@ test('Arrange rows: with the pointer a press picks a row up, and the next one pu
   expect(await rowsOn(page)).toEqual([...others.slice(0, 3), first, ...others.slice(3)]);
   await expect(surface('trending')).toBeFocused();
   await expect(page.getByText('Ausgeblendet')).toHaveCount(0);
+
+  // The pills, the button of the banner and its choices take a press too.
+  await page.getByRole('tab', { name: 'Movies', exact: true }).click();
+  await page.getByTestId('arrange-banner').click();
+  await page.getByRole('radio', { name: 'Empfohlen für dich' }).click();
+  await expect(page.getByTestId('arrange-banner-title')).toHaveText('Empfohlen für dich');
+  await expect(page.getByTestId('arrange-banner')).toBeFocused();
+});
+
+test('Arrange rows: a library gets another order and another banner from its own page, and its Recommended view opens with both, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    series: true,
+    homeLibraries: true,
+    arrangeRows: true,
+    movieRows: 3,
+  });
+  await page.goto(`${distIndexUrl}?server=${origin}`);
+  await expect(page.getByLabel('Serveradresse')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /A Show/ })).toBeVisible({ timeout: 10_000 });
+  // The library is visited first: what it has read then must not be what it opens with later.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const titles = page.getByTestId('recommended').getByTestId('row-title');
+  await expect(titles).toHaveText(['Empfohlen für dich', 'More 2', 'More 3']);
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await toEntry(page);
+  await page.keyboard.press('Enter');
+  const surface = surfaceOn(page);
+  const pill = (name: string) => page.getByRole('tab', { name, exact: true });
+  const change = page.getByTestId('arrange-banner');
+  const saves = () =>
+    seen
+      .filter((e) => e.method === 'PUT' && e.path === '/api/v2/profile/sections')
+      .map((e) => {
+        expect(e.search).toBe('?scope=library&library_id=1');
+        return JSON.parse(e.body) as components['schemas']['SectionOverrideSet'];
+      });
+  const libraryReads = () =>
+    seen.filter((e) => e.path === '/api/v2/library/1/sections' && e.method === 'GET').length;
+
+  // Up from the first row leads past the banner to the pills. OK on one shows its rows.
+  await expect(surface('trending')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(change).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(pill('Start')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(surface('rec3')).toBeVisible();
+  await expect(pill('Movies')).toBeFocused();
+  expect(await rowsOn(page)).toEqual(['lib-trending', 'rec', 'lib-shelf', 'rec2', 'rec3']);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(change).toBeFocused();
+  await page.keyboard.press('Enter');
+  // A row of collections is not on offer.
+  const choices = page.getByTestId('arrange-banner-dialog').getByRole('radio');
+  await expect(choices).toHaveText([
+    'Kein Banner',
+    'Trending',
+    'Empfohlen für dich',
+    'More 2',
+    'More 3',
+  ]);
+  await expect(choices.nth(1)).toBeFocused();
+  await expect(choices.nth(1)).toBeChecked();
+  await page.keyboard.press('Enter');
+  await expect(change).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('arrange-banner-title')).toHaveText('More 2');
+  await expect(change).toBeFocused();
+  // What was set already has sent nothing.
+  expect(saves().map(({ overrides }) => overrides.map((o) => [o.section_id, o.featured]))).toEqual([
+    [
+      ['lib-trending', false],
+      ['rec2', true],
+    ],
+  ]);
+
+  const readsBefore = libraryReads();
+  await pressUntilFocused(page, 'ArrowDown', surface('rec3'));
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => saves().length).toBe(2);
+  await expect.poll(libraryReads).toBeGreaterThan(readsBefore);
+  expect(await rowsOn(page)).toEqual(['lib-trending', 'rec3', 'rec', 'lib-shelf', 'rec2']);
+
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
+  await expect(page.getByTestId('hero-carousel')).toBeVisible();
+  await expect(titles).toHaveText(['More 3', 'Empfohlen für dich']);
+  expect(seen.some((e) => e.path === '/api/v2/library/1/sections/rec2/items')).toBe(true);
+});
+
+test('Arrange rows: pills that arrive late leave the focused row in view at the foot of the list', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true, homeLibraries: true, arrangeRows: true });
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/user\/libraries$/, async (route) => {
+    await late;
+    await route.continue();
+  });
+  await openSettingsFromHome(page, origin);
+  await toEntry(page);
+  await page.keyboard.press('Enter');
+  const surface = surfaceOn(page);
+  await expect(surface('trending')).toBeFocused();
+  await pressUntilFocused(page, 'ArrowDown', surface('returning'));
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  answer();
+  await expect(page.getByRole('tab')).toHaveCount(4);
+  await expect(surface('returning')).toBeFocused();
+  await expect(surface('returning')).toBeInViewport({ ratio: 1 });
+});
+
+test('Arrange rows: on a library without rows Down leaves the focus on its pill, and Back leads to the entry, keyboard only', async ({
+  page,
+}) => {
+  const { origin } = await startFakeSilo({ series: true, homeLibraries: true, arrangeRows: true });
+  await page.route(/\/profile\/sections\/settings\?.*library_id/, (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+  await openSettingsFromHome(page, origin);
+  const entry = await toEntry(page);
+  await page.keyboard.press('Enter');
+  const movies = page.getByRole('tab', { name: 'Movies', exact: true });
+  await expect(surfaceOn(page)('trending')).toBeFocused();
+  await pressUntilFocused(page, 'ArrowUp', page.getByRole('tab', { name: 'Start', exact: true }));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('arrange-hint')).toHaveText('Movies hat keine Reihen.');
+  await page.keyboard.press('ArrowDown');
+  // The browser's own focus would stay on the pill even if the navigation had left it.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'Start', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(movies).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(entry).toBeFocused();
 });

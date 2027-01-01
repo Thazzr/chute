@@ -2,11 +2,22 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { useSilo } from '../../app/SiloContext';
-import { overridesToSave, type SectionOverrideWrite } from './overrides';
+import { overridesByRow, overridesToSave, type SectionOverrideWrite } from './overrides';
 
-export type HomeRow = components['schemas']['ProfileSectionSetting'];
+export type PageRow = components['schemas']['ProfileSectionSetting'];
 
-const HOME = { params: { query: { scope: 'home' } } } as const;
+/** A page with rows to arrange: Home, or a library by its id. */
+export const HOME_PAGE = 'home';
+
+const requestFor = (page: string) => ({
+  params: {
+    query:
+      page === HOME_PAGE
+        ? { scope: 'home' as const }
+        : { scope: 'library' as const, library_id: page },
+  },
+});
+
 const WRITE_KEY = ['homeRows', 'write'];
 
 /** Whether the server lets a profile arrange its rows; false until it says so. */
@@ -26,9 +37,18 @@ export function useCanArrangeRows(): boolean {
   return flags.data?.scoped_override_replace === true;
 }
 
-interface HomeRowsPage {
-  /** Every row of Home in its order, the hidden ones too. */
-  rows: readonly HomeRow[];
+/** Whether a write runs, for any page: `saving` draws it, and a press asks `isSaving`, which knows it before the next render. */
+export function useRowsSaving() {
+  const queryClient = useQueryClient();
+  return {
+    saving: useIsMutating({ mutationKey: WRITE_KEY }) > 0,
+    isSaving: () => queryClient.isMutating({ mutationKey: WRITE_KEY }) > 0,
+  };
+}
+
+interface PageRows {
+  /** Every row of the page in its order, the hidden ones too, with the flag they have once shown. */
+  rows: readonly PageRow[];
   /** The changes the profile has saved; of several for one row the last counts. */
   saved: readonly SectionOverrideWrite[];
 }
@@ -36,30 +56,38 @@ interface HomeRowsPage {
 interface Change {
   body: components['schemas']['SectionOverrideSet'];
   /** The page once the server has taken `body`. */
-  saved: HomeRowsPage;
+  saved: PageRows;
 }
 
 /**
- * All rows of the profile's Home with the changes the profile has saved, and the writes: `arrange`
- * saves the rows as given, `reset` goes back to the server's. One write runs at a time, until the rows
- * are read again: `saving` draws it, and a press asks `isSaving`, which knows it before the next render.
- * `failed` is the step whose write did not go through: a row's id, or `reset`.
+ * All rows of a page with the changes the profile has saved, and the writes: `arrange` saves the rows
+ * as given, `reset` goes back to the server's. One write runs at a time (`useRowsSaving`), until the rows
+ * are read again. `failed` is the step whose write did not go through: a row's id, `banner` or `reset`.
+ * A component uses it for one page as long as it lives.
  */
-export function useHomeRows() {
+export function usePageRows(page: string) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
-  const queryKey = ['homeRows', 'page', baseUrl, session.get()?.profileId ?? ''];
-  const saving = useIsMutating({ mutationKey: WRITE_KEY }) > 0;
+  const profileId = session.get()?.profileId ?? '';
+  const queryKey = ['homeRows', 'page', baseUrl, profileId, page];
+  const { saving } = useRowsSaving();
+  const request = requestFor(page);
 
-  const read = async (): Promise<HomeRowsPage> => {
+  const read = async (): Promise<PageRows> => {
     const [rows, saved] = await Promise.all([
-      client.GET('/api/v2/profile/sections/settings', HOME),
-      client.GET('/api/v2/profile/sections', HOME),
+      client.GET('/api/v2/profile/sections/settings', request),
+      client.GET('/api/v2/profile/sections', request),
     ]);
     if (!rows.data) throw toApiError(rows.error, rows.response);
     if (!saved.data) throw toApiError(saved.error, saved.response);
+    const savedFor = overridesByRow(saved.data.items);
     return {
-      rows: [...rows.data.items].sort((a, b) => a.position - b.position),
+      // The server never flags a hidden row as the banner; what the profile chose for it stands beside.
+      rows: rows.data.items
+        .map((row) =>
+          row.hidden ? { ...row, featured: savedFor.get(row.id)?.featured ?? row.featured } : row,
+        )
+        .sort((a, b) => a.position - b.position),
       saved: saved.data.items,
     };
   };
@@ -79,33 +107,34 @@ export function useHomeRows() {
     mutationKey: WRITE_KEY,
     mutationFn: async ({ change }: { step: string; change: Change | null }) => {
       const { error, response } = change
-        ? await client.PUT('/api/v2/profile/sections', { ...HOME, body: change.body })
-        : await client.DELETE('/api/v2/profile/sections', HOME);
+        ? await client.PUT('/api/v2/profile/sections', { ...request, body: change.body })
+        : await client.DELETE('/api/v2/profile/sections', request);
       if (!response.ok) throw toApiError(error, response);
-      // Home is not on screen: its rows are read now, so that it opens in the new order.
-      void queryClient.refetchQueries({ queryKey: ['home', 'sections'], type: 'inactive' });
+      // The page itself is read now, so that it opens in the new order. It may be open already, when
+      // the viewer did not wait for the write; a read from before the write must not stand.
+      const view =
+        page === HOME_PAGE
+          ? ['home', 'sections']
+          : ['library', 'sections', baseUrl, profileId, page];
+      void queryClient
+        .cancelQueries({ queryKey: view })
+        .then(() => queryClient.refetchQueries({ queryKey: view }));
 
       // When the rows cannot be read again, the page goes on from what was saved. After a reset only the
       // server knows the rows: they are loaded as on opening, with the page's error line and Retry.
-      const page = await read().catch(() => change?.saved);
+      const rows = await read().catch(() => change?.saved);
       // Not for a page that was left meanwhile: the next visit reads for itself.
-      if (page) queryClient.setQueryData<HomeRowsPage>(queryKey, (old) => old && page);
+      if (rows) queryClient.setQueryData<PageRows>(queryKey, (old) => old && rows);
       else await queryClient.resetQueries({ queryKey });
     },
   });
 
   return {
     query,
-    saving,
-    isSaving: () => queryClient.isMutating({ mutationKey: WRITE_KEY }) > 0,
     failed: write.isError ? write.variables.step : null,
-    arrange: (step: string, rows: readonly HomeRow[], onSettled?: () => void) => {
+    arrange: (step: string, rows: readonly PageRow[], onSettled?: () => void) => {
       const before = query.data!;
-      const body = overridesToSave(
-        rows,
-        before.rows.map((row) => row.id),
-        before.saved,
-      );
+      const body = overridesToSave(rows, before.rows, before.saved);
       const saved = { rows, saved: [...before.saved, ...body.overrides] };
       write.mutate({ step, change: { body, saved } }, { onSettled });
     },

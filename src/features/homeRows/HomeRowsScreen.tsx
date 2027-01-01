@@ -1,11 +1,22 @@
-import { useLayoutEffect, useState, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import {
   FocusGroup,
   Focusable,
   FocusTrackerContext,
+  doesFocusableExist,
   getCurrentFocusKey,
+  isInside,
   moveFocusTo,
+  setFocus,
+  useBackHandler,
   type ArrowHandler,
 } from '../../app/nav';
 import { Screen } from '../../app/ui';
@@ -14,69 +25,184 @@ import { useSectionTitle } from '../../i18n/sectionTitle';
 import { keepAtOrigin } from '../../ui/media/scroll';
 import { useTextScale } from '../../ui/textScale';
 import { ChoiceDialog } from '../detail/ChoiceDialog';
+import { firstFeatured } from '../home/featured';
+import { PillRow } from '../library/PillRow';
+import { librariesOfKind, useLibraries } from '../library/queries';
 import { readFailed } from '../settings/libraries';
 import { useRowScroll } from '../settings/rowScroll';
 import { ActionRow, ReadFailed, SaveFailed, ShowHidePills } from '../settings/settingsRows';
-import { useHomeRows, type HomeRow } from './queries';
+import { BANNER_KEY, BannerRow, BannerRowSkeleton } from './BannerRow';
+import { HOME_PAGE, usePageRows, useRowsSaving, type PageRow } from './queries';
 
+const PAGES_KEY = 'arrange-pages';
 const LIST_KEY = 'arrange-rows';
 const RESET_KEY = 'arrange-reset';
+const RETRY_KEY = 'arrange-retry';
+const pillKey = (page: string) => `${PAGES_KEY}-${page}`;
 const rowKey = (id: string) => `arrange-row-${id}`;
 
-const NO_ROWS: readonly HomeRow[] = [];
+const NO_ROWS: readonly PageRow[] = [];
 
 /** The rows with one of them taken out and put in at the index `to`. */
-function withRowAt(rows: readonly HomeRow[], id: string, to: number): HomeRow[] {
+function withRowAt(rows: readonly PageRow[], id: string, to: number): PageRow[] {
   const others = rows.filter((row) => row.id !== id);
   const moved = rows.filter((row) => row.id === id);
   return [...others.slice(0, to), ...moved, ...others.slice(to)];
 }
 
 /**
- * The page that arranges the rows of Home for the profile. OK on a row picks it up, Up and Down carry
- * it, OK puts it down and saves, Back puts it back. The carried row keeps the focus, and nothing else
- * on the page can be used until it is put down. Show and Hide save at once.
+ * The screen that arranges the rows of Home and of every library with a tab for the profile. OK on a
+ * pill shows that page's rows. A carried row keeps the focus, and nothing else on the screen can be
+ * used until it is put down.
  */
 export function HomeRowsScreen() {
   const t = useT();
-  const { query, saving, isSaving, failed, arrange, reset } = useHomeRows();
-  const { innerRef, offset, reveal } = useRowScroll();
+  const { isSaving } = useRowsSaving();
+  const libraries = librariesOfKind(useLibraries().data ?? [], 'movie', 'series');
+  const [picked, setPicked] = useState(HOME_PAGE);
   const [carried, setCarried] = useState<string | null>(null);
+  const pages = [
+    { id: HOME_PAGE, label: t('shell.tab.home') },
+    ...libraries.map(({ id, name }) => ({ id, label: name })),
+  ];
+  const page = pages.find(({ id }) => id === picked) ?? pages[0]!;
+  // A library that left the list takes its page with it, and does not bring it back.
+  if (page.id !== picked) {
+    setPicked(page.id);
+    setCarried(null);
+  }
+  /** What the page shows next takes the focus: when the screen opens, and when what had it is gone. */
+  const claimsRef = useRef(true);
+  // The pointer takes the focus with its movement and with its press. The carried row keeps it.
+  const keepFocus = carried !== null && {
+    onMouseMoveCapture: (e: MouseEvent) => e.stopPropagation(),
+    onMouseDown: (e: MouseEvent) => e.preventDefault(),
+  };
+  return (
+    <Screen title={t('settings.homeRows.title')} testId="arrange-screen" className="arrange">
+      <FocusGroup
+        focusKey="arrange-page"
+        className="arrange-page"
+        data-carrying={carried !== null}
+        // The list is entered on its first row; from the pills the banner above it comes first.
+        onArrow={(direction, fromKey) =>
+          direction === 'down' &&
+          isInside(fromKey, PAGES_KEY) &&
+          doesFocusableExist(BANNER_KEY) &&
+          moveFocusTo(BANNER_KEY)
+        }
+        onClickCapture={(e) => {
+          // No control of the screen does anything while a write runs.
+          if (isSaving()) e.stopPropagation();
+        }}
+        {...keepFocus}
+      >
+        {libraries.length > 0 ? (
+          <PillRow
+            focusKey={PAGES_KEY}
+            keyPrefix={pillKey('')}
+            label={t('settings.homeRows.pages')}
+            items={pages}
+            selected={page.id}
+            onPick={(id) => {
+              if (carried !== null) return;
+              claimsRef.current = false;
+              setPicked(id);
+            }}
+            testId={PAGES_KEY}
+          />
+        ) : null}
+        {/* A page of its own each: what one has read, carries, failed to save or scrolled to ends with it. */}
+        <ArrangePage
+          key={page.id}
+          page={page.id}
+          name={page.label}
+          claimsRef={claimsRef}
+          carried={carried}
+          onCarry={setCarried}
+        />
+      </FocusGroup>
+    </Screen>
+  );
+}
+
+/**
+ * The rows of one page. OK on a row picks it up, Up and Down carry it, OK puts it down and saves, Back
+ * puts it back. Show, Hide and a new banner save at once.
+ */
+function ArrangePage({
+  page,
+  name,
+  claimsRef,
+  carried,
+  onCarry,
+}: {
+  page: string;
+  name: string;
+  claimsRef: RefObject<boolean>;
+  carried: string | null;
+  onCarry: (id: string | null) => void;
+}) {
+  const t = useT();
+  const { saving } = useRowsSaving();
+  const { query, failed, arrange, reset } = usePageRows(page);
+  const { innerRef, offset, reveal } = useRowScroll();
   /** The rows in an order that is not saved: while one is carried, and until its save has ended. */
-  const [moved, setMoved] = useState<readonly HomeRow[] | null>(null);
+  const [moved, setMoved] = useState<readonly PageRow[] | null>(null);
   const [asking, setAsking] = useState(false);
   const saved = query.data?.rows ?? NO_ROWS;
   const rows = moved ?? saved;
   const canReset = (query.data?.saved.length ?? 0) > 0;
   const busy = saving || carried !== null;
+  const shown = rows.filter((row) => !row.hidden);
+  const banner = firstFeatured(shown);
 
-  // A carried row moves under the focus. A new text size, a failure line, or the longer line above the
-  // list while a row is carried moves what is below it.
-  const textScale = useTextScale();
-  useLayoutEffect(() => reveal(getCurrentFocusKey()), [reveal, rows, carried, failed, textScale]);
+  // Whatever is drawn anew can move the focused row: it is carried, a line above it came or grew, the
+  // pills arrived, or the text has another size.
+  useTextScale();
+  useLayoutEffect(() => reveal(getCurrentFocusKey()));
+
+  let entry: string | undefined;
+  if (readFailed(query)) entry = RETRY_KEY;
+  else if (rows.length > 0 || canReset) entry = LIST_KEY;
+  useEffect(() => {
+    if (entry === undefined) return;
+    const at = getCurrentFocusKey();
+    const onOtherPill = isInside(at, PAGES_KEY) && at !== pillKey(page);
+    if (claimsRef.current && !onOtherPill) void setFocus(entry);
+  }, [entry, page, claimsRef]);
+  // A layout effect, so that the elements that go are still known.
+  useLayoutEffect(() => {
+    if (entry === undefined) return;
+    return () => {
+      claimsRef.current = !isInside(getCurrentFocusKey(), PAGES_KEY);
+    };
+  }, [entry, claimsRef]);
 
   const putBack = () => {
-    setCarried(null);
+    onCarry(null);
     setMoved(null);
   };
 
-  const putDown = (id: string, order: readonly HomeRow[]) => {
+  useBackHandler(carried === null ? undefined : putBack);
+
+  const putDown = (id: string, order: readonly PageRow[]) => {
     if (order.every((row, index) => row.id === saved[index]?.id)) {
       putBack();
       return;
     }
-    setCarried(null);
+    onCarry(null);
     setMoved(order);
     arrange(id, order, () => setMoved(null));
   };
 
   const press = (id: string, index: number) => {
-    if (carried === null) setCarried(id);
+    if (carried === null) onCarry(id);
     // Another row than the carried one is only ever pressed with the pointer.
     else putDown(carried, carried === id ? rows : withRowAt(rows, carried, index));
   };
 
-  const setHidden = (row: HomeRow, hidden: boolean) => {
+  const setHidden = (row: PageRow, hidden: boolean) => {
     if (carried !== null || row.hidden === hidden) return;
     arrange(
       row.id,
@@ -84,7 +210,16 @@ export function HomeRowsScreen() {
     );
   };
 
+  const setBanner = (id: string | undefined) =>
+    arrange(
+      'banner',
+      // A hidden row keeps its choice for when it is shown again.
+      rows.map((row) => (row.hidden ? row : { ...row, featured: row.id === id })),
+    );
+
   const stops = [
+    [PAGES_KEY],
+    [BANNER_KEY],
     ...rows.map(({ id }) => [rowKey(id), `${rowKey(id)}-show`, `${rowKey(id)}-hide`]),
     ...(canReset ? [[RESET_KEY]] : []),
   ];
@@ -106,11 +241,11 @@ export function HomeRowsScreen() {
   };
 
   let body;
-  if (readFailed(query)) {
+  if (entry === RETRY_KEY) {
     body = (
       <ReadFailed
         text={t('settings.homeRows.error')}
-        focusKey="arrange-retry"
+        focusKey={RETRY_KEY}
         nextKey={LIST_KEY}
         onRetry={() => void query.refetch()}
       />
@@ -118,22 +253,19 @@ export function HomeRowsScreen() {
   } else if (query.isPending) {
     body = (
       <div className="settings-pane" role="status" aria-label={t('settings.homeRows.loading')}>
+        <BannerRowSkeleton />
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <RowSkeleton key={n} />
         ))}
       </div>
     );
   } else {
-    // The pointer takes the focus with its movement and with its press. The carried row keeps it.
-    const keepFocus = carried !== null && {
-      onMouseMoveCapture: (e: MouseEvent) => e.stopPropagation(),
-      onMouseDown: (e: MouseEvent) => e.preventDefault(),
-    };
     body = (
       <FocusTrackerContext.Provider value={reveal}>
         <FocusGroup
           focusKey={LIST_KEY}
-          enterable
+          // Nothing in it could take the focus of an empty page.
+          enterable={entry === LIST_KEY}
           saveLastFocusedChild={false}
           preferredChildFocusKey={rows[0] && rowKey(rows[0].id)}
           onArrow={onArrow}
@@ -141,23 +273,27 @@ export function HomeRowsScreen() {
           // Focus can scroll an overflow-hidden box on its own; the transform is the only scroll.
           onScroll={keepAtOrigin}
           data-transform-scrolled="page"
-          data-carrying={carried !== null}
           data-testid={LIST_KEY}
-          onClickCapture={(e) => {
-            // No control of the page does anything while a write runs.
-            if (isSaving()) e.stopPropagation();
-          }}
-          {...keepFocus}
         >
           <div
             ref={innerRef}
             className="settings-rows"
             style={{ transform: `translateY(${-offset}px)` }}
           >
+            {rows.length > 0 ? (
+              <BannerRow
+                shown={shown}
+                banner={banner}
+                busy={busy}
+                failed={failed === 'banner'}
+                onPick={setBanner}
+              />
+            ) : null}
             {rows.map((row, index) => (
               <div key={row.id} className="settings-row arrange-item">
                 <ArrangeRow
                   row={row}
+                  banner={row === banner}
                   carried={row.id === carried}
                   busy={busy}
                   saving={saving}
@@ -192,15 +328,10 @@ export function HomeRowsScreen() {
   else if (carried !== null) hint = 'settings.homeRows.carrying';
 
   return (
-    <Screen
-      title={t('settings.homeRows.title')}
-      testId="arrange-screen"
-      className="arrange"
-      onBack={carried === null ? undefined : putBack}
-    >
-      {readFailed(query) ? null : (
+    <>
+      {entry === RETRY_KEY ? null : (
         <p className="settings-hint" role="status" data-testid="arrange-hint">
-          {t(hint)}
+          {t(hint, { page: name })}
         </p>
       )}
       {body}
@@ -211,20 +342,23 @@ export function HomeRowsScreen() {
           onClose={() => setAsking(false)}
         />
       ) : null}
-    </Screen>
+    </>
   );
 }
 
-/** One row of Home: the surface that picks it up, with its title and what applies to it, and the pills. */
+/** One row of the page: the surface that picks it up, with its title and what applies to it, and the pills. */
 function ArrangeRow({
   row,
+  banner,
   carried,
   busy,
   saving,
   onPress,
   onHide,
 }: {
-  row: HomeRow;
+  row: PageRow;
+  /** It is the page's banner; the flag alone does not make it one. */
+  banner: boolean;
   carried: boolean;
   /** Its pills can do nothing now: a write runs, or a row is carried. */
   busy: boolean;
@@ -237,7 +371,7 @@ function ArrangeRow({
   const key = rowKey(row.id);
   const notes = [
     row.hidden && t('settings.library.hidden'),
-    row.featured && t('settings.homeRows.featured'),
+    banner && t('settings.homeRows.featured'),
     row.is_custom && t('settings.homeRows.custom'),
   ].filter(Boolean);
   return (

@@ -128,7 +128,9 @@ screenTest(
   pane('home'),
 );
 const arrangeRows = async (page: Page) => {
-  await settingsSection('home')(page);
+  await openSettings(page);
+  await activate(page, page.getByTestId('settings-nav-home'));
+  // The entry does not join the rows while the focus is in them, so they are not entered before it shows.
   await activate(page, page.getByTestId('settings-arrange-rows'));
   await expect(page.getByTestId('arrange-rows').locator(':focus')).toHaveCount(1);
 };
@@ -136,6 +138,24 @@ screenTest(
   'settings, Arrange rows in large text',
   { ...LARGE_TEXT, arrangeRows: true },
   arrangeRows,
+);
+/** The page of the library whose pill is the last of seven. */
+const arrangeLibrary = async (page: Page) => {
+  await arrangeRows(page);
+  await activate(page, page.getByRole('tab', { name: 'Films of the National Archive' }));
+  await expect(page.getByTestId('arrange-row-rec')).toBeVisible();
+};
+const MANY_LIBRARIES: FakeOptions = { ...LARGE_TEXT, arrangeRows: true, manyLibraries: true };
+screenTest('settings, Arrange rows of a library in large text', MANY_LIBRARIES, arrangeLibrary);
+screenTest(
+  'settings, choice of a banner in large text',
+  MANY_LIBRARIES,
+  async (page) => {
+    await arrangeLibrary(page);
+    await activate(page, page.getByTestId('arrange-banner'));
+    await expect(page.getByRole('dialog', { name: 'Banner' })).toBeVisible();
+  },
+  DIALOG,
 );
 screenTest(
   'settings, question before the rows are reset in large text',
