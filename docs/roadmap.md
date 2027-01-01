@@ -373,7 +373,7 @@ After v0.10.0, before requests. Each package measures before and after: the line
 - ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback. Planned as a whole from the start (user decision 2027-01-01); the plan and its six steps stand in the issue
   - The entry stands under "Your Stuff" between the watchlist and the history, as in the web app
   - The steps are collected on a branch of their own and reach `main` together, so that no release carries half of it. It starts after the "On Now" rows (#149) and "Just said" (#331)
-  - First a measurement: whether the TV bears playing 1 to 4 % faster or slower, which is how the web player closes small gaps. At 1.5 times the speed the test TV stuttered without sound (see *Playback speed* in this file). If it does not, the TV seeks instead
+  - No change of speed to close small gaps, which is how the web player does it (1 to 4 %): measured on the test TV on 2027-01-01 (webOS 26, direct play, no sound), each change of speed, back to normal included, stopped the picture for 0.6 to 0.9 s and threw it back by about 1 to 4 s. The speed itself was then right. It bears out the decision on *Playback speed* in this file; the TV follows the room by seeking
   - Different on the TV: a QR code in place of "Copy invite link"
 - ✅ "Just said" (#331): the last lines that were spoken, each to be played again, on servers that offer it. A button of its own in the player's bar between the chapters and the subtitles, as in the web player (user decision 2027-01-01)
   - The web player has it in a panel with the AI parts of Silo's Watch Companion; the TV has the lines alone, in a menu of the bar.
