@@ -20,6 +20,40 @@ export interface RoomActivity {
   position_seconds: number;
 }
 
+const COMMANDS = ['play', 'pause', 'seek'] as const;
+const COMMANDED_STATES = ['waiting', 'paused', 'playing'] as const;
+
+/** What the room has this player do, and when: at `execute_at` the room is at `position_seconds`. */
+export interface TransportCommand {
+  command_id: string;
+  session_id: string;
+  selection_revision: number;
+  action: (typeof COMMANDS)[number];
+  position_seconds: number;
+  /** By the server's clock. */
+  execute_at: string;
+  playback_state: (typeof COMMANDED_STATES)[number];
+}
+
+interface PlayerReading {
+  session_id: string;
+  position_seconds: number;
+  is_paused: boolean;
+}
+
+/** What a player tells its room. */
+export type PlayerFrame =
+  | { type: 'party_features'; preparation: boolean }
+  | { type: 'attach_session'; session_id: string }
+  | ({ type: 'ready' | 'state_report'; command_id: string } & PlayerReading)
+  | ({ type: 'buffering' } & PlayerReading)
+  | {
+      type: 'transport_request';
+      action: TransportCommand['action'];
+      position_seconds?: number;
+      is_paused: boolean;
+    };
+
 /**
  * Why there will be no further attempt: the room was closed, this profile joined on another device,
  * or the server gives no ticket for the room any more (it is over, unknown or not ours).
@@ -33,6 +67,7 @@ export interface RoomListener {
   /** All suggestions, whenever one changes. They do not come with the connection, unlike the room. */
   onSuggestions?(suggestions: RoomSuggestion[]): void;
   onActivity?(activity: RoomActivity): void;
+  onCommand?(command: TransportCommand): void;
   /** Milliseconds to add to this TV's clock to get the server's. */
   onClock?(offsetMs: number): void;
   onEnd(reason: RoomEnd): void;
@@ -61,6 +96,19 @@ function isSnapshot(value: unknown, roomId: string): value is Snapshot {
   );
 }
 
+function isCommand(value: unknown): value is TransportCommand {
+  const command = value as Partial<TransportCommand> | null | undefined;
+  return (
+    typeof command?.command_id === 'string' &&
+    typeof command.session_id === 'string' &&
+    typeof command.selection_revision === 'number' &&
+    COMMANDS.some((action) => action === command.action) &&
+    typeof command.position_seconds === 'number' &&
+    !Number.isNaN(Date.parse(String(command.execute_at))) &&
+    COMMANDED_STATES.some((state) => state === command.playback_state)
+  );
+}
+
 export function connectRoom(
   silo: SiloContextValue,
   { roomId, roomToken }: { roomId: string; roomToken: string },
@@ -72,6 +120,8 @@ export function connectRoom(
 
   const socket = openTicketSocket(silo, {
     protocol: 'silo.room.v2',
+    // As in the web client: the party goes on without whoever is away.
+    longestWaitMs: 5000,
     async mint(signal) {
       return {
         path: `/api/v2/watch-together/rooms/${encodeURIComponent(roomId)}/ws`,
@@ -107,6 +157,9 @@ export function connectRoom(
             listener.onActivity?.({ event_id, actor_name, action: known, position_seconds });
           return;
         }
+        case 'transport_command':
+          if (isCommand(frame.command)) listener.onCommand?.(frame.command);
+          return;
         case 'pong': {
           const { client_sent_at: sent, server_sent_at: server } = frame;
           if (typeof sent !== 'string' || typeof server !== 'string') return;
@@ -151,6 +204,8 @@ export function connectRoom(
   return {
     /** Tells the lobby whether this profile is ready; false when there is no connection to say it over. */
     lobbyReady: (ready: boolean) => socket.send({ type: 'lobby_ready', ready }),
+    /** Tells the room something about the player; false when there is no connection to say it over. */
+    send: (frame: PlayerFrame) => socket.send(frame),
     /** Leaves the room. The server sees the connection go; there is no frame for it. */
     stop: socket.stop,
   };
