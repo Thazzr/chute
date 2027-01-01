@@ -8,6 +8,7 @@ import {
   parseArgs,
   parseInspectorUrl,
   parseProfileArgs,
+  relaunchApp,
   summarizeCpuProfile,
   waitForPage,
 } from './tv-eval-lib.mjs';
@@ -221,6 +222,41 @@ describe('createCdpClient', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('relaunchApp', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const relaunch = async (launchStatus: number) => {
+    const calls: string[][] = [];
+    const spawn = (_node: string, [, ...args]: string[]) => {
+      calls.push(args);
+      // The app was not running, so the close fails.
+      return { status: args.includes('--close') ? 1 : launchStatus, stdout: '', stderr: 'no TV' };
+    };
+    const done = relaunchApp({ root: '/r', device: 'tv', appId: 'app.id' }, spawn as never);
+    const outcome = done.then(
+      () => 'launched',
+      (error: Error) => error.message,
+    );
+    await vi.runAllTimersAsync();
+    return { calls, outcome: await outcome };
+  };
+
+  it('closes the app, running or not, then launches it without parameters', async () => {
+    expect(await relaunch(0)).toEqual({
+      calls: [
+        ['-d', 'tv', '--close', 'app.id'],
+        ['-d', 'tv', 'app.id'],
+      ],
+      outcome: 'launched',
+    });
+  });
+
+  it('fails when the launch fails', async () => {
+    expect((await relaunch(1)).outcome).toContain('ares-launch failed:\nno TV');
   });
 });
 
