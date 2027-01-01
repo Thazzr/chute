@@ -370,7 +370,12 @@ After v0.10.0, before requests. Each package measures before and after: the line
 
 ## Phase 5 – Extras (after Phase 4)
 
-- ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback
+- ⬜ Watch Party (#148): host and join rooms, host-pick and vote rooms, synchronized playback. Planned as a whole from the start (user decision 2027-01-01); the plan and its six steps stand in the issue
+  - The entry stands under "Your Stuff" between the watchlist and the history, as in the web app
+  - The steps are collected on a branch of their own and reach `main` together, so that no release carries half of it. It starts after the "On Now" rows (#149) and "Just said" (#331)
+  - First a measurement: whether the TV bears playing 1 to 4 % faster or slower, which is how the web player closes small gaps. At 1.5 times the speed the test TV stuttered without sound (see *Playback speed* in this file). If it does not, the TV seeks instead
+  - Different on the TV: a QR code in place of "Copy invite link"
+- ⬜ "Just said" (#331): the last lines that were spoken, each to be played again, on servers that offer it. A button of its own in the player's bar between the chapters and the quality, as in the web player (user decision 2027-01-01)
 - 🟨 Edit home rows (#149): a page in the settings with every row of Home, to show, hide and move (user decision 2027-01-01). OK picks a row up, Up and Down carry it, OK puts it down; what was changed is saved once. The plan stands in the issue
   - ✅ Home's rows, and the way back to the server's (built 2027-01-01, #326): "Arrange rows" in the section Home & Libraries, on servers that can replace single rows. Only what the profile changed is stored. On the test TV (2027-01-01): moving, cancelling, hiding and the way back were tried by the user with the remote and the pointer, and accepted; a failed save and the large text have run in the browser only
   - ⬜ the same for each library, the choice of the banner, and the "On Now" rows
