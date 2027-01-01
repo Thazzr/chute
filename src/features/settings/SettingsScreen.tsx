@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getTransportMode } from '../../api/transport';
+import { getCurrentFocusKey, isInside } from '../../app/nav';
 import { Button, Screen } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
 import type { ProfileLaunchPrefs } from '../profiles/launchPrefs';
@@ -13,7 +14,10 @@ import {
 } from '../../playback/upnext/stillWatching';
 import { AboutRow } from './AboutRow';
 import { BadgesRow, DateFormatRow } from './AppearanceRows';
+import { useCanArrangeRows } from '../homeRows/queries';
 import {
+  ARRANGE_ROWS_KEY,
+  ArrangeRowsRow,
   NEW_EPISODES_FIRST_KEY,
   NEW_EPISODES_FIRST_RESET_KEY,
   NEXT_UP_MODE_KEY,
@@ -25,7 +29,6 @@ import {
   LIBRARIES_ALL_KEY,
   LIBRARIES_RETRY_KEY,
   LibrariesAllRow,
-  LibrariesError,
   LibrariesNone,
   LibraryRow,
   LibraryRowSkeleton,
@@ -64,12 +67,18 @@ import {
   NextUpRow,
   PillRow,
   ProfilePillRow,
+  ReadFailed,
   ScopeLine,
   type Choice,
 } from './settingsRows';
 import { SPEED_TEST_KEY, SpeedTestRow } from './speedTest';
 import { ServerDefaultReset, useServerDefaultSetting } from './serverDefault';
-import { SettingsShell, type SettingsRowData, type SettingsSectionData } from './SettingsShell';
+import {
+  ROWS_KEY,
+  SettingsShell,
+  type SettingsRowData,
+  type SettingsSectionData,
+} from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
 import {
@@ -101,10 +110,16 @@ const TIME_TEXT: Record<TimeMode, MessageKey> = {
  */
 export function SettingsScreen({
   onBack,
+  onArrangeRows,
+  initialSection,
   launchPrefs,
   origin,
 }: {
   onBack: () => void;
+  /** Opens the page that arranges the rows of Home. */
+  onArrangeRows: () => void;
+  /** The section to open on, when the viewer comes back from a page one of its rows opened. */
+  initialSection?: string;
   /** The store of the profile-at-launch choice, and the server it is read and written for. */
   launchPrefs: ProfileLaunchPrefs;
   origin: string;
@@ -180,6 +195,13 @@ export function SettingsScreen({
   const readability = useReadabilitySettings();
   const nextUpMode = useServerDefaultSetting('ui.next_up_mode');
   const newEpisodesFirst = useServerDefaultSetting('ui.next_up_new_releases_first');
+  // The row stands above the others of its section: an answer that comes while the focus is in the
+  // rows would push them down under it, and waits until the focus has left.
+  const canArrangeRows = useCanArrangeRows();
+  const [listsArrangeRows, setListsArrangeRows] = useState(canArrangeRows);
+  if (canArrangeRows && !listsArrangeRows && !isInside(getCurrentFocusKey(), ROWS_KEY)) {
+    setListsArrangeRows(true);
+  }
   // The libraries are read once their section is on show.
   const [shownSection, setShownSection] = useState('');
   const libraries = useLibrarySettings(known.libraries && shownSection === 'home');
@@ -634,7 +656,14 @@ export function SettingsScreen({
     ? [
         {
           focusKey: LIBRARIES_RETRY_KEY,
-          element: <LibrariesError onRetry={() => void libraries.query.refetch()} />,
+          element: (
+            <ReadFailed
+              text={t('settings.libraries.error')}
+              focusKey={LIBRARIES_RETRY_KEY}
+              nextKey={LIBRARIES_ALL_KEY}
+              onRetry={() => void libraries.query.refetch()}
+            />
+          ),
         },
       ]
     : libraries.query.isPending
@@ -664,6 +693,10 @@ export function SettingsScreen({
 
   const homeRows = [
     ...group('settings.group.home', [
+      listsArrangeRows && {
+        focusKey: ARRANGE_ROWS_KEY,
+        element: <ArrangeRowsRow onOpen={onArrangeRows} />,
+      },
       known.nextUpMode && {
         focusKey: NEXT_UP_MODE_KEY,
         element: <NextUpModeRow setting={nextUpMode} />,
@@ -771,6 +804,7 @@ export function SettingsScreen({
       <SettingsShell
         sections={sections}
         ready={settled}
+        initial={initialSection}
         onLeave={onBack}
         onShown={setShownSection}
       />

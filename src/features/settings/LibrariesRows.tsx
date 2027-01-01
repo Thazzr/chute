@@ -1,12 +1,10 @@
-import { useEffect } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { FocusGroup, Focusable, getCurrentFocusKey, moveFocusTo, setFocus } from '../../app/nav';
+import { FocusGroup, Focusable, moveFocusTo } from '../../app/nav';
 import type { ArrowHandler } from '../../app/nav';
-import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import type { UserLibrary } from '../library/queries';
 import { ALL_LIBRARIES, type LibrarySettings } from './libraries';
-import { SaveFailed, ScopeLine } from './settingsRows';
+import { SaveFailed, ScopeLine, ShowHidePills } from './settingsRows';
 
 export const LIBRARIES_ALL_KEY = 'settings-libraries-all';
 export const LIBRARIES_RETRY_KEY = 'settings-libraries-retry';
@@ -140,26 +138,12 @@ export function LibraryRow({
         aria-busy={libraries.saving}
         data-testid={id}
       >
-        <Focusable
-          focusKey={showKey}
-          className={`btn choice settings-pill${hidden ? '' : ' selected'}`}
-          role="radio"
-          aria-checked={!hidden}
-          aria-disabled={libraries.saving}
-          onClick={() => void libraries.setHidden(library.id, false)}
-        >
-          {t('settings.library.show')}
-        </Focusable>
-        <Focusable
-          focusKey={hideKey}
-          className={`btn choice settings-pill${hidden ? ' selected' : ''}`}
-          role="radio"
-          aria-checked={hidden}
-          aria-disabled={libraries.saving}
-          onClick={() => void libraries.setHidden(library.id, true)}
-        >
-          {t('settings.library.hide')}
-        </Focusable>
+        <ShowHidePills
+          id={id}
+          hidden={hidden}
+          busy={libraries.saving}
+          onPick={(hide) => void libraries.setHidden(library.id, hide)}
+        />
         <Focusable
           focusKey={upKey}
           className="btn choice settings-pill settings-icon"
@@ -227,36 +211,5 @@ export function LibrariesNone() {
     <p className="settings-hint" data-testid="settings-libraries-none">
       {t('settings.libraries.none')}
     </p>
-  );
-}
-
-/**
- * The line and the button of a failed read. When it leaves while the button holds the focus (the
- * read worked), the focus goes to the group's first row, through the queued `setFocus`.
- */
-export function LibrariesError({ onRetry }: { onRetry: () => void }) {
-  const t = useT();
-  useEffect(
-    () => () => {
-      if (getCurrentFocusKey() === LIBRARIES_RETRY_KEY) void setFocus(LIBRARIES_ALL_KEY);
-    },
-    [],
-  );
-  return (
-    <>
-      <p className="settings-error" role="alert">
-        {t('settings.libraries.error')}
-      </p>
-      <div className="settings-choices">
-        <Button
-          focusKey={LIBRARIES_RETRY_KEY}
-          className="choice settings-pill"
-          data-testid={LIBRARIES_RETRY_KEY}
-          onClick={onRetry}
-        >
-          {t('common.retry')}
-        </Button>
-      </div>
-    </>
   );
 }

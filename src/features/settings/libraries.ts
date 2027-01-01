@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import { useSilo } from '../../app/SiloContext';
 import {
@@ -9,6 +9,14 @@ import {
   orderedLibraries,
 } from '../library/libraryOrder';
 import { useProfileSettings, useSetProfileSettingAt } from './profileSettings';
+
+/**
+ * A read that is tried again after a failure counts as failed until it answers: the query is
+ * pending again meanwhile, and the error line with its Retry button must not give way to the
+ * skeleton under the viewer's finger.
+ */
+export const readFailed = (query: UseQueryResult): boolean =>
+  query.isError || (query.isPending && query.isFetching && query.errorUpdateCount > 0);
 
 /** The row that was used last and whose write failed: a library's id, or `all` for the first row. */
 export type LibraryStep = string;
@@ -70,11 +78,7 @@ export function useLibrarySettings(enabled: boolean) {
   const libraries = listed ?? [];
   return {
     query,
-    // A read that is tried again after a failure counts as failed until it answers: the query is
-    // pending again meanwhile, and the error line with its Retry button must not give way to the
-    // skeleton under the viewer's finger.
-    loadFailed:
-      query.isError || (query.isPending && query.isFetching && query.errorUpdateCount > 0),
+    loadFailed: readFailed(query),
     ordered,
     isHidden: (id: string) => hiddenIds.has(id),
     /** How many of the listed libraries the profile shows. */

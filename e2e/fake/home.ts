@@ -1,4 +1,5 @@
 import type { Area } from './area.ts';
+import { homeRows } from './homeRows.ts';
 import { collectionSection, featuredSection, FULL_BADGES } from './titles.ts';
 
 /** Home's sections, and what its cards write. */
@@ -36,12 +37,19 @@ export interface HomeOptions {
    * personal "Rainy Days".
    */
   collectionRow?: boolean;
+  /**
+   * The server lets the profile arrange Home's rows (see `homeRows.ts`): what it saves decides which
+   * sections Home answers and in which order.
+   */
+  arrangeRows?: boolean;
   /** The home capabilities request never gets an answer (the real server sometimes takes minutes). */
   homeCapabilitiesNeverAnswer?: boolean;
 }
 
 export const homeArea: Area = (options, { watched }) => {
   const dismissed = new Set<string>();
+  const arranged = options.arrangeRows ? homeRows() : undefined;
+  const shown = <S extends { id: string }>(sections: S[]) => arranged?.shown(sections) ?? sections;
   /** What the profile has done with a movie of Home. */
   const cardState = (id: string) =>
     options.cardStates
@@ -55,7 +63,10 @@ export const homeArea: Area = (options, { watched }) => {
         }
       : {};
   return {
-    answer({ method, path, route, send, sendNothing }) {
+    recordedBodies: /^\/api\/v2\/profile\/sections$/,
+    answer(request) {
+      const { method, path, route, send, sendNothing } = request;
+      if (arranged?.answer(request)) return true;
       const cardWrite = /^\/api\/v2\/(?:watched|home\/dismissals\/continue_watching)\/(\w+)$/.exec(
         path,
       );
@@ -97,7 +108,7 @@ export const homeArea: Area = (options, { watched }) => {
           return send(200, featuredSection('trending'));
         case 'GET /api/v2/home/sections':
           return send(200, {
-            sections: [
+            sections: shown([
               ...(options.featured ? [featuredSection('trending')] : []),
               {
                 id: 'continue_watching',
@@ -218,7 +229,7 @@ export const homeArea: Area = (options, { watched }) => {
                 total_count: 40,
               },
               ...(options.collectionRow ? [collectionSection()] : []),
-            ],
+            ]),
           });
         default:
           return false;

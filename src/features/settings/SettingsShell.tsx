@@ -3,7 +3,6 @@ import {
   FocusGroup,
   FocusTrackerContext,
   Focusable,
-  focusFromPointer,
   getCurrentFocusKey,
   isInside,
   moveFocusTo,
@@ -14,7 +13,7 @@ import {
 import { useT, type MessageKey } from '../../i18n';
 import { keepAtOrigin } from '../../ui/media/scroll';
 import { useTextScale } from '../../ui/textScale';
-import { rowScrollOffset } from './rowScroll';
+import { useRowScroll } from './rowScroll';
 
 /** One row of a section: the element to draw and the key where the focus enters it. */
 export interface SettingsRowData {
@@ -33,7 +32,8 @@ export interface SettingsSectionData {
 }
 
 const sectionKey = (id: string) => `settings-section-${id}`;
-const ROWS_KEY = 'settings-rows';
+/** The focus key of the pane with the rows of the section on show. */
+export const ROWS_KEY = 'settings-rows';
 
 /**
  * The rows of the shown section, scrolled by a transform like Home and the detail pages (the
@@ -48,35 +48,16 @@ function SectionRows({
   onRowFocused: (sectionId: string, rowKey: string) => void;
 }) {
   const t = useT();
-  const innerRef = useRef<HTMLDivElement>(null);
-  const [offset, setOffset] = useState(0);
+  const { innerRef, offset, reveal } = useRowScroll();
   const track = useCallback(
     (leafKey: string) => {
       const focused = section.rows.find(
         (row) => leafKey === row.focusKey || isInside(leafKey, row.focusKey),
       );
       if (focused) onRowFocused(section.id, focused.focusKey);
-      // Hover moves the focus where it is and scrolls nothing (nav/origin.ts).
-      if (focusFromPointer()) return;
-      const inner = innerRef.current;
-      const pane = inner?.parentElement;
-      const row = inner
-        ?.querySelector(`[data-focus-key="${leafKey}"]`)
-        ?.closest<HTMLElement>('.settings-row');
-      if (!inner || !pane || !row) return;
-      // The first row reaches up to the section's heading, so going back to it shows the heading.
-      const top = row === inner.querySelector('.settings-row') ? 0 : row.offsetTop;
-      setOffset((old) =>
-        rowScrollOffset(
-          old,
-          top,
-          row.offsetTop + row.offsetHeight,
-          pane.clientHeight,
-          inner.offsetHeight,
-        ),
-      );
+      reveal(leafKey);
     },
-    [section, onRowFocused],
+    [section, onRowFocused, reveal],
   );
   // A new text size changes every row's height, so the focused row is brought into view again.
   const textScale = useTextScale();
@@ -119,12 +100,15 @@ function SectionRows({
 export function SettingsShell({
   sections,
   ready = true,
+  initial = null,
   onLeave,
   onShown,
 }: {
   sections: readonly SettingsSectionData[];
   /** False while the opening sections have not arrived yet. */
   ready?: boolean;
+  /** The section to open on instead of the first one, for a screen the viewer comes back to. */
+  initial?: string | null;
   /** Back from the section list: leaves the screen. */
   onLeave: () => void;
   /** Told the id of the section on show, for a section whose data is read only once it is shown. */
@@ -134,7 +118,7 @@ export function SettingsShell({
   const visible = sections.filter((section) => section.rows.length > 0);
   // A screen always has a section to show (This TV is always there).
   const first = visible[0]!;
-  const [shownId, setShownId] = useState<string | null>(() => (ready ? first.id : null));
+  const [shownId, setShownId] = useState<string | null>(() => initial ?? (ready ? first.id : null));
   const selected = shownId === null ? undefined : visible.find((section) => section.id === shownId);
   // Once ready, commit the opening section or replace one that vanished (also when it comes back).
   if (ready && !selected) setShownId(first.id);
