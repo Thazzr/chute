@@ -156,6 +156,8 @@
   { "path": "/api/v2/tv/groups", "method": "get" },
   { "path": "/api/v2/tv/guide", "method": "get" },
   { "path": "/api/v2/tv/home-rows", "method": "get" },
+  { "path": "/api/v2/tv/home-rows", "method": "put" },
+  { "path": "/api/v2/tv/home-rows", "method": "delete" },
   { "path": "/api/v2/tv/on-now", "method": "get" },
   { "path": "/api/v2/tv/programs/{program_id}", "method": "get" },
   { "path": "/api/v2/tv/sessions/{session_id}", "method": "get" },
