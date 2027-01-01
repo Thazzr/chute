@@ -5,12 +5,14 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from 'react';
 import { toApiError } from '../../api/client';
+import type { components } from '../../api/generated/schema';
 import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import type { SocketState } from '../../app/ticketSocket';
@@ -26,6 +28,8 @@ import {
 } from './queries';
 import { connectRoom, type RoomEnd } from './room/roomConnection';
 import { suggestionsKey, useSuggestions, withOwnVotes, type Suggestion } from './suggestions';
+
+type S = components['schemas'];
 
 /** How the connection to the room stands. What the room itself is like stands in its cache entry. */
 interface Live {
@@ -59,9 +63,10 @@ function useLiveRoom(roomId: string) {
 
 /**
  * Keeps the app in a room that was entered: mounted for as long as the app is in it, with the room
- * as its key. Unmounting it is the one way to leave, and nothing of the room remains.
+ * as its key. Unmounting it is the one way to leave, and nothing of the room remains. `onOver` hears
+ * when the room can no longer be followed, which its page tells the viewer.
  */
-export function PartyConnection({ roomId }: { roomId: string }) {
+export function PartyConnection({ roomId, onOver }: { roomId: string; onOver: () => void }) {
   const silo = useSilo();
   const { baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
@@ -98,6 +103,10 @@ export function PartyConnection({ roomId }: { roomId: string }) {
     setLive((now) => ({ ...now, socket }));
     return socket.stop;
   }, [silo, queryClient, baseUrl, profileId, roomId, over, setLive]);
+  const ended = useEffectEvent(onOver);
+  useEffect(() => {
+    if (over) ended();
+  }, [over]);
   // After the connection, whose stop still tells its state. The entries go a moment later, as
   // strict mode unmounts and mounts in one go: those that are read again by then stay.
   useEffect(() => {
@@ -187,6 +196,14 @@ export function useRoom(roomId: string) {
         }),
       ),
   );
+  const suggest = useAction<S['WatchTogetherSuggestionCreateInputBody']>(
+    roomId,
+    'watchParty.suggest.failed',
+    async (body, params) =>
+      done(
+        await client.POST('/api/v2/watch-together/rooms/{room_id}/suggestions', { params, body }),
+      ),
+  );
   const vote = useAction<Suggestion>(
     roomId,
     'watchParty.vote.failed',
@@ -235,7 +252,8 @@ export function useRoom(roomId: string) {
     /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
     vote: vote.mutate,
     removeSuggestion: removeSuggestion.mutate,
-    putUpNext: putUpNext.mutate,
+    putUpNext,
+    suggest,
     endParty,
   };
 }

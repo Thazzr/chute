@@ -465,13 +465,20 @@
 }
 
 .party-title-text,
-.party-title .party-actions {
+.party-title .party-actions,
+.party-choice .party-people {
   position: relative;
   max-width: 760px;
 }
 
 .party-title-text > * {
   margin-top: 12px;
+}
+
+/* Room for what hangs below the line, which the clamp would cut off. */
+.party-title-text .detail-title {
+  margin-bottom: -10px;
+  padding-bottom: 10px;
 }
 
 .party-title .party-actions {
@@ -540,27 +547,25 @@
   display: flex;
   align-items: center;
   margin-top: 24px;
-
-  /* One colour per person, by the place in the list, as on the web. */
-  --tint: 165, 180, 252;
 }
 
-.party-people .avatar {
+.party-face {
+  --tint: 165, 180, 252;
   flex: none;
   font-size: var(--fs-card-title);
   color: rgb(var(--tint));
   background: rgba(var(--tint), 0.25);
 }
 
-.party-people li:nth-child(4n + 2) {
+.party-face[data-tint='1'] {
   --tint: 253, 164, 175;
 }
 
-.party-people li:nth-child(4n + 3) {
+.party-face[data-tint='2'] {
   --tint: 94, 234, 212;
 }
 
-.party-people li:nth-child(4n) {
+.party-face[data-tint='3'] {
   --tint: 252, 211, 77;
 }
 
@@ -602,4 +607,113 @@
   color: var(--text-secondary);
   border: 1px solid var(--hairline);
   border-radius: 999px;
+}
+
+/* ---- Choosing a title for the room: the picker, the episodes of a series, one title ---- */
+/* The pills stand where the shell has its top bar, and what they choose where its pages start. */
+.party-picker {
+  padding-top: var(--safe-y);
+}
+
+.party-picker-rows {
+  position: absolute;
+  top: var(--bar-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.party-picker-page {
+  transition: transform var(--transition);
+  will-change: transform;
+}
+
+.party-card-faces {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+}
+
+/* The search starts where the pills do, and its titles have the room of the pills it has not. */
+.party-picker .search-left {
+  left: 80px;
+}
+
+.party-picker .search-results {
+  --results-grid: calc(100vh - 153px - 48px * var(--text-scale));
+}
+
+/* Over any picture: the tint of the panels on black, with a rim. */
+.party-card-faces .party-face {
+  width: 44px;
+  height: 44px;
+  font-size: var(--fs-small);
+  background: linear-gradient(rgba(var(--tint), 0.25), rgba(var(--tint), 0.25)), #141414;
+  box-shadow: 0 0 0 2px #141414;
+}
+
+.party-card-faces .party-face:not([data-tint]) {
+  --tint: 237, 237, 237;
+}
+
+.party-card-faces .party-face + .party-face {
+  margin-left: 6px;
+}
+
+.party-series {
+  padding-top: var(--safe-y);
+}
+
+.party-series > h1,
+.party-series > .note,
+.party-series > [role='alert'] {
+  margin: 0 100px;
+}
+
+.party-series > h1 {
+  height: calc(84px * var(--text-scale));
+  overflow: hidden;
+  font-size: var(--fs-profile-title);
+  line-height: calc(72px * var(--text-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-series .lib-pills {
+  height: 75px;
+  padding: 0 100px;
+}
+
+.party-season-skeleton {
+  width: 560px;
+  height: 75px;
+  border-radius: 38px;
+}
+
+/* Down to the lower edge: under the title, the pills and the grid's own margin. */
+.party-series .detail-episode-grid .grid-viewport {
+  height: calc(100vh - var(--safe-y) - 91px - 84px * var(--text-scale));
+}
+
+.party-choice {
+  --detail-column: 760px;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 100vh;
+  padding: var(--safe-y) 100px;
+}
+
+.party-choice .party-button {
+  margin: 28px 0 0;
+}
+
+.party-choice .party-people {
+  flex: none;
+  width: 520px;
 }

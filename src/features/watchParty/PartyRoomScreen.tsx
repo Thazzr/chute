@@ -1,4 +1,4 @@
-import { Check, Crown, LogOut, Vote } from 'lucide-react';
+import { Check, Clapperboard, Crown, LogOut, Vote } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import {
   Focusable,
@@ -11,22 +11,22 @@ import {
 import { useSilo } from '../../app/SiloContext';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
-import { useNameEpisode } from '../../ui/media';
 import { QrCode } from '../auth/SignInScreen';
 import { DetailBackdrop } from '../detail/DetailHero';
-import { initials, runtimeChip, type ItemDetail } from '../detail/info';
 import { useItemDetail } from '../detail/queries';
 import { inviteAddress } from './invite';
 import { useRoom } from './party';
+import { PeoplePanel } from './people';
+import { pickerWay } from './picker/choice';
 import { useWatchParty, type RoomSnapshot } from './queries';
 import type { RoomEnd } from './room/roomConnection';
 import { SuggestionList, SuggestionListSkeleton, SuggestionsButton } from './SuggestionList';
+import { TitleFacts, TitleFactsSkeleton } from './TitleFacts';
 
 const MODE_KEY = 'party-mode-switch';
 const READY_KEY = 'party-ready';
+const PICK_KEY = 'party-pick';
 const CANCEL_KEY = 'party-end-cancel';
-/** As many people as the panel has room for at the largest text size. */
-const SHOWN_PEOPLE = 6;
 /** A browser that loses the room is back sooner than this. */
 const HOST_AWAY_MS = 3000;
 
@@ -62,25 +62,29 @@ function Ready({
   );
 }
 
-function TitleFacts({ detail }: { detail: ItemDetail }) {
+/** Leads to the titles to choose from. It goes when the room starts to play. */
+function PickButton({
+  way,
+  autoFocus,
+  onPick,
+}: {
+  way: 'pick' | 'change' | 'suggest';
+  autoFocus: boolean;
+  onPick: () => void;
+}) {
   const t = useT();
-  const nameEpisode = useNameEpisode();
-  const { season_number: season, episode_number: episode, series_title: series } = detail;
-  const { label, title } = nameEpisode(
-    detail,
-    season !== undefined && episode !== undefined
-      ? t('hero.episodeIdentity', { season, episode })
-      : null,
-  );
-  const meta = [detail.year, runtimeChip(detail.runtime ?? 0, t), detail.content_rating];
+  const onFocused = useFocusHeir(PICK_KEY);
   return (
-    <>
-      <h2 className="detail-title">{series ?? title}</h2>
-      {series ? (
-        <p className="detail-subtitle">{[label, title].filter(Boolean).join(' – ')}</p>
-      ) : null}
-      <p className="detail-meta">{meta.filter(Boolean).join(' · ')}</p>
-    </>
+    <Button
+      focusKey={PICK_KEY}
+      className="party-button"
+      autoFocus={autoFocus}
+      onFocused={onFocused}
+      onClick={onPick}
+    >
+      <Clapperboard size={28} aria-hidden="true" />
+      {t(way === 'pick' ? 'watchParty.pick' : `watchParty.pick.${way}`)}
+    </Button>
   );
 }
 
@@ -93,10 +97,7 @@ function Title({ room, contentId }: { room: RoomSnapshot; contentId: string }) {
   if (!detail && !isError)
     return (
       <div className="party-title-text" role="status" aria-label={t('watchParty.titleLoading')}>
-        <div className="skeleton-bar detail-skeleton-meta" />
-        <div className="skeleton-bar detail-skeleton-title" />
-        <div className="skeleton-bar detail-skeleton-meta" />
-        <div className="skeleton-bar detail-skeleton-meta" />
+        <TitleFactsSkeleton />
       </div>
     );
   return (
@@ -151,7 +152,7 @@ function ModeButton({
       onClick={onSwitch}
     >
       <Icon size={28} aria-hidden="true" />
-      {t(voting ? 'watchParty.mode.host_pick' : 'watchParty.openVoting')}
+      {t(voting ? 'watchParty.closeVoting' : 'watchParty.openVoting')}
     </Button>
   );
 }
@@ -183,12 +184,14 @@ function Stage({
   voting,
   live: { suggestions, setMode, setReady, vote, removeSuggestion, putUpNext },
   opening,
+  onPick,
 }: {
   room: RoomSnapshot;
   contentId: string | undefined;
   voting: boolean;
   live: ReturnType<typeof useRoom>;
   opening: boolean;
+  onPick: () => void;
 }) {
   const t = useT();
   const can = useWatchParty();
@@ -199,13 +202,14 @@ function Stage({
 
   const offersReady = can?.lobby_ready === true && contentId !== undefined && lobby && !manages;
   const offersList = suggested && lobby && !voting;
-  // Not before the suggestions are there, which come before it, for the focus too.
-  const offersMode =
-    can?.selection_mode_switch === true && manages && !contentId && !(voting && !suggestions);
+  // Not before the suggestions are there, which come before the buttons, for the focus too.
+  const settled = !voting || suggestions !== undefined;
+  const way = settled ? pickerWay(room, can) : null;
+  const offersMode = can?.selection_mode_switch === true && manages && !contentId && settled;
   return (
     <FocusGroup
       focusKey="party-stage"
-      enterable={(voting && suggested) || offersReady || offersList || offersMode}
+      enterable={(voting && suggested) || offersReady || way !== null || offersList || offersMode}
       className={`party-stage ${contentId ? 'party-title' : votes ? 'party-vote' : 'party-empty'}`}
       data-testid={contentId ? 'party-title' : 'party-stage'}
     >
@@ -246,12 +250,13 @@ function Stage({
             onChange={setReady}
           />
         ) : null}
+        {way ? <PickButton way={way} autoFocus={opening} onPick={onPick} /> : null}
         {offersList ? (
           <SuggestionsButton
             room={room}
             suggestions={suggestions}
             autoFocus={opening}
-            onChoose={manages ? ({ content_id }) => putUpNext(content_id) : undefined}
+            onChoose={manages ? ({ content_id }) => putUpNext.mutate(content_id) : undefined}
             onRemove={removeSuggestion}
           />
         ) : null}
@@ -295,42 +300,25 @@ function Invitation({ room }: { room: RoomSnapshot }) {
 
 function People({ room }: { room: RoomSnapshot }) {
   const t = useT();
-  const members = room.members ?? [];
-  const more = members.length - SHOWN_PEOPLE;
   return (
-    <section className="party-people" data-testid="party-people">
-      <h2>{t('watchParty.people', { count: room.member_count })}</h2>
-      <ul>
-        {members.slice(0, SHOWN_PEOPLE).map((member) => {
-          // While the room plays, nobody waits for anyone to be ready.
-          const ready = room.phase === 'lobby' && member.lobby_ready;
-          return (
-            <li key={`${member.user_id}:${member.profile_id}`}>
-              <span className="avatar" aria-hidden="true">
-                {initials(member.display_name)}
-              </span>
-              <span className="party-person">
-                <span className="party-person-name">
-                  {member.is_self
-                    ? t('watchParty.you', { name: member.display_name })
-                    : member.display_name}
-                </span>
-                <span className="party-person-state">
-                  {ready ? <Check size={22} aria-hidden="true" /> : null}
-                  {t(ready ? 'watchParty.person.ready' : 'watchParty.person.connected')}
-                  {member.is_host ? (
-                    <span className="party-host">{t('watchParty.host')}</span>
-                  ) : null}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {more > 0 ? (
-        <p className="party-lead">{t('watchParty.morePeople', { count: more })}</p>
-      ) : null}
-    </section>
+    <PeoplePanel
+      title={t('watchParty.people', { count: room.member_count })}
+      people={room.members ?? []}
+      room={room}
+      testId="party-people"
+    >
+      {(member) => {
+        // While the room plays, nobody waits for anyone to be ready.
+        const ready = room.phase === 'lobby' && member.lobby_ready;
+        return (
+          <>
+            {ready ? <Check size={22} aria-hidden="true" /> : null}
+            {t(ready ? 'watchParty.person.ready' : 'watchParty.person.connected')}
+            {member.is_host ? <span className="party-host">{t('watchParty.host')}</span> : null}
+          </>
+        );
+      }}
+    </PeoplePanel>
   );
 }
 
@@ -437,10 +425,12 @@ function useLasting(value: boolean, ms: number): boolean {
 function OpenRoom({
   room,
   live,
+  onPick,
   onLeave,
 }: {
   room: RoomSnapshot;
   live: ReturnType<typeof useRoom>;
+  onPick: () => void;
   onLeave: () => void;
 }) {
   const t = useT();
@@ -488,7 +478,14 @@ function OpenRoom({
         ) : null}
       </header>
       <div className="party-body" data-title={contentId !== undefined}>
-        <Stage room={room} contentId={contentId} voting={voting} live={live} opening={opening} />
+        <Stage
+          room={room}
+          contentId={contentId}
+          voting={voting}
+          live={live}
+          opening={opening}
+          onPick={onPick}
+        />
         <Invitation room={room} />
         <People room={room} />
       </div>
@@ -509,12 +506,21 @@ function OpenRoom({
  * The room of a Watch Party: a strip with its state, the stage with what is on or suggested, the code
  * to invite with, and the people in it. Leaving it, by the button or Back, leads back to the start page.
  */
-export function PartyRoomScreen({ roomId, onLeave }: { roomId: string; onLeave: () => void }) {
+export function PartyRoomScreen({
+  roomId,
+  onPick,
+  onLeave,
+}: {
+  roomId: string;
+  /** Opens the titles to choose from, for the host to put one up next and for the others to suggest. */
+  onPick: () => void;
+  onLeave: () => void;
+}) {
   const live = useRoom(roomId);
   // The host who ends the room is about to leave it, and may hear of its end before the answer.
   if (live.over && !live.endParty.isPending)
     return <RoomOver reason={live.over} onRejoin={live.rejoin} onLeave={onLeave} />;
   // For TypeScript: entering a room has put it into its entry before this page opens.
   if (!live.room) return null;
-  return <OpenRoom room={live.room} live={live} onLeave={onLeave} />;
+  return <OpenRoom room={live.room} live={live} onPick={onPick} onLeave={onLeave} />;
 }

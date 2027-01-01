@@ -45,6 +45,10 @@ import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
 import { PartyConnection, PartyProvider } from '../features/watchParty/party';
 import { PartyRoomScreen } from '../features/watchParty/PartyRoomScreen';
+import { PickerMemory } from '../features/watchParty/picker/pickerMemory';
+import { PickerScreen } from '../features/watchParty/picker/PickerScreen';
+import { SeriesScreen } from '../features/watchParty/picker/SeriesScreen';
+import { TitleScreen } from '../features/watchParty/picker/TitleScreen';
 import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
@@ -74,6 +78,10 @@ type FlowScreen =
   | { name: 'watchTonight'; mode?: WatchTonightMode }
   /** The room of a Watch Party, which the start page has entered. */
   | { name: 'partyRoom'; roomId: string }
+  /** Over it, the way to a title for the room: the picker, the episodes of a series, and one title. */
+  | { name: 'partyPicker'; roomId: string }
+  | { name: 'partySeries'; roomId: string; seriesId: string }
+  | { name: 'partyTitle'; roomId: string; contentId: string }
   /** One collection, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -221,9 +229,16 @@ function ProfileWatcher() {
  * every way that takes the page off the stack leaves it. Of two rooms the later one counts.
  */
 function PartyWatcher() {
-  const { screens } = useNavigator<FlowScreen>();
-  const room = screens.findLast((screen) => screen.name === 'partyRoom');
-  return room ? <PartyConnection key={room.roomId} roomId={room.roomId} /> : null;
+  const nav = useNavigator<FlowScreen>();
+  const room = nav.screens.findLast((screen) => screen.name === 'partyRoom');
+  return room ? (
+    <PartyConnection key={room.roomId} roomId={room.roomId} onOver={() => backToRoom(nav)} />
+  ) : null;
+}
+
+/** Takes off what covers the page of the room, which has the focus back where it was. */
+function backToRoom({ screens, pop }: NavApi<FlowScreen>) {
+  screens.slice(screens.findLastIndex(({ name }) => name === 'partyRoom') + 1).forEach(pop);
 }
 
 /** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
@@ -275,6 +290,8 @@ export function FlowApp({
   const [personMemory] = useState(() => new PersonMemory());
   /** What each open box set page remembers (the focused film) while a film covers it. */
   const [boxSetMemory] = useState(() => new BoxSetMemory());
+  /** What each open picker of a Watch Party remembers (tab, text, focused card) while a title covers it. */
+  const [pickerMemory] = useState(() => new PickerMemory());
   /** The section an open settings screen comes back to from a page one of its rows opened. */
   const [settingsSections] = useState(() => new WeakMap<FlowScreen, string>());
   /** The server and profile whose reads the query cache holds. */
@@ -551,7 +568,46 @@ export function FlowApp({
           ),
         );
       case 'partyRoom':
-        return provideCards(<PartyRoomScreen roomId={screen.roomId} onLeave={nav.pop} />);
+        return provideCards(
+          <PartyRoomScreen
+            roomId={screen.roomId}
+            onPick={() => nav.push({ name: 'partyPicker', roomId: screen.roomId })}
+            onLeave={nav.pop}
+          />,
+        );
+      case 'partyPicker':
+        return provideCards(
+          <PickerScreen
+            roomId={screen.roomId}
+            memory={pickerMemory.of(screen)}
+            onOpen={({ content_id: id, type }) =>
+              nav.push(
+                type === 'series'
+                  ? { name: 'partySeries', roomId: screen.roomId, seriesId: id }
+                  : { name: 'partyTitle', roomId: screen.roomId, contentId: id },
+              )
+            }
+          />,
+        );
+      case 'partySeries':
+        return provideCards(
+          <SeriesScreen
+            roomId={screen.roomId}
+            seriesId={screen.seriesId}
+            memory={detailMemory.of(screen).rows}
+            onOpen={(contentId) =>
+              nav.push({ name: 'partyTitle', roomId: screen.roomId, contentId })
+            }
+          />,
+        );
+      case 'partyTitle':
+        return provideCards(
+          <TitleScreen
+            roomId={screen.roomId}
+            contentId={screen.contentId}
+            onChosen={() => backToRoom(nav)}
+          />,
+        );
       case 'collection':
         return provideCards(
           <CollectionScreen

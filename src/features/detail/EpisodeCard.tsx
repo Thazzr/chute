@@ -28,9 +28,9 @@ import { onPlayKey } from './playKey';
  * synopsis (hidden, like the still, while spoiler protection covers an unwatched episode). A file
  * that holds several episodes says how many on a line of its own, and has two lines of synopsis. The
  * episode grid and the "More Episodes" row of an episode's page draw the same card; OK opens the episode's page, the Play key and a click on the
- * play disc play it, and a held OK opens its menu. `current`
- * marks the episode whose page it is: an outline ring, the title in the text colour and a "Now
- * Viewing" badge.
+ * play disc play it, and a held OK opens its menu; where nothing plays, there is neither. `mark`
+ * singles one out with an outline ring and says why on a badge: on an episode's page the one whose page
+ * it is ("Now Viewing").
  */
 export function EpisodeCard({
   episode,
@@ -39,15 +39,17 @@ export function EpisodeCard({
   onPlay,
   onHold,
   onFocused,
-  current = false,
+  autoFocus,
+  mark,
 }: {
   episode: Episode;
   focusKey: string;
   onOpen: (episode: Episode) => void;
-  onPlay: (episode: Episode) => void;
-  onHold: (episode: Episode) => void;
+  onPlay?: (episode: Episode) => void;
+  onHold?: (episode: Episode) => void;
   onFocused: () => void;
-  current?: boolean;
+  autoFocus?: boolean;
+  mark?: string;
 }) {
   const t = useT();
   const lang = useLanguage();
@@ -66,10 +68,11 @@ export function EpisodeCard({
       variant="landscape"
       className="card-episode"
       onClick={() => onOpen(episode)}
-      onHold={() => onHold(episode)}
+      onHold={onHold && (() => onHold(episode))}
       onFocused={onFocused}
-      onKeyDown={onPlayKey(() => onPlay(episode))}
-      onPlayDisc={isPlayable(episode) ? () => onPlay(episode) : undefined}
+      autoFocus={autoFocus}
+      onKeyDown={onPlay && onPlayKey(() => onPlay(episode))}
+      onPlayDisc={onPlay && isPlayable(episode) ? () => onPlay(episode) : undefined}
       art={
         <>
           <Artwork
@@ -87,12 +90,12 @@ export function EpisodeCard({
               />
             </span>
           ) : null}
-          {current ? (
+          {mark ? (
             <>
               <span className="episode-current-ring" aria-hidden="true" />
               <span className="episode-now" data-testid="episode-now">
                 <span className="episode-now-dot" aria-hidden="true" />
-                {t('detail.nowViewing')}
+                {mark}
               </span>
             </>
           ) : null}

@@ -296,9 +296,7 @@ const listsAndPages: Area = (options, { watched }) => ({
                 ),
               }
             : {}),
-          ...(options.unreadable?.includes(`e${season}${n}`)
-            ? { files: [{ unreadable: true }] }
-            : {}),
+          files: [options.unreadable?.includes(`e${season}${n}`) ? { unreadable: true } : {}],
           ...(options.upNext?.rich && season === 1 && n === 2
             ? {
                 title:

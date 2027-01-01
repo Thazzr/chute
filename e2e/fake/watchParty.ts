@@ -10,7 +10,9 @@ export interface WatchPartyOptions {
   /**
    * The server has the Watch Party. The viewer hosts the room they open and is alone in it; with `next`
    * two guests are there and "Second Title" is up next, with `playing` the room is watching it. Any
-   * code leads into the room of Mia Sommer, as her guest, with that title up next.
+   * code leads into the room of Mia Sommer, as her guest, with that title up next. Everyone has seen the
+   * first episode of each season of "A Show", and whoever else is there has begun it together; "Saga
+   * Three" is on Mia's watchlist.
    */
   watchParty?: boolean | 'next' | 'playing';
 }
@@ -147,7 +149,7 @@ export const watchPartyArea: Area = ({ watchParty }) => {
     return { room, room_access_token: `proof-${room.room_id}` };
   };
   return {
-    recordedBodies: /^\/api\/v2\/watch-together\/rooms$/,
+    recordedBodies: /^\/api\/v2\/watch-together\/rooms(\/[^/]+\/suggestions)?$/,
     answer({ method, path, route, headers, body, send, sendNothing }) {
       if (!watchParty) return false;
       if (route === 'GET /api/v2/watch-together/capabilities') {
@@ -237,6 +239,69 @@ export const watchPartyArea: Area = ({ watchParty }) => {
       }
       if (headers['x-room-token'] !== `proof-${room.room_id}`)
         return send(403, { title: 'forbidden', status: 403 });
+      const people = room.members!;
+      if (path.endsWith('/picker')) {
+        const others = people.filter(({ is_self }) => !is_self);
+        const entry = (
+          content_id: string,
+          title: string,
+          type: string,
+          members: typeof people,
+        ): S['WatchTogetherPickerEntry'] => ({
+          item: { content_id, title, type, year: 2020 } as S['CatalogItem'],
+          members,
+        });
+        return send(200, {
+          members: people,
+          continue_together:
+            others.length > 1
+              ? [
+                  {
+                    ...entry('s1', 'A Show', 'series', others),
+                    next_up: {
+                      content_id: 'e12',
+                      season_number: 1,
+                      episode_number: 2,
+                      member_count: others.length,
+                    },
+                  },
+                ]
+              : [],
+          watchlist_union: others
+            .filter(({ profile_id }) => profile_id === 'Mia Sommer')
+            .map((mia) => entry('f3', 'Saga Three', 'movie', [mia])),
+        } satisfies S['WatchTogetherPicker']);
+      }
+      if (path.endsWith('/member-state')) {
+        const { content_ids } = JSON.parse(body) as S['WatchTogetherMemberStateInputBody'];
+        return send(200, {
+          members: people,
+          items: content_ids.map((content_id) => ({
+            content_id,
+            members: people.map(({ user_id, profile_id }) => ({
+              user_id,
+              profile_id,
+              state: /^e\d1$/.test(content_id) ? 'watched' : 'unseen',
+              on_watchlist: content_id === 'f3' && profile_id === 'Mia Sommer',
+            })),
+          })),
+        } satisfies S['WatchTogetherMemberState']);
+      }
+      if (method === 'POST' && path.endsWith('/suggestions')) {
+        const { suggestion_id, ...title } = JSON.parse(
+          body,
+        ) as S['WatchTogetherSuggestionCreateInputBody'];
+        const me = people.find(({ is_self }) => is_self)!;
+        changeSuggestions(room.room_id, (known) => [
+          ...known,
+          partySuggestion(title.title, {
+            ...title,
+            id: suggestion_id,
+            suggester_profile_id: me.profile_id,
+          }),
+        ]);
+        return send(201, { suggestion_id });
+      }
       if (path.endsWith('/suggestions'))
         return send(200, {
           items: suggested.get(room.room_id) ?? [],

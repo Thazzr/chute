@@ -185,6 +185,17 @@ it.each<[string, (app: { session: Session; socket: FakeSocket }) => unknown]>([
   expect(tickets).toEqual(['room-1']);
 });
 
+it('is back on the page of the room when the room ends while a title is chosen', async () => {
+  const { socket } = await joinParty();
+  act(() => nav.push({ name: 'partyPicker', roomId: 'room-1' }));
+  act(() => nav.push({ name: 'partyTitle', roomId: 'room-1' }));
+  expect(screen.getByTestId('party-choice')).toBeInTheDocument();
+  act(() => socket.receive({ type: 'room_closed' }));
+  expect(screen.getByRole('heading', { name: 'The room has ended' })).toBeInTheDocument();
+  await pressKey(KEY.enter);
+  expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
+});
+
 it('leaves the first room when a second one is entered', async () => {
   const { queryClient, socket: first } = await joinParty();
   act(() => first.receive({ type: 'room_closed' }));

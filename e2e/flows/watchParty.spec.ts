@@ -29,6 +29,8 @@ test('Watch Party: create one, see its code, somebody comes, open the vote and p
   const people = page.getByTestId('party-people');
   await expect(people).toContainText('Alex (du)');
   await expect(room.getByTestId('qr')).toBeVisible();
+  await expect(button('Titel aussuchen')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(button('Alle abstimmen lassen')).toBeFocused();
   const alex = partyPerson('Alex', { is_host: true, is_self: true });
   socket.change({ members: [alex, partyPerson('Mia Sommer', { lobby_ready: true })] });
@@ -40,7 +42,7 @@ test('Watch Party: create one, see its code, somebody comes, open the vote and p
   // What is suggested stays when the host picks again, and can be put up next from there.
   socket.suggest(() => [partySuggestion('Second Title', { content_id: 'm2' })]);
   await expect(page.getByTestId('party-suggestion')).toContainText('von Mia Sommer');
-  await expect(button('Gastgeber wählt')).toBeFocused();
+  await expect(button('Selbst aussuchen')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(room).toContainText('Live · 2 dabei');
   await expect(button('Alle abstimmen lassen')).toBeFocused();
@@ -122,7 +124,7 @@ test('Watch Party: vote for a suggestion and take it back while the list changes
     page.getByRole('button', { name: new RegExp(`^${title} .*Stimme`) });
   const titles = page.getByTestId('party-suggestion').locator('.line-title');
   socket.suggest(() => [partySuggestion('Die letzte Fähre')]);
-  await pressUntilFocused(page, 'ArrowDown', row('Die letzte Fähre'));
+  await pressUntilFocused(page, 'ArrowUp', row('Die letzte Fähre'));
   await expect(row('Die letzte Fähre')).toContainText('0 Stimmen');
   await page.keyboard.press('Enter');
   await expect(row('Die letzte Fähre')).toContainText('Vorne');
@@ -161,4 +163,59 @@ test('Watch Party: vote for a suggestion and take it back while the list changes
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(button('Vorschläge · 1')).toBeFocused();
+});
+
+test('Watch Party: a guest suggests a film from the watchlists; a host searches for a series and puts an episode up next', async ({
+  page,
+}) => {
+  const { seen, button } = await joinParty(page);
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  const choice = page.getByTestId('party-choice');
+  await pressUntilFocused(page, 'ArrowRight', button('Etwas vorschlagen'));
+  await page.keyboard.press('Enter');
+  await expect(tab('Alle')).toBeFocused();
+  await pressUntilFocused(page, 'ArrowRight', tab('Merklisten'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('party-picker')).toContainText('Auf den Merklisten im Raum');
+  await page.keyboard.press('ArrowDown');
+  await expect(button('Mia Sommer Saga Three 2020')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('party-who-seen')).toContainText(
+    'Mia SommerNoch nicht gesehen · Auf der Merkliste',
+  );
+  // Back is one step, to the card it came from.
+  await expect(button('Vorschlagen')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(button('Mia Sommer Saga Three 2020')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button('Vorschlagen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Saga Three vorgeschlagen')).toBeVisible();
+  await expect(button('Etwas vorschlagen')).toBeFocused();
+  await expect(button('Vorschläge · 1')).toBeVisible();
+  const sent = seen.find(({ method, path }) => method === 'POST' && path.endsWith('/suggestions'));
+  expect(JSON.parse(sent!.body)).toMatchObject({ content_id: 'f3', title: 'Saga Three' });
+
+  await page.keyboard.press('Escape');
+  await pressUntilFocused(page, 'ArrowLeft', button('Watch Party erstellen'));
+  await page.keyboard.press('Enter');
+  await expect(button('Titel aussuchen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await pressUntilFocused(page, 'ArrowLeft', tab('Suche'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('osk-a')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button('A Show 2020')).toBeVisible();
+  await pressUntilFocused(page, 'ArrowRight', button('A Show 2020'));
+  await page.keyboard.press('Enter');
+  // Alex has seen the first one.
+  const next = page.getByRole('button', { name: /^Als Nächstes für 1 .*Episode 1\.2/ });
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(choice).toContainText('Episode 1.2');
+  await expect(button('Als Nächstes einplanen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('party-title')).toContainText('Episode 1.2');
+  await expect(button('Ändern')).toBeFocused();
 });

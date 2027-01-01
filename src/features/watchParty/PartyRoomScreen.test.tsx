@@ -76,14 +76,15 @@ function openPage(room = partyRoom(), read?: () => Response | Promise<Response>)
   const queryClient = createQueryClient();
   queryClient.setQueryData(KEY_OF_ROOM, answer(room));
   const onLeave = vi.fn();
+  const onPick = vi.fn();
   renderWithSilo(
     <PartyProvider>
-      <PartyRoomScreen roomId="room-1" onLeave={onLeave} />
-      <PartyConnection roomId="room-1" />
+      <PartyRoomScreen roomId="room-1" onPick={onPick} onLeave={onLeave} />
+      <PartyConnection roomId="room-1" onOver={vi.fn()} />
     </PartyProvider>,
     { session: signedInSession(), queryClient, cardPrefs: false },
   );
-  return { onLeave, queryClient };
+  return { onLeave, onPick, queryClient };
 }
 
 /** Lets something happen, and what React Query tells of it a moment later reach the page. */
@@ -447,7 +448,7 @@ it.each<[string, RoomSnapshot, Suggestion[], string | RegExp]>([
     [partySuggestion('Moss')],
     /^Moss/,
   ],
-  ['the way back to host picks', partyRoom({ selection_mode: 'vote' }), [], 'Host picks'],
+  ['the way back to host picks', partyRoom({ selection_mode: 'vote' }), [], 'Pick it myself'],
   ['the vote', partyRoom(), [], 'Open the floor to votes'],
   ['the suggestions', asGuest(), [partySuggestion('Moss')], 'Suggestions · 1'],
   ['leaving, as there is nothing else', asGuest(), [], 'Leave'],
@@ -466,6 +467,27 @@ it.each<[string, RoomSnapshot, Suggestion[], string | RegExp]>([
     .getAllByRole('button', { name })
     .find((button) => !button.classList.contains('party-remove'));
   expect(target).toHaveFocus();
+});
+
+it('opens with the focus on picking a title, before the other buttons', async () => {
+  server.use(
+    suggested(partySuggestion('Moss')),
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({
+        state: 'available',
+        allowed: true,
+        picker: true,
+        selection_mode_switch: true,
+      }),
+    ),
+  );
+  const { onPick, queryClient } = openPage();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await connected(1);
+  expect(await screen.findByRole('button', { name: 'Suggestions · 1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Pick a title' })).toHaveFocus();
+  await pressKey(KEY.enter);
+  expect(onPick).toHaveBeenCalled();
 });
 
 it('leaves the focus where it is when something better comes later', async () => {
