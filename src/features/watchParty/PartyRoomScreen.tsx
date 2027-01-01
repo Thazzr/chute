@@ -414,14 +414,10 @@ function OpenRoom({
  */
 export function PartyRoomScreen({ roomId, onLeave }: { roomId: string; onLeave: () => void }) {
   const live = useRoom(roomId);
-  const leave = () => {
-    onLeave();
-    live.forget();
-  };
   // The host who ends the room is about to leave it, and may hear of its end before the answer.
   if (live.over && !live.endParty.isPending)
-    return <RoomOver reason={live.over} onRejoin={live.rejoin} onLeave={leave} />;
+    return <RoomOver reason={live.over} onRejoin={live.rejoin} onLeave={onLeave} />;
   // For TypeScript: entering a room has put it into its entry before this page opens.
   if (!live.room) return null;
-  return <OpenRoom room={live.room} live={live} onLeave={leave} />;
+  return <OpenRoom room={live.room} live={live} onLeave={onLeave} />;
 }

@@ -1,16 +1,17 @@
 // The room's page against a fake socket: what it makes of what the room and the server tell. The
 // tests' layout stacks everything, so Down leads from Leave to End room and on to the stage.
 import { QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { components } from '../../api/generated/schema';
+import { createQueryClient } from '../../app/queryClient';
 import { BASE_URL, problemResponse } from '../../test/apiFixtures';
 import { FakeSocket } from '../../test/fakeSocket';
 import { KEY, pressKey } from '../../test/keys';
 import { partyMember, partyRoom, roomTicket } from '../../test/partyFixtures';
-import { newQueryClient, renderWithSilo } from '../../test/renderFlow';
+import { renderWithSilo } from '../../test/renderFlow';
 import { signedInSession } from '../../test/spoilerFixtures';
 import { PartyRoomScreen } from './PartyRoomScreen';
 import { watchPartyRoomKey, type RoomSnapshot, type WatchPartyRoom } from './queries';
@@ -19,6 +20,9 @@ import { WatchPartyScreen } from './WatchPartyScreen';
 const PARTY = `${BASE_URL}/api/v2/watch-together`;
 const ROOM = `${PARTY}/rooms/room-1`;
 const KEY_OF_ROOM = watchPartyRoomKey(BASE_URL, 'p1', 'room-1');
+
+// As the development build runs, where a page is closed and opened again as it mounts.
+configure({ reactStrictMode: true });
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
@@ -55,18 +59,18 @@ function held(response: () => Response) {
   return { handler: () => gate.then(response), release };
 }
 
-/** Opens the page on a room that was just entered. */
+/** Opens the page on a room that was just entered, as the app does: what it read stays for hours. */
 function openPage(room = partyRoom(), read?: () => Response | Promise<Response>) {
   server.use(http.get(ROOM, read ?? (() => HttpResponse.json(answer(room)))));
-  const queryClient = newQueryClient();
+  const queryClient = createQueryClient();
   queryClient.setQueryData(KEY_OF_ROOM, answer(room));
   const onLeave = vi.fn();
-  renderWithSilo(<PartyRoomScreen roomId="room-1" onLeave={onLeave} />, {
+  const { unmount } = renderWithSilo(<PartyRoomScreen roomId="room-1" onLeave={onLeave} />, {
     session: signedInSession(),
     queryClient,
     cardPrefs: false,
   });
-  return { onLeave, queryClient };
+  return { onLeave, queryClient, unmount };
 }
 
 /** Lets something happen, and what React Query tells of it a moment later reach the page. */
@@ -186,8 +190,8 @@ it.each([403, 404, 409, 410])(
   },
 );
 
-it('can take the room over again after the profile joined on another device', async () => {
-  openPage();
+it('can take the room over again after the profile joined on another device, and forgets it with the page', async () => {
+  const { queryClient, unmount } = openPage();
   const first = await connected(1);
   act(() => first.receive({ type: 'connection_replaced', reason: 'elsewhere' }));
   await screen.findByRole('heading', { name: 'Joined on another device' });
@@ -198,24 +202,38 @@ it('can take the room over again after the profile joined on another device', as
   await pressKey(KEY.enter);
   await connected(2);
   expect(screen.getByText('Live · 1 here')).toBeInTheDocument();
+  await settled(unmount);
+  expect(queryClient.getQueryData(KEY_OF_ROOM)).toBeUndefined();
 });
 
-it('takes the host who ends the room straight back, though the room tells of its end first', async () => {
-  const { onLeave } = openPage();
-  const socket = await connected(1);
-  const ended = held(() => new HttpResponse(null, { status: 204 }));
-  server.use(http.delete(ROOM, ended.handler));
-  await pressKey(KEY.down);
-  await pressKey(KEY.enter);
-  await pressKey(KEY.down);
-  await pressKey(KEY.enter);
-  act(() => socket.receive({ type: 'room_closed' }));
-  expect(screen.queryByText('The room has ended')).toBeNull();
-  ended.release();
-  await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
-});
+it.each([
+  [204, 1, 0],
+  [404, 1, 0],
+  [409, 1, 0],
+  [503, 0, 1],
+])(
+  'ends the room, which tells of it first: %i leads back %i times',
+  async (status, back, failures) => {
+    const { onLeave, queryClient } = openPage();
+    const socket = await connected(1);
+    const ended = held(() =>
+      status === 204 ? new HttpResponse(null, { status }) : problemResponse('no', status),
+    );
+    server.use(http.delete(ROOM, ended.handler));
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    await pressKey(KEY.down);
+    await pressKey(KEY.enter);
+    act(() => socket.receive({ type: 'room_closed' }));
+    expect(screen.queryByText('The room has ended')).toBeNull();
+    await settled(ended.release);
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(onLeave).toHaveBeenCalledTimes(back);
+    expect(screen.queryAllByText(/That didn't work/)).toHaveLength(failures);
+  },
+);
 
-it('keeps the room usable when its title cannot be read or changes, and says when nobody hears the guest', async () => {
+it('keeps the room usable when its title cannot be read or changes, and lets only guests say they are ready, where the server hears it', async () => {
   const next = held(() => problemResponse('gone', 404));
   server.use(
     http.get(`${BASE_URL}/api/v2/catalog/items/lost`, () => problemResponse('gone', 404)),
@@ -234,7 +252,7 @@ it('keeps the room usable when its title cannot be read or changes, and says whe
       self_role: 'guest',
       members: [partyMember('Mia', { is_host: true }), partyMember('Alex', { is_self: true })],
     });
-  openPage(guest('lost', 5));
+  const { queryClient } = openPage(guest('lost', 5));
   const socket = await connected(1, guest('lost', 5));
   expect(await screen.findByText('Title unavailable')).toBeInTheDocument();
   expect(screen.getByText('0 of 1 ready')).toBeInTheDocument();
@@ -248,7 +266,10 @@ it('keeps the room usable when its title cannot be read or changes, and says whe
   // The button goes when the title starts, and the next key already has a place to go on from.
   await tell(socket, guest('slow', 7, 'playing'));
   expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
-  await tell(socket, guest('slow', 8));
+  await tell(socket, { ...guest('slow', 8), self_can_manage_room: true });
+  expect(screen.getByRole('status', { name: 'Loading title' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: "I'm ready" })).toBeNull();
+  await tell(socket, guest('slow', 9));
   expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus();
 
   act(() => socket.drop());
@@ -256,6 +277,15 @@ it('keeps the room usable when its title cannot be read or changes, and says whe
   await pressKey(KEY.enter);
   expect(await screen.findByText('Not connected to the room yet')).toBeInTheDocument();
   next.release();
+
+  server.use(
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({ state: 'available', allowed: true }),
+    ),
+  );
+  await act(() => queryClient.invalidateQueries({ queryKey: ['watchParty', 'capabilities'] }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: "I'm ready" })).toBeNull());
+  expect(screen.getByTestId('party-title')).toBeInTheDocument();
 });
 
 it('counts the people it has no room for', async () => {

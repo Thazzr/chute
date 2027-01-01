@@ -132,6 +132,13 @@ export function useRoom(roomId: string) {
   const [end, setEnd] = useState<RoomEnd>();
   const over = isRefusal(error) ? 'refused' : end;
   const socket = useRef<ReturnType<typeof connectRoom>>(null);
+  // The token goes with the page, whoever closes it. A moment later, as strict mode closes and
+  // opens it in one go: an entry that is shown again by then stays.
+  useEffect(() => {
+    const queryKey = watchPartyRoomKey(baseUrl, profileId, roomId);
+    return () =>
+      queueMicrotask(() => queryClient.removeQueries({ queryKey, exact: true, type: 'inactive' }));
+  }, [queryClient, baseUrl, profileId, roomId]);
   useEffect(() => {
     const key = watchPartyRoomKey(baseUrl, profileId, roomId);
     const roomToken = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
@@ -171,7 +178,8 @@ export function useRoom(roomId: string) {
       const { error, response } = await client.DELETE('/api/v2/watch-together/rooms/{room_id}', {
         params: { path },
       });
-      if (!response.ok) throw toApiError(error, response);
+      // A room that is over already or unknown is as ended as it can be.
+      if (!response.ok && ![404, 409].includes(response.status)) throw toApiError(error, response);
     },
     onError,
   });
@@ -188,7 +196,5 @@ export function useRoom(roomId: string) {
     },
     openVoting,
     endParty,
-    /** For the page that is left: the token goes with it. */
-    forget: () => queryClient.removeQueries({ queryKey, exact: true }),
   };
 }

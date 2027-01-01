@@ -64,7 +64,7 @@
   "watchParty.person.connected": "Connected",
   "watchParty.over.closed": "The room has ended",
   "watchParty.over.refused": "That watch party is no longer available",
-  "watchParty.over.lead": "Start a new watch party or join another room.",
+  "watchParty.over.lead": "You can start a new one at any time.",
   "watchParty.over.replaced": "Joined on another device",
   "watchParty.over.replaced.lead": "Your profile is in the party there now.",
   "watchParty.rejoin": "Rejoin",
