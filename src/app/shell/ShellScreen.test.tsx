@@ -1198,7 +1198,7 @@ describe('Live TV with the grouped top bar', () => {
   const refuses = (status: number) => () => problemResponse('refused', status);
   const unreachable = () => HttpResponse.error();
 
-  // The tests skip the minute between two reads; the clock also runs by itself, for `waitFor`.
+  // The tests skip the minutes of the guide's reads; the clock also runs by itself, for `waitFor`.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
   });
@@ -1206,16 +1206,28 @@ describe('Live TV with the grouped top bar', () => {
     vi.useRealTimers();
   });
 
-  const minutePasses = () => vi.advanceTimersByTime(60_000);
+  const minutesPass = (minutes: number) => vi.advanceTimersByTime(minutes * 60_000);
   const appComesBack = () =>
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
 
-  /** Lets something happen and waits until the read it may lead to is through, tries included. */
-  async function after(queryClient: QueryClient, happens: () => unknown) {
-    await act(async () => void happens());
-    await waitFor(() =>
-      expect(queryClient.isFetching({ queryKey: ['tv', 'capabilities'] })).toBe(0),
+  /** The server's answer to what the profile may use of Live TV, and how often it was asked. */
+  function serveAccess(answer: () => Response) {
+    const access = { answer, reads: 0 };
+    server.use(
+      http.get(tvPath + 'capabilities', () => {
+        access.reads += 1;
+        return access.answer();
+      }),
     );
+    /** Lets something happen that leads to so many reads of the access, and waits for the last. */
+    const after = async (queryClient: QueryClient, happens: () => unknown, reads: number) => {
+      const expected = access.reads + reads;
+      await act(async () => void happens());
+      await waitFor(() => expect(access.reads).toBeGreaterThanOrEqual(expected));
+      await waitFor(() => expect(queryClient.isFetching({ queryKey: ['tv'] })).toBe(0));
+      expect(access.reads).toBe(expected);
+    };
+    return Object.assign(access, { after });
   }
 
   it('starts at Home when a remembered Live page is not allowed', async () => {
@@ -1236,24 +1248,15 @@ describe('Live TV with the grouped top bar', () => {
     ['finds no such route', refuses(404), 1],
   ])('shows no Live when the first read %s, until the app comes back', async (_, first, tries) => {
     serve();
-    let answer = first;
-    let reads = 0;
-    server.use(
-      http.get(tvPath + 'capabilities', () => {
-        reads += 1;
-        return answer();
-      }),
-    );
+    const access = serveAccess(first);
     // The app's own client: it tries a failed read once more, the one of the tests does not.
     const { queryClient } = setup({ queryClient: createQueryClient() });
     await ready();
-    await after(queryClient, minutePasses);
-    // The server would say yes now, but nobody asks.
-    answer = says('available', true);
-    await after(queryClient, minutePasses);
-    expect(reads).toBe(tries);
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: ['tv'] })).toBe(0));
+    expect(access.reads).toBe(tries);
     expect(screen.queryByRole('button', { name: 'Live' })).not.toBeInTheDocument();
-    await after(queryClient, appComesBack);
+    access.answer = says('available', true);
+    await access.after(queryClient, appComesBack, 1);
     expect(tab('Live')).toBeInTheDocument();
   });
 
@@ -1264,10 +1267,11 @@ describe('Live TV with the grouped top bar', () => {
   ])('keeps the focus while Live appears and reads fail, and goes Home once %s', async (_, no) => {
     serve();
     serveForYou(server);
-    let answer = says('available', false);
+    const access = serveAccess(says('available', false));
+    let guideFails: (() => Response) | undefined;
     server.use(
-      http.get(tvPath + 'capabilities', () => answer()),
       http.get(tvPath + 'guide', ({ request }) => {
+        if (guideFails) return guideFails();
         const params = new URL(request.url).searchParams;
         const start = params.get('start')!;
         const end = params.get('end')!;
@@ -1305,14 +1309,16 @@ describe('Live TV with the grouped top bar', () => {
     const menu = await screen.findByRole('menu', { name: 'Discover' });
     const menuItem = within(menu).getAllByRole('menuitem')[0]!;
     await waitFor(() => expect(menuItem).toHaveFocus());
-    answer = says('available', true);
-    await after(queryClient, minutePasses);
+    access.answer = says('available', true);
+    await access.after(queryClient, appComesBack, 1);
     await waitFor(() =>
       expect(
         screen.getByTestId('topbar').querySelector('[data-focus-key=shell-tab-live]'),
       ).toBeInTheDocument(),
     );
     expect(menuItem).toHaveFocus();
+    // Nobody asks again while the viewer stays on Home.
+    await access.after(queryClient, () => minutesPass(5), 0);
     await pressKey(KEY.back);
     await act(async () => void (await setFocus('shell-tab-live')));
     expect(shown()).toBe('home');
@@ -1320,20 +1326,26 @@ describe('Live TV with the grouped top bar', () => {
     const cell = await screen.findByRole('button', { name: /^Test programme/ });
     await act(async () => void (await setFocus('live:test:0')));
     expect(cell).toHaveFocus();
-    for (const failure of [refuses(500), unreachable]) {
-      answer = failure;
-      await after(queryClient, minutePasses);
+    // The guide reads every minute, and one failed read asks for the access once.
+    for (const [guide, answer] of [
+      [refuses(500), says('available', true)],
+      [unreachable, unreachable],
+    ] as const) {
+      guideFails = guide;
+      access.answer = answer;
+      await access.after(queryClient, () => minutesPass(1), 1);
       expect(cell).toHaveFocus();
       expect(tab('Live')).toBeInTheDocument();
     }
-    answer = no;
-    await after(queryClient, minutePasses);
+    guideFails = refuses(404);
+    access.answer = no;
+    await access.after(queryClient, () => minutesPass(1), 1);
     await waitFor(() => expect(tab('Home')).toHaveFocus());
     expect(screen.queryByTestId('tab-live')).not.toBeInTheDocument();
     expect(shown()).toBe('home');
     // That was an answer: a read that fails now must not bring back the one before it.
-    answer = refuses(500);
-    await after(queryClient, appComesBack);
+    access.answer = refuses(500);
+    await access.after(queryClient, appComesBack, 1);
     expect(screen.queryByRole('button', { name: 'Live' })).not.toBeInTheDocument();
   });
 });

@@ -3,7 +3,7 @@ import { toApiError } from '../../../api/client';
 import type { components } from '../../../api/generated/schema';
 import { useSilo } from '../../../app/SiloContext';
 import { rowImageQuery } from '../../../ui/media';
-import { tvKey, type TVHomeRow } from '../capabilities';
+import { tvKey, useAccessCheck, type TVHomeRow } from '../capabilities';
 import { rowFilter } from '../guide/queries';
 
 export type OnNowItem = components['schemas']['TVOnNowItem'];
@@ -42,6 +42,7 @@ export function useLiveRows(enabled: boolean) {
       return data.items.filter((row) => row.available && !row.hidden);
     },
   });
+  useAccessCheck(rows);
   const shown = enabled && !rows.isLoadingError ? (rows.data ?? []) : [];
   return useQueries({
     queries: shown.map((row) => ({

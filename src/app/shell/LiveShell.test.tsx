@@ -350,8 +350,11 @@ describe('Live TV in the shell', () => {
     expect(calls.layouts).toBe(0);
   });
 
-  it('keeps a focused On Now card when either background refresh fails', async () => {
-    const { queryClient } = open(tvCapabilities({ home_rows: true }), [tvRow('Stations')]);
+  it('keeps a focused On Now card when either background refresh fails, until TV is turned off', async () => {
+    const access = tvCapabilities({ home_rows: true });
+    const { queryClient, caps } = open(access, [tvRow('Stations')]);
+    // As in the app, what was read, a failure included, outlasts the screen.
+    queryClient.setQueryDefaults(['tv'], { gcTime: Infinity });
     const card = await screen.findByRole('button', { name: /Local.*Morning Report/ });
     await pressKey(KEY.down);
     expect(card).toHaveFocus();
@@ -359,9 +362,27 @@ describe('Live TV in the shell', () => {
       http.get(api + '/home-rows', () => new HttpResponse(null, { status: 503 })),
       http.get(api + '/on-now', () => new HttpResponse(null, { status: 503 })),
     );
-    await act(() => queryClient.invalidateQueries({ queryKey: ['tv', 'home'] }));
+    /** The rows are read again, and with them the access: once, as the list of the rows fails. */
+    const rowsFail = async (reads: number) => {
+      await act(() => queryClient.invalidateQueries({ queryKey: ['tv', 'home'] }));
+      await waitFor(() => expect(caps).toHaveLength(reads));
+      await waitFor(() => expect(queryClient.isFetching({ queryKey: ['tv'] })).toBe(0));
+    };
+    await rowsFail(2);
     expect(card).toBeInTheDocument();
     expect(card).toHaveFocus();
+    access.state = 'disabled';
+    await rowsFail(3);
+    await waitFor(() => expect(rowTitles()).toEqual(['Row first', 'Row last']));
+    expect(screen.queryByRole('button', { name: 'Live' })).toBeNull();
+    await waitFor(() => expect(button('Home')).toHaveFocus());
+    // Home opens again with the failure it kept, which asks nothing.
+    fireEvent.click(button('Movies'));
+    expect(screen.queryByTestId('tab-home')).toBeNull();
+    fireEvent.click(button('Home'));
+    await screen.findByTestId('row-first');
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: ['tv'] })).toBe(0));
+    expect(caps).toHaveLength(3);
   });
 
   it('opens Explore all on the matching group without playing', async () => {
