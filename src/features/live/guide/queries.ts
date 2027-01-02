@@ -7,7 +7,7 @@ import { useSilo } from '../../../app/SiloContext';
 import { useNotify } from '../../../app/notice';
 import { useT } from '../../../i18n';
 import { CARD_BACKDROP_WIDTH, slotWidth } from '../../../ui/media';
-import { tvKey } from '../capabilities';
+import { tvKey, useAccessCheck } from '../capabilities';
 
 type TV = components['schemas'];
 export type Channel = TV['TVChannel'];
@@ -91,6 +91,7 @@ export function useListings(filter: Filter, search: string, start?: number) {
     getNextPageParam: nextPage,
   });
   useFreshCursor(query);
+  useAccessCheck(query);
   return query;
 }
 

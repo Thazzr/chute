@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
 import { lacksRoute } from '../../api/problem';
@@ -22,10 +23,10 @@ export function useTVCapabilities() {
   const { data: tv } = useQuery<components['schemas']['TVCapabilities'] | null>({
     queryKey: tvKey('capabilities', baseUrl, profileId),
     enabled: !!profileId,
+    // Channel access can change during a visit, and nothing polls for it: it is read when a screen
+    // that uses it opens, when the app comes back, when the server says that access changed
+    // (`watchProfile`) and when a read of the guide or of Home's rows fails (`useAccessCheck`).
     refetchOnWindowFocus: 'always',
-    // A profile's channel access can change during a visit. A server that has no TV
-    // endpoint is checked again on the next visit, never polled.
-    refetchInterval: (query) => (query.state.data ? 60_000 : false),
     queryFn: async ({ signal }) => {
       const { data, error, response } = await client.GET('/api/v2/tv/capabilities', { signal });
       if (data) return data;
@@ -37,4 +38,18 @@ export function useTVCapabilities() {
     },
   });
   return tv?.state === 'available' && tv.allowed === true ? tv : undefined;
+}
+
+/** TV may have been turned off under an open screen: a failed read of `query` reads the access once. */
+export function useAccessCheck(query: { error: Error | null; isFetchedAfterMount: boolean }) {
+  const { baseUrl, session } = useSilo();
+  const profileId = session.get()?.profileId;
+  const cache = useQueryClient();
+  // Every failed read has an error of its own. One kept from before the screen opened is old news.
+  const failure = query.isFetchedAfterMount ? query.error : null;
+  useEffect(() => {
+    if (failure) {
+      void cache.invalidateQueries({ queryKey: tvKey('capabilities', baseUrl, profileId) });
+    }
+  }, [failure, cache, baseUrl, profileId]);
 }
