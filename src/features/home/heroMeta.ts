@@ -1,7 +1,5 @@
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { isEpisode, primaryRatingText, type CatalogItem, type NameEpisode } from '../../ui/media';
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The most genres the line names. */
 const MAX_GENRES = 2;

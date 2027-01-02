@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { useLanguage, useT, type MessageKey } from '../../i18n';
+import { useLanguage, useT, type MessageKey, type Translate } from '../../i18n';
 import { formatWallClock, type TimeFormat } from '../../i18n/clock';
 import { Artwork, CardFrame, episodeNumbers, useMediaUrl, WatchStatus } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
@@ -14,7 +14,7 @@ const BADGES: Partial<Record<string, MessageKey>> = {
 };
 
 /** What an entry is, under its title: "S1 · E2 – Title", "Season 2" or "Movie". */
-function subtitleOf(event: CalendarEvent, t: ReturnType<typeof useT>): string {
+function subtitleOf(event: CalendarEvent, t: Translate): string {
   const { type, season_number: season, episode_number: episode, episode_title: title } = event;
   if (type === 'movie') return t('calendar.movie');
   if (season === undefined) return '';

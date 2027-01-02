@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Button } from '../../app/ui';
-import { useLanguage, useT, type Language, type MessageKey } from '../../i18n';
+import { useLanguage, useT, type Language, type MessageKey, type Translate } from '../../i18n';
 import { languageName } from '../../i18n/languages';
 import { ChoiceDialog, type Choice } from '../detail/ChoiceDialog';
 import { languageOptions, listsRegionalLanguages, ORIGINAL_KEYWORD } from './languageChoices';
@@ -100,7 +100,7 @@ export const specialFor = <V,>(
 export function chosenLabel<V>(
   specials: readonly SpecialChoice<V | null>[],
   stored: V | null,
-  t: ReturnType<typeof useT>,
+  t: Translate,
   lang: Language,
 ): string {
   const special = specialFor(specials, stored);

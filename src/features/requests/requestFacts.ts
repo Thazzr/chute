@@ -1,14 +1,12 @@
 // What the list of the account's own requests says of them, as pure functions.
 import type { components } from '../../api/generated/schema';
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, MessageKey, Translate } from '../../i18n';
 import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
-import type { Params } from '../../i18n/translate';
 import { episodeCountText, runtimeChip } from '../detail/info';
 import { today } from '../person/info';
 import type { MyRequest } from './queries';
 import { seasonRanges } from './seasonChoice';
 
-type Translate = (key: MessageKey, params?: Params) => string;
 type Download = components['schemas']['RequestDownload'];
 
 export interface RequestGroup {

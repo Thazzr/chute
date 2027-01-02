@@ -269,8 +269,6 @@
   "settings.subtitles.textOpacity": "Deckkraft des Texts",
   "settings.subtitles.backgroundOpacity": "Deckkraft des Hintergrunds",
   "settings.subtitles.textOutline": "Textkontur",
-  "settings.subtitles.opacityLess": "Weniger Deckkraft",
-  "settings.subtitles.opacityMore": "Mehr Deckkraft",
   "settings.subtitles.percent": "{percent} %",
   "settings.subtitles.reset": "Ersatzstil verwenden",
   "settings.subtitles.status": "Änderungen werden automatisch gespeichert",

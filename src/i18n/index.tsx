@@ -1,11 +1,15 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { useProfileLanguage } from './appLanguage';
-import { detectLanguage, translate, type Language, type MessageKey } from './translate';
+import {
+  detectLanguage,
+  translate,
+  type Language,
+  type MessageKey,
+  type Translate,
+} from './translate';
 
 export { detectLanguage, translate };
-export type { Language, MessageKey };
-
-type TFunction = (key: MessageKey, params?: Record<string, string | number>) => string;
+export type { Language, MessageKey, Translate };
 
 const I18nContext = createContext<Language>('de');
 
@@ -24,7 +28,7 @@ export function useLanguage(): Language {
   return useContext(I18nContext);
 }
 
-export function useT(): TFunction {
+export function useT(): Translate {
   const lang = useContext(I18nContext);
   return useCallback((key, params) => translate(lang, key, params), [lang]);
 }

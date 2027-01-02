@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from 'react';
-import { useT } from '../../../i18n';
+import { useT, type Translate } from '../../../i18n';
 import {
   Artwork,
   CardFrame,
@@ -18,7 +18,7 @@ import './liveHome.css';
 const channelId = (item: OnNowItem) => item.channel.id;
 const channelName = ({ number, name }: TVChannel) => (number ? `${number} · ${name}` : name);
 
-function programTitle({ channel, now }: OnNowItem, t: ReturnType<typeof useT>) {
+function programTitle({ channel, now }: OnNowItem, t: Translate) {
   if (channel.unplayable) return t('home.live.unavailable');
   if (!now) return t('home.live.noProgram');
   return now.program.listing === 'none' ? t('home.live.noListings') : now.program.title;

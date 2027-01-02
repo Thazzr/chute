@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { NOTICE_MS } from '../../app/notice';
-import { useLanguage, useT, type Language } from '../../i18n';
+import { useLanguage, useT, type Language, type Translate } from '../../i18n';
 import { joinNames } from '../../i18n/names';
 import { formatClock } from '../../playback/format';
 import { useDelayedFlag } from '../../playback/osd/useDelayedFlag';
@@ -15,8 +15,6 @@ import { roomPosition, useRoomRead, useWatchParty, type RoomSnapshot } from './q
 import { keepInStep, type Refusal } from './room/keepInStep';
 import type { RoomActivity } from './room/roomConnection';
 
-type T = ReturnType<typeof useT>;
-
 /** Standing for less than this is no more to a viewer than a seek is. */
 const CATCHING_UP_MS = 1000;
 
@@ -27,7 +25,7 @@ const NEXT_IN_MS = 10_000;
 export function waitText(
   { playback_state: state, members = [] }: RoomSnapshot,
   catchingUp: boolean,
-  t: T,
+  t: Translate,
   lang: Language,
 ): string | undefined {
   if (state !== 'waiting') return catchingUp ? t('watchParty.catchingUp') : undefined;
@@ -42,7 +40,7 @@ export function waitText(
 /** What somebody else did, why a wish of the viewer was not sent, or that the file is another one. */
 type Said = { activity: RoomActivity } | { refusal: Refusal } | 'anotherVersion';
 
-const noticeText = (said: Said, t: T) => {
+const noticeText = (said: Said, t: Translate) => {
   if (said === 'anotherVersion') return t('watchParty.anotherVersion');
   return 'refusal' in said
     ? t(`watchParty.refused.${said.refusal}`)

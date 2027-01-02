@@ -40,7 +40,7 @@ export {
   yearsText,
 } from './cardInfo';
 export type { CatalogBoxSet, CatalogItem, SectionCollection } from './cardInfo';
-export { Grid, gridCardKey, gridFocusKey, gridWindow, LOAD_AHEAD_CARDS } from './Grid';
+export { Grid, gridCardKey, gridFocusKey, gridWindow } from './Grid';
 export type { GridCardContext, GridProps, GridWindow } from './Grid';
 export * from './layout';
 export { useMeasures } from './measures';

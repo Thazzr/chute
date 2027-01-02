@@ -1,14 +1,13 @@
 // What choosing a title does in a room, as pure functions: by whom it is put up next or suggested, what
 // a suggestion says of it, and which episode of a series comes next for the room.
 import type { components } from '../../../api/generated/schema';
-import type { MessageKey } from '../../../i18n';
+import type { Translate } from '../../../i18n';
 import { episodeNumbers, type NameEpisode } from '../../../ui/media';
 import { isEpisodeDetail, type Episode, type ItemDetail } from '../../detail/info';
 import type { RoomSnapshot } from '../queries';
 import { together, type Picker } from './rows';
 
 type S = components['schemas'];
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 export type MemberStates = S['WatchTogetherMemberState'];
 
 /** The host puts a title up next while nobody votes; everyone else, and then the host too, suggests. */

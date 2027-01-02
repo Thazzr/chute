@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { useT } from '../../i18n';
+import { useT, type Translate } from '../../i18n';
 import {
   useProfileSettings,
   useRereadEffectiveSettings,
@@ -11,7 +11,7 @@ import { ActionRow } from './settingsRows';
 import { useWriteSequence } from './writeSequence';
 
 /** The line that says the value in effect is the server's default, with the shown label of that value. */
-export function serverDefaultNote(t: ReturnType<typeof useT>, label: string): string {
+export function serverDefaultNote(t: Translate, label: string): string {
   return t('settings.serverDefault.note', { value: label });
 }
 

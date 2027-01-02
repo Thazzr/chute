@@ -1,11 +1,9 @@
 // What the person page says about a person, as pure functions: the dates, the age and the count.
 import type { components } from '../../api/generated/schema';
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { formatCalendarDate, type CalendarDate, type DateFormat } from '../../i18n/dates';
 
 export type Person = components['schemas']['Person'];
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** "YYYY-MM-DD" as numbers; anything else (a partial or impossible date) is unknown. */
 export function parseDate(iso: string | undefined): CalendarDate | null {

@@ -1,6 +1,6 @@
 // What the Info panel says about the title and the stream, as pure functions. Nothing here reads or
 // returns a path, a file name, a URL or a token.
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { isLanguageWord, knownLanguageName, languageName } from '../../i18n/languages';
 import { isHlsStream } from '../engine/PlayerEngine';
 import type { Chapter } from '../osd/previewMath';
@@ -9,8 +9,6 @@ import type { Heading, MediaFacts, Plan } from '../session/types';
 import { episodeNumbers } from '../../ui/media/cardInfo';
 import { rangeTail } from '../../ui/media/episodeName';
 import type { TrackText } from './trackMenus';
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export type Route = 'direct' | 'remux' | 'transcode';
 

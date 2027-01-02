@@ -2,10 +2,9 @@
 // "Cast" row and the "Crew" row of a season or episode. The rules are the web's (castCrewGroups,
 // CrewList): who leads, who is left out because another card already shows them, how many cards.
 // Only the form of the season and episode crew differs: cards, not the web's text box.
-import type { MessageKey } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import type { ItemDetail } from './info';
 
-type Translate = (key: MessageKey) => string;
 type Cast = ItemDetail['cast'][number];
 type Crew = ItemDetail['crew'][number];
 

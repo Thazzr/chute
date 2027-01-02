@@ -1,5 +1,5 @@
 import type { components } from '../../../api/generated/schema';
-import type { Language, useT } from '../../../i18n';
+import type { Language, Translate } from '../../../i18n';
 import type { TimeFormat } from '../../../i18n/clock';
 import { HALF_HOUR, type Channel, type Page, type Program } from './queries';
 
@@ -74,7 +74,7 @@ export function slotAt(line: Line, instant: number) {
   return at < 0 ? 0 : at;
 }
 
-export function titleOf(slot: Slot, t: ReturnType<typeof useT>) {
+export function titleOf(slot: Slot, t: Translate) {
   if (slot.block) return t('live.guide.block', { count: slot.block.program_count });
   if (!slot.program) return t('live.guide.unavailable');
   if (slot.program.listing === 'none') return t('live.guide.noListings');

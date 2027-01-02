@@ -1,16 +1,13 @@
 // What a notification says and where it leads, as pure functions.
 import { Bell, Film, Tv, type LucideIcon } from 'lucide-react';
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, MessageKey, Translate } from '../../i18n';
 import type { DateFormat } from '../../i18n/dates';
-import type { Params } from '../../i18n/translate';
 import type { DetailTarget } from '../detail/detailMemory';
 import { episodeCode } from '../detail/info';
 import type { RequestTarget } from '../requests/queries';
 import { dayText } from '../requests/requestFacts';
 import { daysAgo } from './inbox';
 import type { Notification } from './queries';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** What the server adds for one type: keys and values are its own affair, so nothing is taken for granted. */
 function flag(item: Notification, key: string): unknown {

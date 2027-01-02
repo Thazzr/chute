@@ -19,7 +19,6 @@ import {
   settingValuesFrom,
   useProfileSetting,
   useProfileSettings,
-  useResetProfileDeviceSetting,
   useRereadEffectiveSettings,
   useResetProfileSettingAt,
   useServerKnowsSetting,
@@ -1105,7 +1104,7 @@ describe('useServerKnowsSetting', () => {
   });
 });
 
-describe('useResetProfileDeviceSetting', () => {
+describe('useResetProfileSettingAt', () => {
   interface Delete {
     key: string;
     scope: string | null;
@@ -1114,7 +1113,7 @@ describe('useResetProfileDeviceSetting', () => {
 
   function Reset({ onDone }: { onDone?: (error: unknown) => void }) {
     const { value } = useProfileSetting('playback.next_up_prompt_seconds');
-    const reset = useResetProfileDeviceSetting();
+    const reset = useResetProfileSettingAt('profile_device');
     return (
       <div>
         <div data-testid="seconds">{value}</div>

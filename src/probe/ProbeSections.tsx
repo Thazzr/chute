@@ -1,15 +1,13 @@
-import { useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey, type Translate } from '../i18n';
 import type { DeviceInfo, DisplayInfo, ProbeRow } from '../platform';
 import type { CorsCheckResult } from './corsProbe';
 import type { ProbeReport } from './runProbe';
-
-type T = ReturnType<typeof useT>;
 
 // Dynamic keys (check ids, outcomes, categories) cannot be checked by the compiler; the i18n
 // tests and the E2E run cover them.
 const dynamicKey = (key: string) => key as MessageKey;
 
-function yesNo(t: T, value: boolean | null | undefined): string {
+function yesNo(t: Translate, value: boolean | null | undefined): string {
   if (value === null || value === undefined) return t('probe.unknown');
   return t(value ? 'probe.yes' : 'probe.no');
 }

@@ -1,7 +1,7 @@
 // What a card shows of a catalog item, as pure functions: its caption lines, the picture it uses
 // and how far along it is.
 import type { components } from '../../api/generated/schema';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 import { resumePoint } from '../../playback/resume';
 import type { NameEpisode } from './episodeName';
 import {
@@ -97,7 +97,6 @@ export function cardTitle(item: CatalogItem): string {
 }
 
 type EpisodePlace = Pick<CatalogItem, 'season_number' | 'episode_number'>;
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /**
  * The line under a poster card's title, as the web has it: `episodeNumbers` (or the air date, see

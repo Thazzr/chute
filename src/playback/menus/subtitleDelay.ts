@@ -5,7 +5,7 @@ import {
   SUBTITLE_SYNC_MAX_MS,
   SUBTITLE_SYNC_PROFILE_SCOPE_REVISION,
   useProfileSetting,
-  useResetProfileDeviceSetting,
+  useResetProfileSettingAt,
   useSetProfileSettingAt,
   useSettingsRevision,
 } from '../../features/settings/profileSettings';
@@ -43,7 +43,7 @@ export function useSubtitleDelay(): {
   const revision = useSettingsRevision();
   const setProfile = useSetProfileSettingAt('profile');
   const setDevice = useSetProfileSettingAt('profile_device');
-  const resetDevice = useResetProfileDeviceSetting();
+  const resetDevice = useResetProfileSettingAt('profile_device');
   // What the viewer set and the server has not confirmed yet; null = the stored value stands.
   const [pending, setPending] = useState<number | null>(null);
   const delayMs = pending ?? stored;

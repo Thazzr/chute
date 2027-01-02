@@ -2,8 +2,6 @@
 // src/styles/person.css. The page scrolls once: from the header to the filmography.
 import { SAFE_TOP } from '../detail/layout';
 
-export const PERSON_INSET = 80;
-export const PORTRAIT = { width: 300, height: 450 } as const;
 /** The filter pills (75 px, like every target) and the space below them. */
 export const PILLS_HEIGHT = 75;
 export const PILLS_GAP = 12;
