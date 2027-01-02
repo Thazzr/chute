@@ -54,6 +54,7 @@ A section or a row shows only when your server knows that setting.
 - **App language:** **Match device** follows the TV. Or choose **Deutsch** or **English**.
 - **Spoken language:** which audio plays first when a title has several. **Original language** is the one each title was made in.
 - **Metadata language:** the language for titles, descriptions and artwork, where the server has it.
+- **Metadata exceptions:** for movies and series made in one language, titles and descriptions in another language than the one above, for example "Japanese → English". **Add exception** asks for the original language first, then for the one to show; **Original language** leaves those titles as they are. Press **OK** on an exception to change or remove it.
 - **Subtitle language:** the language subtitles start in, or **None**.
 - **Subtitle behavior:** **Auto** shows subtitles when the spoken language is not your subtitle language. **Always on** and **Off** do what they say.
 - **Show forced subtitles:** shows subtitles for foreign-language dialogue even when subtitles are off.
@@ -83,6 +84,7 @@ A section or a row shows only when your server knows that setting.
   - **Banner** names the row whose titles fill the large area at the top of the page. **Change** picks another row, or **No banner**.
   - **Use the server's rows** goes back to what your server sets for this page. Rows you added in Silo's web app are deleted with it, and the app asks first.
 - **Libraries:** **Show** or **Hide** each library, and move it up or down. **Show all** and **Hide all** do it for every library. Hidden libraries leave the Movies and Series tabs too.
+- **Languages** on a library's row sets its own spoken language, subtitle language, subtitle behavior and forced subtitles, for example Japanese with English subtitles for an anime library. They apply in this library instead of your profile's defaults. What is not changed says **Profile default**, and **Reset to the profile's defaults** takes all four back.
 
 ## Connection
 
