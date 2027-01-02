@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Focusable, FocusGroup, getCurrentFocusKey, setFocus, useReturnFocus } from '../../app/nav';
+import { Dialog, Focusable, getCurrentFocusKey, setFocus } from '../../app/nav';
 import { useT } from '../../i18n';
 import {
   DECADES,
@@ -79,7 +79,6 @@ export function FilterPanel({
   onApply: (filters: FilterSelection) => void;
 }) {
   const t = useT();
-  useReturnFocus();
   const [draft, setDraft] = useState<FilterSelection>(filters);
   // The facet whose values are shown; null shows the list of facets.
   const [open, setOpen] = useState<Facet | null>(null);
@@ -95,14 +94,7 @@ export function FilterPanel({
 
   const firstKey = visible[0] ? facetKey(visible[0]) : DONE_KEY;
   // The row the panel put the focus on itself; null once the viewer or a facet view took over.
-  const landedOn = useRef<string | null>(null);
-
-  useEffect(() => {
-    landedOn.current = firstKey;
-    void setFocus(firstKey);
-    // The focus goes to the first row when the panel opens, not whenever the facets arrive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const landedOn = useRef<string | null>(firstKey);
 
   // The server's facets can arrive after the panel opened (slow link or TV): the panel first
   // landed on the only row there was ("Done", or Status). When the real first row shows up and the
@@ -156,99 +148,93 @@ export function FilterPanel({
   };
 
   return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey="lib-filter-panel"
-        boundary
-        autoRestoreFocus={false}
-        className="lib-panel lib-panel-wide"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('library.filter.heading')}
-        data-testid="filter-panel"
-      >
-        {open === null ? (
-          <>
-            <p className="lib-panel-heading">{t('library.filter.heading')}</p>
-            {loading ? <p className="note">{t('library.filter.loading')}</p> : null}
-            <div className="lib-panel-list">
-              {visible.map((facet) => (
+    <Dialog
+      name="filter-panel"
+      label={t('library.filter.heading')}
+      className="lib-panel lib-panel-wide"
+      first={firstKey}
+    >
+      {open === null ? (
+        <>
+          <p className="lib-panel-heading">{t('library.filter.heading')}</p>
+          {loading ? <p className="note">{t('library.filter.loading')}</p> : null}
+          <div className="lib-panel-list">
+            {visible.map((facet) => (
+              <Focusable
+                key={facet}
+                focusKey={facetKey(facet)}
+                aria-haspopup="menu"
+                className="menu-item menu-item-split"
+                onClick={() => {
+                  setOpen(facet);
+                  setLanding(
+                    isSingleChoice(facet)
+                      ? NO_CHOICE_KEY(facet)
+                      : valueKey(facet, facetValues(facet, facets)[0]!),
+                  );
+                }}
+              >
+                <span>{t(FACET_LABELS[facet])}</span>
+                <span className="menu-value" data-testid={`facet-summary-${facet}`}>
+                  {summary(facet)} ›
+                </span>
+              </Focusable>
+            ))}
+          </div>
+          <Focusable
+            focusKey={CLEAR_KEY}
+            className="menu-item"
+            disabled={filterCount(draft) === 0}
+            onClick={() => {
+              setDraft({});
+              setLanding(DONE_KEY);
+            }}
+          >
+            {t('library.filter.clear')}
+          </Focusable>
+          <Focusable focusKey={DONE_KEY} className="menu-item" onClick={apply}>
+            {t('library.filter.done')}
+          </Focusable>
+        </>
+      ) : (
+        <>
+          <p className="lib-panel-heading">{t(FACET_LABELS[open])}</p>
+          <Focusable focusKey={ALL_KEY} className="menu-item" onClick={() => closeFacet(open)}>
+            ‹ {t('library.filter.all')}
+          </Focusable>
+          <div className="lib-panel-list" data-testid="facet-values">
+            {isSingleChoice(open) ? (
+              <Focusable
+                focusKey={NO_CHOICE_KEY(open)}
+                role="menuitemradio"
+                aria-checked={(draft[open] ?? []).length === 0}
+                className="menu-item menu-item-split"
+                onClick={() => setDraft({ ...draft, [open]: [] })}
+              >
+                <span>{t('library.filter.statusAll')}</span>
+                <span aria-hidden="true">{(draft[open] ?? []).length === 0 ? '✓' : ''}</span>
+              </Focusable>
+            ) : null}
+            {facetValues(open, facets).map((value) => {
+              const checked = draft[open]?.includes(value) === true;
+              return (
                 <Focusable
-                  key={facet}
-                  focusKey={facetKey(facet)}
-                  aria-haspopup="menu"
+                  key={value}
+                  focusKey={valueKey(open, value)}
+                  role={isSingleChoice(open) ? 'menuitemradio' : 'menuitemcheckbox'}
+                  aria-checked={checked}
                   className="menu-item menu-item-split"
-                  onClick={() => {
-                    setOpen(facet);
-                    setLanding(
-                      isSingleChoice(facet)
-                        ? NO_CHOICE_KEY(facet)
-                        : valueKey(facet, facetValues(facet, facets)[0]!),
-                    );
-                  }}
+                  onClick={() => toggle(open, value)}
                 >
-                  <span>{t(FACET_LABELS[facet])}</span>
-                  <span className="menu-value" data-testid={`facet-summary-${facet}`}>
-                    {summary(facet)} ›
-                  </span>
+                  <span>{labelOf(open, value)}</span>
+                  <span aria-hidden="true">{checked ? '✓' : ''}</span>
                 </Focusable>
-              ))}
-            </div>
-            <Focusable
-              focusKey={CLEAR_KEY}
-              className="menu-item"
-              disabled={filterCount(draft) === 0}
-              onClick={() => {
-                setDraft({});
-                setLanding(DONE_KEY);
-              }}
-            >
-              {t('library.filter.clear')}
-            </Focusable>
-            <Focusable focusKey={DONE_KEY} className="menu-item" onClick={apply}>
-              {t('library.filter.done')}
-            </Focusable>
-          </>
-        ) : (
-          <>
-            <p className="lib-panel-heading">{t(FACET_LABELS[open])}</p>
-            <Focusable focusKey={ALL_KEY} className="menu-item" onClick={() => closeFacet(open)}>
-              ‹ {t('library.filter.all')}
-            </Focusable>
-            <div className="lib-panel-list" data-testid="facet-values">
-              {isSingleChoice(open) ? (
-                <Focusable
-                  focusKey={NO_CHOICE_KEY(open)}
-                  role="menuitemradio"
-                  aria-checked={(draft[open] ?? []).length === 0}
-                  className="menu-item menu-item-split"
-                  onClick={() => setDraft({ ...draft, [open]: [] })}
-                >
-                  <span>{t('library.filter.statusAll')}</span>
-                  <span aria-hidden="true">{(draft[open] ?? []).length === 0 ? '✓' : ''}</span>
-                </Focusable>
-              ) : null}
-              {facetValues(open, facets).map((value) => {
-                const checked = draft[open]?.includes(value) === true;
-                return (
-                  <Focusable
-                    key={value}
-                    focusKey={valueKey(open, value)}
-                    role={isSingleChoice(open) ? 'menuitemradio' : 'menuitemcheckbox'}
-                    aria-checked={checked}
-                    className="menu-item menu-item-split"
-                    onClick={() => toggle(open, value)}
-                  >
-                    <span>{labelOf(open, value)}</span>
-                    <span aria-hidden="true">{checked ? '✓' : ''}</span>
-                  </Focusable>
-                );
-              })}
-            </div>
-          </>
-        )}
-        {landing ? <FocusOnMount focusKey={landing} onDone={() => setLanding(null)} /> : null}
-      </FocusGroup>
-    </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {landing ? <FocusOnMount focusKey={landing} onDone={() => setLanding(null)} /> : null}
+    </Dialog>
   );
 }

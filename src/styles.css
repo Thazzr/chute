@@ -227,9 +227,20 @@ html:not([data-high-contrast='true'])
   color: rgba(0, 0, 0, 0.5);
 }
 
-.btn:disabled {
+/* With aria-disabled a button does nothing for now and can still have the focus, so its text has to
+   be read on the light fill too. Not for every button: the settings' rows do not dim while they save. */
+.btn:disabled,
+.dialog-actions .btn[aria-disabled='true'],
+.dialog-choices .btn[aria-disabled='true'],
+.list-page-tools .btn[aria-disabled='true'] {
   color: var(--text-secondary);
   cursor: default;
+}
+
+.dialog-actions .btn[aria-disabled='true']:focus,
+.dialog-choices .btn[aria-disabled='true']:focus,
+.list-page-tools .btn[aria-disabled='true']:focus {
+  color: rgba(0, 0, 0, 0.6);
 }
 
 .list {

@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Focusable,
-  FocusGroup,
-  setFocus,
-  useReturnFocus,
-  type ArrowDirection,
-} from '../../app/nav';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Dialog, Focusable, type ArrowDirection } from '../../app/nav';
 import { useT } from '../../i18n';
 import { useTextScale } from '../../ui/textScale';
 
@@ -31,11 +25,6 @@ export function SynopsisDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  useReturnFocus();
-
-  useEffect(() => {
-    void setFocus(CLOSE_KEY);
-  }, []);
 
   // --- Scrolling the text -----------------------------------------------------------------------
   const boxRef = useRef<HTMLDivElement>(null);
@@ -80,42 +69,35 @@ export function SynopsisDialog({
   );
 
   return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey="synopsis-dialog"
-        boundary
-        autoRestoreFocus={false}
-        onArrow={arrow}
-        className="dialog dialog-synopsis"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="synopsis-title"
-        data-testid="synopsis-dialog"
+    <Dialog
+      name="synopsis-dialog"
+      title={title}
+      className="dialog dialog-synopsis"
+      first={CLOSE_KEY}
+      onArrow={arrow}
+    >
+      <div
+        ref={boxRef}
+        className="synopsis-scroll"
+        data-testid="synopsis-scroll"
+        data-transform-scrolled="page"
+        data-more-above={offset > 0}
+        data-more-below={offset < max}
       >
-        <h2 id="synopsis-title">{title}</h2>
         <div
-          ref={boxRef}
-          className="synopsis-scroll"
-          data-testid="synopsis-scroll"
-          data-transform-scrolled="page"
-          data-more-above={offset > 0}
-          data-more-below={offset < max}
+          ref={textRef}
+          className="synopsis-full"
+          data-testid="synopsis-full"
+          style={{ transform: `translateY(${-offset}px)` }}
         >
-          <div
-            ref={textRef}
-            className="synopsis-full"
-            data-testid="synopsis-full"
-            style={{ transform: `translateY(${-offset}px)` }}
-          >
-            {text}
-          </div>
+          {text}
         </div>
-        <div className="dialog-actions">
-          <Focusable focusKey={CLOSE_KEY} className="btn" onClick={onClose}>
-            {t('detail.close')}
-          </Focusable>
-        </div>
-      </FocusGroup>
-    </div>
+      </div>
+      <div className="dialog-actions">
+        <Focusable focusKey={CLOSE_KEY} className="btn" onClick={onClose}>
+          {t('detail.close')}
+        </Focusable>
+      </div>
+    </Dialog>
   );
 }

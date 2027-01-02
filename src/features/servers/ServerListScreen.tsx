@@ -3,13 +3,13 @@ import { createSiloClient } from '../../api/client';
 import type { DeviceIdentity } from '../../api/deviceIdentity';
 import { Session } from '../../api/session';
 import { currentTransport } from '../../api/transport';
+import { ConfirmDialog } from '../../app/nav';
 import { useSavedServers, type SavedServer, type ServerRegistry } from '../../app/servers';
 import { Button, Screen } from '../../app/ui';
 import { useT } from '../../i18n';
 import { hostOf } from '../branding/branding';
 import { ServerMark } from '../branding/components';
 import { useBrandingOf } from '../branding/queries';
-import { RemoveServerDialog } from './RemoveServerDialog';
 import { useRemoveServer } from './useRemoveServer';
 
 /** Plain http sends the sign-in over the network unprotected; the list and the field for a new address say so. */
@@ -109,7 +109,7 @@ export function ServerListScreen({
   const removeServer = useRemoveServer(registry, device);
 
   const confirm = async () => {
-    if (!confirming || removing) return;
+    if (!confirming) return;
     setRemoving(true);
     try {
       await removeServer(confirming.origin);
@@ -146,9 +146,13 @@ export function ServerListScreen({
         </li>
       </ul>
       {confirming ? (
-        <RemoveServerDialog
-          name={confirming.name}
-          removing={removing}
+        <ConfirmDialog
+          name="remove-server"
+          title={t('servers.remove.title')}
+          text={t('servers.remove.text', { name: confirming.name })}
+          cancel={t('servers.remove.cancel')}
+          confirm={t(removing ? 'servers.remove.removing' : 'servers.remove.confirm')}
+          busy={removing}
           onCancel={() => setConfirming(null)}
           onConfirm={() => void confirm()}
         />

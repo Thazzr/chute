@@ -336,7 +336,7 @@ describe('Live TV guide', () => {
     expect(requests[0]?.get('group')).toBe('Late night');
     expect(screen.getByText('On Now')).toHaveAttribute('aria-pressed', 'true');
   });
-  it('combines search, source and favorites filters, and cancels an edit on Back', async () => {
+  it('combines search, source and favorites filters, and cancels an edit on Back or a click beside it', async () => {
     const { render, requests, onTune } = setup();
     server.use(
       http.get(base + 'collections', () =>
@@ -386,6 +386,12 @@ describe('Live TV guide', () => {
     await pressKey(KEY.back);
     await focused('live-search');
     expect(screen.getByText('ab')).toBeInTheDocument();
+    await pressKey(KEY.enter);
+    const edit = await screen.findByRole('dialog');
+    fireEvent.click(edit);
+    expect(edit).toBeInTheDocument();
+    fireEvent.click(edit.parentElement!);
+    await focused('live-search');
     await focus('live:1:0');
     await pressKey(KEY.enter);
     expect(onTune).toHaveBeenCalledWith({

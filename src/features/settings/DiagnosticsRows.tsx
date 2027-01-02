@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { readFailures, type Failure } from '../../app/failure/record';
-import { FocusGroup, Focusable, setFocus, useBackHandler, useReturnFocus } from '../../app/nav';
+import { Dialog, Focusable, useBackHandler } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import { formatWallClock } from '../../i18n/clock';
@@ -44,46 +44,35 @@ export function ReportRow() {
 function ReportDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   useBackHandler(onClose);
-  useReturnFocus();
-  useEffect(() => {
-    void setFocus(CLOSE_KEY);
-  }, []);
   const [version, setVersion] = useState<SystemVersion | null>(null);
   useEffect(() => {
     void getPlatform().readSystemVersion().then(setVersion);
   }, []);
   const details = reportDetails(getPlatform(), version);
   return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey="report-dialog"
-        boundary
-        autoRestoreFocus={false}
-        className="dialog dialog-report"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="report-dialog-title"
-        data-testid="report-dialog"
-      >
-        <h2 id="report-dialog-title">{t('settings.report.title')}</h2>
-        <div className="report">
-          <div>
-            <p>{t('settings.report.scan')}</p>
-            {REPORT_FIELDS.map((field) => {
-              const value = details[field];
-              return value ? <p key={field}>{t(`settings.report.${field}`, { value })}</p> : null;
-            })}
-            <p className="note">{t('settings.report.nothingElse')}</p>
-          </div>
-          <QrCode value={reportUrl(details)} label={t('settings.report.qrLabel')} />
+    <Dialog
+      name="report-dialog"
+      title={t('settings.report.title')}
+      className="dialog dialog-report"
+      first={CLOSE_KEY}
+    >
+      <div className="report">
+        <div>
+          <p>{t('settings.report.scan')}</p>
+          {REPORT_FIELDS.map((field) => {
+            const value = details[field];
+            return value ? <p key={field}>{t(`settings.report.${field}`, { value })}</p> : null;
+          })}
+          <p className="note">{t('settings.report.nothingElse')}</p>
         </div>
-        <div className="dialog-actions">
-          <Focusable focusKey={CLOSE_KEY} className="btn" onClick={onClose}>
-            {t('detail.close')}
-          </Focusable>
-        </div>
-      </FocusGroup>
-    </div>
+        <QrCode value={reportUrl(details)} label={t('settings.report.qrLabel')} />
+      </div>
+      <div className="dialog-actions">
+        <Focusable focusKey={CLOSE_KEY} className="btn" onClick={onClose}>
+          {t('detail.close')}
+        </Focusable>
+      </div>
+    </Dialog>
   );
 }
 

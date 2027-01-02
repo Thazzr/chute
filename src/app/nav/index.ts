@@ -20,6 +20,8 @@ export {
 export type { FocusPlace } from './returnFocus';
 export { lendFocus } from './lentFocus';
 export { useKeyFocusWithin } from './keyFocusWithin';
+export { ConfirmDialog, Dialog, dialogKey } from './Dialog';
+export type { DialogProps } from './Dialog';
 export { ExitDialog } from './ExitDialog';
 export { Focusable, FocusableInput, FocusTrackerContext } from './Focusable';
 export type { FocusableInputProps, FocusableProps } from './Focusable';
