@@ -523,24 +523,31 @@ describe('SettingsScreen scrolling', () => {
       const original = originals[name];
       if (original) Object.defineProperty(proto, name, original);
     }
+    vi.restoreAllMocks();
   });
 
-  /** A layout for jsdom: a 50 px heading, then rows 150 px high at a 200 px pitch, in a pane 300 px high. */
-  function lay() {
-    const row = (el: HTMLElement) => el.classList.contains('settings-row');
+  /**
+   * A layout for jsdom: a 50 px heading, then rows `height` px high with 50 px between them, in a pane
+   * 300 px high. The pills are 50 px high and stand in lines of their own, `line` px apart from the
+   * row's top on; with 0 they all stand there.
+   */
+  function lay(height = 150, line = 0) {
+    const row = (el: Element) => el.classList.contains('settings-row');
     Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
       configurable: true,
       get(this: HTMLElement) {
         return row(this)
           ? 50 +
-              Array.from(this.parentElement!.querySelectorAll('.settings-row')).indexOf(this) * 200
+              Array.from(this.parentElement!.querySelectorAll('.settings-row')).indexOf(this) *
+                (height + 50)
           : 0;
       },
     });
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
       get(this: HTMLElement) {
-        return row(this) ? 150 : this.classList.contains('settings-rows') ? 850 : 0;
+        if (this.classList.contains('settings-rows')) return 50 + 4 * (height + 50);
+        return row(this) ? height : this.classList.contains('settings-pill') ? 50 : 0;
       },
     });
     Object.defineProperty(Element.prototype, 'clientHeight', {
@@ -548,6 +555,19 @@ describe('SettingsScreen scrolling', () => {
       get(this: Element) {
         return this.classList.contains('settings-pane') ? 300 : 0;
       },
+    });
+    // The pane stands 100 px down the window.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (!this.classList.contains('settings-pill')) return new DOMRect(0, 100);
+      const at = Array.from(this.parentElement!.children).indexOf(this) + 1;
+      return new DOMRect(
+        0,
+        100 + this.closest<HTMLElement>('.settings-row')!.offsetTop + line * at,
+        0,
+        50,
+      );
     });
   }
   const rows = () => screen.getByTestId('settings-pane-tv');
@@ -568,6 +588,23 @@ describe('SettingsScreen scrolling', () => {
     await pressKey(KEY.up);
     await waitFor(() => expect(pill('Every time')).toHaveFocus());
     expect(rows().style.transform).toBe('translateY(0px)');
+  });
+
+  it('shows the focused pill of a row taller than the pane, on every line, down and up', async () => {
+    lay(600, 180);
+    await setup();
+    await enterTvRows();
+    // The second pill, which ends at 460; with its 24 px margin it sits at the pane's bottom edge.
+    expect(rows().style.transform).toBe('translateY(-184px)');
+    await pressKey(KEY.left);
+    expect(rows().style.transform).toBe('translateY(-4px)');
+    await pressKey(KEY.down);
+    await pressKey(KEY.right);
+    await waitFor(() => expect(pill('Position / length')).toHaveFocus());
+    expect(rows().style.transform).toBe('translateY(-834px)');
+    await pressKey(KEY.up);
+    await waitFor(() => expect(pill('Every time')).toHaveFocus());
+    expect(rows().style.transform).toBe('translateY(-184px)');
   });
 
   it('does not scroll for the pointer', async () => {

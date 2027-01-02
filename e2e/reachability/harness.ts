@@ -89,7 +89,12 @@ async function expectTextFits(page: Page, label: string) {
     page.evaluate<string | null>(`document.activeElement?.getAttribute('data-focus-key') ?? null`);
   for (let last: string | null = null, at = await focused(); at !== last; at = await focused()) {
     await page.waitForTimeout(400);
-    await expect(page.locator(':focus')).toBeInViewport();
+    // The whole control, less what a fraction of a pixel takes. Only cards and an opened notification
+    // may run past the lower edge, and only in the low window.
+    const mayRunPast =
+      page.viewportSize()!.height < 1080 &&
+      (await page.locator('.card:focus, .line-row:focus').count()) > 0;
+    await expect(page.locator(':focus')).toBeInViewport({ ratio: mayRunPast ? 0 : 0.99 });
     expect(await textFaults(page), `${label}: text with the focus on ${at}`).toEqual([]);
     last = at;
     await page.keyboard.press('ArrowDown');
