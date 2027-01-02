@@ -1,6 +1,6 @@
 ---
 title: The remote
-order: 10
+order: 11
 ---
 
 # The remote
