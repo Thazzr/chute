@@ -664,7 +664,7 @@ test('library header on Movies, Recommended without a hero: it leaves with the t
   await expect(page.locator('.card:focus')).toBeFocused();
   // At rest the first card sits at 310 px (measured with the reach rules removed): the reach moves
   // nothing.
-  expect((await page.locator('.card:focus').boundingBox())!.y).toBe(310);
+  await expectFocusedCardAt(page, 310);
   await expect(head).toHaveCSS('opacity', '1');
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await expectBarShown(page, false);
@@ -683,7 +683,7 @@ test('library header on Movies, Recommended without a hero: it leaves with the t
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
   await expectBarShown(page, true);
   await expect(head).toHaveCSS('opacity', '1');
-  expect((await page.locator('.card:focus').boundingBox())!.y).toBe(310);
+  await expectFocusedCardAt(page, 310);
 });
 
 test('library header on Movies, Browse: it leaves with the top bar when the grid has scrolled, the grid is drawn up to the window edge with every card in place, and the pointer at the top edge brings back both', async ({
@@ -706,7 +706,7 @@ test('library header on Movies, Browse: it leaves with the top bar when the grid
 
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.card:focus')).toBeFocused();
-  const firstY = (await page.locator('.card:focus').boundingBox())!.y;
+  await expectFocusedCardAt(page, 262);
   for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowDown');
   await expectBarShown(page, false);
   await expect(head).toHaveCSS('opacity', '0');
@@ -724,9 +724,7 @@ test('library header on Movies, Browse: it leaves with the top bar when the grid
   // focused row sits where it sat before the grid reached up (262 px, measured on the old layout).
   expect(await topmostAt(page, sortAt.x, sortAt.y)).toBe('card');
   expect(await topmostAt(page, segmentAt.x, segmentAt.y)).toBe('card');
-  const focusedY = (await page.locator('.card:focus').boundingBox())!.y;
-  expect(firstY).toBe(262);
-  expect(focusedY).toBe(262);
+  await expectFocusedCardAt(page, 262);
 
   // The pointer at the top edge brings back the bar and the header, over the grid; Sort opens.
   await page.mouse.move(960, 5);
@@ -805,6 +803,10 @@ async function pixelStrip(page: Page, x: number, y: number, height: number) {
 const pixelAt = async (page: Page, x: number, y: number) => (await pixelStrip(page, x, y, 1))[0]!;
 /** The darkest channel of a pixel: 253 or more is the focus fill's plain white. */
 const darkest = (pixel: number[]) => Math.min(...pixel);
+
+/** Waits for the slide to end: in its last frames the card is still a fraction of a pixel off. */
+const expectFocusedCardAt = (page: Page, y: number) =>
+  expect.poll(async () => (await page.locator('.card:focus').boundingBox())!.y).toBeCloseTo(y, 0);
 
 /** Opens the Movies tab (Recommended) of a fresh fake server with the remote. */
 async function openMovies(page: Page, options: FakeOptions = {}) {
