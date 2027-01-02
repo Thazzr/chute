@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Play, Shuffle, X } from 'lucide-react';
 import {
   FocusGroup,
@@ -136,7 +136,8 @@ export function EndScreen(props: Props) {
   // the focused control and the navigation.
   const playNext = useCallback(() => onPlayNext(false), [onPlayNext]);
   const hasNext = next !== null;
-  useEffect(() => {
+  // A layout effect: the player's controls let go of the keys in the commit that draws this screen.
+  useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const key = getPlatform().mapKey(e);
       if (key === 'play' && hasNext) {

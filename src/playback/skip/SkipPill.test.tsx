@@ -11,6 +11,7 @@ import type { components } from '../../api/generated/schema';
 import { account } from '../../test/apiFixtures';
 import { fontSizesPx } from '../../test/cssFontSize';
 import { fakeVideo, installFakeMedia } from '../../test/fakeVideo';
+import { pressAsDrawn } from '../../test/keys';
 import {
   ACCESS_TOKEN,
   allStopped,
@@ -147,6 +148,19 @@ describe('the skip pill in ask mode', () => {
     expect(state.pause).not.toHaveBeenCalled();
     expect(pill()).toBeNull();
     expect(isOpen()).toBe(false);
+  });
+
+  it('has OK from the moment it is drawn', async () => {
+    const { video, state } = await mount({ list: [INTRO] });
+    vi.useRealTimers();
+    state.currentTime = 10;
+    await pressAsDrawn(
+      K.ok,
+      () => video.dispatchEvent(new Event('timeupdate')),
+      () => pill() !== null,
+    );
+    expect(state.play).not.toHaveBeenCalled();
+    expect(state.seeks).toEqual([60]);
   });
 
   it('holds the focus for as long as the segment lasts, so OK skips late into it', async () => {

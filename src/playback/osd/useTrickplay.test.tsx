@@ -1,6 +1,6 @@
 // The trickplay read: when it goes out, what it carries, and that it is repeated after the signed
 // sheet URLs expire. Fake timers from the start; the loop below lets MSW's answers through.
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { act, cleanup } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +28,7 @@ afterEach(() => {
 const seen: { current: ReturnType<typeof useTrickplay> } = { current: undefined };
 function Probe({ enabled }: { enabled: boolean }) {
   const value = useTrickplay('m1', 'file-9', enabled);
-  useEffect(() => {
+  useLayoutEffect(() => {
     seen.current = value;
   });
   return null;

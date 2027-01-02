@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   activeSegmentIndex,
   skipTarget,
@@ -67,7 +67,7 @@ type Mode = 'never' | 'ask' | 'auto';
 export function useSkipPill(args: Args): SkipPillControl {
   const { enabled, segments, position } = args;
   const latest = useRef(args);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = args;
   });
 

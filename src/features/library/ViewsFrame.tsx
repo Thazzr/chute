@@ -1,7 +1,7 @@
 import {
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,7 +16,7 @@ import {
   setFocus,
   type ArrowHandler,
 } from '../../app/nav';
-import { useContentBack } from '../../app/shell/ShellBack';
+import { useContentBack, type ContentBack } from '../../app/shell/ShellBack';
 import { useBarHidden, useBarHold } from '../../app/shell/ShellBar';
 import { AVATAR_KEY, isTabKey } from '../../app/shell/tabs';
 import {
@@ -25,7 +25,7 @@ import {
   type BrowseOverlay,
   type BrowseTools,
 } from './BrowseFrame';
-import { OverlayBackContext, type OverlayBack } from './OverlayBack';
+import { OverlayBackContext } from './OverlayBack';
 import { DIALOG_KEY_PREFIX } from './PanelList';
 import { PillRow } from './PillRow';
 import { SHUFFLE_KEY } from './ShuffleButton';
@@ -82,7 +82,7 @@ export function ViewsFrame<V extends string>({
   const barHold = useBarHold(above ? 2 : 1);
   const viewKey = viewPillKey(view);
   const latest = useRef({ above, viewKey, overlay });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { above, viewKey, overlay };
   });
 
@@ -122,8 +122,8 @@ export function ViewsFrame<V extends string>({
   };
 
   // --- Back --------------------------------------------------------------------------------------
-  const overlayBack = useRef<OverlayBack | null>(null);
-  const registerOverlayBack = useCallback((handler: OverlayBack | null) => {
+  const overlayBack = useRef<ContentBack | null>(null);
+  const registerOverlayBack = useCallback((handler: ContentBack | null) => {
     overlayBack.current = handler;
   }, []);
   useContentBack(() => {

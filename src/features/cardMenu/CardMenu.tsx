@@ -2,7 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -192,7 +192,7 @@ export function useCardMenu(play: PlayItem, list?: PersonalList): OpenMenu {
   const open = useContext(CardMenuContext);
   if (!open) throw new Error('A card menu needs a CardMenuProvider');
   const latest = useRef(play);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = play;
   });
   return useMemo(
