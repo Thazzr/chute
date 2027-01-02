@@ -1354,6 +1354,7 @@ describe('a write that changes what cached reads hold', () => {
   it('lists exactly the keys that change what cached reads hold', () => {
     expect([...SHAPES_CACHED_READS].sort()).toEqual([
       'catalog.metadata_language',
+      'catalog.metadata_language_overrides',
       'home.hide_watched_items',
       'playback.audio_language',
       'playback.show_forced_subtitles',
@@ -1368,6 +1369,7 @@ describe('a write that changes what cached reads hold', () => {
   const SHAPING = [
     ['playback.audio_language', 'de'],
     ['catalog.metadata_language', 'de'],
+    ['catalog.metadata_language_overrides', { ja: 'en' }],
     ['playback.subtitle_language', 'de'],
     ['playback.subtitle_mode', 'always'],
     ['playback.show_forced_subtitles', false],

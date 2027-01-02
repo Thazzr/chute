@@ -47,6 +47,21 @@ export function OverScreen({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Left and Right walk a row's controls by index, so a row that wraps still has them in order. A
+ * control whose press would change nothing is passed over, unless it already holds the focus (a
+ * move leaves the focus on its button, which may be one of these now).
+ */
+export const walkControls =
+  (keys: readonly string[], idle: readonly string[]): ArrowHandler =>
+  (direction, fromKey) => {
+    if (direction !== 'left' && direction !== 'right') return false;
+    const at = keys.indexOf(fromKey);
+    const ahead = direction === 'right' ? keys.slice(at + 1) : keys.slice(0, at).reverse();
+    const target = ahead.find((key) => !idle.includes(key));
+    return target ? moveFocusTo(target) : false;
+  };
+
 export interface Choice<V> {
   value: V;
   label: string;

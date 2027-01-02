@@ -30,6 +30,8 @@ export interface Choice {
   checked?: boolean;
   /** It can have the focus, so that a viewer can read why, but it cannot be chosen. */
   disabled?: boolean;
+  /** For a row that opens a list of its own: what is chosen there, at the end of the row. */
+  value?: string;
   /** A heading over this choice and the ones after it that share it. */
   section?: string;
 }
@@ -54,7 +56,9 @@ export function ChoiceDialog({
   description,
   choices,
   submit,
+  action,
   initialKey,
+  returnTo,
   note,
   onClose,
 }: {
@@ -69,20 +73,25 @@ export function ChoiceDialog({
    * choice, but stands above the list, so that it does not scroll away.
    */
   submit?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'>;
+  /** A button that does something else than choose, in the place of `submit`. */
+  action?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'>;
   /** The choice that has the focus when the dialog opens; the first one without it. */
   initialKey?: string;
+  /** For a dialog that opens in the place of another one: what gets the focus back, as the choice that led here is gone. */
+  returnTo?: string;
   /** A line under the list (a list that is still loading, or has nothing to show). */
   note?: { text: string; busy?: boolean };
   onClose: () => void;
 }) {
   const groupKey = `detail-dialog-${testId}`;
-  const stops = submit ? [submit, ...choices] : choices;
+  const top = submit ?? action;
+  const stops = top ? [top, ...choices] : choices;
   const startKey = initialKey ?? stops[0]!.key;
   const list = useRef<HTMLDivElement>(null);
   const options = choices.some((choice) => choice.checked !== undefined);
 
   useBackHandler(onClose);
-  useReturnFocus();
+  useReturnFocus(...(returnTo === undefined ? [] : [returnTo]));
   // The page behind stays as it is: the focus comes back to it.
   useEffect(() => lendFocus(groupKey), [groupKey]);
   useEffect(() => {
@@ -126,14 +135,14 @@ export function ChoiceDialog({
       >
         {title ? <h2 id={`${testId}-title`}>{title}</h2> : null}
         {description ? <p className="dialog-description">{description}</p> : null}
-        {submit ? (
+        {top ? (
           <Button
-            focusKey={submit.key}
+            focusKey={top.key}
             className="dialog-choice-submit"
-            aria-disabled={submit.disabled}
-            onClick={submit.disabled ? undefined : submit.onSelect}
+            aria-disabled={top.disabled}
+            onClick={top.disabled ? undefined : top.onSelect}
           >
-            {submit.label}
+            {top.label}
           </Button>
         ) : null}
         <div
@@ -153,6 +162,7 @@ export function ChoiceDialog({
                 role={choice.checked === undefined ? undefined : submit ? 'checkbox' : 'radio'}
                 aria-checked={choice.checked}
                 aria-disabled={choice.disabled}
+                aria-haspopup={choice.value === undefined ? undefined : 'dialog'}
                 onFocused={() => reveal(choice.key)}
                 onClick={choice.disabled ? undefined : choice.onSelect}
               >
@@ -174,6 +184,9 @@ export function ChoiceDialog({
                     <span className="detail-choice-description">{choice.description}</span>
                   ) : null}
                 </span>
+                {choice.value === undefined ? null : (
+                  <span className="settings-link-value">{choice.value}</span>
+                )}
                 {choice.checked === undefined ? null : (
                   <Mark checked={choice.checked} box={submit !== undefined} />
                 )}

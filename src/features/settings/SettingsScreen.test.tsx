@@ -832,11 +832,11 @@ describe('SettingsScreen subtitle appearance row', () => {
     serveSettings(server);
     await open();
     const row = await screen.findByTestId('settings-subtitles');
-    // The focus stays on the first section; Right enters its rows, the entry is the last of seven.
+    // The focus stays on the first section; Right enters its rows, the entry is the last of eight.
     await waitFor(() => expect(sectionButton('Language & Subtitles')).toHaveFocus());
     await pressKey(KEY.right);
     await waitFor(() => expect(pill('Match device')).toHaveFocus());
-    for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
+    for (let i = 0; i < 7; i += 1) await pressKey(KEY.down);
     expect(row).toHaveFocus();
     expect(screen.queryByTestId('subtitle-dialog')).toBeNull();
     await pressKey(KEY.enter);

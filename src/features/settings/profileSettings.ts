@@ -4,9 +4,11 @@ import { toApiError } from '../../api/client';
 import { getPlatform } from '../../platform';
 import { useSilo } from '../../app/SiloContext';
 import { DATE_FORMATS } from '../../i18n/dates';
+import { canonicalLanguageTag } from '../../i18n/languages';
 import { parseLibraryIds } from '../library/libraryOrder';
 import { parseBadgePrefs, type BadgePrefs } from '../../ui/media/badges';
 import { parseServerBadgeChoices, type ServerBadgeChoices } from '../../ui/media/serverBadges';
+import { ORIGINAL_KEYWORD } from './languageChoices';
 
 /** One registry entry: its type lives in `parse`, which returns undefined for an unusable value. */
 interface SettingDef<T> {
@@ -96,6 +98,26 @@ const optionalLanguage = (introducedIn: number): SettingDef<string | null> => ({
   introducedIn,
   default: null,
   parse: (raw) => (typeof raw === 'string' ? raw : null),
+});
+
+/** An original language's code to the language its titles are described in (a tag or the keyword). */
+export type LanguageExceptions = Readonly<Record<string, string>>;
+
+/** The pairs of a stored object that are a language code and a language; anything else is ignored. */
+const languageExceptions = (introducedIn: number): SettingDef<LanguageExceptions> => ({
+  introducedIn,
+  default: {},
+  parse: (raw) =>
+    typeof raw === 'object' && raw !== null
+      ? Object.fromEntries(
+          Object.entries(raw as Record<string, unknown>).filter(
+            (pair): pair is [string, string] =>
+              /^[a-z]{2,3}$/.test(pair[0]) &&
+              typeof pair[1] === 'string' &&
+              (pair[1] === ORIGINAL_KEYWORD || canonicalLanguageTag(pair[1]) !== null),
+          ),
+        )
+      : undefined,
 });
 
 export interface SubtitleAppearance {
@@ -219,6 +241,8 @@ export const PROFILE_SETTINGS = {
   // The language titles, descriptions and artwork are served in; null = the library's default. The
   // keyword `x-silo-original` stands for each title's original language.
   'catalog.metadata_language': optionalLanguage(1),
+  // Where titles of one original language are served in another one than that.
+  'catalog.metadata_language_overrides': languageExceptions(3),
   'catalog.hide_unwatched_episode_images': bool(17, false),
   'catalog.hide_unwatched_episode_overviews': bool(17, false),
   'ui.theme_music_enabled': bool(11, false),
@@ -535,6 +559,7 @@ type ProfileOutranksDeviceKey = 'ui.title_art';
 export const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
   'playback.audio_language',
   'catalog.metadata_language',
+  'catalog.metadata_language_overrides',
   'playback.subtitle_language',
   'playback.subtitle_mode',
   'playback.show_forced_subtitles',
@@ -545,18 +570,43 @@ export const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
   'ui.disabled_library_ids',
 ];
 
-type SettingScope = 'profile' | 'profile_device';
-/** The keys that can be written at a scope: any at the profile, only the device-scoped ones at a device. */
+/** The settings a library can hold a value of its own for, which then outranks the profile's and this TV's. */
+export const LIBRARY_SETTING_KEYS = [
+  'playback.audio_language',
+  'playback.subtitle_language',
+  'playback.subtitle_mode',
+  'playback.show_forced_subtitles',
+] as const satisfies readonly ProfileSettingKey[];
+
+export type LibrarySettingKey = (typeof LIBRARY_SETTING_KEYS)[number];
+
+type SettingScope = 'profile' | 'profile_device' | 'profile_library';
+/** The keys that can be written at a scope: any at the profile, only the scope's own ones elsewhere. */
 type KeyAt<S extends SettingScope> = S extends 'profile_device'
   ? DeviceSettingKey | ProfileOutranksDeviceKey
-  : ProfileSettingKey;
+  : S extends 'profile_library'
+    ? LibrarySettingKey
+    : ProfileSettingKey;
+/** A library's scope needs the library. */
+type LibraryAt<S extends SettingScope> = S extends 'profile_library'
+  ? [libraryId: string]
+  : [libraryId?: undefined];
+
+/** The cached values a write changes: the library's own ones, or the profile's effective ones. */
+export const writtenValuesKey = (baseUrl: string, profileId: string, libraryId?: string) =>
+  libraryId === undefined
+    ? ['settings', 'effective', baseUrl, profileId]
+    : ['settings', 'library', baseUrl, profileId, libraryId];
 
 /**
- * Writes one setting of the active profile at `scope` and puts the stored value into the shared
- * effective-values cache, so every consumer follows at once. Rejects when the write fails; the
- * caller decides whether that is worth telling the viewer.
+ * Writes one setting of the active profile at `scope` and puts the stored value into the cache of
+ * that scope (see `writtenValuesKey`), so every consumer follows at once. Rejects when the write
+ * fails; the caller decides whether that is worth telling the viewer.
  */
-export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
+export function useSetProfileSettingAt<S extends SettingScope>(
+  scope: S,
+  ...[libraryId]: LibraryAt<S>
+) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
   return useCallback(
@@ -566,15 +616,15 @@ export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
       const { data, error, response } = await client.PUT('/api/v2/settings/values/{key}', {
         params: {
           path: { key },
-          query: { scope },
+          query: { scope, library_id: libraryId },
         },
         body: { value },
       });
       if (!data) throw toApiError(error, response);
       // The server normalizes what it stores; follow its answer, falling back to what was sent.
       const stored = DEFS[key]!.parse(data.value) ?? value;
-      queryClient.setQueriesData<SettingValues>(
-        { queryKey: ['settings', 'effective', baseUrl, profileId] },
+      queryClient.setQueriesData<Partial<SettingValues>>(
+        { queryKey: writtenValuesKey(baseUrl, profileId, libraryId) },
         (old) => (old ? { ...old, [key]: stored } : old),
       );
       // A read in use is fetched again at once, any other when a page next uses it.
@@ -584,7 +634,7 @@ export function useSetProfileSettingAt<S extends SettingScope>(scope: S) {
         });
       }
     },
-    [client, baseUrl, session, queryClient, scope],
+    [client, baseUrl, session, queryClient, scope, libraryId],
   );
 }
 
@@ -606,10 +656,13 @@ export function useRereadEffectiveSettings() {
 
 /**
  * Removes the stored value of one setting at `scope`, so what lies under it (the profile's value,
- * or the default) applies again, and reads the effective values anew. A 404 (nothing was stored
+ * or the default) applies again, and reads the values of that scope anew. A 404 (nothing was stored
  * there) counts as done. Rejects when the delete fails.
  */
-export function useResetProfileSettingAt<S extends SettingScope>(scope: S) {
+export function useResetProfileSettingAt<S extends SettingScope>(
+  scope: S,
+  ...[libraryId]: LibraryAt<S>
+) {
   const { client, baseUrl, session } = useSilo();
   const queryClient = useQueryClient();
   return useCallback(
@@ -619,7 +672,7 @@ export function useResetProfileSettingAt<S extends SettingScope>(scope: S) {
       const { error, response } = await client.DELETE('/api/v2/settings/values/{key}', {
         params: {
           path: { key },
-          query: { scope },
+          query: { scope, library_id: libraryId },
         },
       });
       if (!response.ok && response.status !== 404) throw toApiError(error, response);
@@ -629,12 +682,12 @@ export function useResetProfileSettingAt<S extends SettingScope>(scope: S) {
           predicate: (query) => query.queryKey[0] !== 'settings',
         });
       }
-      // Resolves once the active reads have answered, so the caller can show the effective value.
+      // Resolves once the active reads have answered, so the caller can show what applies now.
       await queryClient.invalidateQueries({
-        queryKey: ['settings', 'effective', baseUrl, profileId],
+        queryKey: writtenValuesKey(baseUrl, profileId, libraryId),
       });
     },
-    [client, baseUrl, session, queryClient, scope],
+    [client, baseUrl, session, queryClient, scope, libraryId],
   );
 }
 

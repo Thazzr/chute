@@ -29,6 +29,7 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.disabled_library_ids': null,
   'ui.library_order': null,
   'catalog.metadata_language': null,
+  'catalog.metadata_language_overrides': {},
   'catalog.hide_unwatched_episode_images': false,
   'catalog.hide_unwatched_episode_overviews': false,
   'ui.theme_music_enabled': false,
@@ -127,6 +128,7 @@ const INTRODUCED_IN: Record<string, number> = {
   'ui.disabled_library_ids': 1,
   'ui.library_order': 1,
   'catalog.metadata_language': 1,
+  'catalog.metadata_language_overrides': 3,
   'catalog.hide_unwatched_episode_images': 17,
   'catalog.hide_unwatched_episode_overviews': 17,
   'ui.theme_music_enabled': 11,
@@ -199,6 +201,17 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
         ...options.overlayConfig,
       };
       return HttpResponse.json(document);
+    }),
+    // Nothing is stored at a scope of its own (a library's).
+    http.get(`${BASE_URL}/api/v2/settings/values`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const body: S['SettingValueCollection'] = {
+        items: params
+          .getAll('keys')
+          .map((key) => ({ key, scope: params.get('scope')!, is_set: false })),
+        revision,
+      };
+      return HttpResponse.json(body);
     }),
     http.get(`${BASE_URL}/api/v2/settings/values/effective`, async ({ request }) => {
       calls.effective.push(request.clone());

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { buildNotices } from '../../scripts/third-party-notices.mjs';
 import { distIndexUrl } from '../paths.ts';
-import { pressPlayKey, startFakeSilo, stopFakeServers } from '../fakeSilo.ts';
+import { pressPlayKey, startFakeSilo, stopFakeServers, type Seen } from '../fakeSilo.ts';
 import {
   armVideo,
   moveTo,
@@ -13,6 +13,21 @@ import {
 } from './support.ts';
 
 test.afterAll(stopFakeServers);
+
+/** The writes of settings the server saw, each as "PUT <key> <query> <value>". */
+const settingWrites = (seen: Seen[]) =>
+  seen
+    .filter((e) => e.method !== 'GET' && e.path.startsWith('/api/v2/settings/values/'))
+    .map((e) =>
+      [
+        e.method,
+        e.path.replace('/api/v2/settings/values/', ''),
+        e.search,
+        ...(e.method === 'PUT'
+          ? [JSON.stringify((JSON.parse(e.body) as { value: unknown }).value)]
+          : []),
+      ].join(' '),
+    );
 
 test('Settings: rewind 15 s from the avatar menu, then a Continue Watching rewatch resumes 15 s before its saved position without asking', async ({
   page,
@@ -194,14 +209,14 @@ test('Settings: the Language & Subtitles section sets the subtitle language thro
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
 
   // Down from Playback to the section, OK selects it, Right into its rows: the app language, the spoken and the
-  // metadata language, then the subtitle language.
+  // metadata language, its exceptions, then the subtitle language.
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'Sprache & Untertitel' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Untertitel', { exact: true })).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
   const subtitleLanguage = page.getByTestId('settings-subtitle-language');
   await expect(subtitleLanguage).toBeFocused();
   await expect(subtitleLanguage).toContainText('Keine');
@@ -336,7 +351,7 @@ test('Settings: subtitle appearance dialog from the avatar menu, change the size
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('settings-language').getByRole('radio').first()).toBeFocused();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
   const opener = page.getByTestId('settings-subtitles');
   await expect(opener).toBeFocused();
   await expect(opener).toContainText('Groß · Weiß · Box');
@@ -755,21 +770,7 @@ test('Settings: the Home & Libraries section writes the Home preferences and goe
   const { origin, seen } = await startFakeSilo({ series: true, seasons: 1, homeLibraries: true });
   await openSettingsFromHome(page, origin);
 
-  const writes = () =>
-    seen
-      .filter(
-        (e) =>
-          (e.method === 'PUT' || e.method === 'DELETE') &&
-          e.path.startsWith('/api/v2/settings/values/'),
-      )
-      .map(
-        (e) =>
-          `${e.method} ${e.path.replace('/api/v2/settings/values/', '')} ${e.search}${
-            e.method === 'PUT'
-              ? ` ${JSON.stringify((JSON.parse(e.body) as { value: unknown }).value)}`
-              : ''
-          }`,
-      );
+  const writes = () => settingWrites(seen);
   const focusKey = () => page.locator(':focus').getAttribute('data-focus-key');
 
   // Down over Wiedergabe, Sprache & Untertitel and Darstellung to Start & Mediatheken; OK selects.
@@ -860,6 +861,164 @@ test('Settings: the Home & Libraries section writes the Home preferences and goe
   const lists = seen.filter((e) => e.path === '/api/v2/user/libraries').map((e) => e.search);
   expect(lists).toContain('?include_hidden=true');
   expect(lists).toContain('');
+});
+
+test('Settings: a library gets a spoken language of its own, "None" for its subtitles, and all of the profile\'s back, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, homeLibraries: true });
+  await openSettingsFromHome(page, origin);
+  await pressUntilFocused(page, 'ArrowDown', page.getByTestId('settings-nav-home'));
+  await page.keyboard.press('Enter');
+  const state = page.getByTestId('settings-library-2-state');
+  await expect(state).toHaveText('Sichtbar');
+  await page.keyboard.press('ArrowRight');
+  await pressUntilFocused(
+    page,
+    'ArrowDown',
+    page.locator('[data-focus-key="settings-library-2-show"]'),
+  );
+  const pill = page.locator('[data-focus-key="settings-library-2-languages"]');
+  await pressUntilFocused(page, 'ArrowRight', pill);
+  await page.keyboard.press('Enter');
+
+  const dialog = page.getByRole('dialog', { name: 'More Movies' });
+  const spoken = dialog.getByRole('button', { name: /^Gesprochene Sprache/ });
+  const reset = dialog.getByRole('button', { name: 'Auf Profilstandard zurücksetzen' });
+  await expect(spoken).toBeFocused();
+  await expect(spoken).toContainText('Profilstandard (Originalsprache)');
+  await expect(reset).toHaveCount(0);
+
+  // A language of its own: written for the library, and the focus is back on the row.
+  await page.keyboard.press('Enter');
+  const languages = page.getByRole('dialog', { name: 'Gesprochene Sprache' });
+  await expect(
+    languages.getByRole('radio', { name: 'Profilstandard (Originalsprache)' }),
+  ).toBeFocused();
+  await pressUntilFocused(
+    page,
+    'ArrowDown',
+    languages.getByRole('radio', { name: 'Japanisch', exact: true }),
+    60,
+  );
+  await page.keyboard.press('Enter');
+  await expect(languages).toHaveCount(0);
+  await expect(spoken).toBeFocused();
+  await expect(spoken).toContainText('Japanisch');
+
+  // "None" is a choice of its own, not the profile's default. Back closes the list alone.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const subtitles = page.getByRole('dialog', { name: 'Untertitelsprache' });
+  await expect(subtitles.getByRole('radio', { name: 'Profilstandard (Keine)' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(subtitles).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^Untertitelsprache/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(state).toHaveText('Sichtbar · Ton: Japanisch · Untertitel: Keine');
+  // The other libraries and the profile keep theirs.
+  await expect(page.getByTestId('settings-library-1-state')).toHaveText('Sichtbar');
+
+  // The button goes with the last value, and hands the focus to the row above it.
+  await pressUntilFocused(page, 'ArrowDown', reset);
+  await page.keyboard.press('Enter');
+  await expect(reset).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^Erzwungene Untertitel/ })).toBeFocused();
+  await expect(spoken).toContainText('Profilstandard (Originalsprache)');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(pill).toBeFocused();
+  await expect(state).toHaveText('Sichtbar');
+  const at = '?scope=profile_library&library_id=2';
+  expect(settingWrites(seen)).toEqual([
+    `PUT playback.audio_language ${at} "ja"`,
+    `PUT playback.subtitle_language ${at} null`,
+    `DELETE playback.audio_language ${at}`,
+    `DELETE playback.subtitle_language ${at}`,
+    `DELETE playback.subtitle_mode ${at}`,
+    `DELETE playback.show_forced_subtitles ${at}`,
+  ]);
+});
+
+test('Settings: exceptions to the metadata language are added with two lists, changed and removed one by one, keyboard only', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ series: true, subtitles: true });
+  await openSettingsFromHome(page, origin);
+  await pressUntilFocused(page, 'ArrowDown', page.getByTestId('settings-nav-language'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  const row = page.getByTestId('settings-language-exceptions');
+  const add = row.getByRole('button', { name: 'Ausnahme hinzufügen' });
+  await pressUntilFocused(page, 'ArrowDown', add);
+
+  /** Adds an exception with the two lists; the focus is on the button before and after it. */
+  const addException = async (source: string, target: string) => {
+    await expect(add).toBeFocused();
+    await page.keyboard.press('Enter');
+    const sources = page.getByRole('dialog', { name: 'Originalsprache wählen' });
+    await pressUntilFocused(
+      page,
+      'ArrowDown',
+      sources.getByRole('radio', { name: source, exact: true }),
+      60,
+    );
+    await page.keyboard.press('Enter');
+    const targets = page.getByRole('dialog', { name: `Sprache der Metadaten für ${source}` });
+    await expect(targets.getByRole('radio', { name: 'Originalsprache' })).toBeFocused();
+    await expect(targets.getByRole('button', { name: 'Ausnahme entfernen' })).toHaveCount(0);
+    await pressUntilFocused(
+      page,
+      'ArrowDown',
+      targets.getByRole('radio', { name: target, exact: true }),
+      60,
+    );
+    await page.keyboard.press('Enter');
+    await expect(targets).toHaveCount(0);
+    await expect(row.getByRole('button', { name: `${source} → ${target}` })).toBeVisible();
+  };
+  await addException('Japanisch', 'Englisch');
+  await addException('Französisch', 'Originalsprache');
+  await expect(add).toBeFocused();
+
+  // A language that has one is not offered again. Back writes nothing and lands on the button.
+  await page.keyboard.press('Enter');
+  const sources = page.getByRole('dialog', { name: 'Originalsprache wählen' });
+  await expect(sources.getByRole('radio', { name: 'Koreanisch' })).toHaveCount(1);
+  await expect(sources.getByRole('radio', { name: 'Japanisch' })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(sources).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  // OK on one opens its list on the present language; the button over the list removes it.
+  const japanese = row.getByRole('button', { name: 'Japanisch → Englisch' });
+  const french = row.getByRole('button', { name: 'Französisch → Originalsprache' });
+  for (const pill of [japanese, french]) {
+    await pressUntilFocused(page, 'ArrowLeft', pill);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog').getByRole('radio', { checked: true })).toBeFocused();
+    await pressUntilFocused(
+      page,
+      'ArrowUp',
+      page.getByRole('button', { name: 'Ausnahme entfernen' }),
+      60,
+    );
+    await page.keyboard.press('Enter');
+    await expect(pill).toHaveCount(0);
+    await expect(row.locator(':focus')).toHaveCount(1);
+    if (pill === japanese) await pressUntilFocused(page, 'ArrowRight', add);
+  }
+  const at = 'catalog.metadata_language_overrides ?scope=profile';
+  expect(settingWrites(seen)).toEqual([
+    `PUT ${at} {"ja":"en"}`,
+    `PUT ${at} {"ja":"en","fr":"x-silo-original"}`,
+    `PUT ${at} {"fr":"x-silo-original"}`,
+    `DELETE ${at}`,
+  ]);
 });
 
 test('a screen taller than the window scrolls the document to the focused element', async ({
