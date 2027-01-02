@@ -76,6 +76,8 @@ import {
   ProfilePillRow,
   ReadFailed,
   ScopeLine,
+  ThisTvRow,
+  thisTvKey,
   type Choice,
 } from './settingsRows';
 import { SPEED_TEST_KEY, SpeedTestRow } from './speedTest';
@@ -88,6 +90,7 @@ import {
 } from './SettingsShell';
 import { SubtitleAppearanceDialog } from './SubtitleAppearanceDialog';
 import { summarizeAppearance } from './subtitleOptions';
+import { useThisTvSetting } from './thisTv';
 import {
   TITLE_ART_ALL_KEY,
   TITLE_ART_KEY,
@@ -202,6 +205,8 @@ export function SettingsScreen({
   // comes later must not move the list under the focus, and counts from the next visit.
   const [listsConnection, setListsConnection] = useState<boolean | null>(null);
   if (settled && listsConnection === null) setListsConnection(offersSpeedTest);
+  const quality = useThisTvSetting('playback.preferred_quality');
+  const bitrate = useThisTvSetting('playback.max_bitrate_kbps');
   const titleArt = useTitleArtSetting();
   const readability = useReadabilitySettings();
   const canChooseBadges = useCanChooseBadges();
@@ -342,13 +347,13 @@ export function SettingsScreen({
       known.quality && {
         focusKey: 'settings-quality',
         element: (
-          <ProfilePillRow
+          <PillRow
             id="settings-quality"
-            settingKey="playback.preferred_quality"
             title={t('settings.quality.title')}
-            hint={(quality) =>
-              t(quality === 'auto' ? 'settings.quality.hintAuto' : 'settings.quality.hint')
-            }
+            hint={t(
+              quality.value === 'auto' ? 'settings.quality.hintAuto' : 'settings.quality.hint',
+            )}
+            scope={quality.own ? 'device' : 'profile'}
             choices={[
               { value: 'auto', label: t('settings.quality.auto') },
               { value: '480p', label: '480p' },
@@ -356,10 +361,24 @@ export function SettingsScreen({
               { value: '1080p', label: '1080p' },
               { value: '2160p', label: '2160p / 4K' },
             ]}
+            selected={quality.value}
+            onPick={quality.pick}
+            busy={quality.busy}
           />
         ),
       },
-      known.bitrate && { focusKey: 'settings-bitrate', element: <BitrateRow /> },
+      known.quality && {
+        focusKey: thisTvKey('settings-quality'),
+        element: <ThisTvRow id="settings-quality" setting={quality} />,
+      },
+      known.bitrate && {
+        focusKey: 'settings-bitrate',
+        element: <BitrateRow bitrate={bitrate} />,
+      },
+      known.bitrate && {
+        focusKey: thisTvKey('settings-bitrate'),
+        element: <ThisTvRow id="settings-bitrate" setting={bitrate} />,
+      },
       known.buffering && {
         focusKey: 'settings-buffering',
         element: (

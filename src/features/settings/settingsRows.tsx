@@ -16,7 +16,8 @@ import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { bitrateOptions, formatBitrate } from './bitrate';
 import { NEXT_UP_SECONDS, nextUpLabel } from './nextUp';
 import { useProfileSettingWriter } from './profileSettingWriter';
-import type { ProfileSettingKey, SettingValues } from './profileSettings';
+import type { DeviceSettingKey, ProfileSettingKey, SettingValues } from './profileSettings';
+import type { ThisTvSetting } from './thisTv';
 
 /** What a setting applies to: the profile on every device, or this TV only. */
 export type Scope = 'profile' | 'device';
@@ -275,15 +276,16 @@ export function ReadFailed({
 }
 
 /**
- * A single button that acts on a setting's stored values, mounted only while there are any. When it
- * leaves while it holds the focus (the action worked), the focus goes to the setting's own row,
- * through the queued `setFocus`: the navigation service removes the row's element in a queue of its
- * own, and `moveFocusTo` would run before that.
+ * A single button that acts on a setting's stored values. When it leaves while it holds the focus
+ * (the action worked), the focus goes to the setting's own row, through the queued `setFocus`: the
+ * navigation service removes the row's element in a queue of its own, and `moveFocusTo` would run
+ * before that.
  */
 export function ActionRow({
   focusKey,
   settingKey,
   label,
+  describedBy,
   saving,
   failed,
   onPress,
@@ -292,6 +294,8 @@ export function ActionRow({
   /** The focus key of the setting's row, where the focus goes when this row leaves while focused. */
   settingKey: string;
   label: string;
+  /** The id of the setting's name, for a label that does not say which setting it acts on. */
+  describedBy?: string;
   saving: boolean;
   failed: boolean;
   onPress: () => void;
@@ -309,6 +313,7 @@ export function ActionRow({
           focusKey={focusKey}
           className="choice settings-pill"
           data-testid={focusKey}
+          aria-describedby={describedBy}
           aria-disabled={saving}
           onClick={onPress}
         >
@@ -317,6 +322,34 @@ export function ActionRow({
       </div>
       {failed ? <SaveFailed /> : null}
     </>
+  );
+}
+
+/** The focus key of the button under a setting's row that decides whose value counts here. */
+export const thisTvKey = (id: string) => `${id}-this-tv`;
+
+/**
+ * The button under a setting's row (`id`) that gives this TV a value of its own, the one in effect,
+ * and then goes back to the profile's. It also carries the line of a failed write for the two.
+ */
+export function ThisTvRow({
+  id,
+  setting,
+}: {
+  id: string;
+  setting: Pick<ThisTvSetting<DeviceSettingKey>, 'own' | 'busy' | 'failed' | 'toggleOwn'>;
+}) {
+  const t = useT();
+  return (
+    <ActionRow
+      focusKey={thisTvKey(id)}
+      settingKey={id}
+      label={t(setting.own ? 'settings.thisTv.useProfile' : 'settings.thisTv.own')}
+      describedBy={`${id}-label`}
+      saving={setting.busy}
+      failed={setting.failed}
+      onPress={setting.toggleOwn}
+    />
   );
 }
 
@@ -340,8 +373,7 @@ export function ProfilePillRow<K extends PillSettingKey>({
   id: string;
   settingKey: K;
   title: string;
-  /** A fixed text, or one that follows the shown value. */
-  hint: string | ((value: SettingValues[K]) => string);
+  hint: string;
   choices: readonly Choice<SettingValues[K]>[];
 }) {
   const writer = useProfileSettingWriter(settingKey);
@@ -349,7 +381,7 @@ export function ProfilePillRow<K extends PillSettingKey>({
     <PillRow
       id={id}
       title={title}
-      hint={typeof hint === 'function' ? hint(writer.value) : hint}
+      hint={hint}
       scope="profile"
       choices={choices}
       selected={writer.value}
@@ -400,22 +432,18 @@ export function AppLanguageRow() {
 
 const BITRATE_KEY = 'settings-bitrate';
 
-/**
- * The maximum bitrate: a row like the subtitle appearance entry that opens a list of the steps.
- * "No limit" removes the stored value (the setting stores no null).
- */
-export function BitrateRow() {
+/** The maximum bitrate: a row like the subtitle appearance entry that opens a list of the steps. */
+export function BitrateRow({ bitrate }: { bitrate: ThisTvSetting<'playback.max_bitrate_kbps'> }) {
   const t = useT();
   const lang = useLanguage();
-  const writer = useProfileSettingWriter('playback.max_bitrate_kbps');
   const [open, setOpen] = useState(false);
   const label = (kbps: number | null) =>
     kbps === null ? t('settings.bitrate.none') : formatBitrate(kbps, lang, t);
   const keyOf = (kbps: number | null) => `settings-bitrate-${kbps ?? 'none'}`;
-  const options = [null, ...bitrateOptions(writer.value)];
+  const options = [null, ...bitrateOptions(bitrate.value)];
   const pick = (kbps: number | null) => {
     setOpen(false);
-    void (kbps === null ? writer.reset() : writer.save(kbps));
+    bitrate.pick(kbps);
   };
   return (
     <>
@@ -424,19 +452,18 @@ export function BitrateRow() {
         className="settings-link"
         data-testid={BITRATE_KEY}
         aria-haspopup="dialog"
-        aria-disabled={writer.saving}
+        aria-disabled={bitrate.busy}
         onClick={() => {
-          if (!writer.saving) setOpen(true);
+          if (!bitrate.busy) setOpen(true);
         }}
       >
-        <span>{t('settings.bitrate.title')}</span>
+        <span id={`${BITRATE_KEY}-label`}>{t('settings.bitrate.title')}</span>
         <span className="settings-link-value" data-testid="settings-bitrate-value">
-          {label(writer.value)}
+          {label(bitrate.value)}
         </span>
       </Button>
       <p className="settings-hint">{t('settings.bitrate.hint')}</p>
-      <ScopeLine scope="profile" />
-      {writer.failed ? <SaveFailed /> : null}
+      <ScopeLine scope={bitrate.own ? 'device' : 'profile'} />
       {open ? (
         <OverScreen>
           <ChoiceDialog
@@ -446,10 +473,10 @@ export function BitrateRow() {
             choices={options.map((kbps) => ({
               key: keyOf(kbps),
               label: label(kbps),
-              checked: kbps === writer.value,
+              checked: kbps === bitrate.value,
               onSelect: () => pick(kbps),
             }))}
-            initialKey={keyOf(writer.value)}
+            initialKey={keyOf(bitrate.value)}
             onClose={() => setOpen(false)}
           />
         </OverScreen>

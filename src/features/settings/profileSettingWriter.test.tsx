@@ -184,28 +184,24 @@ describe('useProfileSettingWriter', () => {
     await waitFor(() => expect(text('value')).toBe('always'));
   });
 
-  it('reset removes the value at the profile and then at this TV', async () => {
+  it('reset removes the value the profile stores, and the default applies', async () => {
     const { writes } = open('playback.intro_skip_mode', 'always', {
       values: { 'playback.intro_skip_mode': 'never' },
     });
     await waitFor(() => expect(text('value')).toBe('never'));
     fireEvent.click(screen.getByText('reset'));
     await waitFor(() => expect(text('value')).toBe('ask'));
-    expect(writes.deletes).toEqual([
-      { key: 'playback.intro_skip_mode', scope: 'profile' },
-      { key: 'playback.intro_skip_mode', scope: 'profile_device' },
-    ]);
+    expect(writes.deletes).toEqual([{ key: 'playback.intro_skip_mode', scope: 'profile' }]);
     expect(writes.puts).toEqual([]);
   });
 
-  it('reset of a profile-only key sends the one delete, and takes a 404 as done', async () => {
+  it('reset takes a 404 as done', async () => {
     const { writes } = open('player.video_skip_back_seconds', 45);
     writes.deleteStatus = 404;
     await waitFor(() => expect(text('known')).toBe('true'));
     fireEvent.click(screen.getByText('reset'));
     await waitFor(() => expect(writes.deletes).toHaveLength(1));
     await waitFor(() => expect(text('saving')).toBe('false'));
-    expect(writes.deletes).toEqual([{ key: 'player.video_skip_back_seconds', scope: 'profile' }]);
     expect(text('failed')).toBe('false');
   });
 

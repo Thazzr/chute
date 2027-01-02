@@ -1238,9 +1238,9 @@ describe('SettingsScreen playback section (auto-play next)', () => {
     open();
     await showSection('Playback');
     await screen.findByTestId('settings-autoplay');
-    // Right enters the first row; Down nine times reaches the auto-play row, on its selected pill.
+    // Right enters the first row; Down eleven times reaches the auto-play row, on its selected pill.
     await pressKey(KEY.right);
-    for (let i = 0; i < 9; i += 1) await pressKey(KEY.down);
+    for (let i = 0; i < 11; i += 1) await pressKey(KEY.down);
     await waitFor(() =>
       expect(group('settings-autoplay').getByRole('radio', { name: 'On' })).toHaveFocus(),
     );

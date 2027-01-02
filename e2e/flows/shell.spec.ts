@@ -55,6 +55,7 @@ const OVERLAYS: Record<string, (page: Page) => Promise<{ opener: Locator; entry:
     );
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     return {
       opener: page.getByTestId('settings-bitrate'),
       entry: page.getByRole('radio', { name: 'Kein Limit' }),

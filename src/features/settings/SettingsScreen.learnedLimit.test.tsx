@@ -78,10 +78,10 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 const limitButton = () => screen.queryByTestId('settings-learned-limit');
 const title = () => screen.queryByTestId('settings-learned-limit-title');
 
-/** Focus on the Reset button: Right enters the rows, Down walks to it (quality, bitrate, buffering). */
+/** Focus on the Reset button: Right enters the rows, Down walks to it (quality and bitrate, each with its button, and buffering). */
 async function focusReset() {
   await pressKey(KEY.right);
-  for (let i = 0; i < 3; i += 1) await pressKey(KEY.down);
+  for (let i = 0; i < 5; i += 1) await pressKey(KEY.down);
   await waitFor(() => expect(limitButton()).toHaveFocus());
 }
 

@@ -122,6 +122,8 @@ describe('Live channel buffer', () => {
   it('offers the server default and the three overrides, saves to this TV and resets', async () => {
     const writes = await openBuffer(5);
     await waitFor(() => expect(marked(id)).toEqual(['Use default (5 s)']));
+    // Nothing is stored for this TV yet, so this sends no delete: the one at the end is the only one.
+    fireEvent.click(row(id).getByRole('radio', { name: 'Use default (5 s)' }));
     expect(
       row(id)
         .getAllByRole('radio')
@@ -181,15 +183,6 @@ interface PillCase {
 }
 
 const PILL_CASES: PillCase[] = [
-  {
-    name: 'preferred quality',
-    id: 'settings-quality',
-    key: 'playback.preferred_quality',
-    initial: 'Auto',
-    pick: { label: '2160p / 4K', value: '2160p' },
-    stored: { value: '720p', label: '720p' },
-    device: true,
-  },
   {
     name: 'lower quality when buffering',
     id: 'settings-buffering',
@@ -494,7 +487,11 @@ describe('Playback section groups', () => {
       expect(row('settings-quality').getByRole('radio', { name: 'Auto' })).toHaveFocus(),
     );
     await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('settings-quality-this-tv')).toHaveFocus());
+    await pressKey(KEY.down);
     await waitFor(() => expect(screen.getByTestId('settings-bitrate')).toHaveFocus());
+    await pressKey(KEY.down);
+    await waitFor(() => expect(screen.getByTestId('settings-bitrate-this-tv')).toHaveFocus());
     await pressKey(KEY.down);
     await waitFor(() =>
       expect(row('settings-buffering').getByRole('radio', { name: 'Automatically' })).toHaveFocus(),
@@ -530,7 +527,7 @@ describe('Playback section groups', () => {
     await openPlayback();
     await screen.findByTestId('settings-intro-skip');
     await pressKey(KEY.right);
-    for (let i = 0; i < 3; i += 1) await pressKey(KEY.down);
+    for (let i = 0; i < 5; i += 1) await pressKey(KEY.down);
     await waitFor(() =>
       expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
     );
@@ -620,7 +617,7 @@ describe('Playback rows: writing', () => {
     const { writes } = await openPlayback();
     await screen.findByTestId('settings-intro-skip');
     await pressKey(KEY.right);
-    for (let i = 0; i < 3; i += 1) await pressKey(KEY.down);
+    for (let i = 0; i < 5; i += 1) await pressKey(KEY.down);
     await waitFor(() =>
       expect(row('settings-intro-skip').getByRole('radio', { name: 'Ask' })).toHaveFocus(),
     );
@@ -672,6 +669,123 @@ describe('Playback row: preferred quality', () => {
   });
 });
 
+describe('Playback rows: before the server has answered', () => {
+  it.each(['pending', 'failed'] as const)(
+    'writes neither a pick nor this TV’s own value while the read is %s',
+    async (read) => {
+      let release: () => void = () => undefined;
+      const { calls, writes } = serveLayeredSettings(server, {
+        profile: { 'playback.preferred_quality': '720p' },
+        serve:
+          read === 'failed'
+            ? { effective: 'fail' }
+            : { effectiveGate: new Promise<void>((resolve) => (release = resolve)) },
+      });
+      server.use(
+        http.get(`${BASE_URL}/api/v2/tv/capabilities`, () =>
+          HttpResponse.json(tvCapabilities({ live_buffer_default_seconds: 5 })),
+        ),
+      );
+      renderWithSilo(<SettingsScreen onBack={vi.fn()} {...launchProps()} />, {
+        session: signedIn(),
+      });
+      await selectSection(await screen.findByRole('button', { name: 'Playback' }));
+      await waitFor(() => expect(calls.effective).not.toHaveLength(0));
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      fireEvent.click(row('settings-quality').getByRole('radio', { name: '1080p' }));
+      fireEvent.click(screen.getByTestId('settings-quality-this-tv'));
+      fireEvent.click(screen.getByTestId('settings-bitrate-this-tv'));
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(writes.order).toEqual([]);
+      expect(screen.getByTestId('settings-bitrate')).toHaveAttribute('aria-disabled', 'true');
+      expect(marked('settings-live-buffer')).toEqual([]);
+      if (read === 'failed') return;
+
+      // The answer names the profile's value, and that is the one this TV then takes.
+      release();
+      await waitFor(() => expect(marked('settings-quality')).toEqual(['720p']));
+      fireEvent.click(screen.getByTestId('settings-quality-this-tv'));
+      await waitFor(() =>
+        expect(writes.puts).toMatchObject([
+          { key: 'playback.preferred_quality', scope: 'profile_device', value: '720p' },
+        ]),
+      );
+    },
+  );
+});
+
+describe('Playback rows: the button for this TV’s own value', () => {
+  const QUALITY = 'playback.preferred_quality';
+  const PROFILE = ['720p', 'Applies to this profile on all devices', 'Only on this TV'];
+  const THIS_TV = ['720p', 'Applies only to this TV', "Use the profile's value"];
+
+  async function openLayered() {
+    const served = serveLayeredSettings(server, { profile: { [QUALITY]: '720p' } });
+    renderWithSilo(<SettingsScreen onBack={vi.fn()} {...launchProps()} />, { session: signedIn() });
+    await selectSection(await screen.findByRole('button', { name: 'Playback' }));
+    await waitFor(() => expect(marked('settings-quality')).toEqual(['720p']));
+    return served;
+  }
+  const button = () => screen.getByTestId('settings-quality-this-tv');
+  const scopeOf = (id: string) =>
+    screen.getByTestId(id).closest('.settings-row')!.querySelector('.settings-scope')!.textContent;
+  const shown = () => [
+    ...marked('settings-quality'),
+    scopeOf('settings-quality'),
+    button().textContent,
+  ];
+
+  it('changes nothing on a failed press and takes one press at a time, in both directions', async () => {
+    const { writes } = await openLayered();
+    await pressKey(KEY.right);
+    await pressKey(KEY.down);
+    const presses = [
+      { request: 'PUT profile_device', before: PROFILE, after: THIS_TV },
+      { request: 'DELETE profile_device', before: THIS_TV, after: PROFILE },
+    ];
+    for (const { request, before, after } of presses) {
+      writes.order.length = 0;
+      writes.putStatus = writes.deleteStatus = 500;
+      await pressKey(KEY.enter);
+      // One line only: the query fails on two.
+      await screen.findByRole('alert');
+      expect(shown()).toEqual(before);
+      expect(button()).toHaveFocus();
+
+      writes.putStatus = 200;
+      writes.deleteStatus = 204;
+      let release: () => void = () => undefined;
+      writes.putGate = writes.deleteGate = new Promise<void>((resolve) => (release = resolve));
+      await pressKey(KEY.enter);
+      await waitFor(() => expect(writes.order).toHaveLength(2));
+      expect(screen.getByTestId('settings-quality')).toHaveAttribute('aria-busy', 'true');
+      await pressKey(KEY.enter);
+      fireEvent.click(row('settings-quality').getByRole('radio', { name: '1080p' }));
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      release();
+      await waitFor(() => expect(shown()).toEqual(after));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(button()).toHaveFocus();
+      expect(writes.order).toEqual([request, request]);
+    }
+  });
+
+  it('leaves the bitrate with the profile while the quality is this TV’s own', async () => {
+    const { layers } = await openLayered();
+    fireEvent.click(button());
+    await waitFor(() => expect(shown()).toEqual(THIS_TV));
+    fireEvent.click(screen.getByTestId('settings-bitrate'));
+    fireEvent.click(await screen.findByRole('radio', { name: '4 Mbps' }));
+    await waitFor(() =>
+      expect(layers).toEqual({
+        profile: { [QUALITY]: '720p', 'playback.max_bitrate_kbps': 4000 },
+        device: { [QUALITY]: '720p' },
+      }),
+    );
+    expect(scopeOf('settings-bitrate')).toBe('Applies to this profile on all devices');
+  });
+});
+
 describe('Playback row: maximum bitrate', () => {
   const dialog = () => screen.getByRole('dialog', { name: 'Maximum bitrate' });
   const labels = () =>
@@ -683,6 +797,7 @@ describe('Playback row: maximum bitrate', () => {
   async function toBitrate() {
     await screen.findByTestId('settings-bitrate');
     await pressKey(KEY.right);
+    await pressKey(KEY.down);
     await pressKey(KEY.down);
     await waitFor(() => expect(screen.getByTestId('settings-bitrate')).toHaveFocus());
   }
@@ -861,39 +976,45 @@ describe('Playback row: maximum bitrate', () => {
     expect(writes.puts[0]!.value).toBe(4000);
   });
 
-  it('No limit removes the stored value at the profile and at this TV, and sends no PUT', async () => {
-    const { writes } = await openPlayback({ values: { 'playback.max_bitrate_kbps': 6000 } });
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('6 Mbps'),
-    );
-    await toBitrate();
-    await pressKey(KEY.enter);
-    await screen.findByRole('dialog', { name: 'Maximum bitrate' });
-    fireEvent.click(within(dialog()).getByRole('radio', { name: 'No limit' }));
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('No limit'),
-    );
-    expect(writes.puts).toEqual([]);
-    expect(writes.deletes).toEqual([
-      { key: 'playback.max_bitrate_kbps', scope: 'profile' },
-      { key: 'playback.max_bitrate_kbps', scope: 'profile_device' },
-    ]);
-  });
+  it('No limit removes the profile’s value, and is stored as null while this TV holds its own', async () => {
+    const key = 'playback.max_bitrate_kbps';
+    const { writes, layers } = serveLayeredSettings(server, { profile: { [key]: 6000 } });
+    renderWithSilo(<SettingsScreen onBack={vi.fn()} {...launchProps()} />, { session: signedIn() });
+    await selectSection(await screen.findByRole('button', { name: 'Playback' }));
+    const value = () => screen.getByTestId('settings-bitrate-value');
+    const button = (name: string) =>
+      screen.findByRole('button', { name, description: 'Maximum bitrate' });
+    const idle = () =>
+      waitFor(() =>
+        expect(screen.getByTestId('settings-bitrate')).toHaveAttribute('aria-disabled', 'false'),
+      );
+    const pickNoLimit = async () => {
+      await idle();
+      fireEvent.click(screen.getByTestId('settings-bitrate'));
+      fireEvent.click(await screen.findByRole('radio', { name: 'No limit' }));
+      await waitFor(() => expect(value()).toHaveTextContent('No limit'));
+      await idle();
+    };
 
-  it('drops this TV’s own value after a pick when that was the effective one', async () => {
-    const { writes } = await openPlayback({
-      values: { 'playback.max_bitrate_kbps': 6000 },
-      sources: { 'playback.max_bitrate_kbps': 'profile_device' },
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('6 Mbps'),
-    );
-    fireEvent.click(screen.getByTestId('settings-bitrate'));
-    fireEvent.click(await screen.findByRole('radio', { name: '20 Mbps' }));
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-bitrate-value')).toHaveTextContent('20 Mbps'),
-    );
-    expect(writes.deletes).toEqual([{ key: 'playback.max_bitrate_kbps', scope: 'profile_device' }]);
+    const bitrateRow = screen.getByTestId('settings-bitrate').closest('.settings-row');
+    await waitFor(() => expect(value()).toHaveTextContent('6 Mbps'));
+    expect(bitrateRow).toHaveTextContent('Applies to this profile on all devices');
+    fireEvent.click(await button('Only on this TV'));
+    await button("Use the profile's value");
+    expect(bitrateRow).toHaveTextContent('Applies only to this TV');
+    await pickNoLimit();
+    expect(layers).toEqual({ profile: { [key]: 6000 }, device: { [key]: null } });
+
+    fireEvent.click(await button("Use the profile's value"));
+    await waitFor(() => expect(value()).toHaveTextContent('6 Mbps'));
+    await pickNoLimit();
+    expect(layers).toEqual({ profile: {}, device: {} });
+    expect(writes.order).toEqual([
+      'PUT profile_device',
+      'PUT profile_device',
+      'DELETE profile_device',
+      'DELETE profile',
+    ]);
   });
 
   it('Back closes the dialog without a request and without leaving the screen', async () => {
