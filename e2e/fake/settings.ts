@@ -31,6 +31,10 @@ export interface SettingsOptions {
    * contrast high.
    */
   largeText?: boolean;
+  /** The exceptions to the metadata language the profile holds from the start. */
+  languageExceptions?: Record<string, string>;
+  /** By a library's id, what it holds of its own from the start. */
+  libraryLanguages?: Record<string, Record<string, unknown>>;
 }
 
 export const settingsArea: Area = (options, { profileSettings }) => {
@@ -38,7 +42,15 @@ export const settingsArea: Area = (options, { profileSettings }) => {
   // the profile's, except for `ui.title_art`, where the profile's wins.
   const deviceSettings = new Map<string, unknown>();
   // The values each library holds of its own, which are in no answer but that to a read at its scope.
-  const librarySettings = new Map<string, Map<string, unknown>>();
+  const librarySettings = new Map(
+    Object.entries(options.libraryLanguages ?? {}).map(([id, values]) => [
+      id,
+      new Map(Object.entries(values)),
+    ]),
+  );
+  if (options.languageExceptions) {
+    profileSettings.set('catalog.metadata_language_overrides', options.languageExceptions);
+  }
   const libraryLayer = (params: URLSearchParams) => {
     const id = params.get('library_id')!;
     if (!librarySettings.has(id)) librarySettings.set(id, new Map());

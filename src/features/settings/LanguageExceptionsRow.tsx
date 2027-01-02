@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { FocusGroup, Focusable, useFocusHeir } from '../../app/nav';
 import { useLanguage, useT } from '../../i18n';
 import { canonicalLanguageTag, languageName } from '../../i18n/languages';
+import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { LANGUAGE_ROWS, LanguageList, chosenLabel } from './LanguageRow';
-import { ORIGINAL_KEYWORD } from './languageChoices';
+import { languageOptions, ORIGINAL_KEYWORD } from './languageChoices';
 import { useProfileSettingWriter } from './profileSettingWriter';
 import { useProfileSettings } from './profileSettings';
 import { OverScreen, SaveFailed, ScopeLine, walkControls } from './settingsRows';
@@ -14,22 +15,22 @@ const pillKey = (source: string) => `${EXCEPTIONS_KEY}-${source}`;
 
 const { specials: METADATA_SPECIALS } = LANGUAGE_ROWS['settings-metadata-language'];
 
-/** One exception as a pill. When it is removed while it has the focus, the row takes it. */
-function ExceptionPill({
-  source,
+/** A pill that opens a list. When it goes while it has the focus, the row takes it. */
+function OpenPill({
+  focusKey,
   label,
   busy,
   onOpen,
 }: {
-  source: string;
+  focusKey: string;
   label: string;
   busy: boolean;
   onOpen: () => void;
 }) {
-  const noteFocus = useFocusHeir(pillKey(source));
+  const noteFocus = useFocusHeir(focusKey);
   return (
     <Focusable
-      focusKey={pillKey(source)}
+      focusKey={focusKey}
       className="btn choice settings-pill"
       aria-haspopup="dialog"
       aria-disabled={busy}
@@ -51,7 +52,7 @@ export function LanguageExceptionsRow() {
   const t = useT();
   const lang = useLanguage();
   const writer = useProfileSettingWriter('catalog.metadata_language_overrides');
-  const suggested = useProfileSettings().suggestions['catalog.metadata_language'];
+  const suggested = useProfileSettings().suggestions['catalog.metadata_language'] ?? [];
   /** The list on show: of the original languages (`null`), or of what one of them is served in. */
   const [open, setOpen] = useState<{ source: string | null } | null>(null);
 
@@ -59,6 +60,10 @@ export function LanguageExceptionsRow() {
   const nameOf = (source: string) => languageName(source, lang)!;
   const sources = Object.keys(exceptions).sort((a, b) => nameOf(a).localeCompare(nameOf(b), lang));
   const taken = sources.map(canonicalLanguageTag);
+  // The original languages without an exception. A title's has no region, only the language's code.
+  const free = languageOptions({ stored: null, regional: false, suggested, lang }).filter(
+    ({ tag }) => !tag.includes('-') && !taken.includes(canonicalLanguageTag(tag)),
+  );
 
   const close = () => setOpen(null);
   const show = (source: string | null) => {
@@ -75,16 +80,17 @@ export function LanguageExceptionsRow() {
   };
 
   const sourceList = (
-    <LanguageList
+    <ChoiceDialog
       key="source"
-      id={`${EXCEPTIONS_KEY}-source`}
+      testId={`${EXCEPTIONS_KEY}-source-dialog`}
+      label={t('settings.languageExceptions.source')}
       title={t('settings.languageExceptions.source')}
-      first={[]}
-      stored={null}
-      suggested={suggested}
-      // The code of a language alone: a title has no region.
-      accepts={(tag) => !tag.includes('-') && !taken.includes(canonicalLanguageTag(tag))}
-      onPick={(tag) => setOpen({ source: canonicalLanguageTag(tag) })}
+      choices={free.map(({ tag, name }) => ({
+        key: `${EXCEPTIONS_KEY}-source-${tag}`,
+        label: name,
+        checked: false,
+        onSelect: () => setOpen({ source: canonicalLanguageTag(tag) }),
+      }))}
       onClose={close}
     />
   );
@@ -106,7 +112,7 @@ export function LanguageExceptionsRow() {
         ]}
         stored={target === undefined || target === ORIGINAL_KEYWORD ? null : target}
         suggested={suggested}
-        action={
+        top={
           target === undefined
             ? undefined
             : {
@@ -134,7 +140,7 @@ export function LanguageExceptionsRow() {
         enterable
         saveLastFocusedChild={false}
         preferredChildFocusKey={sources[0] === undefined ? ADD_KEY : pillKey(sources[0])}
-        onArrow={walkControls([...sources.map(pillKey), ADD_KEY], [])}
+        onArrow={walkControls([...sources.map(pillKey), ...(free.length > 0 ? [ADD_KEY] : [])], [])}
         className="settings-choices"
         role="group"
         aria-labelledby={`${EXCEPTIONS_KEY}-label`}
@@ -142,9 +148,9 @@ export function LanguageExceptionsRow() {
         data-testid={EXCEPTIONS_KEY}
       >
         {sources.map((source) => (
-          <ExceptionPill
+          <OpenPill
             key={source}
-            source={source}
+            focusKey={pillKey(source)}
             label={t('settings.languageExceptions.pair', {
               source: nameOf(source),
               target: chosenLabel(METADATA_SPECIALS, exceptions[source]!, t, lang),
@@ -153,15 +159,14 @@ export function LanguageExceptionsRow() {
             onOpen={() => show(source)}
           />
         ))}
-        <Focusable
-          focusKey={ADD_KEY}
-          className="btn choice settings-pill"
-          aria-haspopup="dialog"
-          aria-disabled={writer.saving}
-          onClick={() => show(null)}
-        >
-          {t('settings.languageExceptions.add')}
-        </Focusable>
+        {free.length > 0 ? (
+          <OpenPill
+            focusKey={ADD_KEY}
+            label={t('settings.languageExceptions.add')}
+            busy={writer.saving}
+            onOpen={() => show(null)}
+          />
+        ) : null}
       </FocusGroup>
       {writer.failed ? <SaveFailed /> : null}
       {open ? (

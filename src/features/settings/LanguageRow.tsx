@@ -115,7 +115,7 @@ export function LanguageList({
   first,
   stored,
   suggested = [],
-  accepts = () => true,
+  languages = true,
   onPick,
   onClose,
   ...dialog
@@ -127,23 +127,21 @@ export function LanguageList({
   stored: string | null;
   /** The languages the server has seen, which join the list. */
   suggested?: readonly string[];
-  /** Whether the list offers a language. */
-  accepts?: (tag: string) => boolean;
+  /** Whether there are languages to choose, or only `first`. */
+  languages?: boolean;
   onPick: (tag: string) => void;
   onClose: () => void;
-} & Pick<ComponentProps<typeof ChoiceDialog>, 'action' | 'returnTo'>) {
+} & Pick<ComponentProps<typeof ChoiceDialog>, 'top' | 'returnTo'>) {
   const lang = useLanguage();
   const regional = listsRegionalLanguages(useSettingsRevision());
   const choices: Choice[] = [
     ...first,
-    ...languageOptions({ stored, regional, suggested, lang })
-      .filter((option) => accepts(option.tag))
-      .map((option) => ({
-        key: `${id}-lang-${option.tag}`,
-        label: option.name,
-        checked: option.tag === stored,
-        onSelect: () => onPick(option.tag),
-      })),
+    ...(languages ? languageOptions({ stored, regional, suggested, lang }) : []).map((option) => ({
+      key: `${id}-lang-${option.tag}`,
+      label: option.name,
+      checked: option.tag === stored,
+      onSelect: () => onPick(option.tag),
+    })),
   ];
   return (
     <ChoiceDialog

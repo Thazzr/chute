@@ -24,8 +24,8 @@ export interface Choice {
   /** Small tags beside the label; an outlined one is the quieter kind. */
   badges?: readonly { text: string; outlined?: boolean }[];
   /**
-   * In a list of options: whether this is the current one (it shows a check), or with `submit` one of
-   * the chosen ones. Left out for a row that is no option but does something else.
+   * In a list of options: whether this is the current one (it shows a check), or with check boxes
+   * one of the chosen ones. Left out for a row that is no option but does something else.
    */
   checked?: boolean;
   /** It can have the focus, so that a viewer can read why, but it cannot be chosen. */
@@ -55,8 +55,7 @@ export function ChoiceDialog({
   title,
   description,
   choices,
-  submit,
-  action,
+  top,
   initialKey,
   returnTo,
   note,
@@ -68,13 +67,11 @@ export function ChoiceDialog({
   title?: string;
   description?: string;
   choices: readonly Choice[];
-  /**
-   * The button that takes any number of options at once, which makes them check boxes. It is the first
-   * choice, but stands above the list, so that it does not scroll away.
-   */
-  submit?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'>;
-  /** A button that does something else than choose, in the place of `submit`. */
-  action?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'>;
+  /** A button that is the first choice, but stands above the list, so that it does not scroll away. */
+  top?: Pick<Choice, 'key' | 'label' | 'onSelect' | 'disabled'> & {
+    /** It takes any number of options at once, which makes them check boxes. */
+    submits?: boolean;
+  };
   /** The choice that has the focus when the dialog opens; the first one without it. */
   initialKey?: string;
   /** For a dialog that opens in the place of another one: what gets the focus back, as the choice that led here is gone. */
@@ -84,10 +81,10 @@ export function ChoiceDialog({
   onClose: () => void;
 }) {
   const groupKey = `detail-dialog-${testId}`;
-  const top = submit ?? action;
   const stops = top ? [top, ...choices] : choices;
   const startKey = initialKey ?? stops[0]!.key;
   const list = useRef<HTMLDivElement>(null);
+  const boxes = top?.submits === true;
   const options = choices.some((choice) => choice.checked !== undefined);
 
   useBackHandler(onClose);
@@ -148,7 +145,7 @@ export function ChoiceDialog({
         <div
           ref={list}
           className="dialog-choice-list"
-          role={options ? (submit ? 'group' : 'radiogroup') : undefined}
+          role={options ? (boxes ? 'group' : 'radiogroup') : undefined}
           aria-label={options ? (title ?? label) : undefined}
         >
           {choices.map((choice, index) => (
@@ -159,7 +156,7 @@ export function ChoiceDialog({
               <Button
                 focusKey={choice.key}
                 className="detail-choice"
-                role={choice.checked === undefined ? undefined : submit ? 'checkbox' : 'radio'}
+                role={choice.checked === undefined ? undefined : boxes ? 'checkbox' : 'radio'}
                 aria-checked={choice.checked}
                 aria-disabled={choice.disabled}
                 aria-haspopup={choice.value === undefined ? undefined : 'dialog'}
@@ -188,7 +185,7 @@ export function ChoiceDialog({
                   <span className="settings-link-value">{choice.value}</span>
                 )}
                 {choice.checked === undefined ? null : (
-                  <Mark checked={choice.checked} box={submit !== undefined} />
+                  <Mark checked={choice.checked} box={boxes} />
                 )}
               </Button>
             </Fragment>

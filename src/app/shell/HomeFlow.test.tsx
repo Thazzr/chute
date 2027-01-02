@@ -155,7 +155,8 @@ describe('Home in the shell', () => {
       await pressKey(KEY.down);
       await pressKey(KEY.enter);
       // The screen opens on its first section; Playback can arrive after the screen. Go to
-      // Language & Subtitles, select it with OK, enter its rows (the app language first), then down over the six rows to the entry.
+      // Language & Subtitles, select it with OK, enter its rows (the app language first), then down to
+      // the entry, however many rows stand before it.
       const language = await screen.findByRole('button', { name: 'Language & Subtitles' });
       await screen.findByRole('button', { name: 'Playback' });
       await waitFor(() => expect(document.activeElement?.closest('nav')).not.toBeNull());
@@ -163,8 +164,8 @@ describe('Home in the shell', () => {
       await waitFor(() => expect(language).toHaveFocus());
       await pressKey(KEY.enter);
       await pressKey(KEY.right);
-      for (let i = 0; i < 6; i += 1) await pressKey(KEY.down);
       const opener = await screen.findByTestId('settings-subtitles');
+      for (let i = 0; i < 20 && document.activeElement !== opener; i += 1) await pressKey(KEY.down);
       expect(opener).toHaveFocus();
       await pressKey(KEY.enter);
       await screen.findByTestId('subtitle-dialog-size');

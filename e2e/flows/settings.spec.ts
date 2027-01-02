@@ -1021,6 +1021,45 @@ test('Settings: exceptions to the metadata language are added with two lists, ch
   ]);
 });
 
+test("Settings: a library's languages and the exceptions work with the pointer as with the keys", async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({
+    series: true,
+    homeLibraries: true,
+    languageExceptions: { ja: 'en' },
+  });
+  await openSettingsFromHome(page, origin);
+  const dialogs = page.getByRole('dialog');
+  await page.getByTestId('settings-nav-home').click();
+  const pill = page.locator('[data-focus-key="settings-library-2-languages"]');
+  await pill.click();
+  const spoken = dialogs.getByRole('button', { name: /^Gesprochene Sprache/ });
+  await spoken.click();
+  await dialogs.getByRole('radio', { name: 'Deutsch', exact: true }).click();
+  await expect(spoken).toContainText('Deutsch');
+  await page.keyboard.press('Escape');
+  await expect(dialogs).toHaveCount(0);
+  await expect(pill).toBeFocused();
+
+  await page.getByTestId('settings-nav-language').click();
+  const row = page.getByTestId('settings-language-exceptions');
+  await row.getByRole('button', { name: 'Ausnahme hinzufügen' }).click();
+  await dialogs.getByRole('radio', { name: 'Koreanisch', exact: true }).click();
+  await dialogs.getByRole('radio', { name: 'Deutsch', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Koreanisch → Deutsch' })).toBeVisible();
+  await row.getByRole('button', { name: 'Japanisch → Englisch' }).click();
+  await dialogs.getByRole('button', { name: 'Ausnahme entfernen' }).click();
+  await expect(row.getByRole('button', { name: 'Japanisch → Englisch' })).toHaveCount(0);
+  await expect(dialogs).toHaveCount(0);
+  const exceptions = 'PUT catalog.metadata_language_overrides ?scope=profile';
+  expect(settingWrites(seen)).toEqual([
+    'PUT playback.audio_language ?scope=profile_library&library_id=2 "de"',
+    `${exceptions} {"ja":"en","ko":"de"}`,
+    `${exceptions} {"ko":"de"}`,
+  ]);
+});
+
 test('a screen taller than the window scrolls the document to the focused element', async ({
   page,
 }) => {

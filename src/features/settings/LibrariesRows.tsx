@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { FocusGroup, Focusable } from '../../app/nav';
+import { FocusGroup, Focusable, getCurrentFocusKey } from '../../app/nav';
 import { useT } from '../../i18n';
 import type { UserLibrary } from '../library/queries';
 import { ALL_LIBRARIES, type LibrarySettings } from './libraries';
@@ -113,6 +113,12 @@ export function LibraryRow({
   const languagesKey = `${id}-languages`;
   const first = index === 0;
   const last = index === count - 1;
+  const openLanguages = async () => {
+    // Not read yet, or not to be had: they are asked for, and a viewer who has moved on is left alone.
+    if (languages.own || ((await languages.read()) && getCurrentFocusKey() === languagesKey)) {
+      setLanguagesOpen(true);
+    }
+  };
   return (
     <>
       <p className="settings-name" id={`${id}-label`}>
@@ -169,16 +175,14 @@ export function LibraryRow({
             focusKey={languagesKey}
             className="btn choice settings-pill"
             aria-haspopup="dialog"
-            aria-disabled={languages.own === undefined}
-            onClick={() => {
-              if (languages.own) setLanguagesOpen(true);
-            }}
+            onClick={() => void openLanguages()}
           >
             {t('settings.library.languages')}
           </Focusable>
         ) : null}
       </FocusGroup>
-      {libraries.failed === library.id ? <SaveFailed /> : null}
+      {libraries.failed === library.id || languages.failed ? <SaveFailed /> : null}
+      {languages.readFailed ? <SaveFailed text="settings.library.languages.readFailed" /> : null}
       {languagesOpen && languages.own ? (
         <OverScreen>
           <LibraryLanguagesDialog

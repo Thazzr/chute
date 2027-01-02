@@ -100,7 +100,8 @@ export function SeasonChoiceDialog({
       label={t('requests.seasons.title')}
       title={t('requests.seasons.title')}
       description={t('requests.seasons.lead', { title: title.title })}
-      submit={{
+      top={{
+        submits: true,
         key: 'request-seasons-send',
         label,
         disabled: nothing,

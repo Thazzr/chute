@@ -23,6 +23,7 @@ import {
   type LibrarySettingKey,
   type SettingValues,
 } from './profileSettings';
+import { readFailed } from './libraries';
 import { useWriteSequence } from './writeSequence';
 
 /** What a library holds of its own; a key without a stored value is missing, and null is a value. */
@@ -86,7 +87,7 @@ export function useLibraryLanguages(libraryId: string, enabled: boolean) {
   const set = useSetProfileSettingAt('profile_library', libraryId);
   const reset = useResetProfileSettingAt('profile_library', libraryId);
   const { saving, failed, run } = useWriteSequence<'write'>();
-  const { data: own } = useQuery({
+  const query = useQuery({
     queryKey: writtenValuesKey(baseUrl, profileId, libraryId),
     enabled,
     queryFn: async (): Promise<OwnValues> => {
@@ -110,7 +111,10 @@ export function useLibraryLanguages(libraryId: string, enabled: boolean) {
     },
   });
   return {
-    own,
+    own: query.data,
+    readFailed: query.data === undefined && readFailed(query),
+    /** Reads them again, and resolves to whether they are there now. */
+    read: async () => (await query.refetch()).data !== undefined,
     saving,
     failed: failed !== null,
     save: (key: LibrarySettingKey, value: Value) => run('write', () => set(key, value)),
@@ -148,7 +152,7 @@ export function LibraryLanguagesDialog({
   id: string;
   name: string;
   own: OwnValues;
-  languages: Omit<ReturnType<typeof useLibraryLanguages>, 'own'>;
+  languages: Pick<ReturnType<typeof useLibraryLanguages>, 'saving' | 'failed' | 'save' | 'reset'>;
   onClose: () => void;
 }) {
   const t = useT();
@@ -200,7 +204,7 @@ export function LibraryLanguagesDialog({
         title={t(field.title)}
         first={first}
         stored={current === undefined && typeof stored === 'string' ? stored : null}
-        accepts={() => field.languages}
+        languages={field.languages}
         onPick={(tag) => pick(() => languages.save(key, tag))()}
         onClose={() => setOpen(null)}
       />
@@ -213,6 +217,7 @@ export function LibraryLanguagesDialog({
         testId={`${id}-dialog`}
         label={name}
         title={name}
+        description={t('settings.library.languages.hint')}
         choices={[
           ...LIBRARY_SETTING_KEYS.map((key) => ({
             key: `${id}-${key}`,

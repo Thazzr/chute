@@ -656,8 +656,8 @@ export function useRereadEffectiveSettings() {
 
 /**
  * Removes the stored value of one setting at `scope`, so what lies under it (the profile's value,
- * or the default) applies again, and reads the values of that scope anew. A 404 (nothing was stored
- * there) counts as done. Rejects when the delete fails.
+ * or the default) applies again: the effective values are read anew, and a library's own ones lose
+ * the key. A 404 (nothing was stored there) counts as done. Rejects when the delete fails.
  */
 export function useResetProfileSettingAt<S extends SettingScope>(
   scope: S,
@@ -682,10 +682,18 @@ export function useResetProfileSettingAt<S extends SettingScope>(
           predicate: (query) => query.queryKey[0] !== 'settings',
         });
       }
+      const queryKey = writtenValuesKey(baseUrl, profileId, libraryId);
+      if (libraryId !== undefined) {
+        // The cache holds only what the library has of its own, so there is nothing to ask for.
+        queryClient.setQueriesData<Partial<SettingValues>>(
+          { queryKey },
+          (old) =>
+            old && Object.fromEntries(Object.entries(old).filter(([other]) => other !== key)),
+        );
+        return;
+      }
       // Resolves once the active reads have answered, so the caller can show what applies now.
-      await queryClient.invalidateQueries({
-        queryKey: writtenValuesKey(baseUrl, profileId, libraryId),
-      });
+      await queryClient.invalidateQueries({ queryKey });
     },
     [client, baseUrl, session, queryClient, scope, libraryId],
   );
@@ -697,16 +705,18 @@ export function useResetProfileDeviceSetting() {
 }
 
 /**
- * Reads the values again when the app comes back to the foreground (a relaunch, or the page
- * becoming visible), since they may have been changed on another device meanwhile. Rendered once
- * per signed-in server.
+ * Reads the values, the libraries' own ones too, again when the app comes back to the foreground (a
+ * relaunch, or the page becoming visible), since they may have been changed on another device
+ * meanwhile. Rendered once per signed-in server.
  */
 export function ProfileSettingsSync() {
   const queryClient = useQueryClient();
   const { baseUrl } = useSilo();
   useEffect(() => {
-    const reread = () =>
+    const reread = () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'effective', baseUrl] });
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'library', baseUrl] });
+    };
     const offRelaunch = getPlatform().onRelaunch(reread);
     const onVisible = () => {
       if (document.visibilityState === 'visible') reread();
