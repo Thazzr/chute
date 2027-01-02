@@ -191,6 +191,49 @@ screenTest(
   },
   DIALOG,
 );
+/** Large text with the longest lines: a library that holds all four settings, and several exceptions. */
+const OWN_LANGUAGES: FakeOptions = {
+  ...LARGE_TEXT,
+  homeLibraries: true,
+  libraryLanguages: {
+    '2': {
+      'playback.audio_language': 'x-silo-original',
+      'playback.subtitle_language': 'pt-BR',
+      'playback.subtitle_mode': 'always',
+      'playback.show_forced_subtitles': false,
+    },
+  },
+  languageExceptions: { ja: 'x-silo-original', ko: 'pt-BR', fr: 'en', zh: 'x-silo-original' },
+};
+const libraryLanguages = async (page: Page) => {
+  await settingsSection('home')(page);
+  await activate(page, byKey(page, 'settings-library-2-languages'));
+  await expect(page.getByRole('dialog', { name: 'More Movies' })).toBeVisible();
+};
+const exceptionsList = (pill: string) => async (page: Page) => {
+  await settingsSection('language')(page);
+  await activate(page, byKey(page, `settings-language-exceptions-${pill}`));
+  await expect(page.getByRole('dialog')).toBeVisible();
+};
+for (const [name, open, scope] of [
+  ["libraries' own languages", settingsSection('home'), pane('home')],
+  ['language exceptions', settingsSection('language'), pane('language')],
+  ['library languages dialog', libraryLanguages, DIALOG],
+  [
+    'library subtitle language list',
+    async (page) => {
+      await libraryLanguages(page);
+      await activate(page, page.getByRole('button', { name: /^Untertitelsprache/ }));
+      await expect(page.getByRole('dialog', { name: 'Untertitelsprache' })).toBeVisible();
+    },
+    // It lies over the library's dialog.
+    `${DIALOG}[data-testid*="subtitle_language"]`,
+  ],
+  ['list of original languages', exceptionsList('add'), DIALOG],
+  ['list of an exception', exceptionsList('ja'), DIALOG],
+] satisfies [string, (page: Page) => Promise<void>, string][]) {
+  screenTest(`settings, ${name} in large text`, OWN_LANGUAGES, open, scope);
+}
 screenTest(
   'settings subtitle appearance dialog',
   RICH,

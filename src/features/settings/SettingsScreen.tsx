@@ -38,6 +38,7 @@ import { FAILURE_LOG_KEY, FailureLogRow, REPORT_KEY, ReportRow } from './Diagnos
 import { useLibrarySettings } from './libraries';
 import { LanguageRow } from './LanguageRow';
 import { LAUNCH_KEY, LaunchRow } from './LaunchRow';
+import { EXCEPTIONS_KEY, LanguageExceptionsRow } from './LanguageExceptionsRow';
 import { getLessMotion, setLessMotion } from './lessMotion';
 import { useTVCapabilities } from '../live/capabilities';
 import { LiveBufferRow } from './LiveBufferRow';
@@ -133,6 +134,7 @@ export function SettingsScreen({
     appLanguage: useServerKnowsSetting('ui.app_language'),
     audioLanguage: useServerKnowsSetting('playback.audio_language'),
     metadataLanguage: useServerKnowsSetting('catalog.metadata_language'),
+    languageExceptions: useServerKnowsSetting('catalog.metadata_language_overrides'),
     subtitleLanguage: useServerKnowsSetting('playback.subtitle_language'),
     subtitleMode: useServerKnowsSetting('playback.subtitle_mode'),
     forcedSubtitles: useServerKnowsSetting('playback.show_forced_subtitles'),
@@ -501,6 +503,10 @@ export function SettingsScreen({
         focusKey: 'settings-metadata-language',
         element: <LanguageRow id="settings-metadata-language" />,
       },
+      known.languageExceptions && {
+        focusKey: EXCEPTIONS_KEY,
+        element: <LanguageExceptionsRow />,
+      },
     ]),
     ...group('settings.group.subtitles', [
       known.subtitleLanguage && {
@@ -652,6 +658,8 @@ export function SettingsScreen({
     ]),
   ];
 
+  const knowsLibraryLanguages =
+    known.audioLanguage && known.subtitleLanguage && known.subtitleMode && known.forcedSubtitles;
   const libraryRows: SettingsRowData[] = libraries.loadFailed
     ? [
         {
@@ -669,7 +677,7 @@ export function SettingsScreen({
     : libraries.query.isPending
       ? [1, 2, 3].map((n) => ({
           focusKey: `settings-libraries-skeleton-${n}`,
-          element: <LibraryRowSkeleton all={n === 1} />,
+          element: <LibraryRowSkeleton all={n === 1} knowsLanguages={knowsLibraryLanguages} />,
         }))
       : libraries.ordered.length === 0
         ? [{ focusKey: 'settings-libraries-none', element: <LibrariesNone /> }]
@@ -686,6 +694,7 @@ export function SettingsScreen({
                   index={index}
                   count={libraries.ordered.length}
                   libraries={libraries}
+                  knowsLanguages={knowsLibraryLanguages}
                 />
               ),
             })),

@@ -299,13 +299,13 @@ describe('the Home & Libraries section', () => {
     expect(focusKey()).toBe('settings-libraries-all-show');
   });
 
-  it('walks the four controls of a library with Left and Right', async () => {
+  it('walks the five controls of a library with Left and Right', async () => {
     await openSection();
     await screen.findByTestId('settings-library-2');
     await press(KEY.right, KEY.down, KEY.down, KEY.down, KEY.down, KEY.down);
     expect(focusKey()).toBe('settings-library-2-show');
     const walked: (string | null | undefined)[] = [focusKey()];
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       await press(KEY.right);
       walked.push(focusKey());
     }
@@ -314,9 +314,10 @@ describe('the Home & Libraries section', () => {
       'settings-library-2-hide',
       'settings-library-2-up',
       'settings-library-2-down',
-      'settings-library-2-down',
+      'settings-library-2-languages',
+      'settings-library-2-languages',
     ]);
-    await press(KEY.left, KEY.left, KEY.left);
+    await press(KEY.left, KEY.left, KEY.left, KEY.left);
     expect(focusKey()).toBe('settings-library-2-show');
     // Left past the first control goes back to the list.
     await press(KEY.left);
@@ -338,7 +339,7 @@ describe('the Home & Libraries section', () => {
     await press(KEY.down, KEY.down, KEY.right, KEY.right);
     expect(focusKey()).toBe('settings-library-3-up');
     await press(KEY.right);
-    expect(focusKey()).toBe('settings-library-3-up');
+    expect(focusKey()).toBe('settings-library-3-languages');
   });
 });
 

@@ -1,29 +1,19 @@
+import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { FocusGroup, Focusable, moveFocusTo } from '../../app/nav';
-import type { ArrowHandler } from '../../app/nav';
+import { FocusGroup, Focusable, getCurrentFocusKey } from '../../app/nav';
 import { useT } from '../../i18n';
 import type { UserLibrary } from '../library/queries';
 import { ALL_LIBRARIES, type LibrarySettings } from './libraries';
-import { SaveFailed, ScopeLine, ShowHidePills } from './settingsRows';
+import {
+  LibraryLanguagesDialog,
+  useLibraryLanguages,
+  useLibraryLanguagesSummary,
+} from './LibraryLanguages';
+import { OverScreen, SaveFailed, ScopeLine, ShowHidePills, walkControls } from './settingsRows';
 
 export const LIBRARIES_ALL_KEY = 'settings-libraries-all';
 export const LIBRARIES_RETRY_KEY = 'settings-libraries-retry';
 export const libraryKey = (id: string) => `settings-library-${id}`;
-
-/**
- * Left and Right walk a row's controls by index, so a row that wraps still has them in order. A
- * control whose press would change nothing is passed over, unless it already holds the focus (a
- * move leaves the focus on its button, which may be one of these now).
- */
-const walkControls =
-  (keys: readonly string[], idle: readonly string[]): ArrowHandler =>
-  (direction, fromKey) => {
-    if (direction !== 'left' && direction !== 'right') return false;
-    const at = keys.indexOf(fromKey);
-    const ahead = direction === 'right' ? keys.slice(at + 1) : keys.slice(0, at).reverse();
-    const target = ahead.find((key) => !idle.includes(key));
-    return target ? moveFocusTo(target) : false;
-  };
 
 /**
  * The first row of the group: how many libraries the profile shows, and the two buttons that show
@@ -91,37 +81,51 @@ export function LibrariesAllRow({ libraries }: { libraries: LibrarySettings }) {
 }
 
 /**
- * One library: its name, whether it is shown, and in one line the pills Show and Hide and the
- * buttons that move it up and down. The row changes its place after a move; the focus stays on
- * the button that was pressed, which may be disabled now (at an end), and keeps the focus.
+ * One library: its name, whether it is shown and the languages it has of its own, and in one line
+ * the pills Show and Hide, the buttons that move it up and down, and the one that opens its
+ * languages. The row changes its place after a move; the focus stays on the button that was
+ * pressed, which may be disabled now (at an end), and keeps the focus.
  */
 export function LibraryRow({
   library,
   index,
   count,
   libraries,
+  knowsLanguages,
 }: {
   library: UserLibrary;
   index: number;
   count: number;
   libraries: LibrarySettings;
+  /** The server knows the settings a library can have a language of its own with. */
+  knowsLanguages: boolean;
 }) {
   const t = useT();
+  const languages = useLibraryLanguages(library.id, knowsLanguages);
+  const summary = useLibraryLanguagesSummary(languages.own);
+  const [languagesOpen, setLanguagesOpen] = useState(false);
   const id = libraryKey(library.id);
   const hidden = libraries.isHidden(library.id);
   const showKey = `${id}-show`;
   const hideKey = `${id}-hide`;
   const upKey = `${id}-up`;
   const downKey = `${id}-down`;
+  const languagesKey = `${id}-languages`;
   const first = index === 0;
   const last = index === count - 1;
+  const openLanguages = async () => {
+    // Not read yet, or not to be had: they are asked for, and a viewer who has moved on is left alone.
+    if (languages.own || ((await languages.read()) && getCurrentFocusKey() === languagesKey)) {
+      setLanguagesOpen(true);
+    }
+  };
   return (
     <>
       <p className="settings-name" id={`${id}-label`}>
         {library.name}
       </p>
       <p className="settings-hint" data-testid={`${id}-state`}>
-        {t(hidden ? 'settings.library.hidden' : 'settings.library.shown')}
+        {[t(hidden ? 'settings.library.hidden' : 'settings.library.shown'), ...summary].join(' · ')}
       </p>
       <FocusGroup
         focusKey={id}
@@ -129,7 +133,7 @@ export function LibraryRow({
         saveLastFocusedChild={false}
         preferredChildFocusKey={hidden ? hideKey : showKey}
         onArrow={walkControls(
-          [showKey, hideKey, upKey, downKey],
+          [showKey, hideKey, upKey, downKey, ...(knowsLanguages ? [languagesKey] : [])],
           [...(first ? [upKey] : []), ...(last ? [downKey] : [])],
         )}
         className="settings-choices"
@@ -166,8 +170,30 @@ export function LibraryRow({
         >
           <ArrowDown size={32} aria-hidden="true" />
         </Focusable>
+        {knowsLanguages ? (
+          <Focusable
+            focusKey={languagesKey}
+            className="btn choice settings-pill"
+            aria-haspopup="dialog"
+            onClick={() => void openLanguages()}
+          >
+            {t('settings.library.languages')}
+          </Focusable>
+        ) : null}
       </FocusGroup>
-      {libraries.failed === library.id ? <SaveFailed /> : null}
+      {libraries.failed === library.id || languages.failed ? <SaveFailed /> : null}
+      {languages.readFailed ? <SaveFailed text="settings.library.languages.readFailed" /> : null}
+      {languagesOpen && languages.own ? (
+        <OverScreen>
+          <LibraryLanguagesDialog
+            id={languagesKey}
+            name={library.name}
+            own={languages.own}
+            languages={languages}
+            onClose={() => setLanguagesOpen(false)}
+          />
+        </OverScreen>
+      ) : null}
     </>
   );
 }
@@ -176,7 +202,13 @@ export function LibraryRow({
  * A stand-in for one row while the list loads, from the classes and the labels of the real row:
  * the row for all libraries (`all`), or a library with its state and the buttons that move it.
  */
-export function LibraryRowSkeleton({ all }: { all: boolean }) {
+export function LibraryRowSkeleton({
+  all,
+  knowsLanguages,
+}: {
+  all: boolean;
+  knowsLanguages: boolean;
+}) {
   const t = useT();
   return (
     <div className="skeleton" data-testid="settings-library-skeleton" aria-hidden="true">
@@ -197,6 +229,9 @@ export function LibraryRowSkeleton({ all }: { all: boolean }) {
           <>
             <span className="btn choice settings-icon" />
             <span className="btn choice settings-icon" />
+            {knowsLanguages ? (
+              <span className="btn choice">{t('settings.library.languages')}</span>
+            ) : null}
           </>
         )}
       </div>

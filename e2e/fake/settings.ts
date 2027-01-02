@@ -31,12 +31,31 @@ export interface SettingsOptions {
    * contrast high.
    */
   largeText?: boolean;
+  /** The exceptions to the metadata language the profile holds from the start. */
+  languageExceptions?: Record<string, string>;
+  /** By a library's id, what it holds of its own from the start. */
+  libraryLanguages?: Record<string, Record<string, unknown>>;
 }
 
 export const settingsArea: Area = (options, { profileSettings }) => {
   // The values this TV holds of its own (written at `profile_device`). The device's value outranks
   // the profile's, except for `ui.title_art`, where the profile's wins.
   const deviceSettings = new Map<string, unknown>();
+  // The values each library holds of its own, which are in no answer but that to a read at its scope.
+  const librarySettings = new Map(
+    Object.entries(options.libraryLanguages ?? {}).map(([id, values]) => [
+      id,
+      new Map(Object.entries(values)),
+    ]),
+  );
+  if (options.languageExceptions) {
+    profileSettings.set('catalog.metadata_language_overrides', options.languageExceptions);
+  }
+  const libraryLayer = (params: URLSearchParams) => {
+    const id = params.get('library_id')!;
+    if (!librarySettings.has(id)) librarySettings.set(id, new Map());
+    return librarySettings.get(id)!;
+  };
   if (options.largeText) {
     profileSettings.set('ui.text_scale', 'x-large');
     profileSettings.set('ui.text_weight', 'strong');
@@ -71,9 +90,14 @@ export const settingsArea: Area = (options, { profileSettings }) => {
             ? profileSettings
             : scope === 'profile_device'
               ? deviceSettings
-              : null;
+              : scope === 'profile_library'
+                ? libraryLayer(params)
+                : null;
         if (method === 'DELETE') {
-          layer?.delete(key);
+          const stored = layer?.delete(key);
+          // As the real server answers it, which the app takes for done.
+          if (scope === 'profile_library' && !stored)
+            return send(404, { title: 'not found', status: 404 });
           return sendNothing();
         }
         const { value } = JSON.parse(body) as { value: unknown };
@@ -84,6 +108,19 @@ export const settingsArea: Area = (options, { profileSettings }) => {
         case 'GET /api/v2/settings/contract/capabilities':
           if (settingsUnknown) return send(404, { title: 'not found', status: 404 });
           return send(200, { state: 'available', allowed: true, manifest_revision: 40 });
+        case 'GET /api/v2/settings/values': {
+          const layer = libraryLayer(params);
+          return send(200, {
+            items: params.getAll('keys').map((key) => ({
+              key,
+              scope: params.get('scope'),
+              library_id: params.get('library_id'),
+              is_set: layer.has(key),
+              ...(layer.has(key) ? { value: layer.get(key), revision: 1 } : {}),
+            })),
+            revision: 40,
+          });
+        }
         case 'GET /api/v2/settings/values/effective':
           if (settingsUnknown) return send(404, { title: 'not found', status: 404 });
           return send(200, {

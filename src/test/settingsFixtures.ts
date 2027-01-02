@@ -29,6 +29,7 @@ const SERVER_DEFAULTS: Record<string, unknown> = {
   'ui.disabled_library_ids': null,
   'ui.library_order': null,
   'catalog.metadata_language': null,
+  'catalog.metadata_language_overrides': {},
   'catalog.hide_unwatched_episode_images': false,
   'catalog.hide_unwatched_episode_overviews': false,
   'ui.theme_music_enabled': false,
@@ -127,6 +128,7 @@ const INTRODUCED_IN: Record<string, number> = {
   'ui.disabled_library_ids': 1,
   'ui.library_order': 1,
   'catalog.metadata_language': 1,
+  'catalog.metadata_language_overrides': 3,
   'catalog.hide_unwatched_episode_images': 17,
   'catalog.hide_unwatched_episode_overviews': 17,
   'ui.theme_music_enabled': 11,
@@ -199,6 +201,17 @@ export function serveSettings(server: SetupServer, options: SettingsServe = {}):
         ...options.overlayConfig,
       };
       return HttpResponse.json(document);
+    }),
+    // Nothing is stored at a scope of its own (a library's).
+    http.get(`${BASE_URL}/api/v2/settings/values`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const body: S['SettingValueCollection'] = {
+        items: params
+          .getAll('keys')
+          .map((key) => ({ key, scope: params.get('scope')!, is_set: false })),
+        revision,
+      };
+      return HttpResponse.json(body);
     }),
     http.get(`${BASE_URL}/api/v2/settings/values/effective`, async ({ request }) => {
       calls.effective.push(request.clone());
@@ -279,8 +292,9 @@ export function serveLibraryList(
 }
 
 export interface SettingWrites {
-  puts: { key: string; scope: string | null; value: unknown }[];
-  deletes: { key: string; scope: string | null }[];
+  /** `library` only for a write at a library. */
+  puts: { key: string; scope: string | null; library?: string; value: unknown }[];
+  deletes: { key: string; scope: string | null; library?: string }[];
   /** The status the writes answer with (a PUT answers its stored value on 200). */
   putStatus: number;
   deleteStatus: number;
@@ -330,6 +344,8 @@ export interface LayeredSettingWrites extends SettingWrites {
   order: string[];
   /** A delete waits for this before it answers, to look at the state while it runs. */
   deleteGate?: Promise<void>;
+  /** The key whose delete alone is refused (403), for a sequence that fails halfway. */
+  failingDelete?: string;
 }
 
 /** The key whose profile value outranks this TV's own one; for every other key the TV's wins. */
@@ -339,17 +355,26 @@ const PROFILE_OUTRANKS_DEVICE = 'ui.title_art';
  * Serves the settings with a profile layer and a device layer, so a write at either scope shows in
  * the next read the way the server answers it: the effective value is the outranking layer's, and
  * its source says which. A delete of a layer that holds nothing answers 404, as the server does.
- * `layers` is the live state; a test may change it between presses.
+ * `layers`, and `libraries` with what each library holds of its own, are the live state; a test may
+ * change them between presses.
  */
 export function serveLayeredSettings(
   server: SetupServer,
   initial: {
     profile?: Record<string, unknown>;
     device?: Record<string, unknown>;
+    /** What the libraries hold of their own, by library id. */
+    libraries?: Record<string, Record<string, unknown>>;
     serve?: SettingsServe;
   } = {},
 ) {
   const layers = { profile: { ...initial.profile }, device: { ...initial.device } };
+  const libraries = { ...initial.libraries };
+  /** The reads of a library's own values; `fail` answers the next ones with a 500. */
+  const libraryReads: { requests: URLSearchParams[]; fail: boolean; gate?: Promise<void> } = {
+    requests: [],
+    fail: false,
+  };
   const values: Record<string, unknown> = {};
   const sources: Record<string, string> = {};
   // Read live by the effective answer, so it is refreshed after every write.
@@ -377,42 +402,66 @@ export function serveLayeredSettings(
     putStatus: 200,
     deleteStatus: 204,
   };
-  const layerOf = (scope: string | null) =>
-    scope === 'profile_device' ? layers.device : layers.profile;
+  const layerOf = (params: URLSearchParams) => {
+    const scope = params.get('scope');
+    if (scope === 'profile_library') return (libraries[params.get('library_id')!] ??= {});
+    return scope === 'profile_device' ? layers.device : layers.profile;
+  };
   server.use(
+    http.get(`${BASE_URL}/api/v2/settings/values`, async ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      libraryReads.requests.push(params);
+      await libraryReads.gate;
+      if (libraryReads.fail) return new HttpResponse(null, { status: 500 });
+      const layer = layerOf(params);
+      const body: S['SettingValueCollection'] = {
+        items: params.getAll('keys').map((key) => ({
+          key,
+          scope: params.get('scope')!,
+          is_set: key in layer,
+          ...(key in layer ? { value: layer[key] } : {}),
+        })),
+        revision: 40,
+      };
+      return HttpResponse.json(body);
+    }),
     http.put(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) => {
       const body = (await request.json()) as { value: unknown };
-      const scope = new URL(request.url).searchParams.get('scope');
-      writes.puts.push({ key: String(params.key), scope, value: body.value });
+      const query = new URL(request.url).searchParams;
+      const scope = query.get('scope');
+      const library = query.get('library_id') ?? undefined;
+      writes.puts.push({ key: String(params.key), scope, library, value: body.value });
       writes.order.push(`PUT ${scope}`);
       await writes.putGate;
       if (writes.putStatus !== 200) return new HttpResponse(null, { status: writes.putStatus });
-      layerOf(scope)[String(params.key)] = body.value;
+      layerOf(query)[String(params.key)] = body.value;
       sync();
       const answer: S['SettingValue'] = {
         key: String(params.key),
-        scope: scope === 'profile_device' ? 'profile_device' : 'profile',
+        scope: scope!,
         value: body.value,
         revision: 1,
       };
       return HttpResponse.json(answer);
     }),
     http.delete(`${BASE_URL}/api/v2/settings/values/:key`, async ({ request, params }) => {
-      const scope = new URL(request.url).searchParams.get('scope');
+      const query = new URL(request.url).searchParams;
+      const scope = query.get('scope');
       const key = String(params.key);
-      writes.deletes.push({ key, scope });
+      writes.deletes.push({ key, scope, library: query.get('library_id') ?? undefined });
       writes.order.push(`DELETE ${scope}`);
       await writes.deleteGate;
+      if (writes.failingDelete === key) return new HttpResponse(null, { status: 403 });
       if (writes.deleteStatus !== 204)
         return new HttpResponse(null, { status: writes.deleteStatus });
-      const layer = layerOf(scope);
+      const layer = layerOf(query);
       if (!(key in layer)) return new HttpResponse(null, { status: 404 });
       delete layer[key];
       sync();
       return new HttpResponse(null, { status: 204 });
     }),
   );
-  return { calls, writes, layers, sync };
+  return { calls, writes, layers, libraries, libraryReads, sync };
 }
 
 export interface LearnedLimitServe {
