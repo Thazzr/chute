@@ -619,8 +619,18 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
   const guests = Array.from({ length: 14 }, (_, at) => partyPerson(`Gast ${at}`, does[at]));
   const host = partyPerson('Mia Sommer', { is_host: true });
   socket.change({ members: [host, partyPerson('Alex', { is_self: true }), ...guests] });
-  for (const text of ['Gast 0Puffert', 'Gast 1Holt auf', 'Gast 2Verbunden'])
-    await expect(people).toContainText(text);
+  const said = [
+    'Mia SommerVerbundenGastgeber',
+    'Gast 0Puffert',
+    'Gast 1Holt auf',
+    'Gast 2Verbunden',
+  ];
+  for (const text of said) await expect(people).toContainText(text);
+  // Whoever hosts is not told who is in control.
+  socket.change({ self_can_manage_room: true });
+  await expect(people).not.toContainText('Der Gastgeber steuert');
+  socket.change({ self_can_manage_room: false });
+  await expect(people).toContainText('Der Gastgeber steuert');
   const last = people.getByText('Gast 13');
   await expect(last).not.toBeInViewport();
   for (let presses = 0; presses < 14; presses += 1) await page.keyboard.press('ArrowDown');

@@ -393,8 +393,11 @@ it('goes on with another version of a file that does not play here, and says so 
   expect(screen.getByTestId('player')).toHaveTextContent('Playing another version.');
 
   // Whoever plays it is told, whoever has asked. Another title, or the same file again, is no such thing.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   await plays(socket, 4, sameTitle('smallest'));
   expect(screen.getByTestId('player')).toHaveTextContent('Playing another version.');
+  act(() => vi.advanceTimersByTime(4000));
+  expect(screen.getByTestId('player')).not.toHaveTextContent('Playing another version.');
   await plays(socket, 5, sameTitle('smallest'));
   expect(screen.getByTestId('player')).not.toHaveTextContent('Playing another version.');
   await plays(socket, 6);
@@ -409,13 +412,17 @@ it.each<[string, number, () => Response, string[]?]>([
     1,
     () => HttpResponse.json({ room: partyRoom({ selection_revision: 2 }) }),
   ],
-  ['the request fails', 2, () => new HttpResponse(null, { status: 503 })],
+  ['the request fails', 3, () => new HttpResponse(null, { status: 503 })],
 ])('stays with the file when %s, which is asked once', async (_, requests, answer, features) => {
   const { socket } = await joinParty();
   await plays(socket, 2);
   const asked = servesVersions(answer, features);
   const before = count();
-  for (const reason of ['no_alternate_version', 'hdr_transcode_unsupported'])
+  for (const reason of [
+    'no_alternate_version',
+    'hdr_transcode_unsupported',
+    'subtitle_conversion_unsupported',
+  ])
     await act(async () => expect(await player.room.replace(reason)).toBe(false));
   // Only a request that came to nothing is made again.
   expect(asked).toHaveLength(requests);

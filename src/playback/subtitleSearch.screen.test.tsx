@@ -3,7 +3,7 @@
 // asynchronously).
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { onlineManager } from '@tanstack/react-query';
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, delay, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -19,6 +19,7 @@ import {
   playableDecision,
   playbackPlan,
   servePlayback,
+  sessionAbandoned,
 } from '../test/playbackFixtures';
 import { memoryStorage, renderWithSilo } from '../test/renderFlow';
 import { serveSettings } from '../test/settingsFixtures';
@@ -409,6 +410,19 @@ describe('a download', () => {
     expect(operations(world)).toEqual(['track_change']);
     // The menu the viewer went back to stays.
     expect(within(screen.getByTestId('player-menu-subtitles')).getByText('Off')).toBeVisible();
+
+    // The server does not know the session any more: the player starts anew, and shows only that it loads.
+    server.use(
+      http.post(`${BASE_URL}/api/v2/playback/:id/progress`, () =>
+        problemResponse('playback_session_not_found', 404),
+      ),
+      // Passed on to the handler of every start, a moment later.
+      http.post(`${BASE_URL}/api/v2/playback/start`, async () => void (await delay(300))),
+    );
+    sessionAbandoned();
+    fireEvent.pause(document.querySelector('video')!);
+    await screen.findByTestId('player-loading');
+    expect(screen.queryByText('Subtitle downloaded')).toBeNull();
   });
 
   it.each([

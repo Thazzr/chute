@@ -87,12 +87,16 @@ function openPage(room = partyRoom(), read?: () => Response | Promise<Response>)
   return { onLeave, onPick, queryClient };
 }
 
-/** Lets something happen, and what React Query tells of it a moment later reach the page. */
-const settled = (happens: () => void) =>
-  act(async () => {
-    happens();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/**
+ * Lets something happen, and what React Query tells of it a moment later reach the page. That is drawn
+ * as the first wait ends, and an element that leaves with it hands its focus on one task later.
+ */
+async function settled(happens: () => void) {
+  act(happens);
+  await wait(20);
+  await wait(0);
+}
 const tell = (socket: FakeSocket, room: RoomSnapshot) =>
   settled(() => socket.receive({ type: 'snapshot', room }));
 
@@ -595,7 +599,7 @@ it('takes one vote at a time for a suggestion, and one of two fast presses', asy
       return slow.handler();
     }),
   );
-  const aWhile = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  const aWhile = () => wait(300);
   await pressKey(KEY.enter);
   await pressKey(KEY.down);
   await pressKey(KEY.enter);
@@ -713,7 +717,7 @@ it('opens with the focus on picking a title, before the other buttons', async ()
 });
 
 /** Lets a double press pass. */
-const aWhile = () => act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+const aWhile = () => wait(350);
 
 /** A server that is slow to start and to stop, with what it was asked. */
 function slowPlayback(can: Partial<components['schemas']['WatchTogetherCapabilities']>) {

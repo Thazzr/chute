@@ -104,8 +104,8 @@ screenTest(
     socket.start();
     await armVideo(page);
     await expect(page.getByTestId('player-cue')).toHaveText('Warten auf Mia Sommer');
-    // The first key shows the bar, the second leaves the scrubber.
-    await page.keyboard.press('ArrowDown');
+    // The bar comes by itself, as the room stands; before the first frame no key but Back does anything.
+    await expect(byKey(page, 'scrubber')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await pressUntilFocused(page, 'ArrowRight', tab(page, 'Dabei'));
     await page.keyboard.press('Enter');
