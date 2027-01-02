@@ -6,8 +6,8 @@ import { pressUntilFocused, watchLines } from './support.ts';
 
 test.afterAll(stopFakeServers);
 
-/** Signs in and opens the Requests page from the bar, where the focus stays. */
-async function openRequests(page: Page, origin: string) {
+/** Signs in and goes along the bar to the tab whose menu has the Requests page. */
+async function toDiscover(page: Page, origin: string) {
   await page.goto(`${distIndexUrl}?server=${origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -19,6 +19,11 @@ async function openRequests(page: Page, origin: string) {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   }
+}
+
+/** Signs in and opens the Requests page from the bar, where the focus stays. */
+async function openRequests(page: Page, origin: string) {
+  await toDiscover(page, origin);
   await pickEntry(page, 'Anfragen');
   await expect(page.getByRole('heading', { level: 1, name: 'Anfragen' })).toBeVisible();
 }
@@ -587,26 +592,23 @@ test('search for titles to request: from the Requests page and back to it, under
 test('search for titles to request: Back leads to the top bar once the profile may no longer request, though its Requests page is still there', async ({
   page,
 }) => {
-  const { origin } = await startFakeSilo({ requests: true, requested: true }, page);
-  // Home reads the status, then the page does. The search joins a read that is still under way, and that one
-  // would say that the profile may request.
-  let reads = 0;
-  const readByPage = page.waitForResponse(
-    (response) => response.url().endsWith('/api/v2/requests/status') && ++reads === 2,
-  );
-  await openRequests(page, origin);
-  await (await readByPage).finished();
-  await page.route('**/api/v2/requests/status', async (route) => {
-    const response = await route.fetch();
-    const status = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...status, allowed: false } });
-  });
+  const server = { requests: true, requested: true, barred: true };
+  const { origin } = await startFakeSilo(server, page);
+  const search = page.getByRole('button', { name: 'Suchen', exact: true });
+  await toDiscover(page, origin);
+  await openGroup(page);
+  await pressUntilFocused(page, 'ArrowDown', page.getByRole('menuitem', { name: 'Anfragen' }));
+
+  // The search joins a read of the page that is still under way. So the profile may request only from here
+  // on: once the page offers its search, the app has that read's answer, and the search makes its own.
+  server.barred = false;
+  await page.keyboard.press('Enter');
+  await expect(search).toBeVisible();
+  server.barred = true;
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowLeft');
-  await expect(page.locator(':focus')).toHaveText('Suchen');
-  const read = page.waitForResponse('**/api/v2/requests/status');
+  await expect(search).toBeFocused();
   await page.keyboard.press('Enter');
-  await read;
   await expect(page.getByRole('heading', { name: 'Suche in E2E Silo' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Suche', exact: true })).toBeFocused();
