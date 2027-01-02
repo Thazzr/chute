@@ -344,7 +344,7 @@ export interface LayeredSettingWrites extends SettingWrites {
   order: string[];
   /** A delete waits for this before it answers, to look at the state while it runs. */
   deleteGate?: Promise<void>;
-  /** The key whose delete alone answers 500, for a sequence that fails halfway. */
+  /** The key whose delete alone is refused (403), for a sequence that fails halfway. */
   failingDelete?: string;
 }
 
@@ -451,7 +451,7 @@ export function serveLayeredSettings(
       writes.deletes.push({ key, scope, library: query.get('library_id') ?? undefined });
       writes.order.push(`DELETE ${scope}`);
       await writes.deleteGate;
-      if (writes.failingDelete === key) return new HttpResponse(null, { status: 500 });
+      if (writes.failingDelete === key) return new HttpResponse(null, { status: 403 });
       if (writes.deleteStatus !== 204)
         return new HttpResponse(null, { status: writes.deleteStatus });
       const layer = layerOf(query);

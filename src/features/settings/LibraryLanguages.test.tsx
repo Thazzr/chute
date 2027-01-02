@@ -35,20 +35,31 @@ const sessionOf = (profileId: string) => {
   return session;
 };
 
-/** Opens Home & Libraries against a server whose library 2 holds `own`, beside a page that is in use. */
+/**
+ * Opens Home & Libraries against a server whose library 2 holds `own` and library 1 `others`, beside
+ * a page that is in use.
+ */
 async function openLibraries({
   own = {},
+  others = {},
+  profile = {},
   readFails = false,
   profileId = 'p1',
   queryClient = newQueryClient(),
 }: {
   own?: Record<string, unknown>;
+  others?: Record<string, unknown>;
+  /** What the profile holds. */
+  profile?: Record<string, unknown>;
   readFails?: boolean;
   profileId?: string;
   queryClient?: ReturnType<typeof newQueryClient>;
 } = {}) {
   serveLibraryList(server);
-  const fake = serveLayeredSettings(server, { libraries: { '2': { ...own } } });
+  const fake = serveLayeredSettings(server, {
+    profile,
+    libraries: { '1': others, '2': { ...own } },
+  });
   fake.libraryReads.fail = readFails;
   const page = { reads: 0 };
   function PageInUse() {
@@ -135,6 +146,7 @@ describe('the languages of a library', () => {
   it('keeps what the server holds after a write or a reset that fails, and says so until one works', async () => {
     const { writes, libraries } = await openLibraries({
       own: { [AUDIO]: 'ja', [SUBTITLES]: 'de' },
+      others: { [AUDIO]: 'ko', [SUBTITLES]: 'it' },
     });
     await waitFor(() => expect(state()).toHaveTextContent('Audio: Japanese · Subtitles: German'));
     await openDialog();
@@ -160,12 +172,31 @@ describe('the languages of a library', () => {
     await settle();
     expect(setting(/^Subtitle language/)).toHaveTextContent('German');
     writes.failingDelete = undefined;
-    await choose(/^Subtitle language/, 'Subtitle language', 'Profile default (None)');
+    // Another client has stored one since the dialog opened: the reset takes it along.
+    libraries['2'] = { [SUBTITLES]: 'de', [MODE]: 'always' };
+    fireEvent.click(setting(/^Reset/));
     await waitFor(() =>
       expect(setting(/^Subtitle language/)).toHaveTextContent('Profile default (None)'),
     );
     await waitFor(() => expect(screen.queryByText(SAVE_FAILED)).toBeNull());
     expect(within(dialog()).queryByRole('button', { name: /^Reset/ })).toBeNull();
+    expect(libraries['2']).toEqual({});
+    // None of it reached the library beside it.
+    expect(screen.getByTestId('settings-library-1-state')).toHaveTextContent(
+      /^Shown · Audio: Korean · Subtitles: Italian$/,
+    );
+  });
+
+  it('tells a stored "None" from the default, which is the value the profile has now', async () => {
+    await openLibraries({ own: { [SUBTITLES]: null }, profile: { [AUDIO]: 'fr' } });
+    await waitFor(() => expect(state()).toHaveTextContent('Subtitles: None'));
+    await openDialog();
+    expect(setting(/^Spoken language/)).toHaveTextContent('Profile default (French)');
+    fireEvent.click(setting(/^Subtitle language/));
+    const list = within(await screen.findByRole('dialog', { name: 'Subtitle language' }));
+    const checked = list.getAllByRole('radio', { checked: true });
+    expect(checked.map((choice) => choice.textContent)).toEqual(['None']);
+    await waitFor(() => expect(checked[0]).toHaveFocus());
   });
 
   it('shows every stored form, and a change of one setting leaves the others alone', async () => {
@@ -180,7 +211,15 @@ describe('the languages of a library', () => {
     const list = within(await screen.findByRole('dialog', { name: 'Subtitle language' }));
     expect(list.getByRole('radio', { checked: true })).toHaveTextContent('Catalan');
     await pressKey(KEY.back);
+    let answer!: () => void;
+    writes.putGate = new Promise((resolve) => (answer = resolve));
     await choose(/^Subtitle behavior/, 'Subtitle behavior', 'Always on');
+    // While it is written a press opens no list and resets nothing.
+    fireEvent.click(setting(/^Spoken language/));
+    fireEvent.click(setting(/^Reset/));
+    await settle();
+    expect(screen.getAllByRole('dialog')).toEqual([dialog()]);
+    answer();
     await waitFor(() => expect(state()).toHaveTextContent('Subtitle behavior: Always on'));
     expect(writes.puts).toEqual([
       { key: MODE, scope: 'profile_library', library: '2', value: 'always' },

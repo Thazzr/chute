@@ -3,6 +3,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Session } from '../../api/session';
 import { account } from '../../test/apiFixtures';
+import { KEY as REMOTE, pressKey } from '../../test/keys';
 import { launchProps } from '../../test/launchFixtures';
 import { memoryStorage, renderWithSilo } from '../../test/renderFlow';
 import { selectSection } from '../../test/selectSection';
@@ -52,11 +53,13 @@ describe('the exceptions to the metadata language', () => {
       ja: 'en',
       fr: 'x-silo-original',
       ko: 'pt-BR',
+      fil: 'de',
       Norwegian: 'de',
       sv: 7,
       da: 'not a language',
     });
     expect(pills()).toEqual([
+      'FIL → German',
       'French → Original language',
       'Japanese → English',
       'Korean → Portuguese (Brazil)',
@@ -65,8 +68,35 @@ describe('the exceptions to the metadata language', () => {
     await change('Japanese → English', 'radio', 'Italian');
     await row().findByRole('button', { name: 'Japanese → Italian' });
     expect(writes.puts).toMatchObject([
-      { scope: 'profile', value: { ja: 'it', fr: 'x-silo-original', ko: 'pt-BR' } },
+      { scope: 'profile', value: { ja: 'it', fr: 'x-silo-original', ko: 'pt-BR', fil: 'de' } },
     ]);
+  });
+
+  it('offers a language once and without a region, and writes only what both lists have chosen', async () => {
+    const { writes } = await openExceptions(
+      { eng: 'de' },
+      { suggested: { 'catalog.metadata_language': ['pt-BR'] } },
+    );
+    const add = row().getByRole('button', { name: 'Add exception' });
+    fireEvent.click(add);
+    const sources = within(await screen.findByRole('dialog'));
+    expect(sources.queryByRole('radio', { name: 'English' })).toBeNull();
+    expect(sources.queryByRole('radio', { name: 'Portuguese (Brazil)' })).toBeNull();
+    fireEvent.click(sources.getByRole('radio', { name: 'Portuguese' }));
+    await screen.findByRole('dialog', { name: 'Metadata language for Portuguese' });
+    await pressKey(REMOTE.back);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    let answer!: () => void;
+    writes.putGate = new Promise((resolve) => (answer = resolve));
+    await change('English → German', 'radio', 'Italian');
+    // While it is written a press opens nothing.
+    fireEvent.click(row().getByRole('button', { name: 'English → German' }));
+    fireEvent.click(add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    answer();
+    await row().findByRole('button', { name: 'English → Italian' });
+    expect(writes.puts.map(({ value }) => value)).toEqual([{ eng: 'it' }]);
   });
 
   it('keeps them after a write or a removal that fails, and says so until one works', async () => {
