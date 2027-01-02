@@ -101,22 +101,22 @@ describe('countLabel', () => {
 
 describe('resultSubtitle', () => {
   it('shows the year of a movie or series, nothing without one', () => {
-    expect(resultSubtitle(catalogItem({ year: 1999 }), name)).toBe('1999');
-    expect(resultSubtitle(catalogItem({ year: undefined }), name)).toBe('');
+    expect(resultSubtitle(catalogItem({ year: 1999 }), en, name)).toBe('1999');
+    expect(resultSubtitle(catalogItem({ year: undefined }), en, name)).toBe('');
   });
 
   it('shows "S1 · E2 · Title" for an episode', () => {
-    expect(resultSubtitle(episodeMatch(), name)).toBe('S1 · E2 · The Pilot');
+    expect(resultSubtitle(episodeMatch(), en, name)).toBe('S1 · E2 · The Pilot');
   });
 
   it('shows just the title of an episode whose numbers are unknown', () => {
-    expect(resultSubtitle(episodeMatch({ season_number: undefined }), name)).toBe('The Pilot');
+    expect(resultSubtitle(episodeMatch({ season_number: undefined }), en, name)).toBe('The Pilot');
   });
 
   it('shows the air date in place of the numbers where the series asks for that', () => {
     const dated = { episode_labels: 'air_date', air_date: '2026-11-20' } as const;
-    expect(resultSubtitle(episodeMatch(dated), name)).toBe('Nov 20, 2026 · The Pilot');
-    expect(resultSubtitle(episodeMatch({ ...dated, title: 'Episode 2' }), name)).toBe(
+    expect(resultSubtitle(episodeMatch(dated), en, name)).toBe('Nov 20, 2026 · The Pilot');
+    expect(resultSubtitle(episodeMatch({ ...dated, title: 'Episode 2' }), en, name)).toBe(
       'Nov 20, 2026',
     );
   });

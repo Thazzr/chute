@@ -72,6 +72,7 @@
   "detail.episodeCode": "S{season}F{episode}",
   "detail.episodeParts": "Folgen in dieser Datei",
   "detail.episodeShort": "F{episode}",
+  "detail.seasonShort": "S{season}",
   "detail.total": "{count} insgesamt",
   "detail.breadcrumb": "Navigationspfad",
   "detail.episodes": "Folgen",

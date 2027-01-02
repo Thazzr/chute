@@ -96,15 +96,16 @@ export function cardTitle(item: CatalogItem): string {
   return isEpisode(item) ? item.series_title || item.title : item.title;
 }
 
+type EpisodePlace = Pick<CatalogItem, 'season_number' | 'episode_number'>;
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /**
- * The line under a poster card's title, as the web has it: "S1 · E3" (or the air date, see
+ * The line under a poster card's title, as the web has it: `episodeNumbers` (or the air date, see
  * `NameEpisode`) for an episode that knows both numbers; else the year of a movie, and the year
  * and "Series" for a series (the card sets it in capitals).
  */
 export function cardSubtitle(item: CatalogItem, t: Translate, name: NameEpisode): string {
-  if (isEpisode(item)) return name(item, episodeNumbers(item)).label ?? '';
+  if (isEpisode(item)) return name(item, episodeNumbers(item, t)).label ?? '';
   const series = item.type.trim().toLowerCase() === 'series';
   return [item.year ? String(item.year) : null, series ? t('card.series') : null]
     .filter(Boolean)
@@ -141,7 +142,7 @@ export function onDeckCaption(
   t: Translate,
   name: NameEpisode,
 ): { episode: string | null; status: string | null } {
-  const episode = episodeLine(item, 'card.onDeck.code', ' · ', t, name);
+  const episode = episodeLine(item, 'media.episode.code', ' · ', t, name);
   const total = item.duration_seconds ?? (item.runtime ? item.runtime * 60 : 0);
   const minutes = Math.round(Math.max(0, total - (item.position_seconds ?? 0)) / 60);
   return { episode, status: minutes > 0 ? t('card.onDeck.minutesLeft', { minutes }) : null };
@@ -150,7 +151,7 @@ export function onDeckCaption(
 /** An episode's label in the wording of `numbers`, with its title where the card's is the series'. */
 function episodeLine(
   item: CatalogItem,
-  numbers: 'card.wide.episode' | 'card.onDeck.code',
+  numbers: 'card.wide.episode' | 'media.episode.code',
   separator: string,
   t: Translate,
   name: NameEpisode,
@@ -162,10 +163,13 @@ function episodeLine(
   return item.series_title && title ? `${label}${separator}${title}` : label;
 }
 
-/** "S1 · E3", for an episode that knows both numbers. */
-export function episodeNumbers(item: CatalogItem): string | null {
-  if (item.season_number === undefined || item.episode_number === undefined) return null;
-  return `S${item.season_number} · E${item.episode_number}`;
+/** "S1 · E3" (German "S1 · F3"), for an episode that knows both numbers. */
+export function episodeNumbers(
+  { season_number: season, episode_number: episode }: EpisodePlace,
+  t: Translate,
+): string | null {
+  if (season === undefined || episode === undefined) return null;
+  return t('media.episode.numbers', { season, episode });
 }
 
 /** A poster card's picture; an episode shows its series (or season) poster rather than a still. */

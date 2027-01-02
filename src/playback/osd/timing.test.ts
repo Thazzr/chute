@@ -3,6 +3,8 @@ import { translate, type MessageKey } from '../../i18n';
 import { episodeNaming } from '../../ui/media/episodeName';
 import { bufferedUntil, clampTime, stepRate, titleBlock } from './timing';
 
+const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+  translate('en', key, params);
 const name = episodeNaming('en', 'auto');
 
 describe('stepRate', () => {
@@ -57,6 +59,7 @@ describe('titleBlock', () => {
         { title: 'Pilot', seriesTitle: 'Show', seasonNumber: 1, episodeNumber: 2 },
         'x',
         2020,
+        t,
         name,
       ),
     ).toEqual({ title: 'Show', detail: 'S1 · E2 — PILOT' });
@@ -64,9 +67,9 @@ describe('titleBlock', () => {
 
   it('shows the range of a file that holds several episodes, and the date in its place', () => {
     const heading = { title: 'Pilot', seriesTitle: 'Show', seasonNumber: 1, episodeNumber: 2 };
-    expect(titleBlock(heading, 'x', 2020, name, 3).detail).toBe('S1 · E2–E3 — PILOT');
+    expect(titleBlock(heading, 'x', 2020, t, name, 3).detail).toBe('S1 · E2–E3 — PILOT');
     const dated = { ...heading, episodeLabels: 'air_date', airDate: '2026-11-20' } as const;
-    expect(titleBlock(dated, 'x', 2020, name, 3).detail).toBe('NOV 20, 2026 — PILOT');
+    expect(titleBlock(dated, 'x', 2020, t, name, 3).detail).toBe('NOV 20, 2026 — PILOT');
   });
 
   it('shows the air date in place of the numbers where the series asks for that', () => {
@@ -78,29 +81,29 @@ describe('titleBlock', () => {
       episodeLabels: 'air_date',
       airDate: '2026-11-20',
     } as const;
-    expect(titleBlock(heading, 'x', 2026, name).detail).toBe('NOV 20, 2026 — BULLS AT WIZARDS');
-    expect(titleBlock({ ...heading, title: 'Episode 296' }, 'x', 2026, name).detail).toBe(
+    expect(titleBlock(heading, 'x', 2026, t, name).detail).toBe('NOV 20, 2026 — BULLS AT WIZARDS');
+    expect(titleBlock({ ...heading, title: 'Episode 296' }, 'x', 2026, t, name).detail).toBe(
       'NOV 20, 2026',
     );
   });
 
   it('leaves out the numbers an episode does not have', () => {
-    expect(titleBlock({ title: 'Pilot', seriesTitle: 'Show' }, 'x', undefined, name)).toEqual({
+    expect(titleBlock({ title: 'Pilot', seriesTitle: 'Show' }, 'x', undefined, t, name)).toEqual({
       title: 'Show',
       detail: 'PILOT',
     });
   });
 
   it('shows a movie by its title and its year, and falls back before the title is known', () => {
-    expect(titleBlock({ title: 'Film' }, 'x', 1999, name)).toEqual({
+    expect(titleBlock({ title: 'Film' }, 'x', 1999, t, name)).toEqual({
       title: 'Film',
       detail: '1999',
     });
-    expect(titleBlock({ title: 'Film' }, 'x', undefined, name)).toEqual({
+    expect(titleBlock({ title: 'Film' }, 'x', undefined, t, name)).toEqual({
       title: 'Film',
       detail: '',
     });
-    expect(titleBlock(null, 'Given', 2001, name)).toEqual({ title: 'Given', detail: '2001' });
+    expect(titleBlock(null, 'Given', 2001, t, name)).toEqual({ title: 'Given', detail: '2001' });
   });
 });
 

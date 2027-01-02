@@ -1,4 +1,6 @@
 {
+  "media.episode.numbers": "S{season} · F{episode}",
+  "media.episode.code": "S{season}:F{episode}",
   "media.runtime.minutes": "{m} Min.",
   "media.runtime.hours": "{h} Std.",
   "media.runtime.hoursMinutes": "{h} Std. {m} Min."

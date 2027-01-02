@@ -316,7 +316,7 @@ export function SearchScreen({
       <PosterCard
         grid
         item={item}
-        subtitle={resultSubtitle(item, nameEpisode)}
+        subtitle={resultSubtitle(item, t, nameEpisode)}
         focusKey={ctx.focusKey}
         onFocused={ctx.onFocused}
         onOpen={openTitle}
@@ -324,7 +324,7 @@ export function SearchScreen({
         onHold={menu}
       />
     ),
-    [openTitle, playTitle, menu, nameEpisode],
+    [openTitle, playTitle, menu, t, nameEpisode],
   );
 
   const requestGridCards = useRequestCards({ onOpenDetail, onOpenRequest }, 'grid');

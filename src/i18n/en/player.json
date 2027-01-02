@@ -152,7 +152,6 @@
   "player.marker.edited": "Edited",
   "player.marker.online": "Online",
   "player.upNext.heading": "Up next",
-  "player.upNext.code": "S{season}:E{episode}",
   "player.upNext.playNext": "Play Next Up",
   "player.upNext.close": "Close",
   "player.upNext.startsIn": "Starts in {seconds}s",
