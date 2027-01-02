@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { openFromBar } from '../bar.ts';
 import { partySuggestion, routeRoomSocket } from '../fake/watchParty.ts';
 import type { FakeOptions } from '../fakeSilo.ts';
-import { activate, byKey, RICH, screenTest, setUpAudits, tab } from './harness.ts';
+import { activate, byKey, holdCard, RICH, screenTest, setUpAudits, tab } from './harness.ts';
 
 setUpAudits();
 
@@ -48,6 +48,24 @@ const openSeries = async (page: Page) => {
 };
 
 screenTest('watch party', PARTY, openStart);
+screenTest('watch party for a title', PARTY, async (page) => {
+  await holdCard(
+    page,
+    page.getByTestId('row-continue_watching').getByRole('button', { name: /Second Title/ }),
+  );
+  await activate(page, tab(page, 'Watch Party starten'));
+  await expect(tab(page, 'Watch Party erstellen')).toBeVisible();
+});
+screenTest(
+  'watch party rules',
+  PARTY,
+  async (page) => {
+    await openRoom(page, 'host_pick');
+    await activate(page, byKey(page, 'party-rules'));
+    await expect(page.getByTestId('party-rules')).toBeVisible();
+  },
+  '[data-testid="party-rules"]',
+);
 screenTest('watch party room', PARTY, async (page) => {
   await openRoom(page, 'host_pick');
 });

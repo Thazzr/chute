@@ -10,6 +10,7 @@ import { BASE_URL, problemResponse } from '../../test/apiFixtures';
 import { FakeSocket } from '../../test/fakeSocket';
 import { KEY, pressKey } from '../../test/keys';
 import { partyMember, partyRoom, partySuggestion, roomTicket } from '../../test/partyFixtures';
+import { itemDetail } from '../../test/detailFixtures';
 import { renderWithSilo } from '../../test/renderFlow';
 import { signedInSession } from '../../test/spoilerFixtures';
 import { PartyConnection, PartyProvider } from './party';
@@ -175,9 +176,7 @@ it.each<[string, string, () => void]>([
   const { onLeave } = openPage();
   const socket = await connected(1);
   // Also over the question whether to end it.
-  await pressKey(KEY.up);
-  await pressKey(KEY.right);
-  await pressKey(KEY.enter);
+  await press('End room');
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   act(happens);
   expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
@@ -230,9 +229,7 @@ it.each([
       status === 204 ? new HttpResponse(null, { status }) : problemResponse('no', status),
     );
     server.use(http.delete(ROOM, ended.handler));
-    await pressKey(KEY.up);
-    await pressKey(KEY.right);
-    await pressKey(KEY.enter);
+    await press('End room');
     await pressKey(KEY.down);
     await pressKey(KEY.enter);
     act(() => socket.receive({ type: 'room_closed' }));
@@ -298,6 +295,172 @@ it('keeps the room usable when its title cannot be read or changes, and lets onl
   expect(screen.getByTestId('party-title')).toBeInTheDocument();
 });
 
+/** Opens the start page, whose titles are named as the profile's cards name them. */
+function openStart({
+  queryClient,
+  ...page
+}: Parameters<typeof WatchPartyScreen>[0] & { queryClient?: QueryClient }) {
+  server.use(
+    http.get(`${BASE_URL}/api/v2/settings/*`, () => problemResponse('dependency_unavailable', 503)),
+  );
+  renderWithSilo(
+    <PartyProvider>
+      <WatchPartyScreen {...page} />
+    </PartyProvider>,
+    { session: signedInSession(), queryClient },
+  );
+}
+
+/** Follows the focus to a control of the strip. */
+const press = async (name: string) => {
+  act(() => screen.getByRole('button', { name }).focus());
+  await pressKey(KEY.enter);
+};
+const switches = () =>
+  screen.getAllByRole('switch').map((one) => [one.textContent, one.getAttribute('aria-checked')]);
+
+it('tells the host who has given guests the pause alone so, gives them the rest at once, and shows what the room says', async () => {
+  server.use(
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({ state: 'available', allowed: true, party_upgrades: true }),
+    ),
+  );
+  const half = partyRoom({ guest_control_policy: 'guest_play_pause', auto_advance: false });
+  openPage(half);
+  const socket = await connected(1, half);
+  await press('Rules');
+  const before = [
+    ['Playback controlsGuests can play and pause', 'false'],
+    ['Next episode automatically', 'false'],
+  ];
+  expect(switches()).toEqual(before);
+  await pressKey(KEY.enter);
+  const asked = () => socket.frames().at(-1)!;
+  expect(asked()).toEqual({
+    type: 'party_options',
+    guest_control_policy: 'guest_play_pause',
+    guests_can_seek: true,
+    request_id: expect.any(String) as string,
+  });
+  expect(switches()).toEqual(before);
+  await settled(() =>
+    socket.receive({ type: 'party_result', request_id: asked().request_id, ok: false }),
+  );
+  expect(screen.getByTestId('notice')).toHaveTextContent("That didn't work.");
+
+  const everything = { ...half, generation: 6, guests_can_seek: true };
+  await tell(socket, everything);
+  expect(switches()[0]).toEqual([
+    'Playback controlsEveryone can play, pause, seek and skip intros',
+    'true',
+  ]);
+  await aWhile();
+  await pressKey(KEY.enter);
+  expect(asked()).toMatchObject({ guest_control_policy: 'host_only', guests_can_seek: false });
+  // What comes next in a vote is for everyone to say.
+  await tell(socket, { ...everything, generation: 7, selection_mode: 'vote' });
+  expect(switches()).toHaveLength(1);
+});
+
+it('offers the grant to pause alone on a server that knows no other', async () => {
+  const sent: unknown[] = [];
+  server.use(
+    http.patch(`${ROOM}/policy`, async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(
+        answer(partyRoom({ generation: 6, guest_control_policy: 'guest_play_pause' })),
+      );
+    }),
+  );
+  openPage();
+  await connected(1);
+  await press('Rules');
+  expect(switches()).toEqual([['Guests can pause', 'false']]);
+  await pressKey(KEY.enter);
+  await waitFor(() => expect(switches()).toEqual([['Guests can pause', 'true']]));
+  expect(sent).toEqual([{ guest_control_policy: 'guest_play_pause' }]);
+});
+
+const episode = {
+  content_id: 'e7',
+  content_type: 'episode',
+  title: 'Low Tide',
+  subtitle: 'Moss · S1 · E7',
+};
+it.each<[string, string, number, [path: string, token: string | null, body: object], string?]>([
+  ['puts the title up next', 'e7', 200, ['staged-selection', null, { content_id: 'e7' }]],
+  [
+    'opens without the title that cannot be put up next',
+    'e7',
+    503,
+    ['staged-selection', null, { content_id: 'e7' }],
+    'Could not stage that',
+  ],
+  ['suggests the title for a vote', 'e7', 201, ['suggestions', 'proof', episode]],
+  [
+    'suggests the title by what it was called, as its page cannot be read',
+    'e8',
+    201,
+    ['suggestions', 'proof', { content_id: 'e8', content_type: 'episode', title: 'Moss' }],
+  ],
+])(
+  'the room that is opened for a title: %s, before it is shown',
+  async (_, contentId, status, request, notice) => {
+    const sent: unknown[] = [];
+    const created: string[] = [];
+    const placed = held(() =>
+      status === 503
+        ? problemResponse('dependency_unavailable', status)
+        : HttpResponse.json(answer(partyRoom()), { status }),
+    );
+    server.use(
+      http.get(`${BASE_URL}/api/v2/catalog/items/:id`, ({ params }) =>
+        params.id === 'e7'
+          ? HttpResponse.json(
+              itemDetail({
+                content_id: 'e7',
+                type: 'episode',
+                title: 'Low Tide',
+                series_title: 'Moss',
+                season_number: 1,
+                episode_number: 7,
+              }),
+            )
+          : problemResponse('gone', 404),
+      ),
+      http.post(`${PARTY}/rooms`, async ({ request }) => {
+        const { room_id } = (await request.json()) as { room_id: string };
+        created.push(room_id);
+        return HttpResponse.json(answer(partyRoom({ room_id })), { status: 201 });
+      }),
+      http.all(`${PARTY}/rooms/:id/:what`, async ({ request, params }) => {
+        sent.push([params.what, request.headers.get('X-Room-Token'), await request.json()]);
+        return placed.handler();
+      }),
+    );
+    const onEnterRoom = vi.fn();
+    openStart({ title: { contentId, type: 'episode', title: 'Moss' }, onEnterRoom });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const shown = contentId === 'e7' ? 'With: Moss · S1 · E7' : 'With: Moss';
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    if (request[0] === 'suggestions')
+      fireEvent.click(screen.getByRole('radio', { name: /^Everyone votes/ }));
+    await press('Create Watch Party');
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const [path, token, body] = request;
+    expect(sent).toEqual([[path, token, expect.objectContaining(body)]]);
+    // Another press opens no second room.
+    await pressKey(KEY.enter);
+    await aWhile();
+    expect(created).toHaveLength(1);
+    expect(onEnterRoom).not.toHaveBeenCalled();
+    await settled(placed.release);
+    await waitFor(() => expect(onEnterRoom).toHaveBeenCalledWith(created[0]));
+    expect(sent).toHaveLength(1);
+    expect(screen.queryByTestId('notice')?.textContent).toBe(notice);
+  },
+);
+
 it('asks for another room after the server refused the id of the first', async () => {
   const ids: string[] = [];
   server.use(
@@ -310,10 +473,7 @@ it('asks for another room after the server refused the id of the first', async (
     }),
   );
   const onEnterRoom = vi.fn();
-  renderWithSilo(<WatchPartyScreen onEnterRoom={onEnterRoom} />, {
-    session: signedInSession(),
-    cardPrefs: false,
-  });
+  openStart({ onEnterRoom });
   const create = screen.getByRole('button', { name: 'Create Watch Party' });
   act(() => create.focus());
   for (let press = 1; press <= 3; press += 1) {
@@ -334,11 +494,7 @@ it('does not go back to an older room when it is joined again', async () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(KEY_OF_ROOM, answer(known));
   const onEnterRoom = vi.fn();
-  renderWithSilo(<WatchPartyScreen onEnterRoom={onEnterRoom} />, {
-    session: signedInSession(),
-    queryClient,
-    cardPrefs: false,
-  });
+  openStart({ onEnterRoom, queryClient });
   fireEvent.change(screen.getByRole('textbox'), { target: { value: known.code } });
   fireEvent.click(screen.getByRole('button', { name: 'Join' }));
   await waitFor(() => expect(onEnterRoom).toHaveBeenCalledWith('room-1'));
@@ -741,9 +897,10 @@ it('leads with each arrow key to the control beside it, or nowhere', async () =>
     ['right', 'Open the floor to votes'],
     ['up', 'Suggestions · 1'],
     ['up', 'Pick a title'],
-    ['up', 'Leave'],
-    ['left', 'Leave'],
-    ['up', 'Leave'],
+    ['up', 'Rules'],
+    ['left', 'Rules'],
+    ['up', 'Rules'],
+    ['right', 'Leave'],
     ['right', 'End room'],
     ['right', 'End room'],
     ['down', 'Pick a title'],

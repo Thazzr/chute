@@ -162,6 +162,7 @@ async function joinParty() {
 it('stays in the party however long another screen covers its room, and the page is as it was after Back', async () => {
   const { socket } = await joinParty();
   await pressKey(KEY.right);
+  await pressKey(KEY.right);
   expect(screen.getByRole('button', { name: 'End room' })).toHaveFocus();
   vi.useFakeTimers();
   act(() => nav.push({ name: 'watchTonight' }));

@@ -4,17 +4,17 @@ import { useNotify } from '../../../app/notice';
 import { useLanguage, useT } from '../../../i18n';
 import { joinNames } from '../../../i18n/names';
 import { uuidV4 } from '../../../playback/uuid';
-import { useNameEpisode } from '../../../ui/media';
 import { DetailBackdrop } from '../../detail/DetailHero';
-import { isEpisodeDetail, type ItemDetail } from '../../detail/info';
+import type { ItemDetail } from '../../detail/info';
 import { useItemDetail, useSeasonEpisodes } from '../../detail/queries';
 import { START_KEY } from '../PartyRoomScreen';
 import { useRoom } from '../party';
 import { PeoplePanel } from '../people';
 import type { RoomSnapshot } from '../queries';
 import { TitleFacts, TitleFactsSkeleton } from '../TitleFacts';
-import { missedBefore, playable, putsUpNext, stateOf, suggestionFields } from './choice';
+import { missedBefore, playable, putsUpNext, stateOf } from './choice';
 import { useMemberStates } from './queries';
+import { useTitleWords } from './useTitleWords';
 
 /** Who in the room has seen the title, and who has it on their watchlist. */
 function WhoHasSeen({ room, contentId }: { room: RoomSnapshot; contentId: string }) {
@@ -82,13 +82,9 @@ function Choose({
 }) {
   const t = useT();
   const notify = useNotify();
-  const nameEpisode = useNameEpisode();
+  const { fieldsOf, nameOf } = useTitleWords();
   // One per visit, so that an attempt without an answer can be repeated.
   const [suggestionId] = useState(uuidV4);
-  const fieldsOf = (title: ItemDetail) =>
-    suggestionFields(title, nameEpisode, (season, episode) =>
-      t('hero.episodeIdentity', { season, episode }),
-    );
   const upNext = putsUpNext(room);
   const replacedId = upNext ? room.selected_content_id : undefined;
   const { data: replaced } = useItemDetail(replacedId ?? '', replacedId !== undefined);
@@ -111,9 +107,7 @@ function Choose({
         </p>
       ) : replaced && replacedId !== detail.content_id ? (
         <p className="detail-meta" data-testid="party-replaces">
-          {t('watchParty.choose.replaces', {
-            title: fieldsOf(replaced)[isEpisodeDetail(replaced) ? 'subtitle' : 'title'] ?? '',
-          })}
+          {t('watchParty.choose.replaces', { title: nameOf(replaced) })}
         </p>
       ) : null}
       <Button

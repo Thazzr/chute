@@ -5,6 +5,7 @@ import {
   LogOut,
   Play,
   RotateCcw,
+  SlidersHorizontal,
   Square,
   Vote,
   type LucideIcon,
@@ -35,6 +36,7 @@ import { PeoplePanel } from './people';
 import { pickerWay } from './picker/choice';
 import { useWatchParty, type RoomSnapshot } from './queries';
 import type { RoomEnd } from './room/roomConnection';
+import { RulesDialog, whoLeads } from './RulesDialog';
 import {
   SUGGESTION_LIST_KEY,
   SuggestionList,
@@ -52,6 +54,7 @@ const MODE_KEY = 'party-mode-switch';
 const READY_KEY = 'party-ready';
 const PICK_KEY = 'party-pick';
 const RETRY_KEY = 'party-suggestions-retry';
+const RULES_KEY = 'party-rules';
 const LEAVE_KEY = 'party-leave';
 const END_KEY = 'party-end';
 const CANCEL_KEY = 'party-end-cancel';
@@ -76,7 +79,7 @@ const HOST_AWAY_MS = 3000;
  * per control, or with as many beside each other as fit under a title.
  */
 function controlLines(titled: boolean): string[][] {
-  const lines = [[LEAVE_KEY, END_KEY].filter(doesFocusableExist)];
+  const lines = [[RULES_KEY, LEAVE_KEY, END_KEY].filter(doesFocusableExist)];
   let last: unknown;
   for (const key of STAGE_KEYS.filter(doesFocusableExist)) {
     const line = titled
@@ -529,6 +532,7 @@ function People({ room }: { room: RoomSnapshot }) {
   return (
     <PeoplePanel
       title={t('watchParty.people', { count: room.member_count })}
+      lead={room.self_can_manage_room ? undefined : t(whoLeads(room))}
       people={room.members ?? []}
       room={room}
       testId="party-people"
@@ -662,8 +666,9 @@ function OpenRoom({
   onLeave: () => void;
 }) {
   const t = useT();
-  const [ending, setEnding] = useState(false);
-  useBackHandler(() => (ending ? setEnding(false) : onLeave()));
+  const [dialog, setDialog] = useState<'rules' | 'end' | null>(null);
+  const closeDialog = () => setDialog(null);
+  useBackHandler(() => (dialog ? closeDialog() : onLeave()));
 
   const { connection, suggestions, unread, endParty } = live;
   // Until the viewer acts, or the suggestions, which come last, are there: deferred by a render, so
@@ -702,6 +707,17 @@ function OpenRoom({
             <ModeIcon size={28} aria-hidden="true" />
             {t(`watchParty.mode.${mode}`)}
           </p>
+          {room.self_can_manage_room ? (
+            <Button
+              focusKey={RULES_KEY}
+              className="party-button"
+              aria-haspopup="dialog"
+              onClick={() => setDialog('rules')}
+            >
+              <SlidersHorizontal size={28} aria-hidden="true" />
+              {t('watchParty.rules')}
+            </Button>
+          ) : null}
           <Button focusKey={LEAVE_KEY} className="party-button" onClick={onLeave}>
             <LogOut size={28} aria-hidden="true" />
             {t('watchParty.leave')}
@@ -710,7 +726,7 @@ function OpenRoom({
             <Button
               focusKey={END_KEY}
               className="party-button danger"
-              onClick={() => setEnding(true)}
+              onClick={() => setDialog('end')}
             >
               {t('watchParty.end')}
             </Button>
@@ -730,10 +746,11 @@ function OpenRoom({
           <People room={room} />
         </div>
       </FocusGroup>
-      {ending ? (
+      {dialog === 'rules' ? <RulesDialog room={room} live={live} onClose={closeDialog} /> : null}
+      {dialog === 'end' ? (
         <EndDialog
           busy={endParty.isPending}
-          onCancel={() => setEnding(false)}
+          onCancel={closeDialog}
           onConfirm={() => {
             if (!endParty.isPending) endParty.mutate(undefined, { onSuccess: onLeave });
           }}

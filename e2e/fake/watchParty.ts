@@ -264,6 +264,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         | PlayerFrame
         | { type: 'lobby_ready'; ready: boolean }
         | { type: 'party_start'; request_id: string }
+        | ({ type: 'party_options'; request_id: string } & Partial<Room>)
         | { type: 'advance_action'; transition_id: string; action: string; request_id: string }
         | { type: 'ping'; client_sent_at: string };
       if (frame.type === 'ping') {
@@ -275,6 +276,11 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         change(started(room, undefined, room.resume_position_seconds));
         const { request_id } = frame;
         return send({ type: 'party_result', action: 'party_start', request_id, ok: true });
+      }
+      if (frame.type === 'party_options') {
+        const { type: action, request_id, ...rules } = frame;
+        change(rules);
+        return send({ type: 'party_result', action, request_id, ok: true });
       }
       if (frame.type === 'advance_action') {
         const { request_id, transition_id } = frame;

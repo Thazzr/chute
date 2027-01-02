@@ -50,6 +50,8 @@ import { PickerMemory } from '../features/watchParty/picker/pickerMemory';
 import { PickerScreen } from '../features/watchParty/picker/PickerScreen';
 import { SeriesScreen } from '../features/watchParty/picker/SeriesScreen';
 import { TitleScreen } from '../features/watchParty/picker/TitleScreen';
+import { StartPartyProvider, type PartyTitle } from '../features/watchParty/startParty';
+import { WatchPartyScreen } from '../features/watchParty/WatchPartyScreen';
 import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
@@ -77,7 +79,9 @@ type FlowScreen =
   | ({ name: 'sectionGrid' } & ExploreTarget)
   /** Watch Tonight: the question, and with a mode one suggestion at a time. */
   | { name: 'watchTonight'; mode?: WatchTonightMode }
-  /** The room of a Watch Party, which the start page has entered. */
+  /** The start page of a Watch Party for a title, whose page or card led here. */
+  | { name: 'partyStart'; title: PartyTitle }
+  /** The room of a Watch Party, which a start page has entered. */
   | { name: 'partyRoom'; roomId: string }
   /** Over it, the way to a title for the room: the picker, the episodes of a series, and one title. */
   | { name: 'partyPicker'; roomId: string }
@@ -372,6 +376,7 @@ export function FlowApp({
           : null,
       );
     };
+    const enterRoom = (roomId: string) => nav.push({ name: 'partyRoom', roomId });
     const openRequest = (target: RequestTarget) => nav.push({ name: 'requestTitle', ...target });
     // The server's branding is shown for the active server; without one there is nothing to ask.
     const provide = (content: ReactNode, branded?: 'signIn') => (
@@ -396,11 +401,13 @@ export function FlowApp({
       );
 
     // The screens that draw cards read the card preferences (badges, spoiler protection) once, and
-    // share the menu a held OK opens on a card.
+    // share the menu a held OK opens on a card. A title on them can start a Watch Party.
     const provideCards = (content: ReactNode) =>
       provideProfile(
         <CardPrefsProvider>
-          <CardMenuProvider>{content}</CardMenuProvider>
+          <StartPartyProvider onStart={(title) => nav.push({ name: 'partyStart', title })}>
+            <CardMenuProvider>{content}</CardMenuProvider>
+          </StartPartyProvider>
         </CardPrefsProvider>,
       );
     const providePlayer = (content: ReactNode) =>
@@ -542,7 +549,7 @@ export function FlowApp({
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
-            onEnterRoom={(roomId) => nav.push({ name: 'partyRoom', roomId })}
+            onEnterRoom={enterRoom}
             onSwitchProfile={() => {
               session.update({ profileId: undefined, profileToken: undefined });
               setOffer(null);
@@ -588,6 +595,12 @@ export function FlowApp({
               onChoose={(mode) => nav.push({ name: 'watchTonight', mode })}
             />
           ),
+        );
+      case 'partyStart':
+        return provideCards(
+          <main className="party-page">
+            <WatchPartyScreen title={screen.title} onEnterRoom={enterRoom} />
+          </main>,
         );
       case 'partyRoom':
         return provideCards(

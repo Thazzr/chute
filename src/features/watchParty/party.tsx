@@ -32,6 +32,7 @@ import {
   type AdvanceAction,
   type RoomEnd,
   type RoomListener,
+  type RoomRules,
 } from './room/roomConnection';
 import { suggestionsKey, useSuggestions, withOwnVotes, type Suggestion } from './suggestions';
 
@@ -101,15 +102,18 @@ export function PartyProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useLiveRoom(roomId: string) {
+function useParty() {
   const party = useContext(PartyContext);
   if (!party) throw new Error('A Watch Party needs a PartyProvider');
-  const { live, setLive, presses } = party;
+  return party;
+}
+
+export function useLiveRoom(roomId: string) {
+  const { live, setLive } = useParty();
   const { data, error } = useRoomRead(roomId);
   return {
     ...live,
     setLive,
-    presses,
     room: data?.room,
     ...useSuggestions(roomId, live.connection === 'connected'),
     over: isRefusal(error) ? 'refused' : live.end,
@@ -219,7 +223,6 @@ export function PartyConnection({
  */
 function useAction<V>(
   roomId: string,
-  presses: Party['presses'],
   about: (value: V) => string,
   failed: MessageKey,
   act: (
@@ -228,6 +231,7 @@ function useAction<V>(
   ) => Promise<unknown>,
 ) {
   const { baseUrl, profileId } = useReader();
+  const { presses } = useParty();
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
@@ -248,10 +252,60 @@ function useAction<V>(
   return {
     isPending,
     isError,
-    run(value: V, onDone?: () => void) {
-      if (presses.begin(about(value))) mutate(value, { onSuccess: onDone });
+    /** `onFailed` hears of a refusal once the viewer has been told of it. */
+    run(value: V, onDone?: () => void, onFailed?: () => void) {
+      if (presses.begin(about(value))) mutate(value, { onSuccess: onDone, onError: onFailed });
     },
   };
+}
+
+interface Answer {
+  error?: unknown;
+  response: Response;
+}
+const done = ({ error, response }: Answer) => {
+  if (!response.ok) throw toApiError(error, response);
+};
+
+/** Puts the room an action answers with where its views read it. */
+function useLearn(roomId: string) {
+  const { baseUrl, profileId } = useReader();
+  const queryClient = useQueryClient();
+  return ({ data, error, response }: Answer & { data?: WatchPartyRoom }) => {
+    if (!data) throw toApiError(error, response);
+    queryClient.setQueryData<WatchPartyRoom>(
+      watchPartyRoomKey(baseUrl, profileId, roomId),
+      (known) => known && newest(known, data),
+    );
+  };
+}
+
+/** How a title comes into a room that was entered, whether or not its page is open yet. */
+export function useTitleForRoom(roomId: string) {
+  const { client } = useReader();
+  const learn = useLearn(roomId);
+  const putUpNext = useAction<string>(
+    roomId,
+    () => 'title',
+    'watchParty.putUpNext.failed',
+    async (content_id, { path }) =>
+      learn(
+        await client.PUT('/api/v2/watch-together/rooms/{room_id}/staged-selection', {
+          params: { path },
+          body: { content_id },
+        }),
+      ),
+  );
+  const suggest = useAction<S['WatchTogetherSuggestionCreateInputBody']>(
+    roomId,
+    () => 'title',
+    'watchParty.suggest.failed',
+    async (body, params) =>
+      done(
+        await client.POST('/api/v2/watch-together/rooms/{room_id}/suggestions', { params, body }),
+      ),
+  );
+  return { putUpNext, suggest };
 }
 
 /** The room for its page, with what can be done about it. */
@@ -260,31 +314,12 @@ export function useRoom(roomId: string) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  const { room, suggestions, unread, connection, over, socket, setLive, presses } =
-    useLiveRoom(roomId);
-
-  const done = ({ error, response }: { error?: unknown; response: Response }) => {
-    if (!response.ok) throw toApiError(error, response);
-  };
-  const learn = ({
-    data,
-    error,
-    response,
-  }: {
-    data?: WatchPartyRoom;
-    error?: unknown;
-    response: Response;
-  }) => {
-    if (!data) throw toApiError(error, response);
-    queryClient.setQueryData<WatchPartyRoom>(
-      watchPartyRoomKey(baseUrl, profileId, roomId),
-      (known) => known && newest(known, data),
-    );
-  };
+  const { room, suggestions, unread, connection, over, socket, setLive } = useLiveRoom(roomId);
+  const learn = useLearn(roomId);
+  const title = useTitleForRoom(roomId);
 
   const setMode = useAction<RoomSnapshot['selection_mode']>(
     roomId,
-    presses,
     () => 'mode',
     'watchParty.mode.failed',
     async (selection_mode, { path }) =>
@@ -301,7 +336,6 @@ export function useRoom(roomId: string) {
    */
   const startForAll = useAction<Suggestion | 'resume' | undefined>(
     roomId,
-    presses,
     () => 'playback',
     'watchParty.failed',
     async (suggestion, { path, header }) => {
@@ -325,7 +359,6 @@ export function useRoom(roomId: string) {
   /** What the host does about the title that is announced. */
   const advance = useAction<{ transition: string; action: AdvanceAction }>(
     roomId,
-    presses,
     ({ action }) => action,
     'watchParty.failed',
     async ({ transition, action }) => {
@@ -333,9 +366,29 @@ export function useRoom(roomId: string) {
         throw new Error('The party was not advanced');
     },
   );
+  const setRules = useAction<RoomRules>(
+    roomId,
+    () => 'rules',
+    'watchParty.failed',
+    async (rules) => {
+      if (!(await socket?.setRules(rules))) throw new Error('The rules were not changed');
+    },
+  );
+  /** The same on a server without `party_upgrades`, which knows only the grant to pause. */
+  const setPolicy = useAction<RoomSnapshot['guest_control_policy']>(
+    roomId,
+    () => 'rules',
+    'watchParty.failed',
+    async (guest_control_policy, { path }) =>
+      learn(
+        await client.PATCH('/api/v2/watch-together/rooms/{room_id}/policy', {
+          params: { path },
+          body: { guest_control_policy },
+        }),
+      ),
+  );
   const stopForAll = useAction<void>(
     roomId,
-    presses,
     () => 'playback',
     'watchParty.failed',
     async (_, { path }) =>
@@ -345,32 +398,8 @@ export function useRoom(roomId: string) {
         }),
       ),
   );
-  const putUpNext = useAction<string>(
-    roomId,
-    presses,
-    () => 'title',
-    'watchParty.putUpNext.failed',
-    async (content_id, { path }) =>
-      learn(
-        await client.PUT('/api/v2/watch-together/rooms/{room_id}/staged-selection', {
-          params: { path },
-          body: { content_id },
-        }),
-      ),
-  );
-  const suggest = useAction<S['WatchTogetherSuggestionCreateInputBody']>(
-    roomId,
-    presses,
-    () => 'title',
-    'watchParty.suggest.failed',
-    async (body, params) =>
-      done(
-        await client.POST('/api/v2/watch-together/rooms/{room_id}/suggestions', { params, body }),
-      ),
-  );
   const vote = useAction<Suggestion>(
     roomId,
-    presses,
     ({ id }) => id,
     'watchParty.vote.failed',
     async ({ id, voted_by_me }, { path, header }) => {
@@ -384,7 +413,6 @@ export function useRoom(roomId: string) {
   );
   const removeSuggestion = useAction<Suggestion>(
     roomId,
-    presses,
     ({ id }) => id,
     'watchParty.remove.failed',
     async ({ id }, { path, header }) =>
@@ -424,8 +452,9 @@ export function useRoom(roomId: string) {
     /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
     vote: vote.run,
     removeSuggestion: removeSuggestion.run,
-    putUpNext,
-    suggest,
+    ...title,
+    setRules,
+    setPolicy,
     endParty,
   };
 }

@@ -6,6 +6,11 @@
   padding: calc(12px * var(--loose)) 80px 0;
 }
 
+/* The start page for a title is a screen of its own, without the top bar. */
+.party-page {
+  padding-top: var(--safe-y);
+}
+
 /* Above the top bar (z-index 5), whose fade would dim it, like the heading of For You. */
 .party-head {
   position: relative;
@@ -38,6 +43,11 @@
   grid-template-columns: 1.3fr 1fr;
   gap: 32px;
   margin: calc(8px + 28px * var(--loose)) 0;
+}
+
+/* For a title, which needs no joining. */
+.party-panels[data-title='true'] {
+  grid-template-columns: 1fr;
 }
 
 .party-panel,
@@ -591,7 +601,7 @@
   --tint: 252, 211, 77;
 }
 
-.party-people > .party-lead {
+.party-people > ul + .party-lead {
   margin-top: 24px;
 }
 
@@ -849,6 +859,11 @@
 
   .party-strip .btn.party-button {
     margin-left: 12px;
+    font-size: var(--fs-small);
+  }
+
+  .party-strip .party-button svg {
+    display: none;
   }
 
   .party-body {

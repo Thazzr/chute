@@ -9,11 +9,12 @@ type Person = Pick<Member, 'user_id' | 'profile_id' | 'display_name'>;
 
 /**
  * How many of the people a panel shows, as the heights in src/styles/watch-party.css have it: between
- * the safe areas the strip and the panel's own edges take 171 px and its heading 49, and a person 60 with
- * 24 above. Where not all have room, the line that counts the others takes the place of one.
+ * the safe areas the strip and the panel's own edges take 171 px, its heading 49 and the line under that
+ * 34, and a person 60 with 24 above. Where not all have room, the line that counts the others takes
+ * the place of one.
  */
-function peopleShown(count: number, textScale: number): number {
-  const height = window.innerHeight * 0.9 - 171 - 49 * textScale;
+function peopleShown(count: number, textScale: number, led: boolean): number {
+  const height = window.innerHeight * 0.9 - 171 - (led ? 83 : 49) * textScale;
   const room = Math.floor(height / (24 + 60 * textScale));
   return count <= room ? count : room - 1;
 }
@@ -35,23 +36,27 @@ export function Face({ person, room }: { person: Person; room: RoomSnapshot }) {
 /** People of the room, one under the other, each with what there is to say of them. */
 export function PeoplePanel({
   title,
+  lead,
   people,
   room,
   testId,
   children,
 }: {
   title: string;
+  /** A line under the title. */
+  lead?: string;
   people: readonly Member[];
   room: RoomSnapshot;
   testId: string;
   children: (member: Member) => ReactNode;
 }) {
   const t = useT();
-  const shown = peopleShown(people.length, useTextScale());
+  const shown = peopleShown(people.length, useTextScale(), lead !== undefined);
   const more = people.length - shown;
   return (
     <section className="party-people" data-testid={testId}>
       <h2>{title}</h2>
+      {lead === undefined ? null : <p className="party-lead">{lead}</p>}
       <ul>
         {people.slice(0, shown).map((member) => (
           <li key={`${member.user_id}:${member.profile_id}`}>

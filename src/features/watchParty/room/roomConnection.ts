@@ -9,6 +9,11 @@ import { serverClock } from './serverClock';
 
 type Snapshot = components['schemas']['WatchTogetherRoomSnapshot'];
 
+/** What the host decides about the room; what is not named stays as it is. */
+export type RoomRules = Partial<
+  Pick<Snapshot, 'auto_advance' | 'guest_control_policy' | 'guests_can_seek'>
+>;
+
 /** The socket tells everyone the same, so it does not say which ones this profile voted for. */
 export type RoomSuggestion = Omit<components['schemas']['WatchTogetherSuggestion'], 'voted_by_me'>;
 
@@ -243,6 +248,7 @@ export function connectRoom(
     /** Starts the title that is announced at once, or calls it off. */
     advance: (transition_id: string, action: AdvanceAction) =>
       ask({ type: 'advance_action', transition_id, action }),
+    setRules: (rules: RoomRules) => ask({ type: 'party_options', ...rules }),
     /** Leaves the room. The server sees the connection go; there is no frame for it. */
     stop: socket.stop,
   };

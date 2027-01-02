@@ -55,13 +55,17 @@ export function useReader() {
   return { client, baseUrl, profileId };
 }
 
-/** What this server's Watch Party can do, once it has said that this profile may use it. */
-export function useWatchParty(): S['WatchTogetherCapabilities'] | undefined {
+/**
+ * What this server's Watch Party can do, once it has said that this profile may use it. Without `again`
+ * an answer that is there is good enough.
+ */
+export function useWatchParty({ again = true } = {}): S['WatchTogetherCapabilities'] | undefined {
   const { client, baseUrl, profileId } = useReader();
   const { data, error } = useQuery({
     queryKey: ['watchParty', 'capabilities', baseUrl, profileId],
     retry: retryUnlessMissing,
     enabled: (query) => !lacksRoute(query.state.error),
+    refetchOnMount: again,
     queryFn: async () => {
       const { data, error, response } = await client.GET('/api/v2/watch-together/capabilities', {});
       if (!data) throw toApiError(error, response);
