@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useLanguage, useT } from './index';
 import { de } from './messages';
-import type { Language, MessageKey, Params } from './translate';
+import type { Language, MessageKey, Translate } from './translate';
 
 /** What a Home or library section carries for its title: the server's text and, for its own rows, a key. */
 export interface SectionTitleSource {
@@ -22,7 +22,7 @@ const CATALOGUE_PREFIX = 'section.title.';
 export function sectionTitle(
   section: SectionTitleSource,
   language: Language,
-  t: (key: MessageKey, params?: Params) => string,
+  t: Translate,
 ): string {
   const serverKey = section.title_key;
   if (language === 'en' || !serverKey?.startsWith(SERVER_KEY_PREFIX)) return section.title;

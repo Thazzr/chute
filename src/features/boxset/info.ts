@@ -1,12 +1,10 @@
 // What the box set page says about a box set, as pure functions: which film Play starts, what the
 // button says and the chip line under the title.
 import type { components } from '../../api/generated/schema';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 import { filmCountText, yearsText, type CatalogItem } from '../../ui/media';
 
 export type BoxSetDetail = components['schemas']['CatalogBoxSetDetail'];
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The film Play starts, and whether that continues a box set the profile has begun. */
 export interface PlayTarget {

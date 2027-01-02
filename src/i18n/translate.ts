@@ -4,6 +4,8 @@ export type Language = 'de' | 'en';
 export type MessageKey = keyof typeof en;
 export type MessageTables = Record<Language, Record<string, string>>;
 export type Params = Record<string, string | number>;
+/** What `useT` returns: a key's text in the viewer's language. */
+export type Translate = (key: MessageKey, params?: Params) => string;
 
 const tables: MessageTables = { de, en };
 

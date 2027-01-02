@@ -2,10 +2,10 @@
 // the profile's own choices for them are the document `ui.custom_card_overlays`, and a title names
 // the ones it carries. Pure functions, like the built-in badges beside them (`badges.ts`).
 import type { components } from '../../api/generated/schema';
+import { isRecord } from '../../isRecord';
 import {
   isHexColour,
   isPosition,
-  isRecord,
   valueImagesOf,
   type Badge,
   type BadgeDocument,

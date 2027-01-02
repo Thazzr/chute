@@ -1,4 +1,4 @@
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 
 /** The steps of the maximum bitrate, in kbit/s (the web app's list). "No limit" is no step. */
 export const BITRATE_STEPS = [
@@ -11,8 +11,6 @@ export function bitrateOptions(stored: number | null): number[] {
   if (stored === null || steps.includes(stored)) return steps;
   return [...steps, stored].sort((a, b) => a - b);
 }
-
-type Translate = (key: MessageKey, params: Record<string, string>) => string;
 
 /** "{n} Mbps" with the German decimal comma. */
 function mbpsText(mbps: number, lang: Language, t: Translate): string {

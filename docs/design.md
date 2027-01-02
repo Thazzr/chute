@@ -9,7 +9,6 @@ All sizes are CSS pixels on the 1920×1080 layout. A TV renders it at device pix
 | Token | Value | Use |
 |---|---|---|
 | `--bg` | `#000000` | page background |
-| `--surface` | `#0A0A0A` | cards at rest, panels |
 | `--surface-raised` | `#15171C` | dialogs, menus, the exit popup |
 | `--text` | `#EDEDED` | primary text |
 | `--text-secondary` | `rgba(237, 237, 237, 0.6)` | metadata, hints |

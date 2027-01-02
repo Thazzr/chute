@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import type { SubtitleAppearance } from './profileSettings';
 
 type Look = SubtitleAppearance;
@@ -64,8 +64,6 @@ export const OPACITY_STEP = 5;
 /** The contract's bounds: the text must stay visible, the background may vanish. */
 export const TEXT_OPACITY_RANGE = { min: 1, max: 100 } as const;
 export const BACKGROUND_OPACITY_RANGE = { min: 0, max: 100 } as const;
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The name of a stop, or the stored value itself when it is none of the stops. */
 export function stopText<V>(stops: readonly Stop<V>[], value: V, t: Translate): string {

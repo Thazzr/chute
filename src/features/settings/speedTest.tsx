@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSilo } from '../../app/SiloContext';
 import { Button } from '../../app/ui';
-import { useLanguage, useT, type MessageKey } from '../../i18n';
+import { useLanguage, useT, type MessageKey, type Translate } from '../../i18n';
 import { getPlatform } from '../../platform';
 import { formatRateFloored } from './bitrate';
 import { usePlaybackConnection } from './learnedLimit';
@@ -16,8 +16,6 @@ export const SPEED_TEST_KEY = 'settings-speed-test';
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
-
-type Translate = ReturnType<typeof useT>;
 
 /** How long ago, floored to the unit; a time that is not yet here (or not a time) reads "just now". */
 function agoText(t: Translate, ms: number): string {

@@ -4,7 +4,6 @@
   color-scheme: dark;
 
   --bg: #000000;
-  --surface: #0a0a0a;
   --surface-raised: #15171c;
   --text: #ededed;
   --text-secondary: rgba(237, 237, 237, 0.6);
@@ -81,7 +80,6 @@
   --bar-text-shadow: 0 0 10px rgba(0, 0, 0, 0.7), 0 1px 2px rgba(0, 0, 0, 0.7);
   /* The player's play disc: the tallest button of the bar's button row, which sets the row's height. */
   --player-play: 88px;
-  --card-gap: 40px;
 
   /* Motion: transform and opacity only. Every time is a multiple of this one factor, which is 0 with
      "Less motion", and no rule has a time of its own. Only what tells the viewer that something is
@@ -120,7 +118,6 @@ html[data-text-weight='strong'] {
 
 /* The profile's "Contrast: High". Plain values: Chromium 79 has no color-mix(). */
 html[data-high-contrast='true'] {
-  --surface: #141414;
   --surface-raised: #24272e;
   --text: #ffffff;
   --text-secondary: rgba(255, 255, 255, 0.86);

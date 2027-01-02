@@ -11,8 +11,6 @@ export interface SpoilerSettings {
   overviews: boolean;
 }
 
-export const NO_SPOILER_PROTECTION: SpoilerSettings = { images: false, overviews: false };
-
 /** The watch data of an episode row. */
 export interface EpisodeWatchData {
   user_data?: { played: boolean; is_in_progress?: boolean; position_seconds?: number };

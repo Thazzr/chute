@@ -1,7 +1,6 @@
 {
   "probe.rerun": "Run again",
   "probe.running": "Probe running …",
-  "probe.finished": "Probe finished",
   "probe.platform": "Platform",
   "probe.chrome": "Chrome",
   "probe.yes": "yes",

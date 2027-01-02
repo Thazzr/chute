@@ -1,7 +1,7 @@
 // What the detail page says about an item, as pure functions: the resume point, the metadata and
 // credit lines, the quality badges and an episode's progress.
 import type { components } from '../../api/generated/schema';
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { formatCalendarDate, type DateFormat } from '../../i18n/dates';
 import { audioCodecBadge, type AudioTrackFormat } from '../../playback/audioLabel';
 import { resumePoint } from '../../playback/resume';
@@ -52,8 +52,6 @@ type ItemType = Pick<ItemDetail, 'type'>;
 
 /** What the chips count of a series' seasons. */
 export type CountedSeason = Pick<Season, 'episode_count'>;
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export const isSeries = (detail: ItemType) => detail.type.trim().toLowerCase() === 'series';
 export const isSeason = (detail: ItemType) => detail.type.trim().toLowerCase() === 'season';

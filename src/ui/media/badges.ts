@@ -3,12 +3,11 @@
 // (`ui.card_overlays`, version 2) and the layout rules. Pure functions; the settings reads are in
 // `CardPrefs.tsx`. Of the look the document names only the preset is drawn: its `style` and its icons
 // are ignored, and so is any id this registry does not draw.
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, MessageKey, Translate } from '../../i18n';
 import { languageName } from '../../i18n/languages';
+import { isRecord } from '../../isRecord';
 import type { CatalogItem } from './cardInfo';
 import type { ServerBadge } from './serverBadges';
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /**
  * Where a badge sits on the art. The top-right corner is not one of them: the watch status lives
@@ -578,9 +577,6 @@ export function takesBlackText(hex: string): boolean {
   // At this luminance both ratios are the same.
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue > Math.sqrt(1.05 * 0.05) - 0.05;
 }
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * A badge document (`ui.card_overlays`) as it is stored, with whatever the app does not know: a

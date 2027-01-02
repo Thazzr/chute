@@ -1,7 +1,5 @@
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 import type { Provenance } from './segments';
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The profile's two switches for the line above the skip pill. */
 export interface ProvenanceSettings {

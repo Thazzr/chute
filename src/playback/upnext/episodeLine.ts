@@ -1,11 +1,9 @@
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { formatWrittenDate, type DateFormat } from '../../i18n/dates';
 import { runtimeChip } from '../../features/detail/info';
 import { parseDate } from '../../features/person/info';
 import { rangeTail, type NameEpisode } from '../../ui/media';
 import type { NextTitle } from './nextSource';
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /**
  * The next episode's name in the parts the web draws it in: the code ("S2:F4", or the air date, see

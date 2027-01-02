@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, type ReactNode } from 'react';
-import { detectLanguage, translate, useT } from '../../i18n';
+import { detectLanguage, translate, useT, type Translate } from '../../i18n';
 import { getPlatform } from '../../platform';
 import { releaseBootView } from '../bootView';
 import { Button, Screen } from '../ui';
 
-function FailureMessage({ t, children }: { t: ReturnType<typeof useT>; children: ReactNode }) {
+function FailureMessage({ t, children }: { t: Translate; children: ReactNode }) {
   return (
     <Screen title={t('failure.title')} testId="failure">
       <div role="alert">

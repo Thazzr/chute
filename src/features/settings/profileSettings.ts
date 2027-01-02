@@ -711,11 +711,6 @@ export function useResetProfileSettingAt<S extends SettingScope>(
   );
 }
 
-/** Removes this TV's own value of one setting, so the profile's value (or the default) applies. */
-export function useResetProfileDeviceSetting() {
-  return useResetProfileSettingAt('profile_device');
-}
-
 /**
  * Reads the values, the libraries' own ones too, again when the app comes back to the foreground (a
  * relaunch, or the page becoming visible), since they may have been changed on another device

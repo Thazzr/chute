@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useT, type MessageKey } from '../../i18n';
+import { useT, type Translate } from '../../i18n';
 import {
   Artwork,
   CardFrame,
@@ -31,7 +31,7 @@ type AnyTitle = Pick<RequestTitle, 'media_type' | 'tmdb_id' | 'year' | 'library_
 const isSeries = (title: AnyTitle) => title.media_type === 'series';
 
 /** "Series · 2024" */
-export const kindAndYear = (title: AnyTitle, t: (key: MessageKey) => string): string =>
+export const kindAndYear = (title: AnyTitle, t: Translate): string =>
   [t(isSeries(title) ? 'detail.kicker.series' : 'detail.kicker.movie'), title.year]
     .filter(Boolean)
     .join(' · ');

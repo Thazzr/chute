@@ -1,5 +1,6 @@
 // Silo's playback control channel (`silo.playback-control.v2`): the frames, the socket address and
 // the ticket check. Pure functions; the channel that drives a socket is in ControlChannel.ts.
+import { isRecord } from '../../isRecord';
 
 export const CONTROL_PROTOCOL = 'silo.playback-control.v2';
 const TICKET_PROTOCOL_PREFIX = 'silo.ticket.';
@@ -67,10 +68,6 @@ export function controlSocketUrl(baseUrl: string, sessionId: string): string {
 /** The subprotocols to offer: the protocol first, then the ticket. */
 export function socketProtocols(ticket: string): string[] {
   return [CONTROL_PROTOCOL, TICKET_PROTOCOL_PREFIX + ticket];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**

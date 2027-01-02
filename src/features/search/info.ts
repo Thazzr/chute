@@ -1,14 +1,13 @@
 // The pure rules of Search: what a query is, which scope each segment searches, and how the
 // results are worded.
 import type { components } from '../../api/generated/schema';
-import type { MessageKey } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import { episodeNumbers, isEpisode, type CatalogItem, type NameEpisode } from '../../ui/media';
 
 type Capabilities = Pick<
   components['schemas']['CatalogSearchCapabilities'],
   'box_sets' | 'people_media_scope' | 'video_with_episodes_scope'
 >;
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** The longest query the app sends. */
 export const MAX_QUERY_LENGTH = 200;

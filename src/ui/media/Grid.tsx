@@ -28,8 +28,6 @@ const MOUNT_ROWS_BEFORE = 1;
 const MOUNT_ROWS_AFTER = 3;
 /** Grid rows past the mounted ones whose pictures are fetched ahead, in the direction of travel. */
 const PREFETCH_ROWS = 2;
-/** The next page is requested when the focus is this many cards (three rows) from the end. */
-export const LOAD_AHEAD_CARDS = DEFAULT_GRID.columns * 3;
 
 export const gridFocusKey = (gridId: string) => `grid:${gridId}`;
 export const gridCardKey = (gridId: string, key: string) => `gcard:${gridId}:${key}`;
@@ -138,6 +136,7 @@ export function Grid<T>({
   const { columns } = layout;
   const measures = useMeasures();
   const rowPitch = measures.gridRowPitch(layout);
+  // The next page is requested when the focus is this many cards (three rows) from the end.
   const loadAhead = columns * 3;
   const count = items.length;
   // Its lines are grid rows.

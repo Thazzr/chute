@@ -102,7 +102,6 @@ const GRID_CAPTION_OFFSET = 16;
 const GRID_ROW_GAP = 57;
 /** A heading over a grid at text scale 1: the title (72 px), 8, one sentence (32 px), 24. */
 export const GRID_HEAD_HEIGHT = 136;
-export const GRID_CAPTION_GAP = GRID_CAPTION_OFFSET;
 
 /** How a grid places its cards: the browse grid's numbers by default, a narrower one for Search. */
 export interface GridMetrics {

@@ -35,7 +35,7 @@
   display: flex;
   gap: 48px;
   align-items: flex-start;
-  /* PORTRAIT.height plus the top safe line */
+  /* The portrait's height plus the top safe line */
   min-height: 504px;
   padding: 54px 96px 0 80px;
 }
@@ -43,7 +43,6 @@
 .person-portrait {
   position: relative;
   flex: none;
-  /* PORTRAIT */
   width: 300px;
   height: 450px;
   overflow: hidden;

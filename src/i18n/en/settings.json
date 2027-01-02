@@ -269,8 +269,6 @@
   "settings.subtitles.textOpacity": "Text opacity",
   "settings.subtitles.backgroundOpacity": "Background opacity",
   "settings.subtitles.textOutline": "Text outline",
-  "settings.subtitles.opacityLess": "Less opacity",
-  "settings.subtitles.opacityMore": "More opacity",
   "settings.subtitles.percent": "{percent} %",
   "settings.subtitles.reset": "Use fallback style",
   "settings.subtitles.status": "Changes saved automatically",

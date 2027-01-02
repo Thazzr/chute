@@ -2,7 +2,7 @@
 // & More" row show, in which order, and what their captions say. Spoiler rules do not apply to extras (they hold no plot of the
 // title's episodes), so nothing here consults them.
 import type { components } from '../../api/generated/schema';
-import type { MessageKey } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import { isValidYouTubeVideoId } from '../../platform';
 import { formatClock } from '../../playback/format';
 import type { ItemDetail } from './info';
@@ -10,8 +10,6 @@ import type { ItemDetail } from './info';
 type S = components['schemas'];
 export type ItemExtra = S['ItemExtraInfo'];
 export type ItemVideo = S['ItemVideoInfo'];
-
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 /** Each section shows at most this many local extras (and, separately, this many YouTube videos). */
 export const EXTRAS_LIMIT = 24;

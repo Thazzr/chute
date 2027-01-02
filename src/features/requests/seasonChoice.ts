@@ -1,6 +1,6 @@
 // Which seasons of a series can be asked for, what the choice opens with, and what is sent for it. Every
 // function takes the seasons in ascending order.
-import type { MessageKey, Params } from '../../i18n/translate';
+import type { MessageKey, Translate } from '../../i18n/translate';
 import { episodeCountText } from '../detail/info';
 import type { RequestSeason } from './queries';
 
@@ -57,10 +57,7 @@ export function seasonRanges(numbers: readonly number[]): string {
 }
 
 /** "2022 · 9 episodes", or that neither is known yet. */
-export function seasonFacts(
-  { air_date, episode_count }: RequestSeason,
-  t: (key: MessageKey, params?: Params) => string,
-): string {
+export function seasonFacts({ air_date, episode_count }: RequestSeason, t: Translate): string {
   const facts = [
     air_date?.slice(0, 4),
     episode_count > 0 ? episodeCountText(episode_count, t) : undefined,

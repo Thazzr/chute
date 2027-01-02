@@ -2,7 +2,7 @@
 // functions over the selected file. The player's menus are built on its plan; these are built on
 // the file's own track lists (`FileVersion`), the way Silo's web app builds its detail pills.
 import type { components } from '../../api/generated/schema';
-import type { Language, MessageKey } from '../../i18n';
+import type { Language, Translate } from '../../i18n';
 import { languageName } from '../../i18n/languages';
 import { groupThousands } from '../../i18n/numbers';
 import { audioCodecBadge } from '../../playback/audioLabel';
@@ -18,7 +18,6 @@ import { videoRangeLabel } from './info';
 import type { FileVersion } from './versions';
 
 type S = components['schemas'];
-type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 const SEPARATOR = ' · ';
 const joined = (parts: (string | null | undefined | false)[]): string =>
