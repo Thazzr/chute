@@ -1,3 +1,4 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -219,10 +220,18 @@ function mediaError(status: number) {
   return vi.spyOn(HtmlVideoEngine.prototype, 'setSource');
 }
 
+/** Moves the faked time on, after a pause in real time: the fake server's answers arrive in that. */
 async function advance(ms: number) {
   await act(async () => {
+    await pause(10);
     await vi.advanceTimersByTimeAsync(ms);
   });
+}
+
+/** In steps, because one long step can be over before a late answer has arrived. */
+async function advanceUntil(done: () => boolean) {
+  for (let ms = 0; ms < 20_000 && !done(); ms += 250) await advance(250);
+  expect(done()).toBe(true);
 }
 
 describe('Live TV', () => {
@@ -818,8 +827,7 @@ describe('Live TV', () => {
     await advance(100);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(source).toHaveBeenCalledOnce();
-    await advance(3000);
-    expect(source).toHaveBeenCalledTimes(2);
+    await advanceUntil(() => source.mock.calls.length === 2);
     fireEvent.error(video);
     await advance(3000);
     vi.useRealTimers();
@@ -836,9 +844,10 @@ describe('Live TV', () => {
     render();
     const video = await picture();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    for (let n = 0; n < 8 && video.isConnected; n++) {
+    // Every error ends in a new load of the source or in the player giving up.
+    for (let loads = 2; loads <= 8 && video.isConnected; loads++) {
       fireEvent.error(video);
-      await advance(10_000);
+      await advanceUntil(() => source.mock.calls.length === loads || !video.isConnected);
     }
     vi.useRealTimers();
     expect(source).toHaveBeenNthCalledWith(2, BASE_URL + playlist, { hls: true, live: true });
@@ -861,10 +870,10 @@ describe('Live TV', () => {
     const video = await picture();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.error(video);
-    await advance(100);
-    expect(read).toHaveBeenCalledOnce();
+    await advanceUntil(() => read.mock.calls.length === 1);
     expect(stops).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Stop watching' }));
+    await advanceUntil(() => stops.length === 1);
     await advance(30_000);
     expect(stops).toEqual(['session-one']);
     expect(read).toHaveBeenCalledOnce();
