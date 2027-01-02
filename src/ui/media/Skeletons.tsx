@@ -59,7 +59,9 @@ export function RowSkeleton({
       aria-hidden="true"
       style={{ height: measures.rowHeight(size) }}
     >
-      <div className="row-title skeleton-title" style={{ marginLeft: inset }} />
+      <div className="row-title row-skeleton-title" style={{ marginLeft: inset }}>
+        <span className="row-skeleton-bar" />
+      </div>
       <div className="row-strip" style={{ height: measures.stripHeight(size) }}>
         <div className="row-track" style={{ left: inset }}>
           {Array.from({ length: cards }, (_, i) => (
