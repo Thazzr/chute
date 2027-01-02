@@ -124,6 +124,8 @@ Music and audiobooks. The [roadmap](https://github.com/Thazzr/chute/blob/main/do
 
 Chute talks to your Silo server and nowhere else, with two exceptions, both for pictures the server does not have: the stills of YouTube trailers come from YouTube's image host, and the pictures of titles you can [request](../guide/personal.md#requests) come from TMDB's. The app sends no sign-in and no title along with them. Both hosts see your IP address, as with any picture on the web.
 
+The full list is in the [privacy policy](./privacy).
+
 ### Where is my sign-in kept?
 
 On the TV, encrypted. Removing a server under **Switch server**, or **Sign out**, removes it.
