@@ -2,6 +2,7 @@ import { Check, Film, ListVideo, Trash2, Tv } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Dialog,
   FocusGroup,
   focusFromPointer,
   getCurrentFocusKey,
@@ -11,7 +12,6 @@ import {
   setFocusFromPointer,
   useBackHandler,
   useFocusHeir,
-  useReturnFocus,
 } from '../../app/nav';
 import { useSilo } from '../../app/SiloContext';
 import { Button } from '../../app/ui';
@@ -285,25 +285,14 @@ function SuggestionsDialog({
 }: Omit<SuggestionListProps, 'voting' | 'autoFocus'> & { onClose: () => void }) {
   const t = useT();
   useBackHandler(onClose);
-  useReturnFocus();
-  useEffect(() => {
-    void setFocus(SUGGESTION_LIST_KEY);
-  }, []);
   return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey="party-suggestions-dialog"
-        boundary
-        autoRestoreFocus={false}
-        className="dialog dialog-choices"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="party-suggestions-title"
-        data-testid="party-suggestions-dialog"
-      >
-        <h2 id="party-suggestions-title">{t('watchParty.suggestions')}</h2>
-        <SuggestionList {...list} voting={false} />
-      </FocusGroup>
-    </div>
+    <Dialog
+      name="party-suggestions-dialog"
+      title={t('watchParty.suggestions')}
+      className="dialog dialog-choices"
+      first={SUGGESTION_LIST_KEY}
+    >
+      <SuggestionList {...list} voting={false} />
+    </Dialog>
   );
 }

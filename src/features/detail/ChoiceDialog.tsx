@@ -1,13 +1,12 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Check, Square, SquareCheck } from 'lucide-react';
 import {
-  FocusGroup,
+  Dialog,
+  dialogKey,
   focusFromPointer,
   lendFocus,
   moveFocusTo,
-  setFocus,
   useBackHandler,
-  useReturnFocus,
   type ArrowHandler,
 } from '../../app/nav';
 import { Button } from '../../app/ui';
@@ -88,22 +87,14 @@ export function ChoiceDialog({
   note?: { text: string; busy?: boolean };
   onClose: () => void;
 }) {
-  const groupKey = `detail-dialog-${testId}`;
   const stops = top ? [top, ...choices] : choices;
-  const startKey = initialKey ?? stops[0]!.key;
   const list = useRef<HTMLDivElement>(null);
   const boxes = top?.submits === true;
   const options = choices.some((choice) => choice.checked !== undefined);
 
   useBackHandler(onClose);
-  useReturnFocus(...(returnTo === undefined ? [] : [returnTo]));
   // The page behind stays as it is: the focus comes back to it.
-  useEffect(() => lendFocus(groupKey), [groupKey]);
-  useEffect(() => {
-    void setFocus(startKey);
-    // Once per mount: the dialog claims the focus when it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => lendFocus(dialogKey(testId)), [testId]);
 
   // Up and Down walk the list by index. Every other press, and Up or Down past an end, is
   // declined: the group is a boundary, so neither a handler of the page behind nor the spatial
@@ -125,90 +116,82 @@ export function ChoiceDialog({
   };
 
   return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey={groupKey}
-        boundary
-        autoRestoreFocus={false}
-        onArrow={onArrow}
-        className="dialog dialog-choices"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title ? undefined : label}
-        aria-labelledby={title ? `${testId}-title` : undefined}
-        data-testid={testId}
-      >
-        {title ? <h2 id={`${testId}-title`}>{title}</h2> : null}
-        {description ? <p className="dialog-description">{description}</p> : null}
-        {top ? (
-          <Button
-            focusKey={top.key}
-            className="dialog-choice-submit"
-            aria-disabled={top.disabled}
-            onClick={top.disabled ? undefined : top.onSelect}
-          >
-            {top.label}
-          </Button>
-        ) : null}
-        <div
-          ref={list}
-          className="dialog-choice-list"
-          role={options ? (boxes ? 'group' : 'radiogroup') : undefined}
-          aria-label={options ? (title ?? label) : undefined}
+    <Dialog
+      name={testId}
+      title={title}
+      label={label}
+      className="dialog dialog-choices"
+      first={initialKey ?? stops[0]!.key}
+      fallbackKeys={returnTo === undefined ? [] : [returnTo]}
+      onArrow={onArrow}
+    >
+      {description ? <p className="dialog-description">{description}</p> : null}
+      {top ? (
+        <Button
+          focusKey={top.key}
+          className="dialog-choice-submit"
+          aria-disabled={top.disabled}
+          onClick={top.disabled ? undefined : top.onSelect}
         >
-          {choices.map((choice, index) => (
-            <Fragment key={choice.key}>
-              {choice.section && choice.section !== choices[index - 1]?.section ? (
-                <h3 className="dialog-choice-section">{choice.section}</h3>
-              ) : null}
-              <Button
-                focusKey={choice.key}
-                className="detail-choice"
-                role={roleOf(choice, boxes)}
-                aria-checked={choice.on ?? choice.checked}
-                aria-disabled={choice.disabled}
-                aria-haspopup={choice.value === undefined ? undefined : 'dialog'}
-                onFocused={() => reveal(choice.key)}
-                onClick={choice.disabled ? undefined : choice.onSelect}
-              >
-                {choice.icon}
-                <span className="detail-choice-text">
-                  <span className="detail-choice-label">
-                    <span>{choice.label}</span>
-                    {choice.badges?.map((badge) => (
-                      <span
-                        key={badge.text}
-                        className="detail-choice-badge"
-                        data-outlined={badge.outlined === true}
-                      >
-                        {badge.text}
-                      </span>
-                    ))}
-                  </span>
-                  {choice.description ? (
-                    <span className="detail-choice-description">{choice.description}</span>
-                  ) : null}
+          {top.label}
+        </Button>
+      ) : null}
+      <div
+        ref={list}
+        className="dialog-choice-list"
+        role={options ? (boxes ? 'group' : 'radiogroup') : undefined}
+        aria-label={options ? (title ?? label) : undefined}
+      >
+        {choices.map((choice, index) => (
+          <Fragment key={choice.key}>
+            {choice.section && choice.section !== choices[index - 1]?.section ? (
+              <h3 className="dialog-choice-section">{choice.section}</h3>
+            ) : null}
+            <Button
+              focusKey={choice.key}
+              className="detail-choice"
+              role={roleOf(choice, boxes)}
+              aria-checked={choice.on ?? choice.checked}
+              aria-disabled={choice.disabled}
+              aria-haspopup={choice.value === undefined ? undefined : 'dialog'}
+              onFocused={() => reveal(choice.key)}
+              onClick={choice.disabled ? undefined : choice.onSelect}
+            >
+              {choice.icon}
+              <span className="detail-choice-text">
+                <span className="detail-choice-label">
+                  <span>{choice.label}</span>
+                  {choice.badges?.map((badge) => (
+                    <span
+                      key={badge.text}
+                      className="detail-choice-badge"
+                      data-outlined={badge.outlined === true}
+                    >
+                      {badge.text}
+                    </span>
+                  ))}
                 </span>
-                {choice.value === undefined ? null : (
-                  <span className="settings-link-value">{choice.value}</span>
-                )}
-                {choice.checked === undefined ? null : (
-                  <Mark checked={choice.checked} box={boxes} />
-                )}
-                {choice.on === undefined ? null : (
-                  <span className="subtitle-switch" data-on={choice.on} aria-hidden="true" />
-                )}
-              </Button>
-            </Fragment>
-          ))}
-        </div>
-        {note ? (
-          <p className="dialog-choice-note" role="status">
-            {note.busy ? <span className="spinner" aria-hidden="true" /> : null}
-            {note.text}
-          </p>
-        ) : null}
-      </FocusGroup>
-    </div>
+                {choice.description ? (
+                  <span className="detail-choice-description">{choice.description}</span>
+                ) : null}
+              </span>
+              {choice.value === undefined ? null : (
+                <span className="settings-link-value">{choice.value}</span>
+              )}
+              {choice.checked === undefined ? null : <Mark checked={choice.checked} box={boxes} />}
+              {choice.on === undefined ? null : (
+                <span className="subtitle-switch" data-on={choice.on} aria-hidden="true" />
+              )}
+            </Button>
+          </Fragment>
+        ))}
+      </div>
+      {note ? (
+        <p className="dialog-choice-note" role="status">
+          {note.busy ? <span className="spinner" aria-hidden="true" /> : null}
+          {note.text}
+        </p>
+      ) : null}
+    </Dialog>
   );
 }

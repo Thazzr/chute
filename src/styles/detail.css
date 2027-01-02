@@ -714,16 +714,6 @@
   margin: 0 0 16px;
 }
 
-/* Not to be chosen now, but it can have the focus, so it still has to be read. */
-.dialog-choices .btn[aria-disabled='true'] {
-  color: var(--text-secondary);
-  cursor: default;
-}
-
-.dialog-choices .btn[aria-disabled='true']:focus {
-  color: rgba(0, 0, 0, 0.6);
-}
-
 .detail-choice {
   display: flex;
   /* As high as its text needs: a list that is too long scrolls, it does not squeeze its rows. */

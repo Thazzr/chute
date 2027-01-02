@@ -82,13 +82,3 @@
 .notifications .for-you-title {
   flex-wrap: wrap;
 }
-
-/* "Mark all as read" with nothing to mark. It keeps the focus it has. */
-.list-page-tools .btn[aria-disabled='true'] {
-  color: var(--text-secondary);
-  cursor: default;
-}
-
-.list-page-tools .btn[aria-disabled='true']:focus {
-  color: rgba(0, 0, 0, 0.6);
-}

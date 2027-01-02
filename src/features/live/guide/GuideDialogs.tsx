@@ -1,12 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Check } from 'lucide-react';
 import {
+  Dialog,
   focusFromPointer,
-  FocusGroup,
   moveFocusTo,
-  setFocus,
-  useReturnFocus,
   type ArrowHandler,
+  type DialogProps,
 } from '../../../app/nav';
 import { Button } from '../../../app/ui';
 import { useT } from '../../../i18n';
@@ -21,44 +20,19 @@ import { applyKey, keyFocusKey, keyOfFocusKey, moveOnKeyboard } from '../../sear
 import { titleOf, type Clock, type Slot } from './listings';
 import { useLineupFilters, useProgram, type Channel, type Filter } from './queries';
 
-function Dialog({
-  title,
-  first,
+/** A dialog of the guide. The pointer closes it with a click beside it, too. */
+function GuideDialog({
   onClose,
-  onArrow,
-  children,
-}: {
-  title: string;
-  first: string;
-  onClose: () => void;
-  onArrow?: ArrowHandler;
-  children: ReactNode;
-}) {
-  useReturnFocus('live-lists', 'live-full');
-  const [initial] = useState(first);
-  useEffect(() => {
-    void setFocus(initial);
-  }, [initial]);
+  ...dialog
+}: Omit<DialogProps, 'name' | 'fallbackKeys'> & { onClose: () => void }) {
   return (
     <div
-      className="dialog-backdrop live-guide-modal"
+      className="live-guide-modal"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if ((event.target as Element).matches('.dialog-backdrop')) onClose();
       }}
     >
-      <FocusGroup
-        className="dialog"
-        focusKey="live-dialog"
-        boundary
-        autoRestoreFocus={false}
-        onArrow={onArrow}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <h2>{title}</h2>
-        {children}
-      </FocusGroup>
+      <Dialog name="live-dialog" fallbackKeys={['live-lists', 'live-full']} {...dialog} />
     </div>
   );
 }
@@ -84,7 +58,7 @@ export function SearchDialog({
     return true;
   };
   return (
-    <Dialog
+    <GuideDialog
       title={t('live.guide.search')}
       first={keyFocusKey('a')}
       onClose={onClose}
@@ -103,7 +77,7 @@ export function SearchDialog({
           {t('library.filter.done')}
         </Button>
       </div>
-    </Dialog>
+    </GuideDialog>
   );
 }
 
@@ -176,7 +150,7 @@ export function FilterDialog({
     return true;
   };
   return (
-    <Dialog
+    <GuideDialog
       title={t(player ? 'live.player.lists' : 'live.guide.filters')}
       first={optionKey(Math.max(0, selected))}
       onClose={onClose}
@@ -225,7 +199,7 @@ export function FilterDialog({
       {collections.isPending || groups.isLoading ? (
         <span role="status">{t('library.filter.loading')}</span>
       ) : null}
-    </Dialog>
+    </GuideDialog>
   );
 }
 
@@ -248,7 +222,7 @@ export function SlotDialog({
       ? undefined
       : (details.data?.description ?? slot.summary?.overview);
   return (
-    <Dialog
+    <GuideDialog
       title={details.data?.title || titleOf(slot, t)}
       first="live-details-close"
       onClose={onClose}
@@ -269,6 +243,6 @@ export function SlotDialog({
           </Button>
         ) : null}
       </div>
-    </Dialog>
+    </GuideDialog>
   );
 }

@@ -12,15 +12,13 @@ import {
 } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import {
-  Focusable,
+  ConfirmDialog,
   FocusGroup,
   doesFocusableExist,
   isInside,
   moveFocusTo,
-  setFocus,
   useBackHandler,
   useFocusHeir,
-  useReturnFocus,
   type ArrowHandler,
 } from '../../app/nav';
 import { useSilo } from '../../app/SiloContext';
@@ -57,7 +55,6 @@ const RETRY_KEY = 'party-suggestions-retry';
 const RULES_KEY = 'party-rules';
 const LEAVE_KEY = 'party-leave';
 const END_KEY = 'party-end';
-const CANCEL_KEY = 'party-end-cancel';
 /** What the stage can hold, from the top; with a title on it, from the left. */
 const STAGE_KEYS = [
   SUGGESTION_LIST_KEY,
@@ -548,53 +545,6 @@ function People({ room }: { room: RoomSnapshot }) {
   );
 }
 
-/** "End the party?", as it ends for everyone. Cancel has the focus first. */
-function EndDialog({
-  busy,
-  onCancel,
-  onConfirm,
-}: {
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const t = useT();
-  useReturnFocus();
-  useEffect(() => {
-    void setFocus(CANCEL_KEY);
-  }, []);
-  return (
-    <div className="dialog-backdrop">
-      <FocusGroup
-        focusKey="party-end-dialog"
-        boundary
-        autoRestoreFocus={false}
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="party-end-title"
-        data-testid="party-end-dialog"
-      >
-        <h2 id="party-end-title">{t('watchParty.end.title')}</h2>
-        <p>{t('watchParty.end.lead')}</p>
-        <div className="dialog-actions">
-          <Focusable focusKey={CANCEL_KEY} className="btn" onClick={onCancel}>
-            {t('watchParty.end.cancel')}
-          </Focusable>
-          <Focusable
-            focusKey="party-end-confirm"
-            className="btn danger"
-            aria-busy={busy}
-            onClick={onConfirm}
-          >
-            {t('watchParty.end.confirm')}
-          </Focusable>
-        </div>
-      </FocusGroup>
-    </div>
-  );
-}
-
 /** What stands in the room's place once it can no longer be followed, with the way back. */
 function RoomOver({
   reason,
@@ -744,12 +694,15 @@ function OpenRoom({
       </FocusGroup>
       {dialog === 'rules' ? <RulesDialog room={room} live={live} onClose={closeDialog} /> : null}
       {dialog === 'end' ? (
-        <EndDialog
+        <ConfirmDialog
+          name="party-end"
+          title={t('watchParty.end.title')}
+          text={t('watchParty.end.lead')}
+          cancel={t('watchParty.end.cancel')}
+          confirm={t('watchParty.end.confirm')}
           busy={endParty.isPending}
           onCancel={closeDialog}
-          onConfirm={() => {
-            if (!endParty.isPending) endParty.mutate(undefined, { onSuccess: onLeave });
-          }}
+          onConfirm={() => endParty.mutate(undefined, { onSuccess: onLeave })}
         />
       ) : null}
     </main>
