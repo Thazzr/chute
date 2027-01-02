@@ -127,6 +127,12 @@ screenTest(
   },
   pane('home'),
 );
+screenTest(
+  'settings, Home & Libraries section in large text',
+  { ...LARGE_TEXT, homeLibraries: true },
+  settingsSection('home'),
+  pane('home'),
+);
 const arrangeRows = async (page: Page) => {
   await openSettings(page);
   await activate(page, page.getByTestId('settings-nav-home'));
