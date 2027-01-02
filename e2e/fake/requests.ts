@@ -19,7 +19,10 @@ export interface RequestOptions {
    * `many` it is a long list of rows of different heights, on a server that removes no failed request.
    */
   requested?: boolean | 'many';
-  /** The profile is barred from requests: it sees three it has made before, and is refused all else. */
+  /**
+   * The profile is barred from requests: it sees three it has made before, and is refused all else. A test
+   * may change it while the server runs; the account's requests stay those of the start.
+   */
   barred?: boolean;
 }
 
@@ -179,11 +182,12 @@ const ownRequest = (
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 /** The Requests page and the pages of its titles. */
-export const requestsArea: Area = ({ requests, requested, barred }) => {
+export const requestsArea: Area = (options) => {
+  const { requests, requested } = options;
   const earlier = requested === 'many' ? MANY : EARLIER;
   /** The account's own requests, the newest first. */
   let own = requested ? earlier.map(([found, more]) => ownRequest(found, more)) : [];
-  if (barred) own = own.filter((request) => OF_BARRED.includes(request.title));
+  if (options.barred) own = own.filter((request) => OF_BARRED.includes(request.title));
   const activeRequest = (found: Title) =>
     own.find(({ tmdb_id, outcome }) => tmdb_id === found.tmdb_id && outcome === 'active');
   const now = (found: Title): Title => {
@@ -266,10 +270,10 @@ export const requestsArea: Area = ({ requests, requested, barred }) => {
       if (route === 'GET /api/v2/requests/status')
         return send(200, {
           requests_enabled: true,
-          allowed: !barred,
+          allowed: !options.barred,
           remove_failed_supported: requested !== 'many',
         });
-      if (barred && (detail || /^(GET .*(discover|search)|POST .*requests)$/.test(route)))
+      if (options.barred && (detail || /^(GET .*(discover|search)|POST .*requests)$/.test(route)))
         return send(403, {
           type: 'about:blank',
           title: 'Forbidden',
