@@ -31,7 +31,6 @@ import {
   CARD_SIZE,
   GRID_CARD_SIZE,
   HERO_LOGO_WIDTH,
-  PERSON_ART_SIZE,
 } from './layout';
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
@@ -317,7 +316,7 @@ describe('image widths', () => {
     const grid = Math.ceil(GRID_CARD_SIZE.width * CARD_FOCUS_SCALE * ratio);
     const still = Math.ceil(CARD_SIZE.landscape.width * CARD_FOCUS_SCALE * ratio);
     const logo = HERO_LOGO_WIDTH * ratio;
-    const photo = Math.ceil(PERSON_ART_SIZE * CARD_FOCUS_SCALE * ratio);
+    const photo = Math.ceil(CARD_SIZE.poster.width * CARD_FOCUS_SCALE * ratio);
     expect(imageSlots.photo()).toBe(photo);
     expect(rowImageQuery()).toEqual({
       poster_width: poster,
@@ -335,6 +334,11 @@ describe('image widths', () => {
     stubPixelRatio(2);
     expect(rowImageQuery().poster_width).toBe(389);
     expect(gridImageQuery().poster_width).toBe(546);
+  });
+
+  it('asks for a cast portrait at the width of its card, not of the round picture', () => {
+    stubPixelRatio(2);
+    expect(imageSlots.photo()).toBe(389);
   });
 
   it('asks for the 300 px backdrop for cards and 1920 for the hero, at every ratio', () => {

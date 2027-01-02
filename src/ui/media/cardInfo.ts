@@ -9,7 +9,6 @@ import {
   CARD_SIZE,
   GRID_CARD_SIZE,
   HERO_LOGO_WIDTH,
-  PERSON_ART_SIZE,
   type CardShape,
 } from './layout';
 
@@ -66,8 +65,8 @@ export const imageSlots = {
   still: () => slotWidth(CARD_SIZE.landscape.width),
   /** The hero's title art, which is not scaled by focus. */
   logo: () => slotWidth(HERO_LOGO_WIDTH, 1),
-  /** A cast or crew portrait. */
-  photo: () => slotWidth(PERSON_ART_SIZE),
+  /** A cast or crew portrait, drawn at the width of its card. */
+  photo: () => slotWidth(CARD_SIZE.poster.width),
 };
 
 /** The image query of a request that fills rows; the focused card's hero reads its large picture on its own. */
