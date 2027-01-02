@@ -2849,6 +2849,11 @@ html {
   color: var(--text-secondary);
 }
 
+/* The bitrate's button follows in a row of its own, as close as the quality's under its pills. */
+[data-testid='settings-bitrate'] ~ .settings-scope {
+  margin-bottom: 0;
+}
+
 .settings-name {
   /* A single long word in large text is broken rather than cut. */
   overflow-wrap: break-word;

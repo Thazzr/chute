@@ -119,9 +119,10 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   const quality = page.getByTestId('settings-quality');
   await expect(quality.getByRole('radio', { name: 'Auto', exact: true })).toBeFocused();
 
-  // Down over the bitrate and buffering rows to Skip intros: Ask is marked, Right and OK pick
-  // Automatically; the pill is marked once the server's answer has been read again.
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  // Down over the bitrate and buffering rows, and the buttons under the first two, to Skip intros: Ask
+  // is marked, Right and OK pick Automatically; the pill is marked once the server's answer has been
+  // read again.
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowDown');
   const intro = page.getByTestId('settings-intro-skip');
   await expect(intro.getByRole('radio', { name: 'Fragen' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -137,7 +138,7 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 'always' }) }]);
 
   // Up to the bitrate row: OK opens its list on No limit, five Downs and OK pick 10 Mbps.
-  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
   const bitrate = page.getByTestId('settings-bitrate');
   await expect(bitrate).toBeFocused();
   await expect(bitrate).toContainText('Kein Limit');
@@ -157,6 +158,55 @@ test('Settings: the Playback section changes Skip intros and the maximum bitrate
   ).toMatchObject([{ search: '?scope=profile', body: JSON.stringify({ value: 10000 }) }]);
 });
 
+test('Settings: the preferred quality becomes this TV’s own, a pick then leaves the profile’s alone, and the button goes back to it', async ({
+  page,
+}) => {
+  const { origin, seen } = await startFakeSilo({ rewatch: true, subtitles: true });
+  await openSettingsFromHome(page, origin);
+  await page.keyboard.press('ArrowRight');
+  const quality = page.getByTestId('settings-quality');
+  const pill = (name: string) => quality.getByRole('radio', { name, exact: true });
+  const row = page.locator('.settings-row').filter({ has: quality });
+  const own = page.getByTestId('settings-quality-this-tv');
+  await expect(pill('Auto')).toBeFocused();
+
+  // The profile's value first: 480p.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(pill('480p')).toBeChecked();
+  await expect(row).toContainText('Gilt für dieses Profil auf allen Geräten');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(own).toBeFocused();
+  await expect(own).toHaveText('Nur auf diesem TV');
+  await expect(own).toHaveAccessibleDescription('Bevorzugte Qualität');
+  await page.keyboard.press('Enter');
+  await expect(own).toHaveText('Wert des Profils verwenden');
+  await expect(own).toBeFocused();
+  await expect(row).toContainText('Gilt nur für diesen TV');
+  await expect(pill('480p')).toBeChecked();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(pill('480p')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(pill('720p')).toBeChecked();
+  await expect(row).toContainText('Gilt nur für diesen TV');
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(own).toHaveText('Nur auf diesem TV');
+  await expect(own).toBeFocused();
+  await expect(pill('480p')).toBeChecked();
+  await expect(row).toContainText('Gilt für dieses Profil auf allen Geräten');
+  expect(settingWrites(seen)).toEqual([
+    'PUT playback.preferred_quality ?scope=profile "480p"',
+    'PUT playback.preferred_quality ?scope=profile_device "480p"',
+    'PUT playback.preferred_quality ?scope=profile_device "720p"',
+    'DELETE playback.preferred_quality ?scope=profile_device',
+  ]);
+});
+
 test('Settings: Left and Down past the last option stay in the open maximum bitrate list, and Back closes it onto its row', async ({
   page,
 }) => {
@@ -165,6 +215,7 @@ test('Settings: Left and Down past the last option stay in the open maximum bitr
   await openSettingsFromHome(page, origin);
   await expect(page.getByRole('button', { name: 'Wiedergabe', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   const bitrate = page.getByTestId('settings-bitrate');
   await expect(bitrate).toBeFocused();
@@ -274,13 +325,13 @@ test('Settings: Show marker source writes for the profile, and the intro pill th
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
 
-  // Down over bitrate, buffering and Skip intros to the confidence row, then the source row; its
-  // marked pill is Off, Left moves to On and OK saves it.
+  // Down over quality and bitrate with their buttons, buffering and Skip intros to the confidence
+  // row, then the source row; its marked pill is Off, Left moves to On and OK saves it.
   await page.keyboard.press('ArrowRight');
   await expect(
     page.getByTestId('settings-quality').getByRole('radio', { name: 'Auto', exact: true }),
   ).toBeFocused();
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowDown');
   await expect(
     page.getByTestId('settings-marker-confidence').getByRole('radio', { name: 'Aus' }),
   ).toBeFocused();
@@ -1225,10 +1276,10 @@ async function openShowNextUp(page: Page, origin: string) {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
-  // Right enters the rows; Down over quality, bitrate, buffering, intro skip, the two marker rows,
-  // recap and credits skip reaches the Next episode group's first row.
+  // Right enters the rows; Down over quality and bitrate with their buttons, buffering, intro skip,
+  // the two marker rows, recap and credits skip reaches the Next episode group's first row.
   await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < 8; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 10; i += 1) await page.keyboard.press('ArrowDown');
   const row = page.getByTestId('settings-next-up');
   await expect(row).toBeFocused();
   await expect(row).toContainText('30 Sekunden vor dem Ende');

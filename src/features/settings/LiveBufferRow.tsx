@@ -1,33 +1,14 @@
-import { useMutation } from '@tanstack/react-query';
 import { useT } from '../../i18n';
-import {
-  useProfileSettings,
-  useRereadEffectiveSettings,
-  useResetProfileDeviceSetting,
-  useSetProfileSettingAt,
-} from './profileSettings';
 import { PillRow } from './settingsRows';
-
-const KEY = 'tv.live_buffer_seconds';
+import { useThisTvSetting } from './thisTv';
 
 /** An override on this TV only. Dropping it lets the profile or server decide again. */
 export function LiveBufferRow({ serverDefault }: { serverDefault: number }) {
   const t = useT();
-  const { values, sources, answered } = useProfileSettings();
-  const save = useSetProfileSettingAt('profile_device');
-  const reset = useResetProfileDeviceSetting();
-  const reread = useRereadEffectiveSettings();
-  const write = useMutation({
-    mutationFn: async (value: 0 | 5 | 10 | 'inherit') => {
-      if (value === 'inherit') return reset(KEY);
-      await save(KEY, value);
-      await reread();
-    },
-  });
+  const buffer = useThisTvSetting('tv.live_buffer_seconds');
   const seconds = (n: number) =>
     n === 0 ? t('settings.liveBuffer.auto') : t('settings.rewind.seconds', { seconds: n });
-  const device = sources[KEY] === 'profile_device';
-  const inherited = sources[KEY] === 'profile' ? values[KEY] : serverDefault;
+  const inherited = buffer.source === 'profile' ? buffer.value : serverDefault;
   return (
     <PillRow<0 | 5 | 10 | 'inherit'>
       id="settings-live-buffer"
@@ -37,7 +18,7 @@ export function LiveBufferRow({ serverDefault }: { serverDefault: number }) {
       choices={[
         {
           value: 'inherit',
-          label: device
+          label: buffer.own
             ? t('settings.liveBuffer.reset')
             : t('settings.liveBuffer.inherit', { value: seconds(inherited) }),
         },
@@ -45,12 +26,13 @@ export function LiveBufferRow({ serverDefault }: { serverDefault: number }) {
         { value: 5, label: seconds(5) },
         { value: 10, label: seconds(10) },
       ]}
-      selected={!answered ? null : device ? values[KEY] : 'inherit'}
+      selected={!buffer.answered ? null : buffer.own ? buffer.value : 'inherit'}
       onPick={(value) => {
-        if (!write.isPending && answered && (device || value !== 'inherit')) write.mutate(value);
+        if (value !== 'inherit') buffer.hold(value);
+        else if (buffer.own) buffer.release();
       }}
-      busy={write.isPending || !answered}
-      failed={write.isError}
+      busy={buffer.busy}
+      failed={buffer.failed}
     />
   );
 }

@@ -13,6 +13,8 @@
   "settings.sections.label": "Sections",
   "settings.scope.profile": "Applies to this profile on all devices",
   "settings.scope.device": "Applies only to this TV",
+  "settings.thisTv.own": "Only on this TV",
+  "settings.thisTv.useProfile": "Use the profile's value",
   "settings.on": "On",
   "settings.off": "Off",
   "settings.saveFailed": "This setting could not be saved. Try again.",

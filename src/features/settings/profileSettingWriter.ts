@@ -31,7 +31,7 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
    * Resolves to whether the write went through (false: it failed, or another write was running).
    */
   save(value: SettingValues[K]): Promise<boolean>;
-  /** Removes the stored value (and this TV's own), so the server's default applies. */
+  /** Removes the profile's stored value, so the server's default applies. */
   reset(): Promise<boolean>;
 } {
   const known = useServerKnowsSetting(key);
@@ -51,14 +51,7 @@ export function useProfileSettingWriter<K extends ProfileSettingKey>(
     [run, ownedByDevice, setProfile, key, resetDevice],
   );
 
-  const reset = useCallback(
-    () =>
-      run('write', async () => {
-        await resetProfile(key);
-        if (hasDeviceScope(key)) await resetDevice(key);
-      }),
-    [run, resetProfile, key, resetDevice],
-  );
+  const reset = useCallback(() => run('write', () => resetProfile(key)), [run, resetProfile, key]);
 
   return { known, value, saving, failed: failed !== null, save, reset };
 }

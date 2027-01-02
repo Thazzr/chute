@@ -30,6 +30,7 @@ A section or a row shows only when your server knows that setting.
 
 - **Preferred quality:** the resolution playback asks for when it starts. **Auto** plays the original file whenever this TV and the connection can handle it. The others are **480p**, **720p**, **1080p** and **2160p / 4K**.
 - **Maximum bitrate:** limits how much bandwidth playback may use. **No limit** removes it.
+- **Only on this TV**, under each of the two: this TV gets a value of its own, and your other devices keep the profile's. **Use the profile's value** takes it back.
 - **Lower quality when buffering:** what happens on **Auto** when playback keeps buffering: **Never**, **Ask first** or **Automatically**. A quality you picked yourself is never lowered without asking.
 - If the server has learned a limit from earlier buffering, a row says so, for example "Limited to 4.5 Mbps after buffering on …". **Reset** removes it.
 
