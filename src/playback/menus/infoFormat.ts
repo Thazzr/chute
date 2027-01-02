@@ -1,5 +1,6 @@
-// How the Info panel writes codecs, channel layouts and units. Pure functions: the panel passes the
-// language's decimal separator ("," in German), nothing here reads the app's language itself.
+// How the player's menus and the title page write codecs, channel layouts and units. Pure
+// functions: the caller passes the language's decimal separator ("," in German), nothing here
+// reads the app's language itself.
 
 /** Codec ids as the server reports them (ffmpeg names) and the way people write them. */
 const VIDEO_CODECS: Record<string, string> = {
@@ -98,11 +99,11 @@ function plain(value: number, places: number, decimal: string): string {
   return String(Number(value.toFixed(places))).replace('.', decimal);
 }
 
-/** "8.5 Mbit/s" from 1000 kbit/s up, "800 kbit/s" below; null when unknown. */
+/** "8.5 Mbps" from 1000 kbps up, "800 kbps" below; null when unknown. */
 export function formatBitrate(kbps: number | null | undefined, decimal = '.'): string | null {
   if (kbps === null || kbps === undefined || !(kbps > 0)) return null;
-  if (kbps < 1000) return `${Math.round(kbps)} kbit/s`;
-  return `${plain(Math.round(kbps / 100) / 10, 1, decimal)} Mbit/s`;
+  if (kbps < 1000) return `${Math.round(kbps)} kbps`;
+  return `${plain(Math.round(kbps / 100) / 10, 1, decimal)} Mbps`;
 }
 
 /** "850 MB" below a gigabyte, "4.2 GB" above (1024-based, as file managers show it). */

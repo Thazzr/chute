@@ -3,8 +3,9 @@ import { useLanguage, useT } from '../../i18n';
 import { Check } from 'lucide-react';
 import type { ReplanResult } from '../session/types';
 import { SLEEP_MINUTES, type SleepTimerControl } from '../sleepTimer';
+import { formatBitrate } from './infoFormat';
 import { MenuPopover, MenuRow } from './MenuPopover';
-import { AUTO, changesQuality, formatBitrate, type QualityMenu } from './qualityMenu';
+import { AUTO, changesQuality, type QualityMenu } from './qualityMenu';
 
 export const QUALITY_KEY_PREFIX = 'player-menu-quality-';
 const SLEEP_KEY_PREFIX = 'player-menu-sleep-';

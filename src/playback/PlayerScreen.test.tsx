@@ -1173,7 +1173,7 @@ describe('PlayerScreen bitrate cap of the profile', () => {
     key(BLUE);
     const panel = await screen.findByTestId('player-info');
     expect(panel).toHaveTextContent('Maximum bitrate');
-    expect(panel).toHaveTextContent('8 Mbit/s');
+    expect(panel).toHaveTextContent('8 Mbps');
   });
 
   it('sends nothing and shows no line without a cap', async () => {
