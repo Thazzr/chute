@@ -1005,3 +1005,33 @@
     width: 400px;
   }
 }
+
+/* The next title for everyone has the screen to itself: the end page's column, in the middle. */
+.party-next .player-end-column {
+  top: var(--safe-y);
+  right: 0;
+  left: 0;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.party-next .player-end-kicker {
+  position: static;
+  margin-bottom: 12px;
+}
+
+/* Under it: when it starts, and how many are ready. */
+.party-next-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.party-next-status p {
+  margin: 0;
+}
+
+/* A guest has no buttons, and the line takes their distance. */
+.player-end-next + .party-next-status {
+  margin-top: 28px;
+}

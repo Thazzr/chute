@@ -20,6 +20,7 @@ export interface LedPlayerDeps {
 export class LedPlayer implements RoomPlayer {
   /** The room, while there is a session. */
   lead: RoomLead | null = null;
+  prepared = false;
   private asked = true;
 
   constructor(private readonly deps: LedPlayerDeps) {}
@@ -46,6 +47,10 @@ export class LedPlayer implements RoomPlayer {
     if (this.asked === paused) return;
     this.asked = paused;
     this.deps.onPaused();
+  }
+
+  begin(): void {
+    this.prepared = false;
   }
 
   get position(): number {

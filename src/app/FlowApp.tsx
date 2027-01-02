@@ -230,7 +230,8 @@ function ProfileWatcher() {
 /**
  * The app is in the party whose room stands in the screen stack, whatever covers the room's page:
  * every way that takes the page off the stack leaves it. Of two rooms the later one counts. What the
- * room plays opens over its page, in place of whatever else is there.
+ * room plays opens over its page, in place of whatever else is there; a player that is open turns to it
+ * by itself.
  */
 function PartyWatcher() {
   const nav = useNavigator<FlowScreen>();
@@ -240,6 +241,7 @@ function PartyWatcher() {
       key={room.roomId}
       roomId={room.roomId}
       onShow={(playing) => {
+        if (playing && nav.screens.at(-1)?.name === 'partyPlayer') return;
         backToRoom(nav);
         if (playing) nav.push({ name: 'partyPlayer', roomId: room.roomId });
       }}

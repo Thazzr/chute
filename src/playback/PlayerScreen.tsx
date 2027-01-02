@@ -243,7 +243,7 @@ export function PlayerScreen({
     room ? { kind: 'room', fileId: room.fileId, position: room.position } : intent,
     handleEnded,
     profile,
-    room?.join,
+    room,
   );
   const { state, stop } = playback;
   const ready = state.kind === 'ready' ? state : null;
@@ -384,7 +384,8 @@ export function PlayerScreen({
   // and it must not pause what the viewer continues later.
   useOnceWhen(sleep.due && state.kind === 'pausedTimeout', () => sleep.choose(undefined));
 
-  if (state.kind === 'loading' || state.kind === 'starting')
+  // What has gone wrong is said once nothing covers it, as it takes the focus.
+  if (state.kind === 'loading' || state.kind === 'starting' || (room?.covered && !ready))
     return <LoadingView text={room?.cue} onExit={onExit} />;
 
   if (state.kind === 'prompt') {
@@ -824,12 +825,13 @@ function PlayingView({
     if (lastStretch) onPostRoll(duration);
   }, [lastStretch, onPostRoll, duration]);
   const { due: sleepDue, choose: chooseSleep } = sleep;
+  const covered = postRoll || room?.covered === true;
   // Null: the controls have the keys. The subtitle search reports its own coming and going.
-  useKeyHandover(postRoll ? 'end' : appearanceOpen ? 'appearance' : panel.open);
+  useKeyHandover(covered ? 'end' : appearanceOpen ? 'appearance' : panel.open);
   const controls = usePlayerControls({
     engine: room ?? engine,
     started,
-    locked: postRoll || searchOpen,
+    locked: covered || searchOpen,
     paused: stands,
     buffering,
     position,
@@ -894,14 +896,14 @@ function PlayingView({
     onSlept();
     if (!postRoll) chooseSleep(undefined);
   }, [sleepDue, paused, postRoll, showing, pausePlayback, chooseSleep, onSlept]);
-  // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
-  const barUp = controls.visible && !postRoll;
+  // What covers the player takes the bar's place; the controls alone would keep it up, in a pause for good.
+  const barUp = controls.visible && !covered;
   // The button comes only while the bar is away: in front of the viewer it would push its neighbours
   // aside, and with them the one that has the focus.
   if (justSaidOffered !== hasJustSaid && !barUp) setHasJustSaid(justSaidOffered);
 
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
-  useBackHandler(controls.back);
+  useBackHandler(covered ? leave : controls.back);
 
   // A plan on the same stream may bring another `autoplay`: the effect below must not run again for
   // it, because that would load the source anew.

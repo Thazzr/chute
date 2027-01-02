@@ -72,6 +72,11 @@ screenTest('watch party room while it plays', PARTY, async (page) => {
   await page.keyboard.press('Escape');
   await expect(byKey(page, 'party-stop')).toBeVisible();
 });
+screenTest('watch party next episode', PARTY, async (page) => {
+  const socket = await openRoom(page, 'host_pick');
+  socket.next('e12', 600);
+  await expect(byKey(page, 'party-next-cancel')).toBeVisible();
+});
 screenTest('watch party picker', PARTY, openPicker);
 screenTest('watch party search', PARTY, openSearch);
 screenTest('watch party series', PARTY, openSeries);

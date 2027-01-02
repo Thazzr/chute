@@ -15,6 +15,7 @@ import {
 } from '../deviceProfile';
 import { collectProfileProbe } from '../probe';
 import { resumePoint } from '../resume';
+import type { PartyPreparation } from '../room';
 import type { SubtitleWatchFields } from '../subtitleAuto';
 import { trackFields, type Item, type Tracks, type Version } from './facts';
 import { SessionError, type Heading, type Plan, type S } from './types';
@@ -250,6 +251,8 @@ export interface StartRequest {
   /** A file the viewer picked is the one to play, not one of its alternate versions. */
   pinnedFile: boolean;
   origin?: 'tv';
+  /** See `PlayerRoom.preparation`. */
+  preparation?: PartyPreparation;
   profileId: string;
   attemptId: string;
   quality: string;
@@ -274,6 +277,7 @@ export function requestStart(client: SiloClient, start: StartRequest) {
       // A file the viewer picked is the one to play, not one of its alternate versions.
       ...(start.pinnedFile ? { allow_alternate_versions: false } : {}),
       ...(start.origin ? { origin: start.origin, progress_persistence: 'client' } : {}),
+      watch_party_preparation: start.preparation,
       profile_id: start.profileId,
       playback_attempt_id: start.attemptId,
       quality_preference: start.quality,

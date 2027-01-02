@@ -65,7 +65,7 @@ function show(state: 'hidden' | 'visible') {
 }
 
 /** Everything the listener hears, in order, as [what, value]. */
-function join(transport: Transport = directTransport) {
+function join(transport: Transport = directTransport, prepares = false) {
   const tickets: Headers[] = [];
   server.use(
     http.post(TICKET_URL, ({ request }) => {
@@ -97,12 +97,16 @@ function join(transport: Transport = directTransport) {
     onEnd: hear('end'),
   };
   const connect = () => {
-    const room = connectRoom(silo, { roomId: 'room-1', roomToken: ROOM_TOKEN }, listener);
+    const room = connectRoom(
+      silo,
+      { roomId: 'room-1', roomToken: ROOM_TOKEN, prepares: () => prepares },
+      listener,
+    );
     leave = room.stop;
     return room;
   };
   const all = (what: string) => heard.filter(([name]) => name === what).map(([, value]) => value);
-  return { room: connect(), again: connect, session, tickets, heard, all };
+  return { room: connect(), again: connect, listener, session, tickets, heard, all };
 }
 
 /** Waits for the nth socket; time moves on by a few milliseconds at most. */
@@ -439,19 +443,44 @@ it('says whether the room could be told something about the player', async () =>
   expect(room.send(frame)).toBe(false);
 });
 
-it('says whether the party was resumed, which no answer for five seconds denies', async () => {
+it.each([true, false])(
+  'says after every connect that it can prepare the next title, before its player is heard, where the server asks (%s)',
+  async (prepares) => {
+    const { room, all, listener } = join(directTransport, prepares);
+    const attach = { type: 'attach_session', session_id: 's1' } as const;
+    listener.onState = (state) => void (state === 'connected' && room.send(attach));
+    for (const count of [1, 2]) {
+      const socket = await opened(count);
+      const said = () => socket.frames().filter(({ type }) => type !== 'ping');
+      expect(said()).toEqual([]);
+      socket.receive(snapshot());
+      expect(said()).toEqual([
+        ...(prepares ? [{ type: 'party_features', preparation: true }] : []),
+        attach,
+      ]);
+      socket.drop(4003);
+    }
+    expect(all('end')).toEqual([]);
+  },
+);
+
+it('says whether the host was obeyed, which no answer for five seconds denies', async () => {
   const { room, socket } = await joined();
-  const ask = () => {
-    const done = room.resume();
+  const ask = (next = false) => {
+    const done = next ? room.advance('t1', 'cancel') : room.resume();
     const { request_id, ...frame } = socket.frames().pop() as Record<string, unknown>;
-    expect(frame).toEqual({ type: 'party_start', resume: true });
+    expect(frame).toEqual(
+      next
+        ? { type: 'advance_action', transition_id: 't1', action: 'cancel' }
+        : { type: 'party_start', resume: true },
+    );
     return {
       done,
       answer: (ok: boolean) => socket.receive({ type: 'party_result', request_id, ok }),
     };
   };
   const first = ask();
-  const second = ask();
+  const second = ask(true);
   second.answer(false);
   first.answer(true);
   expect(await Promise.all([first.done, second.done])).toEqual([true, false]);

@@ -1,15 +1,17 @@
 // The player's screen for a title that plays in a Watch Party's room: what it shows while it waits,
 // where a wish of the viewer goes, and what is left out.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { http } from 'msw';
 import { setupServer } from 'msw/node';
+import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../api/generated/schema';
 import { Session } from '../api/session';
-import { account } from '../test/apiFixtures';
+import { account, BASE_URL, problemResponse } from '../test/apiFixtures';
 import { serveDetail } from '../test/detailFixtures';
 import { firstEpisodeWatch, serveEndScreenReads } from '../test/endScreenFixtures';
 import { fakeVideo, installFakeMedia } from '../test/fakeVideo';
-import { KEY } from '../test/keys';
+import { KEY, pressKey } from '../test/keys';
 import {
   ACCESS_TOKEN,
   allStopped,
@@ -71,6 +73,8 @@ interface Options {
   plays?: boolean;
   paused?: boolean;
   cue?: string;
+  /** The room has announced the title, and shows that over the player. */
+  covered?: boolean;
 }
 
 /** The player of a room that starts at 1000 s, before its video has anything. */
@@ -83,6 +87,7 @@ async function mount({
   plays,
   paused = false,
   cue,
+  covered = false,
 }: Options = {}) {
   const calls = servePlayback(server, {
     capabilities: playbackCapabilities({
@@ -123,7 +128,7 @@ async function mount({
     stop: vi.fn(),
   };
   const onExit = vi.fn();
-  const view = renderWithSilo(
+  const screenOf = (covered: boolean) => (
     <PlayerScreen
       contentId="m1"
       title="First Title"
@@ -136,11 +141,19 @@ async function mount({
         paused,
         cue,
         notice: undefined,
+        covered,
+        preparation: () => undefined,
         join: (joined) => ((player = joined), lead),
       }}
-    />,
-    { session },
+    />
   );
+  let uncover!: () => void;
+  function Covered() {
+    const [now, setNow] = useState(covered);
+    uncover = () => setNow(false);
+    return screenOf(now);
+  }
+  const view = renderWithSilo(<Covered />, { session });
   const starting = screen.getByTestId('player-cue').textContent;
   await screen.findByTestId('player');
   const video = view.container.querySelector('video')!;
@@ -150,7 +163,7 @@ async function mount({
     state.currentTime = seconds;
     fireEvent.timeUpdate(video);
   };
-  return { calls, video, state, player, lead, onExit, at, starting };
+  return { calls, video, state, player, lead, onExit, at, starting, uncover };
 }
 
 async function playing(options?: Options) {
@@ -220,6 +233,30 @@ it.each([
   await wait(1500);
   expect(screen.getByTestId('player-pause')).toHaveAttribute('data-visible', pauseView);
   expect(screen.queryByTestId('player-cue')?.textContent).toBe(cue);
+});
+
+it('leaves the keys to what covers it, and Back leaves at once', async () => {
+  const { lead, onExit } = await playing({ covered: true, paused: true });
+  expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
+  tap(KEY.enter);
+  tap(KEY.right);
+  expect(lead.play).not.toHaveBeenCalled();
+  expect(screen.getByTestId('player-osd')).toHaveAttribute('data-visible', 'false');
+  await pressKey(KEY.back);
+  expect(onExit).toHaveBeenCalledTimes(1);
+});
+
+it('says what has gone wrong once nothing covers it', async () => {
+  const { video, uncover } = await playing({ covered: true });
+  server.use(
+    http.post(`${BASE_URL}/api/v2/playback/:id/progress`, () => problemResponse('gone', 410)),
+  );
+  fireEvent.pause(video);
+  await screen.findByTestId('player-loading');
+  await wait(100);
+  expect(screen.queryByRole('button')).toBeNull();
+  act(uncover);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
 });
 
 describe('a seek of the viewer', () => {

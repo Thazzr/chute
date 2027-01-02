@@ -16,6 +16,10 @@ class SimulatedTv implements PartyPlayer {
   duration = 7200;
   /** How far before the target each seek lands, and how long until the picture runs; the last one stays. */
   lands: { early: number; after: number }[];
+  prepared = false;
+  begin() {
+    this.prepared = false;
+  }
   /** What can be reached without a new stream, which takes 2.4 s. */
   reach: (position: number) => boolean = () => true;
   seeks: { at: number; to: number }[] = [];
@@ -27,6 +31,8 @@ class SimulatedTv implements PartyPlayer {
   /** The title has not run since the last seek that was sent while paused. */
   private cold = true;
   private dryUntil = 0;
+  /** How long the picture still stands after each of the next starts, in a player that calls itself ready. */
+  slow: number[] = [];
 
   constructor(readonly delivery: 'direct' | 'hls') {
     this.lands =
@@ -47,6 +53,9 @@ class SimulatedTv implements PartyPlayer {
   get real() {
     this.land();
     return Math.min(this.duration, this.from + Math.max(0, Date.now() - this.runsAt) / 1000);
+  }
+  get runs() {
+    return !this.stands && Date.now() > this.runsAt;
   }
   /** A player pauses itself at its end. */
   get paused() {
@@ -76,7 +85,8 @@ class SimulatedTv implements PartyPlayer {
     if (this.real >= this.duration) this.from = 0;
     this.stands = false;
     const late = this.cold && this.delivery === 'direct' ? 2700 : 0;
-    this.runsAt = Math.max(Date.now(), this.landing?.at ?? 0, this.dryUntil) + late;
+    this.runsAt =
+      Math.max(Date.now(), this.landing?.at ?? 0, this.dryUntil) + late + (this.slow.shift() ?? 0);
     this.cold = false;
   }
   pause() {
@@ -841,10 +851,7 @@ describe('what the room hears', () => {
 
   it('is told of the player after every connect and for every session, before anything else', async () => {
     const all = await playing();
-    const introduced = (session_id: string) => [
-      { type: 'party_features', preparation: false },
-      { type: 'attach_session', session_id },
-    ];
+    const introduced = (session_id: string) => [{ type: 'attach_session', session_id }];
     all.order('pause', 'paused', 900);
     all.lose();
     await advance(3000);
@@ -861,6 +868,40 @@ describe('what the room hears', () => {
     await advance(3000);
     expect(all.frames()).toEqual(introduced('s2'));
     expect(all.step.status.attached).toBe(false);
+  });
+
+  it('says that a prepared title has started once its picture moves for the room, and not before', async () => {
+    const all = party();
+    const { tv, step, room, frames, order } = all;
+    tv.prepared = true;
+    step.attach('s1');
+    all.connect();
+    room.answers = false;
+    // It has run to be ready, which nobody has watched.
+    await advance(10_000);
+    expect(frames('ready').length).toBeGreaterThan(0);
+    expect(tv.position).toBeGreaterThan(0);
+    // The picture stands at first, and again once it has jumped to where the room is by then.
+    tv.slow = [1600, 1600];
+    order('play', 'playing', 0);
+    for (let i = 0; i < 400 && tv.prepared; i += 1) await advance(50);
+    expect(tv.slow).toEqual([]);
+    expect(tv.runs).toBe(true);
+    expect(frames('party_started')).toEqual([{ type: 'party_started', session_id: 's1' }]);
+    expect(tv.prepared).toBe(false);
+    await advance(5000);
+    expect(frames('party_started')).toHaveLength(1);
+
+    // What could not be said is said later.
+    tv.prepared = true;
+    all.cut();
+    await advance(2000);
+    expect(tv.prepared).toBe(true);
+    all.connect();
+    room.answers = true;
+    step.attach('s1');
+    await advance(6000);
+    expect(tv.prepared).toBe(false);
   });
 
   it('loses a player on its way, and has it back in step', async () => {

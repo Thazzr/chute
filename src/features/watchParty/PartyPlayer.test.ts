@@ -36,3 +36,12 @@ it.each([
   const now = newest(known, { room, room_access_token: 'new' });
   expect(roomPosition(now.room, Date.now() - 2000)).toBeCloseTo(position, 0);
 });
+
+it('takes only the token from an answer that does not know yet what this app can do', () => {
+  const known = { room: partyRoom({ phase: 'playing' }), room_access_token: 'old' };
+  const room = partyRoom({ generation: known.room.generation + 1, preparation_pending: true });
+  expect(newest(known, { room, room_access_token: 'new' })).toEqual({
+    room: known.room,
+    room_access_token: 'new',
+  });
+});

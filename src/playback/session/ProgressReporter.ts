@@ -13,6 +13,8 @@ export interface ProgressDeps {
   /** The session to report for; empty before a plan and after a restart cleared it. */
   sessionId(): string;
   isStopped(): boolean;
+  /** Nothing is reported yet: the session was prepared, and its room has not begun. */
+  isHeld(): boolean;
   reading(): PlayerReading | null;
   /** The heartbeat only reports once a frame has played in the current load. */
   hasPlayed(): boolean;
@@ -76,7 +78,7 @@ export class ProgressReporter {
    * nobody answers, so the slot always frees.
    */
   send(paused: boolean): void {
-    if (this.deps.isStopped()) return;
+    if (this.deps.isStopped() || this.deps.isHeld()) return;
     const sessionId = this.deps.sessionId();
     if (!sessionId) return;
     if (this.flight && this.flight.sessionId === sessionId) {

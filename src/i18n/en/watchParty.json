@@ -113,6 +113,8 @@
   "watchParty.startLeading": "Start the leading title",
   "watchParty.watchAlong": "Watch along",
   "watchParty.stopForAll": "Stop for everyone",
+  "watchParty.playNow": "Play now",
+  "watchParty.playNow.cancel": "Cancel",
   "watchParty.titleUnavailable": "Title unavailable",
   "watchParty.imReady": "I'm ready",
   "watchParty.isReady": "Ready",

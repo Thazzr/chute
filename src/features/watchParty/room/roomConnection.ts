@@ -44,8 +44,7 @@ interface PlayerReading {
 
 /** What a player tells its room. */
 export type PlayerFrame =
-  | { type: 'party_features'; preparation: boolean }
-  | { type: 'attach_session'; session_id: string }
+  | { type: 'attach_session' | 'party_started'; session_id: string }
   | ({ type: 'ready' | 'state_report'; command_id: string } & PlayerReading)
   | ({ type: 'buffering' } & PlayerReading)
   | {
@@ -56,6 +55,9 @@ export type PlayerFrame =
       /** What the seek leaps over, for what the others are told of it. */
       intent?: 'skip_intro' | 'skip_recap';
     };
+
+/** What the host can do about the title that is announced. */
+export type AdvanceAction = 'play_now' | 'cancel';
 
 /**
  * Why there will be no further attempt: the room was closed, this profile joined on another device,
@@ -81,7 +83,7 @@ const FIRST_PINGS = 4;
 const FIRST_PING_MS = 2000;
 const PING_MS = 15_000;
 
-/** A start that the server has not answered by then is not waited for any longer. */
+/** What the server has not answered by then is not waited for any longer. */
 const ANSWER_MS = 5000;
 
 /** Numeric ids become the text they are over HTTP; `voted_by_me`, always false here, is left out. */
@@ -117,12 +119,21 @@ function isCommand(value: unknown): value is TransportCommand {
 
 export function connectRoom(
   silo: SiloContextValue,
-  { roomId, roomToken }: { roomId: string; roomToken: string },
+  {
+    roomId,
+    roomToken,
+    prepares,
+  }: {
+    roomId: string;
+    roomToken: string;
+    /** The server lets a party prepare its next title, which it does only when everyone says they can. */
+    prepares(): boolean;
+  },
   listener: RoomListener,
 ) {
   const readClock = serverClock();
   let answers = 0;
-  const starts = new Map<unknown, (done: boolean) => void>();
+  const questions = new Map<unknown, (done: boolean) => void>();
   let nextPing: ReturnType<typeof setTimeout> | undefined;
 
   const socket = openTicketSocket(silo, {
@@ -177,7 +188,7 @@ export function connectRoom(
           return listener.onClock?.(offset);
         }
         case 'party_result':
-          starts.get(frame.request_id)?.(frame.ok === true);
+          questions.get(frame.request_id)?.(frame.ok === true);
           return;
         case 'room_closed':
           return end('closed');
@@ -190,6 +201,8 @@ export function connectRoom(
       if (state === 'connected') {
         answers = 0;
         ping();
+        // Before the player attaches: what the server knew of this app went with the last connection.
+        if (prepares()) socket.send({ type: 'party_features', preparation: true });
       }
       listener.onState(state);
     },
@@ -211,19 +224,25 @@ export function connectRoom(
     listener.onEnd(reason);
   }
 
+  /** Asks for what only the host may, and tells whether it was done. */
+  const ask = (question: object) =>
+    new Promise<boolean>((resolve) => {
+      const request_id = uuidV4();
+      questions.set(request_id, resolve);
+      const sent = socket.send({ ...question, request_id });
+      setTimeout(resolve, sent ? ANSWER_MS : 0, false);
+    });
+
   return {
     /** Tells the lobby whether this profile is ready; false when there is no connection to say it over. */
     lobbyReady: (ready: boolean) => socket.send({ type: 'lobby_ready', ready }),
     /** Tells the room something about the player; false when there is no connection to say it over. */
     send: (frame: PlayerFrame) => socket.send(frame),
-    /** Starts the title that is up next where the party has left it, and tells whether that was done. */
-    resume: () =>
-      new Promise<boolean>((resolve) => {
-        const request_id = uuidV4();
-        starts.set(request_id, resolve);
-        const sent = socket.send({ type: 'party_start', resume: true, request_id });
-        setTimeout(resolve, sent ? ANSWER_MS : 0, false);
-      }),
+    /** Starts the title that is up next where the party has left it. */
+    resume: () => ask({ type: 'party_start', resume: true }),
+    /** Starts the title that is announced at once, or calls it off. */
+    advance: (transition_id: string, action: AdvanceAction) =>
+      ask({ type: 'advance_action', transition_id, action }),
     /** Leaves the room. The server sees the connection go; there is no frame for it. */
     stop: socket.stop,
   };

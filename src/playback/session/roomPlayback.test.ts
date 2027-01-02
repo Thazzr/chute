@@ -20,7 +20,7 @@ import {
   watchVersion,
 } from '../../test/playbackFixtures';
 import { memoryStorage } from '../../test/renderFlow';
-import type { RoomLead, RoomPlayer } from '../room';
+import type { PlayerRoom, RoomLead, RoomPlayer } from '../room';
 import { PlaybackController } from './PlaybackController';
 import { clearInstallationCache } from './startSession';
 import type { SessionState } from './types';
@@ -103,10 +103,19 @@ function setup(
     position = 1000,
     fileId = 'file-2',
     hls = false,
-  }: { position?: number; fileId?: string; hls?: boolean } = {},
+    preparation = () => undefined,
+  }: {
+    position?: number;
+    fileId?: string;
+    hls?: boolean;
+    preparation?: PlayerRoom['preparation'];
+  } = {},
 ) {
   const starts: Json[] = [];
   const replans: Json[] = [];
+  const progress: Json[] = [];
+  /** What each session was stopped with. */
+  const stops: Record<string, Json> = {};
   const states: SessionState[] = [];
   const engines: TimedEngine[] = [];
   /** The session that plays, how replans are answered, and whether the session is known. */
@@ -114,6 +123,8 @@ function setup(
     session: 's1',
     answer: Promise.resolve(),
     refuses: false,
+    /** The server does not start what the room has no use for. */
+    conflicts: false,
     lost: undefined as [code: string, status: number] | undefined,
   };
   const plan = (at: number) =>
@@ -150,6 +161,8 @@ function setup(
       if (path.endsWith('/ws-ticket')) return { data: controlTicket(), response: response() };
       if (path.endsWith('/start')) {
         starts.push(body);
+        if (silo.conflicts) return { error: problem('conflict', 409), response: response(409) };
+        await silo.answer;
         silo.session = `s${starts.length}`;
         silo.lost = undefined;
         return { data: plan(body.start_position as number), response: response() };
@@ -157,15 +170,20 @@ function setup(
       if (path.endsWith('/replan')) {
         replans.push(body);
         await silo.answer;
+        if (silo.lost) return { error: problem(...silo.lost), response: response(silo.lost[1]) };
         return silo.refuses
           ? { error: problem('invalid_request', 400), response: response(400) }
           : { data: plan(body.position_seconds as number), response: response() };
       }
+      progress.push(body);
       return silo.lost
         ? { error: problem(...silo.lost), response: response(silo.lost[1]) }
         : { response: response() };
     },
-    DELETE: async () => ({ response: response(204) }),
+    DELETE: async (_: string, { params, body }: { params: Json; body: Json }) => {
+      stops[(params.path as { session_id: string }).session_id] = body;
+      return { response: response(204) };
+    },
   } as unknown as SiloClient;
   const session = new Session(memoryStorage());
   session.set({
@@ -181,7 +199,7 @@ function setup(
     session,
     contentId: 'm1',
     intent: { kind: 'room', fileId, position },
-    join,
+    room: { join, preparation },
     controlSocket: () => ({ readyState: 0, close: () => {}, send: () => {} }) as never,
     onState(state) {
       const before = states.at(-1);
@@ -201,7 +219,17 @@ function setup(
     onEnded: () => {},
   });
   dispose = () => controller.dispose();
-  return { controller, starts, replans, states, engines, silo, engine: () => engines.at(-1)! };
+  return {
+    controller,
+    starts,
+    replans,
+    progress,
+    stops,
+    states,
+    engines,
+    silo,
+    engine: () => engines.at(-1)!,
+  };
 }
 
 describe('the player of a room', () => {
@@ -388,6 +416,97 @@ describe('the player of a room', () => {
     expect(t.told).toEqual(['joined', 's1', 'gone', 'joined', 's2']);
     expect(t.engine().paused).toBe(true);
   });
+
+  it('prepares what is only announced: nothing of it is reported until it has begun', async () => {
+    const preparation = { room_id: 'room-1', transition_id: 't1' };
+    let announced: typeof preparation | undefined = preparation;
+    const t = led({ position: 0, preparation: () => announced });
+    await wait(0);
+    expect(t.starts).toMatchObject([{ watch_party_preparation: preparation }]);
+    // It runs a moment to be ready, stands for longer than a report waits, and plays.
+    t.player().play();
+    await wait(LOAD_MS + SEEK_MS + 200);
+    t.player().pause();
+    await wait(11_000);
+    announced = undefined;
+    t.player().play();
+    await wait(11_000);
+    expect(t.player().prepared).toBe(true);
+    expect(t.progress).toEqual([]);
+    t.player().begin();
+    await wait(10_000);
+    expect(t.progress).toMatchObject([{ sequence: 1, is_paused: false }]);
+
+    // The server has lost it, and the title is no news any more.
+    t.silo.lost = ['playback_session_not_found', 404];
+    await wait(15_000);
+    expect(t.starts).toHaveLength(2);
+    expect(t.starts[1]).not.toHaveProperty('watch_party_preparation', preparation);
+
+    // Lost before it has begun, it is replaced the same way.
+    announced = preparation;
+    const early = led({ position: 0, hls: true, preparation: () => announced });
+    await wait(LOAD_MS + SEEK_MS);
+    expect(early.player().prepared).toBe(true);
+    announced = undefined;
+    early.silo.lost = ['playback_session_not_found', 404];
+    early.player().seek(5000);
+    await wait(5000);
+    expect(early.starts).toHaveLength(2);
+    expect(early.player().prepared).toBe(false);
+  });
+
+  it('asks again how to start when the server has no use for what it prepares', async () => {
+    let announced = { room_id: 'room-1', transition_id: 't1' } as
+      ReturnType<PlayerRoom['preparation']> | undefined;
+    const t = led({ preparation: () => announced });
+    t.silo.conflicts = true;
+    // The session this profile has prepared before is still there.
+    await wait(1500);
+    expect(t.starts).toHaveLength(2);
+    expect(t.states.at(-1)?.kind).toBe('starting');
+    // The room has begun meanwhile.
+    announced = undefined;
+    t.silo.conflicts = false;
+    await wait(1000);
+    expect(t.starts.map((start) => start.watch_party_preparation)).toEqual([
+      { room_id: 'room-1', transition_id: 't1' },
+      { room_id: 'room-1', transition_id: 't1' },
+      undefined,
+    ]);
+    expect(t.told).toEqual(['joined', 's3']);
+
+    // Without anything to prepare it is a failure like any other.
+    const plain = led();
+    plain.silo.conflicts = true;
+    await wait(3000);
+    expect(plain.starts).toHaveLength(1);
+    expect(plain.states.at(-1)?.kind).toBe('error');
+
+    // Nobody waits any more: it is not tried again.
+    const left = led({ preparation: () => ({ room_id: 'room-1', transition_id: 't1' }) });
+    left.silo.conflicts = true;
+    await wait(500);
+    left.controller.dispose();
+    await wait(5000);
+    expect(left.starts).toHaveLength(1);
+  });
+
+  it.each(['while it starts', 'once it is there'])(
+    'stops what was prepared when the player is left %s, and says nothing of where it was',
+    async (when) => {
+      const t = led({ preparation: () => ({ room_id: 'room-1', transition_id: 't1' }) });
+      let answer!: () => void;
+      if (when === 'while it starts') t.silo.answer = new Promise((resolve) => (answer = resolve));
+      await wait(when === 'while it starts' ? 100 : 5000);
+      t.controller.dispose();
+      answer?.();
+      await wait(3000);
+      expect(Object.keys(t.stops)).toEqual(['s1']);
+      expect(t.stops.s1).not.toHaveProperty('position');
+      expect(t.progress).toEqual([]);
+    },
+  );
 
   it('is gone from the room when the playback has failed', async () => {
     const t = await playing();

@@ -14,6 +14,7 @@ import { getPlatform, setPlatformForTests } from '../platform';
 import { account, BASE_URL } from '../test/apiFixtures';
 import { FakeSocket } from '../test/fakeSocket';
 import { profile, profileCollection } from '../test/flowFixtures';
+import { itemDetail } from '../test/detailFixtures';
 import { KEY, pressKey } from '../test/keys';
 import { partyRoom, roomTicket } from '../test/partyFixtures';
 import { memoryStorage, testDevice } from '../test/renderFlow';
@@ -37,16 +38,21 @@ vi.mock('./shell', async (original) => ({
 }));
 
 /** What the player that is open was given, and how many were opened. */
-let player: { contentId: string; room: PlayerRoom };
+let player: { contentId: string; room: PlayerRoom; onExit: () => void; onEnded?: () => void };
 let opened: number;
+/** Where the latest of them starts, which a player reads once. */
+let opensAt: number;
 /** What each of them was ever asked to play. */
 let titles: Set<string>[];
 vi.mock('../playback/PlayerScreen', async () => {
   const { useState } = await import('react');
   return {
-    PlayerScreen: (props: typeof player & { onExit: () => void }) => {
+    PlayerScreen: (props: typeof player) => {
       player = props;
-      const [count] = useState(() => (opened += 1));
+      const [count] = useState(() => {
+        opensAt = props.room.position;
+        return (opened += 1);
+      });
       (titles[count] ??= new Set()).add(props.contentId);
       useBackHandler(props.onExit);
       return (
@@ -276,7 +282,7 @@ it('opens a player for every title the room plays, once, from any page of the pa
   // The room has gone on by the time one comes back.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
   await pressKey(KEY.enter);
-  expect(player.room.position).toBeGreaterThanOrEqual(1160);
+  expect(opensAt).toBeGreaterThanOrEqual(1160);
   vi.useRealTimers();
   const second = screen.getByTestId('player').dataset.count;
   expect(second).not.toBe(first);
@@ -316,6 +322,8 @@ const ledPlayer = (does: (call: string) => void): RoomPlayer => ({
   canReach: () => true,
   play: () => does('play'),
   pause: () => does('pause'),
+  prepared: false,
+  begin: () => does('begin'),
   seek: (to) => does(`seek ${to}`),
 });
 
@@ -455,3 +463,180 @@ it.each([
     act(() => second.stop());
   },
 );
+
+/** What a room says of the next episode, which starts in `seconds` by its own clock. */
+const SERVER_AHEAD_MS = -90_000;
+const serverTime = (seconds: number) =>
+  new Date(Date.now() + SERVER_AHEAD_MS + seconds * 1000).toISOString();
+const announced = (seconds: number): Parameters<typeof partyRoom>[0] => ({
+  playback_state: 'waiting',
+  is_paused: true,
+  up_next: {
+    transition_id: 't1',
+    starts_at: serverTime(seconds),
+    ready_count: 1,
+    participant_count: 3,
+  },
+});
+
+/** In a party that plays an episode, on a server that lets it prepare the next one. */
+async function watchEpisode(party_upgrades = true) {
+  server.use(
+    http.get(`${PARTY}/capabilities`, () =>
+      HttpResponse.json({ state: 'available', allowed: true, party_upgrades }),
+    ),
+    http.get(`${BASE_URL}/api/v2/catalog/items/:id`, ({ params }) =>
+      HttpResponse.json(
+        itemDetail({
+          content_id: String(params.id),
+          type: params.id === 'm1' ? 'movie' : 'episode',
+          title: `Part ${String(params.id)}`,
+          series_title: 'Northern Light',
+          season_number: 1,
+          episode_number: 3,
+        }),
+      ),
+    ),
+  );
+  const app = await joinParty();
+  const { socket } = app;
+  act(() =>
+    socket.receive({
+      type: 'pong',
+      client_sent_at: new Date().toISOString(),
+      server_sent_at: serverTime(0),
+    }),
+  );
+  await plays(socket, 2);
+  await waitFor(() => expect(player.onEnded !== undefined).toBe(party_upgrades));
+  return app;
+}
+const next = () => screen.queryByRole('dialog', { name: 'Up next' });
+const count = () => screen.getByTestId('player').dataset.count;
+
+it('shows what comes next over its player, which begins when the room does', async () => {
+  const { socket } = await watchEpisode();
+  act(() => player.onEnded!());
+  expect(screen.getByTestId('player')).toHaveTextContent('Loading …');
+  const before = count();
+  expect(player.room.preparation()).toBeUndefined();
+
+  await plays(socket, 3, announced(8));
+  const prepared = count();
+  expect(prepared).not.toBe(before);
+  // One, which starts one stream.
+  expect(titles.filter((played) => played.has('m3'))).toHaveLength(1);
+  expect(player).toMatchObject({ contentId: 'm3', room: { fileId: 'file-3', covered: true } });
+  // The player keeps what it was given first, and asks that again when its session is lost.
+  const { preparation } = player.room;
+  expect(preparation()).toEqual({ room_id: 'room-1', transition_id: 't1' });
+  expect(next()).toHaveTextContent('Northern Light');
+  expect(await screen.findByText('Part m3')).toBeInTheDocument();
+  expect(next()).toHaveTextContent('Starts in 8s');
+  expect(next()).toHaveTextContent('1 of 3 ready');
+
+  // After a new connection the server tells of a lobby until it knows what this app can do.
+  await plays(socket, 3, { phase: 'lobby', playback_state: 'idle', preparation_pending: true });
+  expect(count()).toBe(prepared);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Play now' })).toHaveFocus());
+  await pressKey(KEY.enter);
+  const asked = socket.frames().filter(({ type }) => type === 'advance_action');
+  expect(asked).toMatchObject([{ transition_id: 't1', action: 'play_now' }]);
+  act(() => socket.receive({ type: 'party_result', request_id: asked[0]!.request_id, ok: true }));
+
+  // The word comes before the moment.
+  await plays(socket, 3, { generation: 9, anchor_updated_at: serverTime(1.6) });
+  expect(next()).toHaveTextContent('Starts in 2s');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await pressKey(KEY.enter);
+  expect(socket.frames().filter(({ type }) => type === 'advance_action')).toHaveLength(1);
+  expect(player.room.covered).toBe(true);
+  await waitFor(() => expect(next()).toBeNull(), { timeout: 2000 });
+  expect(player.room.covered).toBe(false);
+  expect(preparation()).toBeUndefined();
+  expect(count()).toBe(prepared);
+});
+
+it('lets a guest only see what comes next, and says so when the host’s word is not taken', async () => {
+  const { socket } = await watchEpisode();
+  await plays(socket, 3, { ...announced(-1), self_can_manage_room: false });
+  expect(next()).toHaveTextContent('Starting in a moment');
+  expect(screen.queryByRole('button')).toBeNull();
+
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const room = { ...announced(8), generation: 9 };
+  await plays(socket, 3, room);
+  for (const seconds of [8, 7, 6, 5]) {
+    expect(next()).toHaveTextContent(`Starts in ${seconds}s`);
+    act(() => vi.advanceTimersByTime(1000));
+  }
+  await plays(socket, 3, { ...room, up_next: { ...room.up_next!, ready_count: 2 } });
+  expect(next()).toHaveTextContent('2 of 3 ready');
+
+  // It can be called off while the server has not answered yet.
+  fireEvent.click(screen.getByRole('button', { name: 'Play now' }));
+  act(() => vi.advanceTimersByTime(400));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  const asks = () => socket.frames().filter(({ type }) => type === 'advance_action');
+  await waitFor(() => expect(asks()).toHaveLength(2));
+  const asked = asks()[1]!;
+  expect(asked).toMatchObject({ transition_id: 't1', action: 'cancel' });
+  act(() => socket.receive({ type: 'party_result', request_id: asked.request_id, ok: false }));
+  expect(await screen.findByRole('alert')).toHaveTextContent("That didn't work. Try again.");
+});
+
+it.each<[string, boolean, (socket: FakeSocket) => unknown]>([
+  ['Back', true, () => pressKey(KEY.back)],
+  [
+    'the app goes into the background',
+    true,
+    () => {
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      fireEvent(document, new Event('visibilitychange'));
+      state.mockRestore();
+    },
+  ],
+  [
+    'the host calls it off',
+    false,
+    (socket) => plays(socket, 4, { phase: 'lobby', playback_state: 'idle' }),
+  ],
+])('leaves what was prepared for the page of the room when %s', async (_, goesOn, happens) => {
+  const { socket } = await watchEpisode();
+  await plays(socket, 3, announced(8));
+  await act(async () => void (await happens(socket)));
+  expect(screen.queryByTestId('player')).toBeNull();
+  expect(next()).toBeNull();
+  expect(screen.getByTestId('party-room')).toBeInTheDocument();
+  // Not even for a moment is there a player for what nobody watches yet.
+  expect(player.contentId).toBe('m3');
+  if (!goesOn) return;
+  // Neither the countdown nor its end takes the viewer back.
+  await plays(socket, 3, { ...announced(5), generation: 9 });
+  await plays(socket, 3, { generation: 10 });
+  expect(screen.queryByTestId('player')).toBeNull();
+});
+
+it('waits after an episode for what the room says, but not for ever', async () => {
+  const { socket } = await watchEpisode();
+  // A film has nothing that follows it.
+  await plays(socket, 3, { selected_content_id: 'm1' });
+  expect(player.onEnded).toBeUndefined();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await plays(socket, 4);
+  await waitFor(() => expect(player.onEnded).toBeDefined());
+  act(() => vi.advanceTimersByTime(15_000));
+  expect(screen.getByTestId('player')).toBeInTheDocument();
+  act(() => player.onEnded!());
+  act(() => vi.advanceTimersByTime(9000));
+  expect(screen.getByTestId('player')).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1100));
+  expect(screen.queryByTestId('player')).toBeNull();
+});
+
+it('leaves at the end of an episode where the server cannot prepare the next', async () => {
+  const { socket } = await watchEpisode(false);
+  expect(player.onEnded).toBeUndefined();
+  expect(socket.frames().some(({ type }) => type === 'party_features')).toBe(false);
+});

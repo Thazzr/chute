@@ -1,6 +1,10 @@
 // Playing together: what the player needs of a Watch Party's room. The room leads the player through
 // `RoomPlayer`, and what the viewer asks for goes to the room instead of to the picture.
+import type { components } from '../api/generated/schema';
 import type { SegmentKind } from './skip/segments';
+
+/** What names a session to the server as one that waits for its room to begin. */
+export type PartyPreparation = components['schemas']['WatchPartyPreparationV3'];
 
 /** The player as a room leads it. All positions are seconds of the title. */
 export interface RoomPlayer {
@@ -16,6 +20,10 @@ export interface RoomPlayer {
   /** Infinity while it is not known. */
   readonly duration: number;
   readonly delivery: 'direct' | 'hls';
+  /** The session was prepared for the room, and nothing of it is reported until `begin`. */
+  readonly prepared: boolean;
+  /** The room knows that this player has begun to play what was prepared. */
+  begin(): void;
   /** Whether a seek there gets by without a new stream. */
   canReach(position: number): boolean;
   /** Does nothing while the app is in the background. */
@@ -59,6 +67,16 @@ export interface PlayerRoom {
   cue: string | undefined;
   /** What somebody has done, or why a wish was not sent, for as long as it is to be seen. */
   notice: string | undefined;
+  /**
+   * The room has announced the title but does not play it yet, and shows that over the player: the
+   * keys are not the player's then, and nothing of it is to be seen.
+   */
+  covered: boolean;
+  /**
+   * What a session has to be started with now, asked at every start: while the title is only announced
+   * the server lets nobody play it otherwise.
+   */
+  preparation(): PartyPreparation | undefined;
   /** Called with the first session of a viewing, and again when the viewer continues an ended one. */
   join(player: RoomPlayer): RoomLead;
 }

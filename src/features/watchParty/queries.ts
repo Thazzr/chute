@@ -24,13 +24,15 @@ export const watchPartyRoomKey = (baseUrl: string, profileId: string, roomId: st
  * What the room's entry holds once a writer has said something. `generation` counts the changes of
  * the room itself; who is there and who is ready changes without it. The socket, which brings no
  * token, tells those in their order. An answer may have been under way while the socket spoke, so
- * of the same generation it brings nothing but its token, and where the title is by now.
+ * of the same generation it brings nothing but its token, and where the title is by now. As long as the
+ * server has not heard what this app can do, it tells of a lobby in place of a title it has announced,
+ * which says nothing of the room.
  */
 export function newest(
   known: WatchPartyRoom,
   { room, room_access_token: token }: { room: RoomSnapshot; room_access_token?: string },
 ): WatchPartyRoom {
-  const ahead = room.generation - known.room.generation;
+  const ahead = room.preparation_pending ? -1 : room.generation - known.room.generation;
   const { anchor_position_seconds } = ahead === 0 ? room : known.room;
   return {
     room: ahead > 0 || (ahead === 0 && !token) ? room : { ...known.room, anchor_position_seconds },

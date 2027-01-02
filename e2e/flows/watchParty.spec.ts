@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pickEntry } from '../bar.ts';
-import { partyPerson, partySuggestion, routeRoomSocket } from '../fake/watchParty.ts';
+import {
+  partyPerson,
+  partySuggestion,
+  routeRoomSocket,
+  type RoomSocketHandle,
+} from '../fake/watchParty.ts';
 import { stopFakeServers, type FakeOptions } from '../fakeSilo.ts';
 import { textFaults } from '../textFit.ts';
 import { openHome, pressUntilFocused } from './support.ts';
@@ -439,6 +444,70 @@ test('Watch Party: the host starts a title for everyone, pauses it, leaves it an
   await expect(player).toBeVisible();
 });
 
+/** The room plays an episode, and this TV with it until its end. */
+async function watchEpisode(page: Page, socket: RoomSocketHandle) {
+  await expect.poll(socket.closed).toBe(false);
+  socket.change({ selected_content_id: 'e11' });
+  const before = socket.frames.length;
+  socket.start();
+  await runVideo(page);
+  await expect
+    .poll(() => socket.frames.slice(before).some(({ type }) => type === 'ready'))
+    .toBe(true);
+  socket.arrived('Mia Sommer');
+  await expect(page.getByTestId('player-cue')).toBeHidden();
+  await page.locator('video').dispatchEvent('ended');
+  await expect(page.getByTestId('player-cue')).toHaveText('Wird geladen …');
+}
+
+test('Watch Party: an episode is followed by the next for everyone, at once when the host wants it, or not at all', async ({
+  page,
+}) => {
+  const { seen, socket, button } = await openPartyPage(page, { watchParty: 'next', series: true });
+  await page.keyboard.press('Enter');
+  await expect(button('Für alle starten')).toBeFocused();
+  await watchEpisode(page, socket);
+
+  const next = page.getByRole('dialog', { name: 'Als Nächstes' });
+  const paused = () => page.evaluate("document.querySelector('video').paused");
+  socket.next('e12');
+  await expect(next).toContainText('Episode 1.2');
+  await expect(next).toContainText(/Startet in \d+ Sek\./);
+  await expect(next).toContainText('2 von 3 bereit');
+  await expect(button('Jetzt abspielen')).toBeFocused();
+  await runVideo(page);
+  await expect(next).toContainText('3 von 3 bereit');
+  await expect.poll(paused).toBe(true);
+  const told = (type: string) => socket.frames.filter((frame) => frame.type === type).length;
+  expect(told('party_started')).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(next).toBeHidden();
+  await expect.poll(paused).toBe(false);
+  await expect.poll(() => told('party_started')).toBe(1);
+  const starts = () => seen.filter(({ path }) => path === '/api/v2/playback/start');
+  expect(starts().map(({ body }) => JSON.parse(body) as object)).toMatchObject([
+    { file_id: 'file-e11' },
+    { file_id: 'file-e12', watch_party_preparation: { transition_id: 'to-e12' } },
+  ]);
+
+  await page.locator('video').dispatchEvent('ended');
+  socket.next('e21');
+  await expect(next).toContainText('Episode 2.1');
+  await expect(button('Jetzt abspielen')).toBeFocused();
+  await expect.poll(() => starts().length).toBe(3);
+  await page.keyboard.press('ArrowRight');
+  await expect(button('Abbrechen')).toBeFocused();
+  await pressOkTwice(page);
+  await expect(next).toBeHidden();
+  await expect(button('Für alle starten')).toBeFocused();
+  // Nothing stays behind: every session is ended, the prepared one too.
+  await expect
+    .poll(
+      () => seen.filter(({ method, path }) => method === 'DELETE' && /playback/.test(path)).length,
+    )
+    .toBe(3);
+});
+
 test('Watch Party: a guest is taken along into what the host plays, hears what others do, and is back in the room when it ends', async ({
   page,
 }) => {
@@ -484,8 +553,17 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
   await expect(player).toBeHidden();
   await expect(button('Ich bin bereit')).toBeVisible();
 
-  socket.start();
-  await expect(player).toBeVisible();
+  // A guest only sees what follows an episode. Back leaves it, until they want to watch along.
+  await watchEpisode(page, socket);
+  socket.next('e12');
+  const next = page.getByRole('dialog', { name: 'Als Nächstes' });
+  await expect(next).toContainText('Episode 1.2');
+  await expect(next.getByRole('button')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(button('Mitschauen')).toBeFocused();
+  await expect(next).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(next).toBeVisible();
   socket.send({ type: 'room_closed', reason: 'host_left' });
   await expect(page.getByRole('heading', { name: 'Die Party ist zu Ende' })).toBeVisible();
   await expect(button('Zurück zu Watch Party')).toBeFocused();
@@ -494,7 +572,7 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
 
 /** What of the page lies past the safe area, or is too narrow to be read. */
 const pastTheEdge = (page: Page) =>
-  page.locator('main:not(.shell), .party').evaluate((main) => {
+  page.locator('main:not(.shell), .party, .player-end').evaluate((main) => {
     const { innerWidth, innerHeight, getComputedStyle } = main.ownerDocument.defaultView!;
     const faults: string[] = [];
     for (const el of main.querySelectorAll<typeof main>('p, h1, h2, span, li, button, .qr')) {
@@ -598,6 +676,10 @@ for (const [width, height] of [
         /^Achtung: Alex, Jonas Berg, .* und Finn kennen F2 noch nicht\.$/,
       );
       await fits('an episode');
+      socket.next('e12', 60);
+      await expect(button('Jetzt abspielen')).toBeFocused();
+      await fits('the next episode for everyone');
+      socket.stop();
       socket.send({ type: 'connection_replaced', reason: 'elsewhere' });
       const over = page.getByRole('heading', { name: 'Auf einem anderen Gerät beigetreten' });
       await expect(over).toBeVisible();

@@ -11,7 +11,7 @@ type Action = 'play' | 'pause' | 'seek';
 /** What the app's player tells the room. */
 type PlayerFrame =
   | { type: 'attach_session'; session_id: string }
-  | { type: 'party_features' | 'ready' | 'state_report' | 'buffering' }
+  | { type: 'party_features' | 'party_started' | 'ready' | 'state_report' | 'buffering' }
   | {
       type: 'transport_request';
       action: Action;
@@ -112,12 +112,26 @@ const started = (room: Room, content = room.selected_content_id, position = 0): 
   })),
 });
 
+/** And as it is when its episode is over, and the next one is announced: the others are ready for it. */
+const announced = (room: Room, content: string, seconds: number): Partial<Room> => ({
+  ...started(room, content),
+  members: room.members!.map((one) => ({ ...one, is_ready: !one.is_self, is_syncing: false })),
+  up_next: {
+    transition_id: `to-${content}`,
+    starts_at: new Date(Date.now() + seconds * 1000).toISOString(),
+    ready_count: room.members!.length - 1,
+    participant_count: room.members!.length,
+  },
+});
+
 /** And as it is when it is stopped: back in its lobby, with the title up next where it was. */
 const stopped = (room: Room): Partial<Room> => ({
   phase: 'lobby',
   playback_state: 'idle',
-  resume_position_seconds: room.anchor_position_seconds,
+  // The server names none for a title nobody has seen anything of.
+  resume_position_seconds: room.anchor_position_seconds || undefined,
   attached_session_id: undefined,
+  up_next: undefined,
   generation: room.generation + 1,
   selection_revision: room.selection_revision + 1,
 });
@@ -142,6 +156,8 @@ export interface RoomSocketHandle {
   /** The host starts the title that is up next, and stops what plays. */
   start(): void;
   stop(): void;
+  /** The episode that plays is over, and this one follows in so many seconds, or once the host says so. */
+  next(content: string, seconds?: number): void;
   /** Somebody the room waits for is there. */
   arrived(name: string): void;
   /** What the app has told the room. */
@@ -184,6 +200,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
       playback_state,
       is_paused: playback_state !== 'playing',
       anchor_position_seconds: position_seconds,
+      anchor_updated_at: new Date(since).toISOString(),
     });
     const { attached_session_id, selection_revision } = rooms.get(open!.id)!;
     if (!attached_session_id) return;
@@ -205,7 +222,10 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
     const members = rooms
       .get(open!.id)!
       .members!.map((one) => (isIt(one) ? { ...one, is_ready: true, is_syncing: false } : one));
-    change({ members });
+    const { up_next } = rooms.get(open!.id)!;
+    const ready_count = members.filter(({ is_ready }) => is_ready).length;
+    change({ members, up_next: up_next && { ...up_next, ready_count } });
+    if (up_next) return;
     const self = members.find(({ is_self }) => is_self)!;
     if (
       rooms.get(open!.id)!.playback_state === 'waiting' &&
@@ -213,6 +233,12 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
       !members.some(({ is_syncing }) => is_syncing)
     )
       command('play', 'playing');
+  }
+  /** What was announced begins, unless it was called off or has begun. */
+  function begin(transition_id: string) {
+    if (!open || rooms.get(open.id)!.up_next?.transition_id !== transition_id) return;
+    change({ up_next: undefined });
+    command('play', 'playing');
   }
   function hear(frame: PlayerFrame) {
     frames.push(frame);
@@ -238,6 +264,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         | PlayerFrame
         | { type: 'lobby_ready'; ready: boolean }
         | { type: 'party_start'; request_id: string }
+        | { type: 'advance_action'; transition_id: string; action: string; request_id: string }
         | { type: 'ping'; client_sent_at: string };
       if (frame.type === 'ping') {
         const { client_sent_at } = frame;
@@ -248,6 +275,12 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         change(started(room, undefined, room.resume_position_seconds));
         const { request_id } = frame;
         return send({ type: 'party_result', action: 'party_start', request_id, ok: true });
+      }
+      if (frame.type === 'advance_action') {
+        const { request_id, transition_id } = frame;
+        if (frame.action === 'cancel') change(stopped(rooms.get(open!.id)!));
+        else begin(transition_id);
+        return send({ type: 'party_result', action: 'advance_action', request_id, ok: true });
       }
       if (frame.type !== 'lobby_ready') return hear(frame);
       const { members } = rooms.get(open!.id)!;
@@ -265,6 +298,10 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
     change,
     start: () => change(started(rooms.get(open!.id)!)),
     stop: () => change(stopped(rooms.get(open!.id)!)),
+    next: (content, seconds = 10) => {
+      change(announced(rooms.get(open!.id)!, content, seconds));
+      setTimeout(begin, seconds * 1000, `to-${content}`);
+    },
     arrived: (name) => ready(({ profile_id }) => profile_id === name),
     frames,
     suggest: (change) => changeSuggestions(open!.id, change),

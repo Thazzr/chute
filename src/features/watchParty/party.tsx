@@ -22,11 +22,17 @@ import {
   newest,
   useReader,
   useRoomRead,
+  useWatchParty,
   watchPartyRoomKey,
   type RoomSnapshot,
   type WatchPartyRoom,
 } from './queries';
-import { connectRoom, type RoomEnd, type RoomListener } from './room/roomConnection';
+import {
+  connectRoom,
+  type AdvanceAction,
+  type RoomEnd,
+  type RoomListener,
+} from './room/roomConnection';
 import { suggestionsKey, useSuggestions, withOwnVotes, type Suggestion } from './suggestions';
 
 type S = components['schemas'];
@@ -42,6 +48,10 @@ export type PartySocket = ReturnType<typeof connectRoom> & {
    * it comes, as a command counts only after the snapshot before it, until another one is opened.
    */
   follow(player: PlayerListener): void;
+  /** The room as it was told last. */
+  room(): RoomSnapshot | undefined;
+  /** By the server's clock; undefined while that is not known. */
+  secondsUntil(time: string): number | undefined;
 };
 
 /** How the connection to the room stands. What the room itself is like stands in its cache entry. */
@@ -53,21 +63,53 @@ interface Live {
 
 const NOT_YET: Live = { connection: 'connecting' };
 
-const PartyContext = createContext<[Live, Dispatch<SetStateAction<Live>>] | null>(null);
+/** What comes sooner than this after a press of OK is the second half of a double press. */
+const DOUBLE_PRESS_MS = 300;
+
+/**
+ * Lets one press act: not the second of two fast ones, wherever the first has moved the focus to, on
+ * another screen too, and none about what is still under way. Keyed by what the press is about.
+ */
+function onePress() {
+  const underWay = new Set<string>();
+  let latest = -Infinity;
+  return {
+    begin(about: string) {
+      const now = performance.now();
+      if (now - latest < DOUBLE_PRESS_MS || underWay.has(about)) return false;
+      latest = now;
+      underWay.add(about);
+      return true;
+    },
+    end: (about: string) => void underWay.delete(about),
+  };
+}
+
+interface Party {
+  live: Live;
+  setLive: Dispatch<SetStateAction<Live>>;
+  presses: ReturnType<typeof onePress>;
+}
+const PartyContext = createContext<Party | null>(null);
 
 /** Above the screens, so that they can read what `PartyConnection` beside them keeps. */
 export function PartyProvider({ children }: { children: ReactNode }) {
-  return <PartyContext.Provider value={useState(NOT_YET)}>{children}</PartyContext.Provider>;
+  const [live, setLive] = useState(NOT_YET);
+  const [presses] = useState(onePress);
+  return (
+    <PartyContext.Provider value={{ live, setLive, presses }}>{children}</PartyContext.Provider>
+  );
 }
 
 export function useLiveRoom(roomId: string) {
   const party = useContext(PartyContext);
   if (!party) throw new Error('A Watch Party needs a PartyProvider');
-  const [live, setLive] = party;
+  const { live, setLive, presses } = party;
   const { data, error } = useRoomRead(roomId);
   return {
     ...live,
     setLive,
+    presses,
     room: data?.room,
     ...useSuggestions(roomId, live.connection === 'connected'),
     over: isRefusal(error) ? 'refused' : live.end,
@@ -91,6 +133,9 @@ export function PartyConnection({
   const { baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
   const { room, over, setLive } = useLiveRoom(roomId);
+  const can = useWatchParty();
+  // Known by the first connection: what the server can do decided whether there is a party.
+  const prepares = useEffectEvent(() => can?.party_upgrades === true);
   useEffect(() => {
     const key = watchPartyRoomKey(baseUrl, profileId, roomId);
     const roomToken = queryClient.getQueryData<WatchPartyRoom>(key)?.room_access_token;
@@ -101,7 +146,7 @@ export function PartyConnection({
     let clockOffset: number | undefined;
     const socket = connectRoom(
       silo,
-      { roomId, roomToken },
+      { roomId, roomToken, prepares: () => prepares() },
       {
         onState: (next) => {
           state = next;
@@ -133,14 +178,23 @@ export function PartyConnection({
         onEnd: (end) => setLive((now) => ({ ...now, end })),
       },
     );
-    const follow: PartySocket['follow'] = (next) => {
-      player = next;
-      next.onState(state);
-      const known = queryClient.getQueryData<WatchPartyRoom>(key);
-      if (known) next.onSnapshot(known.room);
-      if (clockOffset !== undefined) next.onClock(clockOffset);
+    const known = () => queryClient.getQueryData<WatchPartyRoom>(key)?.room;
+    const party: PartySocket = {
+      ...socket,
+      follow(next) {
+        player = next;
+        next.onState(state);
+        const room = known();
+        if (room) next.onSnapshot(room);
+        if (clockOffset !== undefined) next.onClock(clockOffset);
+      },
+      room: known,
+      secondsUntil: (time) =>
+        clockOffset === undefined
+          ? undefined
+          : (Date.parse(time) - Date.now() - clockOffset) / 1000,
     };
-    setLive((now) => ({ ...now, socket: { ...socket, follow } }));
+    setLive((now) => ({ ...now, socket: party }));
     return socket.stop;
   }, [silo, queryClient, baseUrl, profileId, roomId, over, setLive]);
   const shows = over ?? (room?.phase === 'playing' && room.selection_revision);
@@ -158,31 +212,6 @@ export function PartyConnection({
   return null;
 }
 
-/** What comes sooner than this after a press of OK is the second half of a double press. */
-const DOUBLE_PRESS_MS = 300;
-
-/**
- * Lets one press act: not the second of two fast ones, wherever the first has moved the focus to, and
- * none about what is still under way. Keyed by what the press is about.
- */
-function usePresses() {
-  const [presses] = useState(() => {
-    const underWay = new Set<string>();
-    let latest = -Infinity;
-    return {
-      begin(about: string) {
-        const now = performance.now();
-        if (now - latest < DOUBLE_PRESS_MS || underWay.has(about)) return false;
-        latest = now;
-        underWay.add(about);
-        return true;
-      },
-      end: (about: string) => void underWay.delete(about),
-    };
-  });
-  return presses;
-}
-
 /**
  * Something a viewer does about the room. After it the suggestions are read again: a refusal means
  * that they are others than shown, and an answer that was under way does not know of the change. What
@@ -190,7 +219,7 @@ function usePresses() {
  */
 function useAction<V>(
   roomId: string,
-  presses: ReturnType<typeof usePresses>,
+  presses: Party['presses'],
   about: (value: V) => string,
   failed: MessageKey,
   act: (
@@ -202,7 +231,7 @@ function useAction<V>(
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  const { mutate, isPending } = useMutation({
+  const { mutate, isPending, isError } = useMutation({
     mutationFn: async (value: V) => {
       const doublePress = new Promise((resolve) => setTimeout(resolve, DOUBLE_PRESS_MS));
       const key = watchPartyRoomKey(baseUrl, profileId, roomId);
@@ -218,6 +247,7 @@ function useAction<V>(
   });
   return {
     isPending,
+    isError,
     run(value: V, onDone?: () => void) {
       if (presses.begin(about(value))) mutate(value, { onSuccess: onDone });
     },
@@ -230,8 +260,8 @@ export function useRoom(roomId: string) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const t = useT();
-  const { room, suggestions, unread, connection, over, socket, setLive } = useLiveRoom(roomId);
-  const presses = usePresses();
+  const { room, suggestions, unread, connection, over, socket, setLive, presses } =
+    useLiveRoom(roomId);
 
   const done = ({ error, response }: { error?: unknown; response: Response }) => {
     if (!response.ok) throw toApiError(error, response);
@@ -290,6 +320,17 @@ export function useRoom(roomId: string) {
               params: { path },
             })),
       );
+    },
+  );
+  /** What the host does about the title that is announced. */
+  const advance = useAction<{ transition: string; action: AdvanceAction }>(
+    roomId,
+    presses,
+    ({ action }) => action,
+    'watchParty.failed',
+    async ({ transition, action }) => {
+      if (!(await socket?.advance(transition, action)))
+        throw new Error('The party was not advanced');
     },
   );
   const stopForAll = useAction<void>(
@@ -378,6 +419,7 @@ export function useRoom(roomId: string) {
     },
     setMode,
     startForAll,
+    advance,
     stopForAll,
     /** Votes for the suggestion, or takes the vote back. How many it has then, the socket tells. */
     vote: vote.run,

@@ -71,6 +71,9 @@ import {
   type SessionState,
 } from './types';
 
+/** So long after the server had no use for what was prepared, the start is tried again. */
+const PREPARE_AGAIN_MS = 1000;
+
 export interface ControllerDeps {
   client: SiloClient;
   baseUrl: string;
@@ -79,7 +82,7 @@ export interface ControllerDeps {
   /** How to start; without one the player asks when there is something to resume. */
   intent?: StartIntent;
   /** The title plays in a room, which leads the player; the intent is the room's then. */
-  join?: PlayerRoom['join'];
+  room?: Pick<PlayerRoom, 'join' | 'preparation'>;
   /**
    * The profile's preferred quality, for a start whose intent names none. Resolves once the
    * profile's settings are settled (`auto` when they could not be read); without it, `auto`.
@@ -209,6 +212,7 @@ export class PlaybackProtocol {
       installationId: () => this.server.id,
       sessionId: () => this.sessionId,
       isStopped: () => this.stopped,
+      isHeld: () => this.held,
       reading: () => this.reading(),
       hasPlayed: () => this.load.hasPlayed,
       isPlaying: () => this.load.playing,
@@ -309,9 +313,9 @@ export class PlaybackProtocol {
         if (!this.disposed) this.deps.onBuffering?.(view);
       },
     });
-    this.led = deps.join
+    this.led = deps.room
       ? new LedPlayer({
-          join: deps.join,
+          join: deps.room.join,
           engine: () => this.engine,
           load: () => this.load,
           plan: () => this.plan,
@@ -323,6 +327,11 @@ export class PlaybackProtocol {
         })
       : null;
     document.addEventListener('visibilitychange', this.onVisibility);
+  }
+
+  /** What plays was prepared for a room that has not begun: the viewer has seen nothing of it. */
+  private get held(): boolean {
+    return this.led?.prepared === true;
   }
 
   private bufferingSettings(): { feature: boolean; mode: BufferingMode } {
@@ -488,11 +497,13 @@ export class PlaybackProtocol {
       this.profile = profile;
       this.attemptId = uuidV4();
       this.audioMismatch = false;
+      const preparation = this.deps.room?.preparation();
       const answer = await requestStart(this.deps.client, {
         installationId: this.server.id,
         fileId: this.fileId,
         pinnedFile: this.pinnedFile,
         origin: this.source?.origin,
+        preparation,
         profileId: this.profileId,
         attemptId: this.attemptId,
         quality: this.quality,
@@ -517,9 +528,15 @@ export class PlaybackProtocol {
         if (unwanted()) return;
         this.server = server;
         await this.start(this.replanner.seekTarget() ?? position, false);
+      } else if (preparation && answer.response.status === 409) {
+        // The room has begun or given up meanwhile, or the session this profile prepared before is
+        // still being stopped. What holds then is asked again.
+        await new Promise((resolve) => setTimeout(resolve, PREPARE_AGAIN_MS));
+        await this.start(position);
       } else if (outcome.kind === 'failed') {
         this.fail(outcome.reason);
       } else if (outcome.kind === 'playable') {
+        if (this.led) this.led.prepared = preparation !== undefined;
         await this.adoptFirst(outcome.plan, outcome.sessionId);
       } else {
         this.fail('terminal', outcome.message, outcome.reason);
@@ -1026,7 +1043,7 @@ export class PlaybackProtocol {
     this.clearTimers();
     this.progress.dropPending();
     // The final reading first, then the unload, then (later) the stop: see STOP_AFTER_UNLOAD_MS.
-    const reading = this.sessionId ? this.reading() : null;
+    const reading = this.sessionId && !this.held ? this.reading() : null;
     this.unload();
     if (!this.sessionId) return Promise.resolve();
     return this.stopSequence.send(this.sessionId, reading);

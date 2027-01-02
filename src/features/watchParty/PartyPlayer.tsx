@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { NOTICE_MS } from '../../app/notice';
 import { useLanguage, useT, type Language } from '../../i18n';
 import { joinNames } from '../../i18n/names';
@@ -6,7 +6,9 @@ import { formatClock } from '../../playback/format';
 import { useDelayedFlag } from '../../playback/osd/useDelayedFlag';
 import { PlayerScreen } from '../../playback/PlayerScreen';
 import type { RoomLead, RoomPlayer } from '../../playback/room';
+import { isEpisodeDetail } from '../detail/info';
 import { useItemDetail } from '../detail/queries';
+import { NextForAll, type UpNext } from './NextForAll';
 import { useLiveRoom, type PartySocket } from './party';
 import { roomPosition, useRoomRead, useWatchParty, type RoomSnapshot } from './queries';
 import { keepInStep, type Refusal } from './room/keepInStep';
@@ -16,6 +18,9 @@ type T = ReturnType<typeof useT>;
 
 /** Standing for less than this is no more to a viewer than a seek is. */
 const CATCHING_UP_MS = 1000;
+
+/** The server sees within a few seconds that a title is over. Without a word from it until then there is none. */
+const NEXT_IN_MS = 10_000;
 
 /** What the player waits for when it is not its own stream; nothing while it waits for nothing. */
 export function waitText(
@@ -44,7 +49,23 @@ const noticeText = (said: Said, t: T) =>
         time: formatClock(said.activity.position_seconds),
       });
 
-/** The player for the title `room` plays when this opens; for another title another one is opened. */
+/**
+ * What the room has announced as its next title, until it begins: the word that it does comes a moment
+ * before, and the picture still stands then.
+ */
+function useAnnounced(room: RoomSnapshot, { secondsUntil }: PartySocket) {
+  const [upNext, setUpNext] = useState<UpNext | undefined>(room.up_next);
+  if (room.up_next && room.up_next !== upNext) setUpNext(room.up_next);
+  const beginsAt = upNext && !room.up_next ? room.anchor_updated_at : undefined;
+  useEffect(() => {
+    if (beginsAt === undefined) return;
+    const timer = setTimeout(() => setUpNext(undefined), (secondsUntil(beginsAt) ?? 0) * 1000);
+    return () => clearTimeout(timer);
+  }, [beginsAt, secondsUntil]);
+  return upNext && { upNext, startsAt: beginsAt ?? upNext.starts_at };
+}
+
+/** The player for one title of the room; another title gets one of its own. */
 function InStepPlayer({
   room,
   socket,
@@ -62,8 +83,8 @@ function InStepPlayer({
 }) {
   const t = useT();
   const lang = useLanguage();
-  const [opened] = useState({ contentId, fileId, position });
-  const title = useItemDetail(opened.contentId).data?.title ?? '';
+  const detail = useItemDetail(contentId).data;
+  const announced = useAnnounced(room, socket);
   const [gettingIntoStep, setGettingIntoStep] = useState(false);
   const catchingUp = useDelayedFlag(gettingIntoStep, CATCHING_UP_MS, 0);
   const [said, setSaid] = useState<Said>();
@@ -74,6 +95,15 @@ function InStepPlayer({
   }, [said]);
   // Known by now: what the server can do decided whether there is a party.
   const can = useWatchParty();
+  // An episode can be followed by the next one for everybody, which is the room's to say.
+  const [ended, setEnded] = useState(false);
+  const mayGoOn = can?.party_upgrades && detail && isEpisodeDetail(detail);
+  const leave = useEffectEvent(onExit);
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => leave(), NEXT_IN_MS);
+    return () => clearTimeout(timer);
+  }, [ended]);
 
   const join = (player: RoomPlayer): RoomLead => {
     const step = keepInStep(socket, player, (status) => setGettingIntoStep(status.gettingIntoStep));
@@ -100,22 +130,39 @@ function InStepPlayer({
     };
   };
   return (
-    <PlayerScreen
-      contentId={opened.contentId}
-      title={title}
-      onExit={onExit}
-      // Never asked for: what follows a title is the room's to say.
-      onEpisode={onExit}
-      room={{
-        fileId: opened.fileId,
-        position: opened.position,
-        canSeek: room.self_can_seek,
-        paused: room.is_paused,
-        cue: waitText(room, catchingUp, t, lang),
-        notice: said && noticeText(said, t),
-        join,
-      }}
-    />
+    <>
+      <PlayerScreen
+        contentId={contentId}
+        title={detail?.title ?? ''}
+        onExit={onExit}
+        onEnded={mayGoOn ? () => setEnded(true) : undefined}
+        // Never asked for: what follows a title is the room's to say.
+        onEpisode={onExit}
+        room={{
+          fileId,
+          position,
+          canSeek: room.self_can_seek,
+          paused: room.is_paused,
+          cue: ended ? t('player.loading') : waitText(room, catchingUp, t, lang),
+          notice: said && noticeText(said, t),
+          covered: announced !== undefined,
+          preparation: () => {
+            const upNext = socket.room()?.up_next;
+            return upNext && { room_id: room.room_id, transition_id: upNext.transition_id };
+          },
+          join,
+        }}
+      />
+      {announced ? (
+        <NextForAll
+          {...announced}
+          roomId={room.room_id}
+          contentId={contentId}
+          socket={socket}
+          onExit={onExit}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -123,10 +170,13 @@ function InStepPlayer({
 export function PartyPlayer({ roomId, onExit }: { roomId: string; onExit: () => void }) {
   const { room, socket } = useLiveRoom(roomId);
   const { dataUpdatedAt } = useRoomRead(roomId);
+  // A room that has stopped closes the player in a moment, and must not open one for what is up next.
+  if (room?.phase !== 'playing') return null;
   // For TypeScript: the app is connected to the room, and a room that plays has both.
-  if (!room?.selected_content_id || !room.selected_file_id || !socket) return null;
+  if (!room.selected_content_id || !room.selected_file_id || !socket) return null;
   return (
     <InStepPlayer
+      key={room.selection_revision}
       room={room}
       socket={socket}
       contentId={room.selected_content_id}

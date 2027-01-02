@@ -27,6 +27,10 @@ export interface PartyPlayer {
   /** Infinity while it is not known. */
   readonly duration: number;
   readonly delivery: 'direct' | 'hls';
+  /** The session was prepared for the room, and the server does not count it as playing yet. */
+  readonly prepared: boolean;
+  /** The server has been told that it plays. */
+  begin(): void;
   /** Whether a seek there gets by without a new stream. */
   canReach(position: number): boolean;
   /** Both do nothing in a player that plays, or is paused, already, and show in `paused` at once. */
@@ -130,6 +134,8 @@ export function keepInStep(
   /** When the media ran out while the room plays; Infinity once the room has been told. */
   let stalledAt: number | undefined;
   let seekTarget: { position: number; until: number } | undefined;
+  /** Where the title was at the last look while the room played, and not before a movement of ours. */
+  let ranAt = Infinity;
   let beats = 0;
   let status: StepStatus = { attached: false, gettingIntoStep: false };
 
@@ -149,6 +155,7 @@ export function keepInStep(
 
   function startMoving() {
     moving = true;
+    ranAt = Infinity;
     tell();
   }
 
@@ -288,7 +295,6 @@ export function keepInStep(
 
   function attach() {
     if (!connected || sessionId === undefined) return;
-    room.send({ type: 'party_features', preparation: false });
     room.send({ type: 'attach_session', session_id: sessionId });
   }
 
@@ -329,6 +335,15 @@ export function keepInStep(
     if (owesReady()) return void say('ready', sessionId, command_id);
 
     if (plays(current)) {
+      const { position } = player;
+      // Only a picture that moves for the room is one somebody watches, not the run-up to it.
+      if (
+        player.prepared &&
+        position > ranAt &&
+        room.send({ type: 'party_started', session_id: sessionId })
+      )
+        player.begin();
+      ranAt = position;
       if (Date.now() >= settledAt) follow();
       // The server takes a host's pause, and a jump of his, as the decision of the whole room. So
       // only a player that does what the room does says where it is.
