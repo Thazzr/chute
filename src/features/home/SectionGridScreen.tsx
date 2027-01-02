@@ -3,13 +3,7 @@ import type { StartIntent } from '../../playback/resume';
 import { SiloApiError } from '../../api/problem';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
-import {
-  Grid,
-  GridSkeleton,
-  PosterCard,
-  type CatalogItem,
-  type FocusIndexMemory,
-} from '../../ui/media';
+import { GridSkeleton, PosterGrid, type CatalogItem, type FocusIndexMemory } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import type { ExploreTarget } from '../library/targets';
 import { useExplorePages } from './queries';
@@ -44,7 +38,7 @@ export function SectionGridScreen({
   const t = useT();
   const recommended = 'kind' in target;
   const pages = useExplorePages(target);
-  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
+  const opener = useItemOpener({ onPlay, onOpenDetail });
   const items = useMemo(() => pages.data?.pages.flatMap((page) => page.items) ?? [], [pages.data]);
 
   let body;
@@ -78,27 +72,13 @@ export function SectionGridScreen({
     );
   } else {
     body = (
-      <Grid
+      <PosterGrid
         gridId={gridIdOf(target)}
         items={items}
-        getKey={(item) => item.content_id}
-        hasMore={pages.hasNextPage}
-        loadingMore={pages.isFetchingNextPage}
-        answeredAt={pages.dataUpdatedAt}
-        onLoadMore={() => void pages.fetchNextPage()}
+        pages={pages}
         memory={memory}
-        renderCard={(item, ctx) => (
-          <PosterCard
-            grid
-            item={item}
-            focusKey={ctx.focusKey}
-            autoFocus={ctx.autoFocus}
-            onFocused={ctx.onFocused}
-            onOpen={open}
-            onPlay={play}
-            onHold={menu}
-          />
-        )}
+        autoFocus
+        {...opener}
       />
     );
   }

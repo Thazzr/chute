@@ -42,6 +42,7 @@ export {
 export type { CatalogBoxSet, CatalogItem, SectionCollection } from './cardInfo';
 export { Grid, gridCardKey, gridFocusKey, gridWindow } from './Grid';
 export type { GridCardContext, GridProps, GridWindow } from './Grid';
+export { PosterGrid } from './PosterGrid';
 export * from './layout';
 export { useMeasures } from './measures';
 export { cardFocusKey, EXPLORE_KEY, Row, rowFocusKey } from './Row';

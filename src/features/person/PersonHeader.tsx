@@ -1,9 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../app/ui';
 import { useLanguage, useT } from '../../i18n';
 import { useProfileSetting } from '../settings/profileSettings';
 import { Artwork, useMediaUrl } from '../../ui/media';
-import { useTextScale } from '../../ui/textScale';
+import { useCutText } from '../../ui/useCutText';
 import { initials } from '../detail/info';
 import { personFacts, type Person } from './info';
 
@@ -16,22 +15,13 @@ const SEVEN_LINES_CHARS = 600;
 /** The biography, at most seven lines, with "More" under it when the text goes on. */
 function Biography({ text, onMore }: { text: string; onMore: () => void }) {
   const t = useT();
-  const textScale = useTextScale();
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [measured, setMeasured] = useState<boolean | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    // Without a layout (the unit tests) every box is 0 px high: the length estimate stands.
-    if (el && el.clientHeight > 0) setMeasured(el.scrollHeight > el.clientHeight + 1);
-    else setMeasured(null);
-  }, [text, textScale]);
-  const clamped = measured ?? text.length > SEVEN_LINES_CHARS;
+  const [ref, cut] = useCutText(text, SEVEN_LINES_CHARS);
   return (
     <>
       <p ref={ref} className="person-bio" data-testid="person-bio">
         {text}
       </p>
-      {clamped ? (
+      {cut ? (
         <Button focusKey="person-more" className="person-more" onClick={onMore}>
           {t('detail.more')}
         </Button>

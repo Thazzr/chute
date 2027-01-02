@@ -4,14 +4,12 @@ import { focusFromPointer, useBackHandler } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import {
-  Grid,
   GridSkeleton,
   keepAtOrigin,
-  PosterCard,
+  PosterGrid,
   useArtUrl,
   useMediaUrl,
   type CatalogItem,
-  type GridCardContext,
 } from '../../ui/media';
 import { BackdropLayer, Synopsis } from '../detail/DetailHero';
 import type { DetailTarget } from '../detail/detailMemory';
@@ -132,7 +130,7 @@ function BoxSetBody({
   const play = playTarget(box);
 
   // --- The films: OK opens a film's page, the Play key plays it, a held OK opens its menu ---------
-  const { open, play: playFilm, menu } = useItemOpener({ onPlay, onOpenDetail });
+  const opener = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
 
   // --- Vertical scroll: the page moves once, from the hero to the films --------------------------
@@ -164,24 +162,6 @@ function BoxSetBody({
       .forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [measure]);
-  // Stable, so a re-render of the page (a zone change) does not redraw every card of the grid.
-  const renderCard = useCallback(
-    (item: CatalogItem, ctx: GridCardContext) => (
-      <PosterCard
-        grid
-        item={item}
-        focusKey={ctx.focusKey}
-        onFocused={() => {
-          ctx.onFocused();
-          inFilms();
-        }}
-        onOpen={open}
-        onPlay={playFilm}
-        onHold={menu}
-      />
-    ),
-    [inFilms, open, playFilm, menu],
-  );
   const offset = boxSetScrollOffset(zone, filmsTop);
   const gridId = `boxset:${box.id}`;
 
@@ -227,17 +207,14 @@ function BoxSetBody({
         <section className="boxset-films" data-boxset-films data-testid="boxset-films">
           <h2 className="boxset-films-title">{t('boxset.movies')}</h2>
           {box.items.length > 0 ? (
-            <Grid
+            <PosterGrid
               gridId={gridId}
               items={box.items}
-              getKey={(item) => item.content_id}
-              hasMore={false}
-              loadingMore={false}
-              answeredAt={0}
-              onLoadMore={noop}
+              pages={ALL_FILMS}
               memory={memory.grid}
               artUrl={artUrl}
-              renderCard={renderCard}
+              onGridFocused={inFilms}
+              {...opener}
             />
           ) : null}
         </section>
@@ -253,4 +230,10 @@ function BoxSetBody({
   );
 }
 
-const noop = () => undefined;
+/** A box set comes with all its films: there is no further page. */
+const ALL_FILMS = {
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  dataUpdatedAt: 0,
+  fetchNextPage: () => undefined,
+};

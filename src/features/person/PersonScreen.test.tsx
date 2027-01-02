@@ -549,6 +549,13 @@ describe('PersonScreen: the filmography', () => {
     await focusKeyIs(cardKey('mov-11', 'movie'));
     expect(screen.getByRole('tab', { name: 'Movies' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /Movie 11/ })).toBeInTheDocument();
+
+    // Another kind from here: its grid appears without taking the focus from the pill.
+    await pressKey(KEY.up);
+    await pressKey(KEY.left);
+    await pressKey(KEY.enter);
+    await screen.findByRole('button', { name: /Show 1/ });
+    await focusKeyIs('person-pill:all');
   });
 
   it('plays a title from where it left off on the Play key, without opening its page', async () => {

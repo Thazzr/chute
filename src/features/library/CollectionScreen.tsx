@@ -4,13 +4,7 @@ import { useStartShuffle, type ShufflePlay } from '../../playback/shuffle';
 import { SiloApiError } from '../../api/problem';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
-import {
-  Grid,
-  GridSkeleton,
-  PosterCard,
-  type CatalogItem,
-  type FocusIndexMemory,
-} from '../../ui/media';
+import { GridSkeleton, PosterGrid, type CatalogItem, type FocusIndexMemory } from '../../ui/media';
 import type { DetailTarget } from '../detail/detailMemory';
 import { useItemOpener } from '../home/useItemOpener';
 import { useCollectionPages, useLibraryCollections } from './queries';
@@ -43,7 +37,7 @@ export function CollectionScreen({
   const pages = useCollectionPages(target.libraryId, target.collectionId);
   // The Collections view has read this index already; a row that opened the page has not.
   const collections = useLibraryCollections(target.libraryId);
-  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
+  const opener = useItemOpener({ onPlay, onOpenDetail });
   const description = collections.data?.descriptions.get(target.collectionId);
   const card = collections.data?.cards.find(({ id }) => id === target.collectionId);
   const title = card?.title ?? target.title;
@@ -94,27 +88,13 @@ export function CollectionScreen({
   } else {
     const gridId = `collection:${target.libraryId ?? 'personal'}:${target.collectionId}`;
     body = (
-      <Grid
+      <PosterGrid
         gridId={gridId}
         items={items}
-        getKey={(item) => item.content_id}
-        hasMore={pages.hasNextPage}
-        loadingMore={pages.isFetchingNextPage}
-        answeredAt={pages.dataUpdatedAt}
-        onLoadMore={() => void pages.fetchNextPage()}
+        pages={pages}
         memory={memory}
-        renderCard={(item, ctx) => (
-          <PosterCard
-            grid
-            item={item}
-            focusKey={ctx.focusKey}
-            autoFocus={ctx.autoFocus}
-            onFocused={ctx.onFocused}
-            onOpen={open}
-            onPlay={play}
-            onHold={menu}
-          />
-        )}
+        autoFocus
+        {...opener}
       />
     );
   }
