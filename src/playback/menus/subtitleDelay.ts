@@ -1,6 +1,6 @@
 // The subtitle delay (`player.subtitle_sync_ms`): what a press changes, how it reads, and how it is
 // saved. The player shows it at once; the server hears of it once the viewer stops pressing.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   SUBTITLE_SYNC_MAX_MS,
   SUBTITLE_SYNC_PROFILE_SCOPE_REVISION,
@@ -61,7 +61,7 @@ export function useSubtitleDelay(): {
     return true;
   };
   const write = useRef(writeNow);
-  useEffect(() => {
+  useLayoutEffect(() => {
     current.current = delayMs;
     write.current = writeNow;
   });

@@ -233,7 +233,7 @@ export function SearchScreen({
     retry: failed,
   };
   const presentRef = useRef(present);
-  useEffect(() => {
+  useLayoutEffect(() => {
     presentRef.current = present;
   });
   const arrows = useCallback<ArrowHandler>(
@@ -263,7 +263,7 @@ export function SearchScreen({
 
   // --- Opening a result --------------------------------------------------------------------------
   const latest = useRef({ open, play, onOpenPerson, onOpenBoxSet });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { open, play, onOpenPerson, onOpenBoxSet };
   });
   const openTitle = useCallback((item: CatalogItem) => latest.current.open(item), []);

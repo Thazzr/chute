@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isPressSpent } from '../../app/nav';
 import { getPlatform } from '../../platform';
 import type { PlayerEngine } from '../engine/PlayerEngine';
@@ -153,7 +153,9 @@ export function usePlayerControls(args: Args): PlayerControls {
   }
 
   const latest = useRef({ args, skip, scrub, osd, focus });
-  useEffect(() => {
+  // A layout effect, so that the keys change in the same step as the picture: a plain effect may run
+  // after the paint, and OK in between would toggle play under a pill that already shows.
+  useLayoutEffect(() => {
     latest.current = { args, skip, scrub, osd, focus };
   });
   const held = useRef<Held | null>(null);
@@ -173,10 +175,6 @@ export function usePlayerControls(args: Args): PlayerControls {
     holdTimer.current = null;
   }, []);
   useEffect(() => clearHoldTimer, [clearHoldTimer]);
-  const visibleRef = useRef(menuOpen || landed !== null);
-  useEffect(() => {
-    visibleRef.current = osd.visible;
-  }, [osd.visible]);
 
   const openOsd = useCallback(() => {
     setFocusState('scrubber');
@@ -237,7 +235,8 @@ export function usePlayerControls(args: Args): PlayerControls {
 
   // A pause shows the overlay, so the state is visible at once (not behind a menu).
   useEffect(() => {
-    if (started && paused && !visibleRef.current && !latest.current.args.panel.open) openOsd();
+    const { osd: o, args: a } = latest.current;
+    if (started && paused && !o.visible && !a.panel.open) openOsd();
   }, [started, paused, openOsd]);
 
   const togglePlay = useCallback(() => {
@@ -544,8 +543,9 @@ export function usePlayerControls(args: Args): PlayerControls {
 
   const pointerMoved = useCallback(() => {
     // A menu is open: the overlay stays up on its own until it closes.
-    if (!latest.current.args.started || latest.current.args.panel.open) return;
-    if (visibleRef.current) latest.current.osd.poke();
+    const { args: a, osd: o } = latest.current;
+    if (!a.started || a.panel.open) return;
+    if (o.visible) o.poke();
     else if (Date.now() - backAt.current >= POINTER_AFTER_BACK_MS) openOsd();
   }, [openOsd]);
 

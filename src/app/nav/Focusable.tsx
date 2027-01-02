@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -74,7 +75,7 @@ function useNavItem<E extends HTMLElement>({
     onBlur: () => dropHold(focusKey),
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     arrowRef.current = arrow;
     click.current = () => ref.current?.click();
     focused.current = () => {

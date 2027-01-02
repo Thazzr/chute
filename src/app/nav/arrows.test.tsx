@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { KEY, pressKey } from '../../test/keys';
+import { KEY, pressAsDrawn, pressKey } from '../../test/keys';
 import { FocusGroup, Focusable, getCurrentFocusKey, moveFocusTo, setFocus, stackArrows } from '.';
 import { spySpatialSearch } from './testing';
 
@@ -78,6 +79,28 @@ describe('arrow handlers of a FocusGroup', () => {
     );
     await pressKey(KEY.down);
     expect(getCurrentFocusKey()).toBe('a');
+  });
+});
+
+describe('an arrow handler that comes with a later render', () => {
+  it('has the keys from the moment that render is drawn', async () => {
+    const onArrow = vi.fn(() => true);
+    let show = () => undefined as void;
+    function Late() {
+      const [shown, setShown] = useState(false);
+      show = () => setShown(true);
+      return (
+        <FocusGroup focusKey="g" onArrow={shown ? onArrow : undefined}>
+          <Focusable focusKey="a" autoFocus>
+            {shown ? 'late' : 'early'}
+          </Focusable>
+        </FocusGroup>
+      );
+    }
+    render(<Late />);
+    await pressKey(KEY.up);
+    await pressAsDrawn(KEY.down, show, () => screen.queryByText('late') !== null);
+    expect(onArrow).toHaveBeenCalledWith('down', 'a');
   });
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampTime, SCRUB_TICK_MS, stepRate } from './timing';
 
 export interface ScrubState {
@@ -28,7 +28,7 @@ export function useScrub(duration: number): Scrub {
   const [state, setState] = useState<ScrubState | null>(null);
   const ref = useRef<ScrubState | null>(null);
   const durationRef = useRef(duration);
-  useEffect(() => {
+  useLayoutEffect(() => {
     durationRef.current = duration;
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Runs `action` when `when` turns true, once. The action is the one of the latest render, and a
@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
  */
 export function useOnceWhen(when: boolean, action: () => void): void {
   const latest = useRef(action);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = action;
   });
   useEffect(() => {

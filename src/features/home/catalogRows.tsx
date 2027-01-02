@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   CatalogRow,
   type CatalogItem,
@@ -36,7 +36,7 @@ export function useCatalogRows({
   ...handlers
 }: CatalogRowHandlers): (row: CatalogStackRow, place: RowPlace) => ReactNode {
   const latest = useRef(handlers);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = handlers;
   });
   // The rows are skipped while their props are the same, so what they get must not change when

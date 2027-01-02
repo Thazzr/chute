@@ -10,7 +10,7 @@ import { Session } from '../../api/session';
 import { setFocus } from '../../app/nav';
 import { BASE_URL, account } from '../../test/apiFixtures';
 import { episodeOf } from '../../test/detailFixtures';
-import { KEY, pressKey } from '../../test/keys';
+import { KEY, pressAsDrawn, pressKey } from '../../test/keys';
 import {
   onDeckEpisode,
   serveOnDeck,
@@ -58,6 +58,8 @@ interface Options {
   neighbours?: EpisodeNeighbours;
   /** The season lists are still loading at first; `settle()` of the result brings these in. */
   settleLater?: EpisodeNeighbours;
+  /** The screen is not there at first; `open()` of the result draws it, without `act`. */
+  openLater?: boolean;
   ended?: boolean;
   /** Stored settings of the profile. */
   values?: Record<string, unknown>;
@@ -125,10 +127,13 @@ function setup(options: Options = {}) {
     onReturn: vi.fn(),
     onClose: vi.fn(),
   };
-  const later = { settle: () => undefined as void };
+  const later = { settle: () => undefined as void, open: () => undefined as void };
   function Screen() {
     const [settled, setSettled] = useState(false);
     later.settle = () => setSettled(true);
+    const [open, setOpen] = useState(!options.openLater);
+    later.open = () => setOpen(true);
+    if (!open) return null;
     return (
       <EpisodeEndScreen
         seriesId="ser1"
@@ -151,7 +156,13 @@ function setup(options: Options = {}) {
     ...(options.lang ? { lang: options.lang } : {}),
     cardPrefs: false,
   });
-  return { ...handlers, writes, settings, settle: () => act(() => later.settle()) };
+  return {
+    ...handlers,
+    writes,
+    settings,
+    settle: () => act(() => later.settle()),
+    open: () => later.open(),
+  };
 }
 
 const secondsLeft = () => 30;
@@ -312,10 +323,9 @@ describe('Play Next Up and the countdown', () => {
     expect(onPlayNext).toHaveBeenCalledWith(false);
   });
 
-  it('the remote’s Play key plays the next episode as the viewer’s start', async () => {
-    const { onPlayNext } = setup();
-    await ready();
-    fireEvent.keyDown(window, { keyCode: 415 });
+  it('the remote’s Play key plays the next episode as the viewer’s start, from the moment the screen is drawn', async () => {
+    const { onPlayNext, open } = setup({ openLater: true });
+    await pressAsDrawn(415, open, () => screen.queryByTestId('player-end-play') !== null);
     expect(onPlayNext).toHaveBeenCalledWith(false);
   });
 

@@ -215,7 +215,7 @@ export function PlayerScreen({
   const { state, stop } = playback;
   const ready = state.kind === 'ready' ? state : null;
   const followed = shuffle !== undefined || ready?.media.isEpisode === true;
-  useEffect(() => {
+  useLayoutEffect(() => {
     hasSource.current = followed;
   });
   // The end screen: from the moment Show Next Up names, or when the stream ended before that was

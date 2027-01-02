@@ -6,7 +6,7 @@
 // to the opener. The library takes the group for the one that holds the focus and schedules a
 // restore on the group above, which lands on that group's preferred child, or on the group itself,
 // a moment later: the focus left the opener by itself.
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { enterNearest, groupsAround } from './groups';
 import { cancelFocusRestore, doesFocusableExist, getCurrentFocusKey, setFocus } from './init';
 import { lendFocus } from './lentFocus';
@@ -86,7 +86,7 @@ export function useReturnFocus(...fallbackKeys: string[]): void {
   useOpener(opener);
   // A ref: a fallback that changes while the overlay is open must not end the effect below early.
   const fallbacks = useRef(fallbackKeys);
-  useEffect(() => {
+  useLayoutEffect(() => {
     fallbacks.current = fallbackKeys;
   });
   useEffect(

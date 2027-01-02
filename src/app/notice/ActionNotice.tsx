@@ -43,7 +43,7 @@ export function ActionNotice({
   const textId = useId();
   const { showAction } = useNoticeApi();
   const latest = useRef(onClose);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = onClose;
   });
   // A layout effect: the notice it replaces is never painted together with it.

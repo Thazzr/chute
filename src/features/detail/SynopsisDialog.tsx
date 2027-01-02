@@ -64,7 +64,7 @@ export function SynopsisDialog({
   }, [measure, text]);
 
   const latest = useRef({ max });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { max };
   });
   const step = SYNOPSIS_STEP * useTextScale();
