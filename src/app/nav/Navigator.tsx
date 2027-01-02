@@ -24,6 +24,11 @@ export interface NavApi<S> {
   /** Closes the current screen (does nothing on the root entry). */
   pop(): void;
   /**
+   * Closes whatever covers the topmost screen that `isIt` names, however much that is. With a
+   * `focusKey` that screen restores this in place of what was focused when it was left.
+   */
+  backTo(isIt: (screen: S) => boolean, focusKey?: string): void;
+  /**
    * Swaps the current screen for another one. `restoreBelow` is asked about the screen under it
    * (nothing under the root entry): a focus key it returns is what that screen restores when
    * Back reaches it, in place of what was focused when it was left; null keeps that.
@@ -36,6 +41,8 @@ export interface NavApi<S> {
   /** Number of entries; 1 means the current screen is the root. */
   readonly depth: number;
   readonly current: S;
+  /** All entries, the root first. Only the last one is mounted. */
+  readonly screens: readonly S[];
 }
 
 interface Entry<S> {
@@ -145,6 +152,16 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
     const current = stackRef.current;
     if (current.length > 1) commit(current.slice(0, -1));
   }, [commit]);
+  const backTo = useCallback(
+    (isIt: (screen: S) => boolean, focusKey?: string) => {
+      const current = stackRef.current;
+      const at = current.findLastIndex(({ screen }) => isIt(screen));
+      const target = current[at];
+      if (!target) return;
+      commit([...current.slice(0, at), { ...target, lastFocus: focusKey ?? target.lastFocus }]);
+    },
+    [commit],
+  );
   const replace = useCallback(
     (screen: S, restoreBelow?: (below: S) => string | null) => {
       const kept = stackRef.current.slice(0, -1);
@@ -176,13 +193,15 @@ export function Navigator<S>({ initial, renderScreen, children }: NavigatorProps
     () => ({
       push,
       pop,
+      backTo,
       replace,
       reset,
       askExit: () => setExit(true),
       depth: stack.length,
       current: top.screen,
+      screens: stack.map(({ screen }) => screen),
     }),
-    [push, pop, replace, reset, setExit, stack.length, top.screen],
+    [push, pop, backTo, replace, reset, setExit, stack, top.screen],
   );
   const internals = useMemo<NavInternals>(
     () => ({

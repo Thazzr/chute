@@ -18,7 +18,7 @@ The bar at the top holds, from left to right:
 - the time of day;
 - your avatar, which opens the profile menu.
 
-**OK** on a tab with a small arrow opens a menu. **Discover** holds **For You**, **Requests**, **Calendar** and **Notifications**, as far as your server offers them. A number beside **Notifications** says how many are unread. **Your Stuff** holds your **Favorites**, your **Watchlist** and your **History**.
+**OK** on a tab with a small arrow opens a menu. **Discover** holds **For You**, **Requests**, **Calendar** and **Notifications**, as far as your server offers them. A number beside **Notifications** says how many are unread. **Your Stuff** holds your **Favorites**, your **Watchlist** and your **History**, and [**Watch Party**](watch-party.md) when your server offers it.
 
 ![The menu of the Your Stuff tab with Favorites, Watchlist and History](/img/bar-menu.webp)
 
@@ -61,6 +61,7 @@ Depending on the card, the menu offers:
 - **Mark Watched** / **Mark Unwatched**
 - **Add to Favorites** / **Remove from Favorites**
 - **Add to Watchlist** / **Remove from Watchlist**
+- **Start a Watch Party**, when your server offers [parties](watch-party.md)
 - **Not Interested**
 - **Remove from Continue Watching** / **Remove from Next Up**
 

@@ -157,6 +157,25 @@ describe('Navigator stack', () => {
     await waitFor(() => expect(screen.getByText('home 1')).toHaveFocus());
   });
 
+  it('backTo closes what covers the topmost match, which has the focus back where it was', async () => {
+    setup();
+    await waitFor(() => expect(screen.getByText('home 0')).toHaveFocus());
+    await pressKey(KEY.down);
+    await pressKey(KEY.down);
+    act(() => nav().push({ name: 'detail', id: '1' }));
+    act(() => nav().push({ name: 'detail', id: '2' }));
+    act(() => nav().push({ name: 'list' }));
+    act(() => nav().push({ name: 'list' }));
+    act(() => nav().backTo((entry) => entry.name === 'detail'));
+    expect(screen.getByTestId('detail')).toHaveTextContent('detail 2');
+    act(() => nav().backTo((entry) => entry.name === 'list'));
+    expect(screen.getByTestId('detail')).toHaveTextContent('detail 2');
+    expect(nav().depth).toBe(3);
+    await waitFor(() => expect(screen.getByText('detail 0')).toHaveFocus());
+    act(() => nav().backTo((entry) => entry.name === 'home'));
+    await waitFor(() => expect(screen.getByText('home 2')).toHaveFocus());
+  });
+
   it('replace on the root entry asks nobody', () => {
     setup();
     const asked = vi.fn(() => 'x');

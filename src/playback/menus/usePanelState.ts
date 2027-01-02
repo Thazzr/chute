@@ -11,6 +11,7 @@ export const MENU_ORDER = [
   'justSaid',
   'subtitles',
   'settings',
+  'people',
   'info',
 ] as const;
 export type OsdMenu = (typeof MENU_ORDER)[number];

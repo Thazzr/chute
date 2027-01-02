@@ -14,6 +14,12 @@ export interface SavedServer {
 // Bump when the stored shape changes; an unknown version reads as "no servers".
 const STORAGE_KEY = 'chute.servers.v1';
 
+/**
+ * Where everything stands that the profiles of a server keep on this TV about that server (see
+ * `readProfileEntry`). One record for all of it, so that it goes with the sign-in, whatever it holds.
+ */
+export const serverRecordKey = (origin: string) => `chute.server.v1.${origin}`;
+
 function isSavedServer(value: unknown): value is SavedServer {
   if (value === null || typeof value !== 'object') return false;
   const s = value as Partial<SavedServer>;
@@ -103,6 +109,7 @@ export class ServerRegistry {
     } catch {
       // Storage blocked: the session was not persisted either.
     }
+    this.storage?.remove(serverRecordKey(origin));
     this.apply(this.servers.filter((s) => s.origin !== origin));
   }
 
@@ -111,6 +118,7 @@ export class ServerRegistry {
     let session = this.sessions.get(origin);
     if (!session) {
       session = new Session(this.secrets, sessionStorageKey(origin));
+      session.on('signedOut', () => this.storage?.remove(serverRecordKey(origin)));
       this.sessions.set(origin, session);
     }
     return session;

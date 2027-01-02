@@ -27,6 +27,7 @@ import { useCardMenu } from '../cardMenu/CardMenu';
 import { episodeItem, seasonItem } from '../cardMenu/entries';
 import { useItemOpener } from '../home/useItemOpener';
 import type { PersonTarget } from '../person/personMemory';
+import { partyTitle, useStartParty } from '../watchParty/startParty';
 import { ActionRow, PLAY_KEY, TRANSLATE_KEY, WATCHED_KEY } from './ActionRow';
 import { DetailBackdrop, DetailHero } from './DetailHero';
 import { episodeGridId, type DetailEntryMemory, type DetailTarget } from './detailMemory';
@@ -226,6 +227,9 @@ function DetailBody({
     if (saving) void saving.then(() => onPlay(request));
     else onPlay(request);
   };
+
+  const startParty = useStartParty();
+  const forParty = playable ? partyTitle(detail.type, playId, playTitle) : undefined;
 
   // --- Opening and playing the cards of the seasons row and the episode grid ---------------------
   const openSeason = useCallback(
@@ -804,6 +808,7 @@ function DetailBody({
                 stateKnown={stateKnown}
                 onPlay={play}
                 onShuffle={startShuffle}
+                onStartParty={startParty && forParty && (() => startParty(forParty))}
                 onFocused={inHero}
                 onPillsFocused={inPills}
                 pills={picks.pills}

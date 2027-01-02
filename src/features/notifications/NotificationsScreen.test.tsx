@@ -292,6 +292,7 @@ it('goes through its states in the shell, and to Home when the server keeps none
       onOpenCollection={ignore}
       onOpenPerson={ignore}
       onOpenBoxSet={ignore}
+      onEnterRoom={() => undefined}
       onSwitchProfile={ignore}
       onSwitchServer={ignore}
       onOpenSettings={ignore}

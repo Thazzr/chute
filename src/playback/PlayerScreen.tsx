@@ -19,6 +19,7 @@ import {
   useProfileSetting,
   useProfileSettings,
   useServerKnowsSetting,
+  type SettingValues,
 } from '../features/settings/profileSettings';
 import { PausedTimeoutNotice } from './PausedTimeoutNotice';
 import { ServerEndedNotice } from './ServerEndedNotice';
@@ -64,6 +65,7 @@ import { useEpisodeNaming, type CatalogItem } from '../ui/media';
 import { bufferedUntil, SPINNER_DELAY_MS, SPINNER_MIN_MS, titleBlock } from './osd/timing';
 import { useDelayedFlag } from './osd/useDelayedFlag';
 import { usePlayerControls } from './osd/usePlayerControls';
+import { useSeekTarget } from './osd/useSeekTarget';
 import { useTrickplay } from './osd/useTrickplay';
 import { PauseView } from './pause/PauseView';
 import { usePauseView } from './pause/usePauseView';
@@ -78,6 +80,7 @@ import { useEpisodeSource, type NextTitle } from './upnext/nextSource';
 import { useStartsByItself } from './upnext/startsByItself';
 import { recordAutoAdvance, resetStillWatchingStreak } from './upnext/stillWatching';
 import type { StartIntent } from './resume';
+import type { PlayerRoom } from './room';
 import { useSleepTimer, type SleepTimer, type SleepTimerControl } from './sleepTimer';
 import { isHlsStream } from './engine/PlayerEngine';
 import { authHeadersFor, mediaUrlWithToken } from './mediaUrl';
@@ -140,6 +143,26 @@ export interface PlayerScreenProps {
    * count of automatic advances in a row (the still-watching gate).
    */
   automatic?: boolean;
+  /**
+   * The room this title plays in. It says where the title starts, in place of `intent`, and leads
+   * the player. Another file or another room needs a player of its own (a new `key`).
+   */
+  room?: PlayerRoom;
+}
+
+/**
+ * The profile's settings as they hold in a room, as in Silo's web player: what would seek for
+ * everybody, or change the quality, by itself asks instead.
+ */
+function settingsInRoom(values: SettingValues): SettingValues {
+  const asks = <T extends string>(mode: T) => (mode === 'always' ? 'ask' : mode);
+  return {
+    ...values,
+    'playback.intro_skip_mode': asks(values['playback.intro_skip_mode']),
+    'playback.auto_skip_recap': false,
+    'playback.auto_skip_credits': false,
+    'playback.buffering_quality_mode': asks(values['playback.buffering_quality_mode']),
+  };
 }
 
 /** Plays one title through the playback session: resume prompt, full-screen video, diagnostics. */
@@ -154,6 +177,7 @@ export function PlayerScreen({
   onEnded,
   onEpisode,
   automatic = false,
+  room,
 }: PlayerScreenProps) {
   const t = useT();
   const { session: auth } = useSilo();
@@ -168,7 +192,10 @@ export function PlayerScreen({
   const markStarted = useCallback(() => setStarted(true), []);
   const popoverOpen = isPopover(panel.open);
   // A start with no quality of its own sends the profile's preferred one, once it is known.
-  const profileSettings = useProfileSettings();
+  const ownSettings = useProfileSettings();
+  const profileSettings = room
+    ? { ...ownSettings, values: settingsInRoom(ownSettings.values) }
+    : ownSettings;
   const preferredQuality = profileSettings.values['playback.preferred_quality'];
   const bandwidthCapKbps = profileSettings.values['playback.max_bitrate_kbps'];
   const bufferingMode = profileSettings.values['playback.buffering_quality_mode'];
@@ -211,10 +238,18 @@ export function PlayerScreen({
     if (hasSource.current) setEnded(true);
     else (onEnded ?? onExit)();
   }, [onEnded, onExit]);
-  const playback = usePlaybackSession(contentId, intent, handleEnded, profile);
+  const playback = usePlaybackSession(
+    contentId,
+    room ? { kind: 'room', fileId: room.fileId, position: room.position } : intent,
+    handleEnded,
+    profile,
+    room,
+  );
   const { state, stop } = playback;
   const ready = state.kind === 'ready' ? state : null;
-  const followed = shuffle !== undefined || ready?.media.isEpisode === true;
+  // What follows a title in a room is the room's to say.
+  const isEpisode = !room && ready?.media.isEpisode === true;
+  const followed = shuffle !== undefined || isEpisode;
   useLayoutEffect(() => {
     hasSource.current = followed;
   });
@@ -239,7 +274,7 @@ export function PlayerScreen({
   );
   // The next and previous episode, read here so a reloaded stream and the end screen share them. A
   // shuffle takes the place of the series' order.
-  const seriesId = ready?.media.isEpisode && !shuffle ? ready.media.seriesId : undefined;
+  const seriesId = isEpisode && !shuffle ? ready?.media.seriesId : undefined;
   const neighbours = useEpisodeNeighbours(
     seriesId,
     ready?.heading?.seasonNumber ?? 0,
@@ -333,6 +368,7 @@ export function PlayerScreen({
     const handle = setTimeout(() => setPassingNotice(null), PASSING_NOTICE_MS);
     return () => clearTimeout(handle);
   }, [passingNotice]);
+  const passing = room?.notice ?? (passingNotice && t(passingNotice));
   const noticeSlept = useCallback(
     () => setPassingNotice('player.sleep.paused'),
     [setPassingNotice],
@@ -348,7 +384,25 @@ export function PlayerScreen({
   // and it must not pause what the viewer continues later.
   useOnceWhen(sleep.due && state.kind === 'pausedTimeout', () => sleep.choose(undefined));
 
-  if (state.kind === 'loading' || state.kind === 'starting') return <LoadingView onExit={onExit} />;
+  const passingLine = passing ? (
+    <p
+      className="player-notice player-passing-notice"
+      role="status"
+      // Where a pause brings up its view, it gives way.
+      data-top={room?.notice !== undefined || passingNotice === 'player.sleep.paused'}
+    >
+      {passing}
+    </p>
+  ) : null;
+
+  // What has gone wrong is said once nothing covers it, as it takes the focus.
+  if (state.kind === 'loading' || state.kind === 'starting' || (room?.covered && !ready))
+    return (
+      <>
+        <LoadingView text={room?.cue} onExit={onExit} />
+        {room?.notice === undefined ? null : passingLine}
+      </>
+    );
 
   if (state.kind === 'prompt') {
     return (
@@ -422,6 +476,8 @@ export function PlayerScreen({
         previews={state.previews}
         media={state.media}
         quality={state.quality}
+        settings={profileSettings}
+        room={room}
         activeQualityFeature={state.activeQualityFeature}
         panel={panel}
         subtitleDelay={subtitleDelay}
@@ -457,15 +513,7 @@ export function PlayerScreen({
           {t('player.menu.quality.unavailable')}
         </p>
       ) : null}
-      {passingNotice && !postRoll ? (
-        <p
-          className="player-notice player-passing-notice"
-          role="status"
-          data-top={passingNotice === 'player.sleep.paused'}
-        >
-          {t(passingNotice)}
-        </p>
-      ) : null}
+      {postRoll ? null : passingLine}
       {shownNotice && !postRoll ? (
         <p className="player-notice" role="status" data-testid="player-buffering-notice">
           {t(
@@ -507,24 +555,27 @@ export function PlayerScreen({
 const OWN_CLICK =
   'button, [role="slider"], .player-popover, .player-info, .player-buffering, .dialog-backdrop';
 
-/** The centred spinner both loading views show, so the hand-over from one to the other is invisible. */
-function LoadingCue() {
+/**
+ * The centred spinner both loading views show, so the hand-over from one to the other is invisible.
+ * `text` says what is waited for when it is not the stream.
+ */
+function LoadingCue({ text }: { text: string | undefined }) {
   const t = useT();
   return (
     <p className="player-cue loading" role="status" data-testid="player-cue">
       <span className="spinner" aria-hidden="true" />
-      {t('player.loading')}
+      {text ?? t('player.loading')}
     </p>
   );
 }
 
 /** While the session starts: the black player layer with the cue, as the playing view waits. */
-function LoadingView({ onExit }: { onExit: () => void }) {
+function LoadingView({ text, onExit }: { text: string | undefined; onExit: () => void }) {
   // Back leaves, as on any screen.
   useBackHandler(onExit);
   return (
     <div className="player" data-testid="player-loading">
-      <LoadingCue />
+      <LoadingCue text={text} />
     </div>
   );
 }
@@ -538,6 +589,8 @@ function PlayingView({
   previews,
   media,
   quality,
+  settings,
+  room,
   activeQualityFeature,
   panel,
   subtitleDelay,
@@ -572,6 +625,9 @@ function PlayingView({
   previews: PreviewFacts;
   media: MediaFacts;
   quality: string;
+  /** The profile's settings as they hold here. */
+  settings: { values: SettingValues; known: boolean };
+  room: PlayerRoom | undefined;
   activeQualityFeature: boolean;
   panel: PanelState;
   subtitleDelay: ReturnType<typeof useSubtitleDelay>;
@@ -623,9 +679,11 @@ function PlayingView({
     onSeeking,
     onEnded,
     onMediaError,
-    seekTo,
+    play,
+    pause: pausePlayback,
     mediaError,
   } = playback;
+  const { seek, target: seekTarget } = useSeekTarget(playback);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [engine, setEngine] = useState<PlayerEngine | null>(null);
   const engineRef = useRef<PlayerEngine | null>(null);
@@ -634,6 +692,8 @@ function PlayingView({
   // No frame has been decoded in this load yet: the picture is black, whatever the view before it.
   const [framed, setFramed] = useState(false);
   const [paused, setPaused] = useState(!autoplay);
+  // Nothing has been shown before this load: the keys wait for its first frame.
+  const [firstLoad] = useState(!started);
   const [position, setPosition] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const skipBack = useProfileSetting('player.video_skip_back_seconds').value;
@@ -641,7 +701,6 @@ function PlayingView({
   const timeFormat = useProfileSetting('ui.time_format').value;
   // The device's choice, read when the player opens.
   const [timeMode] = useState(getTimeMode);
-  const settings = useProfileSettings();
   // The appearance dialog over the player; the Subtitles menu under it stays open, so the overlay
   // stays up and the video keeps playing.
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -653,11 +712,15 @@ function PlayingView({
 
   // The menu buttons the playing file has something for, in the order of the row. Audio needs a
   // choice between tracks; Subtitles has the delay besides the tracks, so any subtitle is enough,
-  // and the search finds one where there is none. The gear always has the sleep timer.
+  // and the search finds one where there is none. The gear always has the sleep timer, which a room
+  // does not offer.
   const qualities = useMemo(
     () => qualityMenu(plan, quality, activeQualityFeature),
     [plan, quality, activeQualityFeature],
   );
+  const inRoom = room !== undefined;
+  const sleepOffered = !inRoom;
+  const hasSettings = sleepOffered || qualities !== null;
   const hasEpisodes = seriesId !== undefined;
   const hasChapters = previews.chapters.length > 0;
   const justSaidOffered = justSaid.offered && (media.isMovie === true || media.isEpisode);
@@ -671,11 +734,12 @@ function PlayingView({
       chapters: hasChapters,
       justSaid: hasJustSaid,
       subtitles: hasSubtitles,
-      settings: true,
+      settings: hasSettings,
+      people: inRoom,
       info: true,
     };
     return MENU_ORDER.filter((id) => present[id]);
-  }, [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid]);
+  }, [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid, hasSettings, inRoom]);
   // A menu the new stream has nothing for (its chapters or choices are gone) closes.
   const hidePanel = panel.hide;
   useEffect(() => {
@@ -720,17 +784,19 @@ function PlayingView({
   const nextEpisode = neighbours.next;
   const duration = total ?? (video && Number.isFinite(video.duration) ? video.duration : 0);
   const buffering = !showing && !paused;
+  // What a viewer takes for paused. In a room the picture can stand while it gets into step.
+  const stands = room ? room.paused : paused;
   // The pill waits for the first frame and for the profile's values, so a mode that skips by
   // itself is never taken for "ask" while the settings are still loading.
   const skip = useSkipPill({
-    enabled: started && settings.known,
+    enabled: started && settings.known && room?.canSeek !== false,
     segments: previews.segments,
     position,
     duration,
     introMode: settings.values['playback.intro_skip_mode'],
     autoSkipRecap: settings.values['playback.auto_skip_recap'],
     autoSkipCredits: settings.values['playback.auto_skip_credits'],
-    seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
+    seekTo: seek,
     startNext: nextEpisode && ((byItself) => startEpisode(nextEpisode, byItself)),
     startsByItself: startsByItself && settings.values['playback.next_up_enabled'],
   });
@@ -768,22 +834,26 @@ function PlayingView({
     if (lastStretch) onPostRoll(duration);
   }, [lastStretch, onPostRoll, duration]);
   const { due: sleepDue, choose: chooseSleep } = sleep;
+  const covered = postRoll || room?.covered === true;
   // Null: the controls have the keys. The subtitle search reports its own coming and going.
-  useKeyHandover(postRoll ? 'end' : appearanceOpen ? 'appearance' : panel.open);
+  useKeyHandover(covered ? 'end' : appearanceOpen ? 'appearance' : panel.open);
   const controls = usePlayerControls({
-    engine,
+    engine: room ?? engine,
     started,
-    locked: postRoll || searchOpen,
-    paused,
+    locked: covered || searchOpen,
+    paused: stands,
     buffering,
     position,
     duration,
     read: () => reading()?.position ?? null,
-    seekTo: (sourceSeconds) => void seekTo(sourceSeconds),
-    leave,
-    onPlay: () => {
+    play: () => {
       if (sleepDue) chooseSleep(undefined);
+      play();
     },
+    pause: pausePlayback,
+    seekTo: seek,
+    seekTarget: room && seekTarget,
+    leave,
     skipBackSeconds: skipBack,
     skipForwardSeconds: skipForward,
     menus,
@@ -828,21 +898,21 @@ function PlayingView({
   // The sleep timer's time is up. It pauses as the viewer's press does, which needs a picture: a
   // load that has none yet has nothing to pause. That turns it off, except under the end screen,
   // where it goes on holding what comes next. When playback is paused already, the viewer's Play
-  // turns it off (`onPlay`) and nothing else: after the Home key the TV plays on by itself.
+  // turns it off (`play` above) and nothing else: after the Home key the TV plays on by itself.
   useEffect(() => {
     if (!sleepDue || paused || !showing) return;
-    engine?.pause();
+    pausePlayback();
     onSlept();
     if (!postRoll) chooseSleep(undefined);
-  }, [sleepDue, paused, postRoll, showing, engine, chooseSleep, onSlept]);
-  // The end screen takes the bar's place; the controls alone would keep it up, in a pause for good.
-  const barUp = controls.visible && !postRoll;
+  }, [sleepDue, paused, postRoll, showing, pausePlayback, chooseSleep, onSlept]);
+  // What covers the player takes the bar's place; the controls alone would keep it up, in a pause for good.
+  const barUp = controls.visible && !covered;
   // The button comes only while the bar is away: in front of the viewer it would push its neighbours
   // aside, and with them the one that has the focus.
   if (justSaidOffered !== hasJustSaid && !barUp) setHasJustSaid(justSaidOffered);
 
   // Back goes through the screen stack like everywhere else; the controls decide what it does.
-  useBackHandler(controls.back);
+  useBackHandler(covered ? leave : controls.back);
 
   // A plan on the same stream may bring another `autoplay`: the effect below must not run again for
   // it, because that would load the source anew.
@@ -869,6 +939,18 @@ function PlayingView({
       setPaused(false);
       onPlaying();
     };
+    // A paused load (no autoplay) never plays a frame: its first decoded one counts as shown, so
+    // there is no spinner and the keys work. Of a first load, which only a room pauses, it is the
+    // one where the start seek has landed.
+    let stands = false;
+    const stand = () => {
+      stands = false;
+      // A room may have paused it after this view was mounted to play.
+      setPaused(engine.paused);
+      setShowing(true);
+      setFramed(true);
+      onStarted();
+    };
     const off = [
       engine.on('loadedmetadata', onLoadedMetadata),
       engine.on('playing', () => {
@@ -880,17 +962,15 @@ function PlayingView({
       }),
       engine.on('seeked', () => {
         seekEnd = engine.currentTime;
+        if (stands) stand();
       }),
-      // A paused load (no autoplay) never plays a frame: its first decoded one counts as shown,
-      // so there is no spinner and the keys work.
       engine.on('loadeddata', () => {
         // From here the controller's reading is the attempt's start, so the time and the scrubber
         // show where this load begins instead of 0:00 until playback resumes.
         setPosition(reading()?.position ?? 0);
         if (autoplayRef.current) return;
-        setShowing(true);
-        setFramed(true);
-        onStarted();
+        if (firstLoad && engine.seeking) stands = true;
+        else stand();
       }),
       engine.on('waiting', () => {
         setShowing(false);
@@ -948,6 +1028,7 @@ function PlayingView({
     session,
     reading,
     takeStart,
+    firstLoad,
     onStarted,
     onLoadedMetadata,
     onPlaying,
@@ -973,8 +1054,8 @@ function PlayingView({
     seriesId: media.isEpisode ? media.seriesId : undefined,
     singleEpisode: neighbours.singleEpisode,
     framed,
-    paused,
-    free: barUp && panel.open === null && !(pillShowing && window.innerWidth <= 1600),
+    paused: stands,
+    free: barUp && panel.open === null && !room?.cue && !(pillShowing && window.innerWidth <= 1600),
     seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
@@ -1019,7 +1100,7 @@ function PlayingView({
   };
   /** The jump shows: the menu closes and the overlay stays on its button. */
   const jumpTo = (sourceSeconds: number) => {
-    void seekTo(sourceSeconds);
+    seek(sourceSeconds);
     controls.closeMenu();
   };
   /** The popover of each menu, drawn above its button by the overlay. */
@@ -1073,7 +1154,7 @@ function PlayingView({
         preference={quality}
         qualityChange={playback.qualityChange}
         onApplied={() => panel.finish('settings')}
-        sleep={sleep}
+        sleep={sleepOffered ? sleep : undefined}
         isEpisode={media.isEpisode}
         onSleepChosen={controls.closeMenu}
         remember={panel.remember}
@@ -1101,6 +1182,7 @@ function PlayingView({
         onChoose={jumpTo}
       />
     ),
+    people: () => room?.people(controls.menuSide),
   };
 
   return (
@@ -1121,7 +1203,7 @@ function PlayingView({
         />
       ) : null}
       <video ref={setRef} className="player-video" preload="auto" autoPlay={autoplay} />
-      {cue && !postRoll ? <LoadingCue /> : null}
+      {(cue || room?.cue) && !postRoll ? <LoadingCue text={room?.cue} /> : null}
       {postRoll ? null : (
         <PlayerSubtitles
           plan={plan}
@@ -1141,7 +1223,7 @@ function PlayingView({
         duration={duration}
         bufferedEnd={bufferedEnd}
         focus={controls.focus}
-        paused={paused}
+        paused={stands}
         skipBackSeconds={skipBack}
         skipForwardSeconds={skipForward}
         scrub={controls.scrub}

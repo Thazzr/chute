@@ -57,6 +57,7 @@ function setup() {
     installationId: () => 'install-1',
     sessionId: () => state.sessionId,
     isStopped: () => state.stopped,
+    isHeld: () => false,
     reading: () => (state.reading ? { ...state.reading } : null),
     hasPlayed: () => state.hasPlayed,
     isPlaying: () => state.playing,

@@ -109,7 +109,7 @@ Yes, when your server offers TV channels. See [Live TV](../guide/live-tv.md).
 
 ### What else is planned but not there yet?
 
-Watch Party, and music and audiobooks. The [roadmap](https://github.com/Thazzr/chute/blob/main/docs/roadmap.md) has the full list.
+Music and audiobooks. The [roadmap](https://github.com/Thazzr/chute/blob/main/docs/roadmap.md) has the full list.
 
 ### What is not planned?
 

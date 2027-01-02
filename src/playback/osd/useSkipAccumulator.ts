@@ -19,6 +19,11 @@ interface Options {
   read(): number | null;
   duration: number;
   commit(target: number): void;
+  /**
+   * In a room: where the last seek wants to go while the room has not answered it, else null. It
+   * takes the place of the memory below, which would count from a seek the room has refused.
+   */
+  target?: number | null;
 }
 
 /**
@@ -53,6 +58,7 @@ export function useSkipAccumulator(options: Options): SkipAccumulator {
 
   const peek = useCallback(() => {
     if (pendingRef.current !== null) return pendingRef.current;
+    if (latest.current.target !== undefined) return latest.current.target;
     const recent = last.current;
     return recent && Date.now() - recent.at < COMMIT_MEMORY_MS ? recent.target : null;
   }, []);

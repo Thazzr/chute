@@ -50,8 +50,8 @@ export interface StartChoices {
  * - `resume`: at the resume point of the fresh watch state, rewound; from 0 without one. No prompt.
  * - `beginning`: from 0, explicitly. No prompt.
  * - `ask` (the default): with a resume point the player asks, else from 0.
+ * - `room`: the room's file, at the room's position, paused until the room plays. No prompt.
  * The optional choices ride along with any of them.
  */
-export interface StartIntent extends StartChoices {
-  kind: 'resume' | 'beginning' | 'ask';
-}
+export type StartIntent = StartChoices &
+  ({ kind: 'resume' | 'beginning' | 'ask' } | { kind: 'room'; fileId: string; position: number });

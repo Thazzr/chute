@@ -154,7 +154,7 @@ export class Replanner {
    * What is pending can be done: the session goes on, nothing else decides about the load, and the
    * load has shown its metadata (its engine can seek and its origin is known).
    */
-  private get due(): boolean {
+  get due(): boolean {
     return !this.deps.isStopped() && !this.undecided && this.deps.load().metadataShown;
   }
 
@@ -248,6 +248,18 @@ export class Replanner {
     }
     this.seek = sourceSeconds;
     await this.settle(await this.replan('seek_reanchor'));
+  }
+
+  /** Whether `seekTo` would get there now without a new stream. */
+  canReach(sourceSeconds: number): boolean {
+    const plan = this.deps.plan();
+    const engine = this.deps.engine();
+    return (
+      this.due &&
+      plan !== null &&
+      engine !== null &&
+      this.playerTarget(plan, engine, sourceSeconds) !== null
+    );
   }
 
   /**

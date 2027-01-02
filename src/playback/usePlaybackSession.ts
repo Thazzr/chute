@@ -5,6 +5,7 @@ import { useSilo } from '../app/SiloContext';
 import type { ServerNotice } from './control/commands';
 import type { PlayerEngine } from './engine/PlayerEngine';
 import type { StartIntent } from './resume';
+import type { PlayerRoom } from './room';
 import type { BufferingMode } from './session/bufferingQuality';
 import {
   NO_BUFFERING_VIEW,
@@ -16,6 +17,7 @@ import {
   type ControllerDeps,
   type PlaybackProtocol,
 } from './session/PlaybackController';
+import type { SegmentKind } from './skip/segments';
 import { SUBTITLE_DEFAULTS, type SubtitleDefaults } from './subtitleAuto';
 import type { InventoryItem } from './menus/trackMenus';
 import type {
@@ -65,7 +67,13 @@ export interface PlaybackSession {
   onSeeking(): void;
   onEnded(): void;
   onMediaError(failure: MediaFailure): void;
-  seekTo(sourceSeconds: number | 'live'): Promise<void>;
+  /** See `PlaybackController.play`. */
+  play(): void;
+  pause(): void;
+  /** See `PlaybackController.seekTo`. */
+  seekTo(sourceSeconds: number | 'live', skipped?: SegmentKind): Promise<void>;
+  /** See `PlaybackController.seekTarget`. */
+  seekTarget(): number | null;
   /** `kind` is what the viewer picked; see `PlaybackController.trackChange`. */
   trackChange(selected: SelectedTracks, kind: 'audio' | 'subtitle'): Promise<ReplanResult>;
   qualityChange(label: string): Promise<ReplanResult>;
@@ -88,12 +96,16 @@ export function usePlaybackSession(
   onEnded?: () => void,
   /** The profile's preferred quality and whether its settings are settled; default `auto`, settled. */
   profile: ProfileQuality = AUTO_PROFILE,
+  /** The room the title plays in, read once like the intent. */
+  room?: Pick<PlayerRoom, 'join' | 'preparation' | 'replace'>,
 ): PlaybackSession {
-  return useProtocolSession(contentId, intent, onEnded, profile, librarySession);
+  const [createSession] = useState(
+    (): ProtocolFactory => (deps) => new PlaybackController({ ...deps, room }),
+  );
+  return useProtocolSession(contentId, intent, onEnded, profile, createSession);
 }
 
 type ProtocolFactory = (deps: ControllerDeps) => PlaybackProtocol;
-const librarySession: ProtocolFactory = (deps) => new PlaybackController(deps);
 
 /** Shared React binding; each playback owner supplies its own protocol session factory. */
 export function useProtocolSession(
@@ -210,11 +222,14 @@ export function useProtocolSession(
     (failure: MediaFailure) => void controller.current?.onMediaError(failure),
     [],
   );
+  const play = useCallback(() => void controller.current?.play(), []);
+  const pause = useCallback(() => controller.current?.pause(), []);
   const seekTo = useCallback(
-    (sourceSeconds: number | 'live') =>
-      controller.current?.seekTo(sourceSeconds) ?? Promise.resolve(),
+    (sourceSeconds: number | 'live', skipped?: SegmentKind) =>
+      controller.current?.seekTo(sourceSeconds, skipped) ?? Promise.resolve(),
     [],
   );
+  const seekTarget = useCallback(() => controller.current?.seekTarget() ?? null, []);
   const trackChange = useCallback(
     (selected: SelectedTracks, kind: 'audio' | 'subtitle') =>
       controller.current?.trackChange(selected, kind) ??
@@ -251,7 +266,10 @@ export function useProtocolSession(
       onSeeking,
       onEnded: onEnd,
       onMediaError,
+      play,
+      pause,
       seekTo,
+      seekTarget,
       trackChange,
       qualityChange,
       subtitleDownload,
@@ -278,7 +296,10 @@ export function useProtocolSession(
       onSeeking,
       onEnd,
       onMediaError,
+      play,
+      pause,
       seekTo,
+      seekTarget,
       trackChange,
       qualityChange,
       subtitleDownload,

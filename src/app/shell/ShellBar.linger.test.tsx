@@ -87,6 +87,7 @@ async function open() {
       onOpenCollection={nothing}
       onOpenPerson={nothing}
       onOpenBoxSet={nothing}
+      onEnterRoom={() => undefined}
       onSwitchProfile={nothing}
       onSwitchServer={nothing}
       onOpenSettings={nothing}

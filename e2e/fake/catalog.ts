@@ -71,6 +71,7 @@ export const catalogArea: Area = (options) => {
           if (params.has('q')) {
             const text = (params.get('q') ?? '').toLowerCase();
             const found = [
+              { content_id: 's1', title: 'A Show', type: 'series', year: 2020 },
               ...MOVIES.map((movie) => asCard(movie)),
               ...sagaFilms(options).map((film) => ({
                 content_id: film.content_id,

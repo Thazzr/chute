@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Shuffle,
   ThumbsDown,
+  UsersRound,
 } from 'lucide-react';
 import { FocusGroup, moveFocusTo, useBackHandler, type ArrowHandler } from '../../app/nav';
 import { useNotify } from '../../app/notice';
@@ -51,6 +52,7 @@ export function ActionRow({
   stateKnown,
   onPlay,
   onShuffle,
+  onStartParty,
   onFocused,
   onPillsFocused,
   onTranslate,
@@ -69,6 +71,8 @@ export function ActionRow({
   onPlay: (intent: StartIntent) => void;
   /** Set when the title can be shuffled; the More menu then offers it. */
   onShuffle?: () => void;
+  /** Set when a Watch Party can be started for what plays; the More menu then offers it. */
+  onStartParty?: () => void;
   onFocused: () => void;
   /** The focus moved onto the pills row (the page may need to scroll to show it). */
   onPillsFocused: () => void;
@@ -139,6 +143,17 @@ export function ActionRow({
       onSelect: () => {
         closeDialog();
         onShuffle();
+      },
+    });
+  }
+  if (onStartParty) {
+    menu.push({
+      key: 'detail-menu-party',
+      label: t('watchParty.start.fromTitle'),
+      icon: <UsersRound size={28} aria-hidden="true" />,
+      onSelect: () => {
+        closeDialog();
+        onStartParty();
       },
     });
   }

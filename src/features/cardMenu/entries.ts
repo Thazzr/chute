@@ -1,11 +1,12 @@
 // What the menu of a card offers, as a pure function of the card's item. The rows of the detail page
 // (an episode, a season) are brought to that item first, so that one rule decides for every card.
 import type { MessageKey } from '../../i18n';
-import type { CatalogItem } from '../../ui/media';
+import { cardTitle, type CatalogItem } from '../../ui/media';
 import { watchedLabel } from '../detail/actions';
 import type { Episode, Season } from '../detail/info';
 import type { UserFlag } from '../detail/itemActions';
 import { playTarget } from '../home/openItem';
+import { partyTitle, type PartyTitle } from '../watchParty/startParty';
 import type { PersonalList } from '../lists/lists';
 import { dismissSurface, dropsShow, type Dismissal, type DismissSurface } from '../home/queries';
 
@@ -13,6 +14,8 @@ export type CardAction =
   /** Plays the item, from where it was left. */
   | { kind: 'play'; target: CatalogItem }
   | { kind: 'beginning'; target: CatalogItem }
+  /** Starts a Watch Party for what Play would play. */
+  | { kind: 'party'; title: PartyTitle }
   | { kind: 'watched'; played: boolean }
   | { kind: 'flag'; flag: UserFlag; on: boolean }
   /** Removes the card from Continue Watching or Next Up. */
@@ -66,9 +69,14 @@ const FLAG_LABELS: Record<UserFlag, { on: MessageKey; off: MessageKey }> = {
  * it for its card menu; the first two stand for the web card's play button. A card without
  * `user_state` says nothing about lists, so it offers none of their entries. `playable` is false for a
  * card that cannot play although it names what it stands for (an episode without a readable file).
- * `list` is the viewer's own list the card stands in, if any.
+ * `list` is the viewer's own list the card stands in, if any, and `parties` whether one can be started.
  */
-export function cardEntries(item: CatalogItem, playable = true, list?: PersonalList): CardEntry[] {
+export function cardEntries(
+  item: CatalogItem,
+  playable = true,
+  list?: PersonalList,
+  parties = false,
+): CardEntry[] {
   const type = item.type.trim().toLowerCase();
   const single = type === 'movie' || type === 'episode';
   const listed = type === 'movie' || type === 'series';
@@ -87,6 +95,10 @@ export function cardEntries(item: CatalogItem, playable = true, list?: PersonalL
       entries.push({ label: 'detail.playFromBeginning', action: { kind: 'beginning', target } });
     }
   }
+
+  const title = partyTitle(type, target?.content_id, cardTitle(item));
+  if (parties && title)
+    entries.push({ label: 'watchParty.start.fromTitle', action: { kind: 'party', title } });
 
   // A title in progress gets both: one records a play, the other also clears the position.
   const watched = (played: boolean) =>

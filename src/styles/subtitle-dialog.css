@@ -214,6 +214,19 @@
   transform: translateX(36px);
 }
 
+/* On the white fill of a focused row. */
+.detail-choice:focus .subtitle-switch {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.detail-choice:focus .subtitle-switch[data-on='true'] {
+  background: #000;
+}
+
+.detail-choice:focus .subtitle-switch::after {
+  background: #fff;
+}
+
 .subtitle-dialog-footer {
   display: flex;
   flex: none;

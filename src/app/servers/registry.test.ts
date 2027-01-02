@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { account } from '../../test/apiFixtures';
 import { memoryStorage } from '../../test/renderFlow';
-import { ServerRegistry } from './registry';
+import { ServerRegistry, serverRecordKey } from './registry';
 
 const A = 'https://a.example.test';
 const B = 'https://b.example.test';
@@ -167,6 +167,20 @@ describe('ServerRegistry', () => {
         .map((s) => s.origin),
     ).toEqual([A, B]);
     expect(reopen().hasSession(A)).toBe(false);
+  });
+
+  it.each<[string, (registry: ServerRegistry) => void]>([
+    ['signing out of it', (registry) => registry.session(A).signOut()],
+    ['removing it', (registry) => registry.remove(A)],
+  ])('forgets what its profiles kept about a server by %s, and nothing of another', (_, leave) => {
+    const { registry, storage } = setup();
+    [A, B].forEach((origin) => {
+      registry.add(origin);
+      registry.session(origin).set(tokens('token'));
+      storage.set(serverRecordKey(origin), 'kept');
+    });
+    leave(registry);
+    expect([A, B].map((origin) => storage.get(serverRecordKey(origin)))).toEqual([null, 'kept']);
   });
 
   it('tells subscribers about every change of the list', () => {

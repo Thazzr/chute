@@ -33,7 +33,8 @@ interface Args {
   introMode: IntroSkipMode;
   autoSkipRecap: boolean;
   autoSkipCredits: boolean;
-  seekTo(sourceSeconds: number): void;
+  /** `skipped` is the segment that is left, if the seek leaves one. */
+  seekTo(sourceSeconds: number, skipped?: SegmentKind): void;
   /** Starts the next episode, `byItself` or as the viewer's start; null while none is known. */
   startNext: ((byItself: boolean) => void) | null;
   /** The next episode may start with nobody asking for it. */
@@ -94,7 +95,7 @@ export function useSkipPill(args: Args): SkipPillControl {
     const next = !byItself || startsByItself ? startNext : null;
     const target = skipTarget(s, duration, next !== null);
     if (target === 'next') next?.(byItself);
-    else seekTo(target);
+    else seekTo(target, s.kind);
   }, []);
 
   useEffect(() => {

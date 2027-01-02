@@ -677,9 +677,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  /* Eight rows in the largest text, the longest menu of a card. A longer list (the subtitles of a
+  /* Nine rows in the largest text, the longest menu of a card. A longer list (the subtitles of a
      film with many languages) scrolls inside the dialog. */
-  max-height: 644px;
+  max-height: 725px;
   overflow-y: auto;
 }
 

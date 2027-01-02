@@ -179,6 +179,7 @@ h3 {
 .btn.settings-link,
 .btn.line-row,
 .btn.mood-choice,
+.btn.party-mode,
 .btn.calendar-day {
   border-radius: var(--radius-control);
 }
