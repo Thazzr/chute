@@ -305,19 +305,23 @@ describe('CollectionScreen', () => {
     expect(onOpenDetail).toHaveBeenCalledWith({ itemId: 'm1' });
   });
 
-  it('shows only the tab’s kind of a mixed library’s collection', async () => {
+  it('shows only the tab’s kind of a mixed library’s collection, and reads on while that fills no rows', async () => {
     setupPage({
       type: 'series',
       serve: {
-        collectionItems: () => ({
-          items: [
-            catalogItem({ content_id: 'm1', title: 'A Movie', type: 'movie' }),
-            catalogItem({ content_id: 's1', title: 'A Show', type: 'series' }),
-          ],
-        }),
+        collectionItems: (_library, _collection, query) => {
+          const page = Number(query.get('cursor') ?? 1);
+          return {
+            items: [
+              catalogItem({ content_id: `m${page}`, title: 'A Movie', type: 'movie' }),
+              catalogItem({ content_id: `s${page}`, title: `Show ${page}`, type: 'series' }),
+            ],
+            page: page < 3 ? { has_more: true, next_cursor: `${page + 1}` } : { has_more: false },
+          };
+        },
       },
     });
-    await screen.findByRole('button', { name: /A Show/ });
+    await screen.findByRole('button', { name: /Show 3/ });
     expect(screen.queryByRole('button', { name: /A Movie/ })).toBeNull();
   });
 

@@ -4,11 +4,9 @@ import { focusFromPointer, useBackHandler } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useT } from '../../i18n';
 import {
-  Grid,
   GridSkeleton,
-  type GridCardContext,
   keepAtOrigin,
-  PosterCard,
+  PosterGrid,
   useArtUrl,
   type CatalogItem,
 } from '../../ui/media';
@@ -87,7 +85,7 @@ export function PersonScreen({ target, memory, onPlay, onOpenDetail, onBack }: P
   const exact = titles.data?.pages[0]?.total_exact ?? true;
   const total = titles.data?.pages[0]?.total ?? 0;
 
-  const { open, play, menu } = useItemOpener({ onPlay, onOpenDetail });
+  const opener = useItemOpener({ onPlay, onOpenDetail });
   const artUrl = useArtUrl('poster');
 
   // --- The biography in full ---------------------------------------------------------------------
@@ -126,24 +124,6 @@ export function PersonScreen({ target, memory, onPlay, onOpenDetail, onBack }: P
       .forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [measure, loaded, pillsShown]);
-  // Stable, so a re-render of the page (a zone change) does not redraw every card of the grid.
-  const renderCard = useCallback(
-    (item: CatalogItem, ctx: GridCardContext) => (
-      <PosterCard
-        grid
-        item={item}
-        focusKey={ctx.focusKey}
-        onFocused={() => {
-          ctx.onFocused();
-          inGrid();
-        }}
-        onOpen={open}
-        onPlay={play}
-        onHold={menu}
-      />
-    ),
-    [inGrid, open, play, menu],
-  );
   const offset = personScrollOffset(zone, pillsTop);
   const faded = zone === 'grid';
 
@@ -196,18 +176,15 @@ export function PersonScreen({ target, memory, onPlay, onOpenDetail, onBack }: P
     );
   } else {
     body = (
-      <Grid
+      <PosterGrid
         key={gridId}
         gridId={gridId}
         items={items}
-        getKey={(item) => item.content_id}
-        hasMore={titles.hasNextPage}
-        loadingMore={titles.isFetchingNextPage}
-        answeredAt={titles.dataUpdatedAt}
-        onLoadMore={() => void titles.fetchNextPage()}
+        pages={titles}
         memory={memory.grid}
         artUrl={artUrl}
-        renderCard={renderCard}
+        onGridFocused={inGrid}
+        {...opener}
       />
     );
   }

@@ -13,6 +13,7 @@ import {
   useNameEpisode,
 } from '../../ui/media';
 import { useTextScale } from '../../ui/textScale';
+import { useCutText } from '../../ui/useCutText';
 import { PillRow } from '../library/PillRow';
 import { useProfileSetting } from '../settings/profileSettings';
 import {
@@ -63,16 +64,7 @@ export function Synopsis({
   dimmed?: boolean;
 }) {
   const t = useT();
-  const textScale = useTextScale();
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [measured, setMeasured] = useState<boolean | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    // Without a layout (the unit tests) every box is 0 px high: the length estimate stands.
-    if (el && el.clientHeight > 0) setMeasured(el.scrollHeight > el.clientHeight + 1);
-    else setMeasured(null);
-  }, [text, lines, textScale]);
-  const clamped = measured ?? text.length > lines * CHARS_PER_LINE;
+  const [ref, cut] = useCutText(text, lines * CHARS_PER_LINE);
   return (
     <>
       <p
@@ -84,7 +76,7 @@ export function Synopsis({
       >
         {text}
       </p>
-      {clamped ? (
+      {cut ? (
         <Button focusKey="detail-more" className="detail-more" onClick={onMore}>
           {t('detail.more')}
         </Button>
