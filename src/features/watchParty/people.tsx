@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { useTextScale } from '../../ui/textScale';
@@ -33,22 +34,58 @@ export function Face({ person, room }: { person: Person; room: RoomSnapshot }) {
   );
 }
 
+interface PeopleProps {
+  people: readonly Member[];
+  room: RoomSnapshot;
+  children: (member: Member) => ReactNode;
+}
+
 /** People of the room, one under the other, each with what there is to say of them. */
+export function PeopleList({ people, room, children }: PeopleProps) {
+  const t = useT();
+  return (
+    <ul className="party-people-list">
+      {people.map((member) => (
+        <li key={`${member.user_id}:${member.profile_id}`}>
+          <Face person={member} room={room} />
+          <span className="party-person">
+            <span className="party-person-name">
+              {member.is_self
+                ? t('watchParty.you', { name: member.display_name })
+                : member.display_name}
+            </span>
+            <span className="party-person-state">{children(member)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Whether somebody is ready, and who hosts. */
+export function PersonState({ ready, host }: { ready: boolean; host: boolean }) {
+  const t = useT();
+  return (
+    <>
+      {ready ? <Check size={22} aria-hidden="true" /> : null}
+      {t(ready ? 'watchParty.person.ready' : 'watchParty.person.connected')}
+      {host ? <span className="party-host">{t('watchParty.host')}</span> : null}
+    </>
+  );
+}
+
+/** As many of them as have room, under a title. */
 export function PeoplePanel({
   title,
   lead,
   people,
-  room,
   testId,
-  children,
-}: {
+  ...rest
+}: PeopleProps & {
   title: string;
   /** A line under the title. */
   lead?: string;
-  people: readonly Member[];
-  room: RoomSnapshot;
   testId: string;
-  children: (member: Member) => ReactNode;
 }) {
   const t = useT();
   const shown = peopleShown(people.length, useTextScale(), lead !== undefined);
@@ -57,21 +94,7 @@ export function PeoplePanel({
     <section className="party-people" data-testid={testId}>
       <h2>{title}</h2>
       {lead === undefined ? null : <p className="party-lead">{lead}</p>}
-      <ul>
-        {people.slice(0, shown).map((member) => (
-          <li key={`${member.user_id}:${member.profile_id}`}>
-            <Face person={member} room={room} />
-            <span className="party-person">
-              <span className="party-person-name">
-                {member.is_self
-                  ? t('watchParty.you', { name: member.display_name })
-                  : member.display_name}
-              </span>
-              <span className="party-person-state">{children(member)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <PeopleList people={people.slice(0, shown)} {...rest} />
       {more > 0 ? (
         <p className="party-lead">{t('watchParty.morePeople', { count: more })}</p>
       ) : null}

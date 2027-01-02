@@ -17,6 +17,7 @@ import { useNotify } from '../../app/notice';
 import { useSilo } from '../../app/SiloContext';
 import type { SocketState } from '../../app/ticketSocket';
 import { useT, type MessageKey } from '../../i18n';
+import { loadInstallation } from '../../playback/session/startSession';
 import {
   isRefusal,
   newest,
@@ -277,6 +278,53 @@ function useLearn(roomId: string) {
       watchPartyRoomKey(baseUrl, profileId, roomId),
       (known) => known && newest(known, data),
     );
+  };
+}
+
+type Reason = S['WatchTogetherSourceFallbackInputBody']['reason'];
+
+/** For what reasons the server looks for another version, as its own web player asks for one. */
+const REPLACEABLE: Record<Reason, true> = {
+  no_alternate_version: true,
+  hdr_transcode_unsupported: true,
+  subtitle_conversion_unsupported: true,
+  transcoding_disabled: true,
+};
+
+/**
+ * Has the room go on with another version of the file it plays, which the server does not play on this
+ * TV. The server chooses the version and begins it for everybody as a selection of its own. It is asked
+ * once per selection, unless it has not said whether there is one.
+ */
+export function useReplacement({ room_id, selection_revision, selected_file_id }: RoomSnapshot) {
+  const { client, baseUrl, profileId } = useReader();
+  const queryClient = useQueryClient();
+  const learn = useLearn(room_id);
+  return (code: string): Promise<boolean> | undefined => {
+    const reason = (Object.keys(REPLACEABLE) as Reason[]).find((one) => one === code);
+    if (!reason || !selected_file_id) return undefined;
+    const roomKey = watchPartyRoomKey(baseUrl, profileId, room_id);
+    return queryClient
+      .fetchQuery({
+        queryKey: [...roomKey, 'replacement', selection_revision],
+        staleTime: Infinity,
+        retry: false,
+        queryFn: async () => {
+          if (!(await loadInstallation(client, baseUrl)).partyFallback) return false;
+          const token = queryClient.getQueryData<WatchPartyRoom>(roomKey)?.room_access_token;
+          const answer = await client.POST(
+            '/api/v2/watch-together/rooms/{room_id}/source-fallback',
+            {
+              params: { path: { room_id }, header: { 'X-Room-Token': token ?? '' } },
+              body: { selection_revision, failed_file_id: selected_file_id, reason },
+            },
+          );
+          if (answer.response.status === 409) return false;
+          learn(answer);
+          return answer.data?.room.selection_revision !== selection_revision;
+        },
+      })
+      .catch(() => false);
   };
 }
 

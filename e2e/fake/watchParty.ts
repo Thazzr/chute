@@ -26,7 +26,7 @@ export interface WatchPartyOptions {
    * two guests are there and "Second Title" is up next, with `playing` the room is watching it. Any
    * code leads into the room of Mia Sommer, as her guest, with that title up next. Everyone has seen the
    * first episode of each season of "A Show", and Mia the second one too; whoever else is there has begun
-   * it together. "Saga Three" is on Mia's watchlist.
+   * it together. "Saga Three" is on Mia's watchlist. "Second Title" has a second, smaller version.
    */
   watchParty?: boolean | 'next' | 'playing';
 }
@@ -256,8 +256,9 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
     }
   }
   await page.routeWebSocket(/\/api\/v2\/watch-together\/rooms\/[^/]+\/ws$/, (ws) => {
-    open = { id: new URL(ws.url()).pathname.split('/').at(-2)!, ws };
-    sockets.set(open.id, send);
+    const id = new URL(ws.url()).pathname.split('/').at(-2)!;
+    open = { id, ws };
+    sockets.set(id, send);
     change({});
     ws.onMessage((message) => {
       const frame = JSON.parse(String(message)) as
@@ -295,7 +296,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
       });
     });
     ws.onClose(() => {
-      sockets.delete(open!.id);
+      sockets.delete(id);
       open = undefined;
     });
   });
@@ -414,6 +415,11 @@ export const watchPartyArea: Area = ({ watchParty }) => {
       };
       if (path.endsWith('/playback/start')) return changed(started(room));
       if (path.endsWith('/playback/stop')) return changed(stopped(room));
+      if (path.endsWith('/source-fallback')) {
+        if (room.selected_file_id !== 'file-m2') return send(409, { code: 'conflict' });
+        const another = started(room, 'm2', room.anchor_position_seconds);
+        return changed({ ...another, selected_file_id: 'file-m2-sd' });
+      }
       if (method === 'DELETE' && path.endsWith(room.room_id)) {
         rooms.delete(room.room_id);
         suggested.delete(room.room_id);

@@ -545,6 +545,31 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
   await expect(notice).toHaveText('Mia Sommer ist zu 12:34 gesprungen');
   await expect(notice).toBeHidden();
 
+  // Who is there can be read from the player, by the keys alone, and nobody can be chosen.
+  await page.keyboard.press('ArrowDown');
+  await pressUntilFocused(page, 'ArrowRight', button('Dabei'));
+  await page.keyboard.press('Enter');
+  const people = page.getByTestId('player-menu-people');
+  for (const text of ['Dabei · 3', 'Der Gastgeber steuert', 'Alex (du)Bereit', 'K7QM2XPD'])
+    await expect(people).toContainText(text);
+  const guests = Array.from({ length: 14 }, (_, index) => partyPerson(`Gast ${index}`));
+  const host = partyPerson('Mia Sommer', { is_host: true });
+  socket.change({ members: [host, partyPerson('Alex', { is_self: true }), ...guests] });
+  const last = people.getByText('Gast 13');
+  await expect(last).not.toBeInViewport();
+  for (let presses = 0; presses < 14; presses += 1) await page.keyboard.press('ArrowDown');
+  await expect(last).toBeInViewport();
+  await page.keyboard.press('ArrowUp');
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(people).toBeHidden();
+  await expect(button('Dabei')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(people.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(people).toBeHidden();
+  await expect(button('Info')).toBeFocused();
+
   // The next title is another player, also for whoever has left the first.
   await leavePlayer(page);
   await expect(button('Mitschauen')).toBeFocused();
@@ -570,6 +595,62 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
   await expect(page.getByRole('heading', { name: 'Die Party ist zu Ende' })).toBeVisible();
   await expect(button('Zurück zu Watch Party')).toBeFocused();
   await expect(player).toBeHidden();
+});
+
+test('Watch Party: a file that does not play on this TV gives way to another version for everyone, and without one the room is the way back', async ({
+  page,
+}) => {
+  const { seen, socket, button } = await openPartyPage(page, { watchParty: 'next' });
+  const notice = page.getByText('Eine andere Version wird abgespielt.');
+  let refused = ['file-m2'];
+  await page.route('**/api/v2/playback/start', async (route) => {
+    const { file_id } = route.request().postDataJSON() as { file_id: string };
+    if (!refused.includes(file_id)) {
+      // It is said while the other one still loads, which can take longer than the notice stands.
+      await notice.waitFor();
+      return route.continue();
+    }
+    const terminal = { reason: 'transcoding_disabled', message: 'No.', retryable: false };
+    await route.fulfill({
+      status: 201,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { outcome: 'adaptation_unavailable', protocol_version: 3, terminal },
+    });
+  });
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/source-fallback', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.keyboard.press('Enter');
+  await expect(button('Für alle starten')).toBeFocused();
+  await expect.poll(socket.closed).toBe(false);
+  const asking = page.waitForRequest('**/source-fallback');
+  await page.keyboard.press('Enter');
+  await asking;
+  const error = page.getByTestId('player-error');
+  await expect(page.getByTestId('player-loading')).toBeVisible();
+  await expect(error).toBeHidden();
+  answer();
+  await expect(notice).toBeVisible();
+  await runVideo(page);
+  await expect.poll(() => socket.frames.some(({ type }) => type === 'ready')).toBe(true);
+  socket.arrived('Mia Sommer');
+  await expect.poll(() => page.evaluate("document.querySelector('video').paused")).toBe(false);
+
+  // The next time none of the two plays here. The party goes on without this TV.
+  refused = ['file-m2', 'file-m2-sd'];
+  socket.start();
+  await expect(error).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(button('Mitschauen')).toBeFocused();
+  socket.change({ playback_state: 'playing' });
+  await expect(page.getByTestId('party-title')).toContainText('Läuft gerade');
+  await page.waitForTimeout(400);
+  await expect(error).toBeHidden();
+  const asked = seen.filter(({ path }) => path.endsWith('/source-fallback'));
+  expect(asked).toHaveLength(3);
 });
 
 test('Watch Party: the host gives everyone the controls, and whom they are given meanwhile can use them at once', async ({
@@ -678,25 +759,31 @@ test('Watch Party: from the page of a film into a room that has it up next, and 
 
 /** What of the page lies past the safe area, or is too narrow to be read. */
 const pastTheEdge = (page: Page) =>
-  page.locator('main:not(.shell, .party-page), .party, .player-end').evaluate((main) => {
-    const { innerWidth, innerHeight, getComputedStyle } = main.ownerDocument.defaultView!;
-    const faults: string[] = [];
-    for (const el of main.querySelectorAll<typeof main>('p, h1, h2, span, li, button, .qr')) {
-      // What scrolls is brought into view, and the line of the search's count is wider than its text.
-      if (el.closest('.party-suggestions, .party-picker-rows, .grid-viewport, .search-count'))
-        continue;
-      const { left, top, right, bottom, width } = el.getBoundingClientRect();
-      if (width === 0 || getComputedStyle(el).visibility === 'hidden') continue;
-      // The pages with the top bar, and the picker, start at the bar's 80 px.
-      const side = Math.min(80, innerWidth * 0.05);
-      const edge = innerHeight * 0.05 - 1;
-      if (left < side || right > innerWidth - side || top < edge || bottom > innerHeight - edge)
-        faults.push(`${el.className || el.tagName} "${el.textContent}" ${right}x${bottom}`);
-    }
-    for (const text of main.querySelectorAll('.party-suggestions .line-text'))
-      if (text.getBoundingClientRect().width < 160) faults.push('a suggestion has no room');
-    return faults;
-  });
+  page
+    .locator('main:not(.shell, .party-page), .party, .player-end, .player-menu')
+    .evaluate((main) => {
+      const { innerWidth, innerHeight, getComputedStyle } = main.ownerDocument.defaultView!;
+      const faults: string[] = [];
+      for (const el of main.querySelectorAll<typeof main>('p, h1, h2, span, li, button, .qr')) {
+        // What scrolls is brought into view, and the line of the search's count is wider than its text.
+        if (
+          el.closest(
+            '.party-suggestions, .party-picker-rows, .grid-viewport, .search-count, .party-menu',
+          )
+        )
+          continue;
+        const { left, top, right, bottom, width } = el.getBoundingClientRect();
+        if (width === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+        // The pages with the top bar, and the picker, start at the bar's 80 px.
+        const side = Math.min(80, innerWidth * 0.05);
+        const edge = innerHeight * 0.05 - 1;
+        if (left < side || right > innerWidth - side || top < edge || bottom > innerHeight - edge)
+          faults.push(`${el.className || el.tagName} "${el.textContent}" ${right}x${bottom}`);
+      }
+      for (const text of main.querySelectorAll('.party-suggestions .line-text'))
+        if (text.getBoundingClientRect().width < 160) faults.push('a suggestion has no room');
+      return faults;
+    });
 
 for (const [width, height] of [
   [1920, 1080],
@@ -791,6 +878,15 @@ for (const [width, height] of [
         /^Achtung: Alex, Jonas Berg, .* und Finn kennen F2 noch nicht\.$/,
       );
       await fits('an episode');
+      const playing = { selected_content_id: 'm2', selection_mode: 'host_pick' } as const;
+      socket.change({ ...playing, ...guest, guest_control_policy: 'guest_play_pause' });
+      socket.start();
+      await runVideo(page);
+      await page.keyboard.press('ArrowDown');
+      await button('Dabei').click();
+      await expect(page.getByTestId('player-menu-people').locator(':focus')).toHaveCount(1);
+      await fits('who is there, in the player');
+      socket.change({ self_can_manage_room: true, self_role: 'host' });
       socket.next('e12', 60);
       await expect(button('Jetzt abspielen')).toBeFocused();
       await fits('the next episode for everyone');

@@ -26,7 +26,7 @@ export const textFaults = (page: Page) =>
     }
     /** What moves its content: what lies past its edge is reached by scrolling. */
     const SCROLLS =
-      '[data-transform-scrolled], .row-strip, .grid-viewport, .dialog-choice-list, .lib-panel-list, .subtitle-search-results, .screen, .party-suggestions';
+      '[data-transform-scrolled], .row-strip, .grid-viewport, .dialog-choice-list, .lib-panel-list, .subtitle-search-results, .screen, .party-suggestions, .party-menu';
     const OVERLAY = '[role="dialog"], [data-focus-trap]';
     const faults: string[] = [];
     const lines: Line[] = [];

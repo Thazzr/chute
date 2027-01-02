@@ -32,7 +32,7 @@ import { DetailBackdrop } from '../detail/DetailHero';
 import { useItemDetail } from '../detail/queries';
 import { inviteAddress } from './invite';
 import { useRoom } from './party';
-import { PeoplePanel } from './people';
+import { PeoplePanel, PersonState } from './people';
 import { pickerWay } from './picker/choice';
 import { useWatchParty, type RoomSnapshot } from './queries';
 import type { RoomEnd } from './room/roomConnection';
@@ -537,17 +537,10 @@ function People({ room }: { room: RoomSnapshot }) {
       room={room}
       testId="party-people"
     >
-      {(member) => {
+      {(member) => (
         // While the room plays, nobody waits for anyone to be ready.
-        const ready = room.phase === 'lobby' && member.lobby_ready;
-        return (
-          <>
-            {ready ? <Check size={22} aria-hidden="true" /> : null}
-            {t(ready ? 'watchParty.person.ready' : 'watchParty.person.connected')}
-            {member.is_host ? <span className="party-host">{t('watchParty.host')}</span> : null}
-          </>
-        );
-      }}
+        <PersonState ready={room.phase === 'lobby' && member.lobby_ready} host={member.is_host} />
+      )}
     </PeoplePanel>
   );
 }

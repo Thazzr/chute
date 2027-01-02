@@ -143,6 +143,7 @@
   "watchParty.did.seek": "{name} ist zu {time} gesprungen",
   "watchParty.did.skip_intro": "{name} hat das Intro übersprungen",
   "watchParty.did.skip_recap": "{name} hat den Rückblick übersprungen",
+  "watchParty.anotherVersion": "Eine andere Version wird abgespielt.",
   "watchParty.refused.offline": "Keine Verbindung zur Party.",
   "watchParty.refused.unattached": "Die Party ist noch nicht so weit.",
   "watchParty.refused.forbidden": "Das darf hier nur der Gastgeber.",

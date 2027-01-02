@@ -31,6 +31,8 @@ export interface Installation {
   /** The server can remux to HLS and negotiate literal playlist URLs. */
   literalRemux?: boolean;
   dv8CompatibilityIds?: boolean;
+  /** A Watch Party's room can go on with another version of a file that does not play for somebody. */
+  partyFallback?: boolean;
 }
 
 // The server's installation id, per server, for the whole app run. Every mutation carries it.
@@ -70,6 +72,7 @@ export async function loadInstallation(client: SiloClient, baseUrl: string): Pro
     ...(data.features.includes('dv8_base_layer_compatibility_ids_v1') && {
       dv8CompatibilityIds: true,
     }),
+    ...(data.features.includes('watch_party_source_fallback_v1') && { partyFallback: true }),
   };
   installations.set(baseUrl, known);
   return known;

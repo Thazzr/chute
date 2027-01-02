@@ -162,6 +162,7 @@ export const watchArea: Area = (options, { storedSubtitles }) => ({
                 }
               : {}),
           },
+          ...(options.watchParty ? [{ file_id: `file-${watch[1]}-sd` }] : []),
         ],
         // The movie of the detail page is half way through; the player reads it fresh.
         ...(watch[1] === 'm2'

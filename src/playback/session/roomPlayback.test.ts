@@ -15,6 +15,7 @@ import {
   playableDecision,
   playbackCapabilities,
   playbackPlan,
+  terminalDecision,
   watchDetail,
   watchUserData,
   watchVersion,
@@ -104,11 +105,13 @@ function setup(
     fileId = 'file-2',
     hls = false,
     preparation = () => undefined,
+    replace = () => undefined,
   }: {
     position?: number;
     fileId?: string;
     hls?: boolean;
     preparation?: PlayerRoom['preparation'];
+    replace?: PlayerRoom['replace'];
   } = {},
 ) {
   const starts: Json[] = [];
@@ -126,6 +129,8 @@ function setup(
     /** The server does not start what the room has no use for. */
     conflicts: false,
     lost: undefined as [code: string, status: number] | undefined,
+    /** Why it does not play the file here. */
+    terminal: undefined as string | undefined,
   };
   const plan = (at: number) =>
     playableDecision(
@@ -163,6 +168,8 @@ function setup(
         starts.push(body);
         if (silo.conflicts) return { error: problem('conflict', 409), response: response(409) };
         await silo.answer;
+        if (silo.terminal)
+          return { data: terminalDecision('No.', silo.terminal), response: response() };
         silo.session = `s${starts.length}`;
         silo.lost = undefined;
         return { data: plan(body.start_position as number), response: response() };
@@ -171,6 +178,8 @@ function setup(
         replans.push(body);
         await silo.answer;
         if (silo.lost) return { error: problem(...silo.lost), response: response(silo.lost[1]) };
+        if (silo.terminal)
+          return { data: terminalDecision('No.', silo.terminal), response: response() };
         return silo.refuses
           ? { error: problem('invalid_request', 400), response: response(400) }
           : { data: plan(body.position_seconds as number), response: response() };
@@ -199,7 +208,7 @@ function setup(
     session,
     contentId: 'm1',
     intent: { kind: 'room', fileId, position },
-    room: { join, preparation },
+    room: { join, preparation, replace },
     controlSocket: () => ({ readyState: 0, close: () => {}, send: () => {} }) as never,
     onState(state) {
       const before = states.at(-1);
@@ -515,6 +524,33 @@ describe('the player of a room', () => {
     expect(t.states.at(-1)?.kind).toBe('error');
     expect(t.told.at(-1)).toBe('gone');
   });
+
+  it.each(['a start', 'a replan'])(
+    'loads on while the room looks for another version, which %s was refused for, and fails without one',
+    async (refused) => {
+      let found!: (another: boolean) => void;
+      const replace = vi.fn(() => new Promise<boolean>((resolve) => (found = resolve)));
+      const t = led({ replace });
+      if (refused === 'a start') t.silo.terminal = 'transcoding_disabled';
+      await wait(5000);
+      if (refused === 'a replan') {
+        expect(replace).not.toHaveBeenCalled();
+        t.silo.terminal = 'transcoding_disabled';
+        void t.controller.onMediaError({ code: 3, message: 'decode' });
+        await wait(5000);
+        expect(t.told.at(-1)).toBe('gone');
+      }
+      expect(replace.mock.calls).toEqual([['transcoding_disabled']]);
+      expect(t.states.at(-1)?.kind).toBe('loading');
+      found(refused === 'a start');
+      await wait(0);
+      expect(t.states.at(-1)).toMatchObject(
+        refused === 'a start'
+          ? { kind: 'loading' }
+          : { kind: 'error', reason: 'terminal', code: 'transcoding_disabled' },
+      );
+    },
+  );
 });
 
 describe('a player that is kept in step', () => {

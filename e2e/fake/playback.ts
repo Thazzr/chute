@@ -100,6 +100,7 @@ export const playbackArea: Area = (options, { storedSubtitles }) => {
               ...(options.markers ? ['marker_segments_v1'] : []),
               ...(options.learnedLimit || options.speedTest ? ['buffering_quality_v1'] : []),
               ...(options.speedTest ? ['connection_speed_v1'] : []),
+              ...(options.watchParty ? ['watch_party_source_fallback_v1'] : []),
             ],
             installation_id: 'install-1',
             deliveries: [],

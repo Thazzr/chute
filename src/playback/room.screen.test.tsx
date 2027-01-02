@@ -144,6 +144,8 @@ async function mount({
         covered,
         preparation: () => undefined,
         join: (joined) => ((player = joined), lead),
+        replace: () => undefined,
+        people: () => null,
       }}
     />
   );

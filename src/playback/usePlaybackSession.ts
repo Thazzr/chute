@@ -97,7 +97,7 @@ export function usePlaybackSession(
   /** The profile's preferred quality and whether its settings are settled; default `auto`, settled. */
   profile: ProfileQuality = AUTO_PROFILE,
   /** The room the title plays in, read once like the intent. */
-  room?: Pick<PlayerRoom, 'join' | 'preparation'>,
+  room?: Pick<PlayerRoom, 'join' | 'preparation' | 'replace'>,
 ): PlaybackSession {
   const [createSession] = useState(
     (): ProtocolFactory => (deps) => new PlaybackController({ ...deps, room }),

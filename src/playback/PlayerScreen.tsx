@@ -384,9 +384,25 @@ export function PlayerScreen({
   // and it must not pause what the viewer continues later.
   useOnceWhen(sleep.due && state.kind === 'pausedTimeout', () => sleep.choose(undefined));
 
+  const passingLine = passing ? (
+    <p
+      className="player-notice player-passing-notice"
+      role="status"
+      // Where a pause brings up its view, it gives way.
+      data-top={room?.notice !== undefined || passingNotice === 'player.sleep.paused'}
+    >
+      {passing}
+    </p>
+  ) : null;
+
   // What has gone wrong is said once nothing covers it, as it takes the focus.
   if (state.kind === 'loading' || state.kind === 'starting' || (room?.covered && !ready))
-    return <LoadingView text={room?.cue} onExit={onExit} />;
+    return (
+      <>
+        <LoadingView text={room?.cue} onExit={onExit} />
+        {room?.notice === undefined ? null : passingLine}
+      </>
+    );
 
   if (state.kind === 'prompt') {
     return (
@@ -497,16 +513,7 @@ export function PlayerScreen({
           {t('player.menu.quality.unavailable')}
         </p>
       ) : null}
-      {passing && !postRoll ? (
-        <p
-          className="player-notice player-passing-notice"
-          role="status"
-          // Where a pause brings up its view, it gives way.
-          data-top={room?.notice !== undefined || passingNotice === 'player.sleep.paused'}
-        >
-          {passing}
-        </p>
-      ) : null}
+      {postRoll ? null : passingLine}
       {shownNotice && !postRoll ? (
         <p className="player-notice" role="status" data-testid="player-buffering-notice">
           {t(
@@ -711,7 +718,8 @@ function PlayingView({
     () => qualityMenu(plan, quality, activeQualityFeature),
     [plan, quality, activeQualityFeature],
   );
-  const sleepOffered = room === undefined;
+  const inRoom = room !== undefined;
+  const sleepOffered = !inRoom;
   const hasSettings = sleepOffered || qualities !== null;
   const hasEpisodes = seriesId !== undefined;
   const hasChapters = previews.chapters.length > 0;
@@ -727,10 +735,11 @@ function PlayingView({
       justSaid: hasJustSaid,
       subtitles: hasSubtitles,
       settings: hasSettings,
+      people: inRoom,
       info: true,
     };
     return MENU_ORDER.filter((id) => present[id]);
-  }, [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid, hasSettings]);
+  }, [hasEpisodes, hasAudio, hasSubtitles, hasChapters, hasJustSaid, hasSettings, inRoom]);
   // A menu the new stream has nothing for (its chapters or choices are gone) closes.
   const hidePanel = panel.hide;
   useEffect(() => {
@@ -1173,6 +1182,7 @@ function PlayingView({
         onChoose={jumpTo}
       />
     ),
+    people: () => room?.people(controls.menuSide),
   };
 
   return (

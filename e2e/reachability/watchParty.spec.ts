@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { openFromBar } from '../bar.ts';
 import { partySuggestion, routeRoomSocket } from '../fake/watchParty.ts';
 import type { FakeOptions } from '../fakeSilo.ts';
+import { armVideo, pressUntilFocused } from '../flows/support.ts';
 import { activate, byKey, holdCard, RICH, screenTest, setUpAudits, tab } from './harness.ts';
 
 setUpAudits();
@@ -90,6 +91,23 @@ screenTest('watch party room while it plays', PARTY, async (page) => {
   await page.keyboard.press('Escape');
   await expect(byKey(page, 'party-stop')).toBeVisible();
 });
+screenTest(
+  'watch party people in the player',
+  PARTY,
+  async (page) => {
+    const socket = await openRoom(page, 'guest');
+    socket.start();
+    await armVideo(page);
+    await expect(page.getByTestId('player-cue')).toHaveText('Warten auf Mia Sommer');
+    // The first key shows the bar, the second leaves the scrubber.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await pressUntilFocused(page, 'ArrowRight', tab(page, 'Dabei'));
+    await page.keyboard.press('Enter');
+    await expect(byKey(page, 'player-menu-people-list')).toBeFocused();
+  },
+  '[data-testid="player-menu-people"]',
+);
 screenTest('watch party next episode', PARTY, async (page) => {
   const socket = await openRoom(page, 'host_pick');
   socket.next('e12', 600);

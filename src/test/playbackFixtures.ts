@@ -148,12 +148,15 @@ export function playableDecision(
   };
 }
 
-export function terminalDecision(message = 'No route fits.'): S['PlaybackDecision'] {
+export function terminalDecision(
+  message = 'No route fits.',
+  reason = 'adaptation_exhausted',
+): S['PlaybackDecision'] {
   return {
     outcome: 'adaptation_unavailable',
     protocol_version: 3,
     server_features: [],
-    terminal: { message, reason: 'adaptation_exhausted', retryable: false },
+    terminal: { message, reason, retryable: false },
   };
 }
 

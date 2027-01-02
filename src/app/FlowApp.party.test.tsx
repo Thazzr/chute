@@ -17,9 +17,11 @@ import { profile, profileCollection } from '../test/flowFixtures';
 import { itemDetail } from '../test/detailFixtures';
 import { KEY, pressKey } from '../test/keys';
 import { partyRoom, roomTicket } from '../test/partyFixtures';
+import { playbackCapabilities } from '../test/playbackFixtures';
 import { memoryStorage, testDevice } from '../test/renderFlow';
 import { FlowApp } from './FlowApp';
 import type { PlayerRoom, RoomPlayer } from '../playback/room';
+import { clearInstallationCache } from '../playback/session/startSession';
 import { useBackHandler, useNavigator, type NavApi } from './nav';
 import { createQueryClient, SCREEN_CACHE_MS } from './queryClient';
 import { ServerRegistry } from './servers';
@@ -311,6 +313,8 @@ it('opens a player for every title the room plays, once, from any page of the pa
   await waitFor(() => expect(again.readyState).toBe(3));
 });
 
+const count = () => screen.getByTestId('player').dataset.count;
+
 /** A player far from where any room is, that tells what it is made to do. */
 const ledPlayer = (does: (call: string) => void): RoomPlayer => ({
   position: 1000,
@@ -338,6 +342,76 @@ it('closes the player when the server refuses the room, whose page tells why', a
     await screen.findByRole('heading', { name: 'That watch party is no longer available' }),
   ).toBeInTheDocument();
   expect(screen.queryByTestId('player')).toBeNull();
+});
+
+/** What the app asks the server for once it does not play the room's file here. */
+function servesVersions(answer: () => Response, features = ['watch_party_source_fallback_v1']) {
+  const asked: unknown[] = [];
+  clearInstallationCache();
+  server.use(
+    http.get(`${BASE_URL}/api/v2/playback/capabilities`, () =>
+      HttpResponse.json(playbackCapabilities({ features: ['sequenced_progress_v1', ...features] })),
+    ),
+    http.post(`${PARTY}/rooms/room-1/source-fallback`, async ({ request }) => {
+      asked.push([await request.json(), request.headers.get('X-Room-Token')]);
+      return answer();
+    }),
+  );
+  return asked;
+}
+const sameTitle = (file: string) => ({ selected_content_id: 'm2', selected_file_id: file });
+
+it('goes on with another version of a file that does not play here, and says so once', async () => {
+  const { socket } = await joinParty();
+  await plays(socket, 2);
+  const room = partyRoom({
+    phase: 'playing',
+    selection_revision: 3,
+    generation: 8,
+    ...sameTitle('smaller'),
+  });
+  const asked = servesVersions(() => HttpResponse.json({ room, room_access_token: 'proof' }));
+  expect(player.room.replace('adaptation_exhausted')).toBeUndefined();
+  const before = count();
+  await act(async () => expect(await player.room.replace('transcoding_disabled')).toBe(true));
+  expect(asked).toEqual([
+    [
+      { selection_revision: 2, failed_file_id: 'file-2', reason: 'transcoding_disabled' },
+      'proof of room-1',
+    ],
+  ]);
+  await waitFor(() => expect(count()).not.toBe(before));
+  expect(player.room.fileId).toBe('smaller');
+  expect(screen.getByTestId('player')).toHaveTextContent('Playing another version.');
+
+  // Whoever plays it is told, whoever has asked. Another title, or the same file again, is no such thing.
+  await plays(socket, 4, sameTitle('smallest'));
+  expect(screen.getByTestId('player')).toHaveTextContent('Playing another version.');
+  await plays(socket, 5, sameTitle('smallest'));
+  expect(screen.getByTestId('player')).not.toHaveTextContent('Playing another version.');
+  await plays(socket, 6);
+  expect(screen.getByTestId('player')).not.toHaveTextContent('Playing another version.');
+});
+
+it.each<[string, number, () => Response, string[]?]>([
+  ['there is no other version', 1, () => new HttpResponse(null, { status: 409 })],
+  ['the server cannot look for one', 0, () => HttpResponse.error(), []],
+  [
+    'the room has not changed',
+    1,
+    () => HttpResponse.json({ room: partyRoom({ selection_revision: 2 }) }),
+  ],
+  ['the request fails', 2, () => new HttpResponse(null, { status: 503 })],
+])('stays with the file when %s, which is asked once', async (_, requests, answer, features) => {
+  const { socket } = await joinParty();
+  await plays(socket, 2);
+  const asked = servesVersions(answer, features);
+  const before = count();
+  for (const reason of ['no_alternate_version', 'hdr_transcode_unsupported'])
+    await act(async () => expect(await player.room.replace(reason)).toBe(false));
+  // Only a request that came to nothing is made again.
+  expect(asked).toHaveLength(requests);
+  expect(count()).toBe(before);
 });
 
 it('shows each notice for its full time', async () => {
@@ -513,7 +587,6 @@ async function watchEpisode(party_upgrades = true) {
   return app;
 }
 const next = () => screen.queryByRole('dialog', { name: 'Up next' });
-const count = () => screen.getByTestId('player').dataset.count;
 
 it('shows what comes next over its player, which begins when the room does', async () => {
   const { socket } = await watchEpisode();

@@ -568,13 +568,13 @@
   }
 }
 
-.party-people ul {
+.party-people-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.party-people li {
+.party-people-list li {
   display: flex;
   align-items: center;
   min-height: calc(60px * var(--text-scale));
@@ -630,6 +630,34 @@
 .party-person-state svg {
   margin-right: 8px;
   color: #34d399;
+}
+
+/* The same people in the player's menu, which scrolls when they are more than it has room for. */
+.party-menu {
+  flex: 1;
+  min-height: 0;
+  margin: 8px 0;
+  padding: 0 14px 12px;
+  overflow-y: auto;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  outline: none;
+}
+
+.party-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.party-menu:focus {
+  border-color: var(--focus-ring);
+}
+
+.party-menu .party-people-list li {
+  margin-top: 12px;
+}
+
+.player-menu > .party-lead {
+  margin: 0 16px 8px;
 }
 
 .party-host {

@@ -143,6 +143,7 @@
   "watchParty.did.seek": "{name} jumped to {time}",
   "watchParty.did.skip_intro": "{name} skipped the intro",
   "watchParty.did.skip_recap": "{name} skipped the recap",
+  "watchParty.anotherVersion": "Playing another version.",
   "watchParty.refused.offline": "No connection to the party.",
   "watchParty.refused.unattached": "The party isn't ready yet.",
   "watchParty.refused.forbidden": "Only the host can do that here.",

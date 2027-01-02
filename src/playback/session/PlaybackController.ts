@@ -82,7 +82,7 @@ export interface ControllerDeps {
   /** How to start; without one the player asks when there is something to resume. */
   intent?: StartIntent;
   /** The title plays in a room, which leads the player; the intent is the room's then. */
-  room?: Pick<PlayerRoom, 'join' | 'preparation'>;
+  room?: Pick<PlayerRoom, 'join' | 'preparation' | 'replace'>;
   /**
    * The profile's preferred quality, for a start whose intent names none. Resolves once the
    * profile's settings are settled (`auto` when they could not be read); without it, `auto`.
@@ -354,7 +354,7 @@ export class PlaybackProtocol {
     this.recovery.release();
     // What waited for the load of a recovery that failed must not bring the playback back.
     this.replanner.dropPending();
-    this.set({
+    const error: SessionState = {
       kind: 'error',
       reason,
       ...(message ? { message } : {}),
@@ -362,7 +362,11 @@ export class PlaybackProtocol {
       ...(this.plan ? { plan: this.plan } : {}),
       ...(this.sessionId ? { sessionId: this.sessionId } : {}),
       ...(this.mediaUrl ? { mediaUrl: this.mediaUrl } : {}),
-    });
+    };
+    const replaced = code && this.deps.room?.replace(code);
+    if (!replaced) return this.set(error);
+    this.set({ kind: 'loading' });
+    void replaced.then((another) => another || this.set(error));
   }
 
   /**

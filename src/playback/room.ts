@@ -1,5 +1,6 @@
 // Playing together: what the player needs of a Watch Party's room. The room leads the player through
 // `RoomPlayer`, and what the viewer asks for goes to the room instead of to the picture.
+import type { ReactNode } from 'react';
 import type { components } from '../api/generated/schema';
 import type { SegmentKind } from './skip/segments';
 
@@ -77,6 +78,14 @@ export interface PlayerRoom {
    * the server lets nobody play it otherwise.
    */
   preparation(): PartyPreparation | undefined;
+  /**
+   * The server does not play the file on this TV, for the reason it gives. Nothing when that is no
+   * reason to ask for another version, else whether the room goes on with one, which gets a player of
+   * its own; until then this one loads.
+   */
+  replace(reason: string): Promise<boolean> | undefined;
+  /** The menu that shows who is there; Left and Right go on from it. */
+  people(onSide: (direction: 'left' | 'right') => void): ReactNode;
   /** Called with the first session of a viewing, and again when the viewer continues an ended one. */
   join(player: RoomPlayer): RoomLead;
 }

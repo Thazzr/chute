@@ -9,7 +9,8 @@ import type { RoomLead, RoomPlayer } from '../../playback/room';
 import { isEpisodeDetail } from '../detail/info';
 import { useItemDetail } from '../detail/queries';
 import { NextForAll, type UpNext } from './NextForAll';
-import { useLiveRoom, type PartySocket } from './party';
+import { useLiveRoom, useReplacement, type PartySocket } from './party';
+import { PeopleMenu } from './PeopleMenu';
 import { roomPosition, useRoomRead, useWatchParty, type RoomSnapshot } from './queries';
 import { keepInStep, type Refusal } from './room/keepInStep';
 import type { RoomActivity } from './room/roomConnection';
@@ -38,16 +39,18 @@ export function waitText(
   return t('watchParty.waitingFor', { names: joinNames(names, lang) });
 }
 
-/** What somebody else did, or why a wish of the viewer was not sent. */
-type Said = { activity: RoomActivity } | { refusal: Refusal };
+/** What somebody else did, why a wish of the viewer was not sent, or that the file is another one. */
+type Said = { activity: RoomActivity } | { refusal: Refusal } | 'anotherVersion';
 
-const noticeText = (said: Said, t: T) =>
-  'refusal' in said
+const noticeText = (said: Said, t: T) => {
+  if (said === 'anotherVersion') return t('watchParty.anotherVersion');
+  return 'refusal' in said
     ? t(`watchParty.refused.${said.refusal}`)
     : t(`watchParty.did.${said.activity.action}`, {
         name: said.activity.actor_name,
         time: formatClock(said.activity.position_seconds),
       });
+};
 
 /**
  * What the room has announced as its next title, until it begins: the word that it does comes a moment
@@ -72,6 +75,7 @@ function InStepPlayer({
   contentId,
   fileId,
   position,
+  anotherVersion,
   onExit,
 }: {
   room: RoomSnapshot;
@@ -79,6 +83,8 @@ function InStepPlayer({
   contentId: string;
   fileId: string;
   position: number;
+  /** In place of the one of the same title that played until now. */
+  anotherVersion: boolean;
   onExit: () => void;
 }) {
   const t = useT();
@@ -87,12 +93,13 @@ function InStepPlayer({
   const announced = useAnnounced(room, socket);
   const [gettingIntoStep, setGettingIntoStep] = useState(false);
   const catchingUp = useDelayedFlag(gettingIntoStep, CATCHING_UP_MS, 0);
-  const [said, setSaid] = useState<Said>();
+  const [said, setSaid] = useState<Said | undefined>(anotherVersion ? 'anotherVersion' : undefined);
   useEffect(() => {
     if (!said) return;
     const timer = setTimeout(() => setSaid(undefined), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [said]);
+  const replace = useReplacement(room);
   // Known by now: what the server can do decided whether there is a party.
   const can = useWatchParty();
   // An episode can be followed by the next one for everybody, which is the room's to say.
@@ -151,6 +158,8 @@ function InStepPlayer({
             return upNext && { room_id: room.room_id, transition_id: upNext.transition_id };
           },
           join,
+          replace,
+          people: (onSide) => <PeopleMenu room={room} onSide={onSide} />,
         }}
       />
       {announced ? (
@@ -170,6 +179,13 @@ function InStepPlayer({
 export function PartyPlayer({ roomId, onExit }: { roomId: string; onExit: () => void }) {
   const { room, socket } = useLiveRoom(roomId);
   const { dataUpdatedAt } = useRoomRead(roomId);
+  const [latest, setLatest] = useState({ room, anotherVersion: false });
+  if (room && room.selection_revision !== latest.room?.selection_revision) {
+    const anotherVersion =
+      room.selected_content_id === latest.room?.selected_content_id &&
+      room.selected_file_id !== latest.room?.selected_file_id;
+    setLatest({ room, anotherVersion });
+  }
   // A room that has stopped closes the player in a moment, and must not open one for what is up next.
   if (room?.phase !== 'playing') return null;
   // For TypeScript: the app is connected to the room, and a room that plays has both.
@@ -182,6 +198,7 @@ export function PartyPlayer({ roomId, onExit }: { roomId: string; onExit: () => 
       contentId={room.selected_content_id}
       fileId={room.selected_file_id}
       position={roomPosition(room, dataUpdatedAt)}
+      anotherVersion={latest.anotherVersion}
       onExit={onExit}
     />
   );
