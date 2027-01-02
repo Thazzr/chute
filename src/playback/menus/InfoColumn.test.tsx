@@ -130,7 +130,7 @@ describe('the info panel: what plays now', () => {
     expect(value(now(), 'Stream type')).toBe('HLS · TS segments');
     expect(value(now(), 'Resolution')).toBe('1920×1080 · 23.976 fps');
     expect(value(now(), 'Codec', 0)).toBe('H.264 · converted');
-    expect(value(now(), 'Bitrate')).toBe('4 Mbit/s');
+    expect(value(now(), 'Bitrate')).toBe('4 Mbps');
   });
 
   it('names a remux in fragmented MP4, and says the container is repackaged', () => {
@@ -283,12 +283,12 @@ describe('the info panel: the source file', () => {
   it('describes the file: container and size, bitrate, video and the chosen audio track', () => {
     render(column({ plan, media: version }));
     expect(value(source(), 'Container')).toBe('MKV · 4.2 GB');
-    expect(value(source(), 'Bitrate', 0)).toBe('8.5 Mbit/s');
+    expect(value(source(), 'Bitrate', 0)).toBe('8.5 Mbps');
     expect(value(source(), 'Codec')).toBe('HEVC Main 10 · 10-bit');
     expect(value(source(), 'Resolution')).toBe('3840×2160 · 23.976 fps');
     expect(value(source(), 'Dynamic range')).toBe('HDR10');
     expect(value(source(), 'Audio track')).toBe('English · E-AC-3 · 5.1');
-    expect(value(source(), 'Bitrate', 1)).toBe('640 kbit/s · 48 kHz');
+    expect(value(source(), 'Bitrate', 1)).toBe('640 kbps · 48 kHz');
   });
 
   it('capitalises the profile name of the source video', () => {
@@ -330,10 +330,10 @@ describe('the info panel: the source file', () => {
     engine.bandwidthEstimate = 12_500_000;
     render(column({ plan, media: version, lang: 'de', engine }));
     expect(value(source(), 'Container')).toBe('MKV · 4,2 GB');
-    expect(value(source(), 'Bitrate', 0)).toBe('8,5 Mbit/s');
+    expect(value(source(), 'Bitrate', 0)).toBe('8,5 Mbps');
     expect(value(source(), 'Auflösung')).toBe('3840×2160 · 23,976 fps');
     expect(value(source(), 'Codec')).toBe('HEVC Main 10 · 10 Bit');
-    expect(value(now(), 'Bandbreite')).toBe('12,5 Mbit/s');
+    expect(value(now(), 'Bandbreite')).toBe('12,5 Mbps');
     expect(within(info()).getByText('Wiedergabe')).toBeInTheDocument();
     expect(within(info()).getByText('Quelldatei')).toBeInTheDocument();
   });
@@ -370,7 +370,7 @@ describe('the info panel: the connection', () => {
     cleanup();
     engine.decoder = 'hlsjs';
     render(column({ video, engine }));
-    expect(value(now(), 'Bandwidth')).toBe('8 Mbit/s');
+    expect(value(now(), 'Bandwidth')).toBe('8 Mbps');
   });
 
   it('leaves out the frames without the API, the buffer without data, and the bandwidth before a reading', () => {
@@ -397,7 +397,7 @@ describe('the info panel: the connection', () => {
       degradation_warnings: [{ code: 'hdr_range_assumed_hdr10', message: 'HDR range assumed.' }],
     });
     render(column({ plan }));
-    expect(value(footer(), 'Limit')).toBe('Limited to 4 Mbit/s (after stalls)');
+    expect(value(footer(), 'Limit')).toBe('Limited to 4 Mbps (after stalls)');
     expect(value(footer(), 'Notice')).toBe('Source range unknown, treated as HDR10');
   });
 
@@ -407,13 +407,13 @@ describe('the info panel: the connection', () => {
     expect(screen.queryByTestId('player-info-footer')).toBeNull();
     cleanup();
     render(column({ bandwidthCapKbps: 8500 }));
-    expect(value(footer(), 'Maximum bitrate')).toBe('8.5 Mbit/s');
+    expect(value(footer(), 'Maximum bitrate')).toBe('8.5 Mbps');
     cleanup();
     render(column({ bandwidthCapKbps: 8500, lang: 'de' }));
-    expect(value(footer(), 'Maximale Bitrate')).toBe('8,5 Mbit/s');
+    expect(value(footer(), 'Maximale Bitrate')).toBe('8,5 Mbps');
     cleanup();
     render(column({ bandwidthCapKbps: 500 }));
-    expect(value(footer(), 'Maximum bitrate')).toBe('500 kbit/s');
+    expect(value(footer(), 'Maximum bitrate')).toBe('500 kbps');
   });
 
   it('keeps the plan bandwidth limit line next to the cap line', () => {
@@ -425,8 +425,8 @@ describe('the info panel: the connection', () => {
       },
     });
     render(column({ plan, bandwidthCapKbps: 8000 }));
-    expect(value(footer(), 'Limit')).toBe('Limited to 4 Mbit/s (after stalls)');
-    expect(value(footer(), 'Maximum bitrate')).toBe('8 Mbit/s');
+    expect(value(footer(), 'Limit')).toBe('Limited to 4 Mbps (after stalls)');
+    expect(value(footer(), 'Maximum bitrate')).toBe('8 Mbps');
   });
 
   it('puts the conditional rows in a footer inside the right column, under the source-file facts', () => {
@@ -566,7 +566,7 @@ describe('the info panel: the connection', () => {
       },
     });
     render(column({ plan, lang: 'de' }));
-    expect(value(footer(), 'Begrenzung')).toBe('Auf 4 Mbit/s begrenzt (nach Rucklern)');
+    expect(value(footer(), 'Begrenzung')).toBe('Auf 4 Mbps begrenzt (nach Rucklern)');
   });
 
   it('shows the media error with its code, and never a token or URL inside its message', () => {

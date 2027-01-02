@@ -84,11 +84,3 @@ export function qualityLabel(
   const row = menu.rows.find((item) => item.label === menu.checked);
   return { kind: 'name', name: row ? row.name : preference };
 }
-
-/** "3 Mbps", "3.5 Mbps" or "800 kbps" (decimal comma in German); null when unknown. */
-export function formatBitrate(kbps: number | undefined, decimal = '.'): string | null {
-  if (!kbps || kbps <= 0) return null;
-  if (kbps < 1000) return `${Math.round(kbps)} kbps`;
-  const mbps = Math.round(kbps / 100) / 10;
-  return `${String(mbps).replace('.', decimal)} Mbps`;
-}

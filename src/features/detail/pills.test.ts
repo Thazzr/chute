@@ -70,8 +70,8 @@ describe('versionDetail and versionLabel', () => {
   const big = fileVersion({ container: 'mkv', file_size: 4.5 * 1024 ** 3, bitrate: 12300 });
 
   it('lists container, size and bitrate, with the decimal mark of the language', () => {
-    expect(versionDetail(big, 'en')).toBe('MKV · 4.5 GB · 12.3 Mbit/s');
-    expect(versionDetail(big, 'de')).toBe('MKV · 4,5 GB · 12,3 Mbit/s');
+    expect(versionDetail(big, 'en')).toBe('MKV · 4.5 GB · 12.3 Mbps');
+    expect(versionDetail(big, 'de')).toBe('MKV · 4,5 GB · 12,3 Mbps');
   });
 
   it('is the summary when there is one, else the detail line, else "Version {id}"', () => {

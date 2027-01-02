@@ -51,7 +51,7 @@ export function versionSummary(version: FileVersion): string {
   return parts.length > 0 ? parts.join(SEPARATOR) : version.container.toUpperCase();
 }
 
-/** "MKV · 4.2 GB · 12.3 Mbit/s": the line under a file's summary. */
+/** "MKV · 4.2 GB · 12.3 Mbps": the line under a file's summary. */
 export function versionDetail(version: FileVersion, lang: Language): string {
   const decimal = lang === 'de' ? ',' : '.';
   return joined([

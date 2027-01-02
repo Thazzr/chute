@@ -1688,7 +1688,7 @@ describe('info', () => {
       'English · E-AC-3 · 5.1',
       'Off',
       'MP4 · 1 MB',
-      '8 Mbit/s',
+      '8 Mbps',
       'HDR',
     ]) {
       expect(column).toHaveTextContent(text);

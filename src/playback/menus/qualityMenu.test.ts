@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '../../api/generated/schema';
-import {
-  AUTO,
-  changesQuality,
-  formatBitrate,
-  isSourceAlias,
-  qualityLabel,
-  qualityMenu,
-} from './qualityMenu';
+import { AUTO, changesQuality, isSourceAlias, qualityLabel, qualityMenu } from './qualityMenu';
 
 type Rung = components['schemas']['AvailableQualityV3'];
 
@@ -141,22 +134,6 @@ describe('the bitrate of a row', () => {
       { label: '1080p', name: '1080p', bitrateKbps: 8000 },
       { label: '720p', name: '720p' },
     ]);
-  });
-});
-
-describe('formatBitrate', () => {
-  it.each([
-    [3000, '.', '3 Mbps'],
-    [3500, '.', '3.5 Mbps'],
-    [3500, ',', '3,5 Mbps'],
-    [800, '.', '800 kbps'],
-    [999, '.', '999 kbps'],
-    [1000, '.', '1 Mbps'],
-    [0, '.', null],
-    [-5, '.', null],
-    [undefined, '.', null],
-  ])('%s kbps is %s', (kbps, decimal, text) => {
-    expect(formatBitrate(kbps, decimal)).toBe(text);
   });
 });
 

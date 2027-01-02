@@ -80,18 +80,18 @@ describe('channelLayout', () => {
 });
 
 describe('formatBitrate', () => {
-  it('writes Mbit/s from 1000 kbit/s and kbit/s below, with one decimal at most', () => {
-    expect(formatBitrate(800)).toBe('800 kbit/s');
-    expect(formatBitrate(999)).toBe('999 kbit/s');
-    expect(formatBitrate(1000)).toBe('1 Mbit/s');
-    expect(formatBitrate(4000)).toBe('4 Mbit/s');
-    expect(formatBitrate(8450)).toBe('8.5 Mbit/s');
-    expect(formatBitrate(192)).toBe('192 kbit/s');
+  it('writes Mbps from 1000 kbps and kbps below, with one decimal at most', () => {
+    expect(formatBitrate(800)).toBe('800 kbps');
+    expect(formatBitrate(999)).toBe('999 kbps');
+    expect(formatBitrate(1000)).toBe('1 Mbps');
+    expect(formatBitrate(4000)).toBe('4 Mbps');
+    expect(formatBitrate(8450)).toBe('8.5 Mbps');
+    expect(formatBitrate(192)).toBe('192 kbps');
   });
 
   it('uses the decimal comma of German', () => {
-    expect(formatBitrate(8450, ',')).toBe('8,5 Mbit/s');
-    expect(formatBitrate(800, ',')).toBe('800 kbit/s');
+    expect(formatBitrate(8450, ',')).toBe('8,5 Mbps');
+    expect(formatBitrate(800, ',')).toBe('800 kbps');
   });
 
   it('is null for a missing or empty value', () => {

@@ -789,8 +789,8 @@ describe('the Version and Edition lists', () => {
     const dialog = await screen.findByTestId('pill-version-dialog');
     const rows = within(dialog).getAllByRole('radio');
     expect(rows.map((row) => row.textContent)).toEqual([
-      '2160p · HEVC · HDR · TrueHDHDRMKV · 4.5 GB · 12.3 Mbit/s',
-      '1080p · H264 · AACMKV · 1 MB · 8 Mbit/s',
+      '2160p · HEVC · HDR · TrueHDHDRMKV · 4.5 GB · 12.3 Mbps',
+      '1080p · H264 · AACMKV · 1 MB · 8 Mbps',
     ]);
     expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['true', 'false']);
   });
