@@ -78,6 +78,7 @@ test('Watch Party: create one, see its code, somebody comes, open the vote and p
   await expect(button('Watch Party erstellen')).toBeFocused();
   // The server counts who is connected, so a page that is left must let go.
   await expect.poll(socket.closed).toBe(true);
+  await expect(button('K7QM2XPD Second Title')).toBeVisible();
 
   await page.keyboard.press('Enter');
   await expect(button('Titel aussuchen')).toBeFocused();
@@ -88,6 +89,7 @@ test('Watch Party: create one, see its code, somebody comes, open the vote and p
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(button('Watch Party erstellen')).toBeFocused();
+  await expect(page.getByText('Zuletzt dabei')).toBeHidden();
 
   const calls = seen.filter(({ path }) => path.startsWith('/api/v2/watch-together/rooms'));
   const ids = calls
@@ -131,6 +133,64 @@ test('Watch Party: join one, say that you are ready and take it back, until the 
   await expect(button('Zurück zu Watch Party')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(button('Beitreten')).toBeFocused();
+});
+
+test('Watch Party: go back to the one that was left, until it is over', async ({ page }) => {
+  const { socket, button } = await joinParty(page);
+  await expect(button('Ich bin bereit')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(button('Beitreten')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const back = button('K7QM2XPD Second Title');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button('Ich bin bereit')).toBeFocused();
+  await expect.poll(socket.closed).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(back).toBeFocused();
+
+  await page.route('**/watch-together/join', (route) =>
+    route.fulfill({ status: 410, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Diese Party ist schon zu Ende.');
+  await expect(back).toBeHidden();
+  await expect(page.getByLabel('Raumcode')).toBeFocused();
+});
+
+test('Watch Party: hide what one does not want to go on with, take it back, and hide the next', async ({
+  page,
+}) => {
+  const { button } = await openPartyPage(page, { partyHistory: true });
+  await page.keyboard.press('Enter');
+  await expect(button('Titel aussuchen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const picker = page.getByTestId('party-picker');
+  const shared = picker.getByRole('button', { name: /^A Show/ }).first();
+  const own = picker.getByTestId('row-personal').getByRole('button');
+  await expect(own).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect(shared).toBeFocused();
+  const hide = async () => {
+    await page.keyboard.down('Enter');
+    await expect(button('Für mich ausblenden')).toBeFocused();
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('notice')).toContainText('Für dich ausgeblendet');
+    await expect(button('Rückgängig')).toBeFocused();
+  };
+  await hide();
+  // It was the only one of its row, which goes with it.
+  await expect(page.getByText('Gemeinsam weiterschauen')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(shared).toBeFocused();
+  await hide();
+  await page.keyboard.press('ArrowDown');
+  await expect(own).toBeFocused();
+  await hide();
+  await expect(page.getByText(/eiterschauen$/)).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(picker.locator('.card:focus')).toBeVisible();
 });
 
 test('Watch Party: vote for a suggestion and take it back while the list changes, until the host picks again', async ({
@@ -552,9 +612,15 @@ test('Watch Party: a guest is taken along into what the host plays, hears what o
   const people = page.getByTestId('player-menu-people');
   for (const text of ['Dabei · 3', 'Der Gastgeber steuert', 'Alex (du)Bereit', 'K7QM2XPD'])
     await expect(people).toContainText(text);
-  const guests = Array.from({ length: 14 }, (_, index) => partyPerson(`Gast ${index}`));
+  const does = [
+    { is_buffering: true, is_syncing: true },
+    { is_syncing: true, is_ready: true },
+  ];
+  const guests = Array.from({ length: 14 }, (_, at) => partyPerson(`Gast ${at}`, does[at]));
   const host = partyPerson('Mia Sommer', { is_host: true });
   socket.change({ members: [host, partyPerson('Alex', { is_self: true }), ...guests] });
+  for (const text of ['Gast 0Puffert', 'Gast 1Holt auf', 'Gast 2Verbunden'])
+    await expect(people).toContainText(text);
   const last = people.getByText('Gast 13');
   await expect(last).not.toBeInViewport();
   for (let presses = 0; presses < 14; presses += 1) await page.keyboard.press('ArrowDown');
@@ -900,9 +966,25 @@ for (const [width, height] of [
         await over.evaluate((el) => el.getClientRects().length + el.offsetHeight),
       ).toBeLessThan(100);
 
+      // Two more to go back to, with a long title.
+      await page.evaluate((title) => {
+        const key = Object.keys(localStorage).find((one) => one.startsWith('chute.server.'))!;
+        const [[name, [party]]] = Object.entries(JSON.parse(localStorage[key])) as [
+          [string, object[]],
+        ];
+        const parties = [
+          party,
+          ...['WXYZ7890', 'MMWW7890'].map((code) => ({ ...party, code, title })),
+        ];
+        localStorage[key] = JSON.stringify({ [name]: parties });
+      }, long);
       // Back to Home, whose first row has the film.
       await page.keyboard.press('Escape');
       await expect(button('Watch Party erstellen')).toBeFocused();
+      await expect(
+        page.getByRole('group', { name: 'Zuletzt dabei' }).locator('button'),
+      ).toHaveCount(3);
+      await fits('the start page with parties to go back to');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(button('Start')).toBeFocused();

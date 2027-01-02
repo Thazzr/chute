@@ -3,6 +3,7 @@ import { homeSection } from '../../../test/homeFixtures';
 import { listed } from '../../../test/listsFixtures';
 import { partyMember } from '../../../test/partyFixtures';
 import {
+  isHidden,
   pickerRows,
   sharedProgress,
   type Picker,
@@ -10,6 +11,7 @@ import {
   type PickerReads,
   type PickerTab,
   type Read,
+  withoutCard,
 } from './rows';
 
 const entry = (id: string, more: Partial<PickerEntry> = {}): PickerEntry => ({
@@ -75,10 +77,34 @@ it.each<[PickerTab, string[]]>([
   expect(shown(tab)).toEqual(rows);
 });
 
-it('shows what the room has watched together, and only without it what several have begun', () => {
+it('shows what the room has watched together, and what several have begun only where that is not kept', () => {
   const picker = (shared: PickerEntry[]) => read(pickerOf({ shared_history: shared }));
   expect(shown('together', { picker: picker([entry('shared')]) })).toEqual(['together: shared']);
-  expect(shown('together', { picker: picker([]) })).toEqual(['together: begun']);
+  expect(shown('together', { picker: picker([]) })).toEqual([]);
+});
+
+it('hides an episode that was watched together with its series, and a title of the own by itself', () => {
+  const episode = (id: string, series_id: string) => listed(id, { type: 'episode', series_id });
+  const picker = pickerOf({
+    shared_history: [entry('film'), { item: episode('e1', 's1'), members: [] }],
+  });
+  const common = { shelf: 'together', item: episode('e2', 's1') } as const;
+  const own = { shelf: 'personal', item: episode('e1', 's1') } as const;
+  expect([common, own].map((card) => isHidden(picker, card))).toEqual([false, false]);
+  const without = withoutCard(withoutCard(picker, common), own);
+  expect([common, own].map((card) => isHidden(without, card))).toEqual([true, true]);
+  expect(without.shared_history).toEqual([entry('film')]);
+  expect(without.hidden_personal).toEqual(['e1']);
+});
+
+it('offers to hide in the own row and in what was watched together, and in no other', () => {
+  const shelves = (picker: Picker) =>
+    pickerRows('all', reads({ picker: read(picker) })).rows.flatMap(({ shelf }) => shelf ?? []);
+  expect(shelves(pickerOf({ shared_history: [entry('shared')] }))).toEqual([
+    'together',
+    'personal',
+  ]);
+  expect(shelves(pickerOf())).toEqual(['personal']);
 });
 
 it('leaves out of the own titles what is hidden, doubled or at the same place in "Together"', () => {

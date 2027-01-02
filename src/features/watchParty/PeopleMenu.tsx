@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { FocusGroup, releaseFocus, SelfFocusing, setFocus, useFocusable } from '../../app/nav';
 import { useT } from '../../i18n';
 import { useTextScale } from '../../ui/textScale';
-import { PeopleList, PersonState } from './people';
+import { PeopleList, PersonState, type Member, type PersonDoes } from './people';
 import type { RoomSnapshot } from './queries';
 import { whoLeads } from './RulesDialog';
 
@@ -37,6 +37,13 @@ function Scrolled({
   );
 }
 
+/** What somebody's player is doing; of several things the one that keeps the others waiting first. */
+function stateOf({ is_buffering, is_syncing, is_ready }: Member): PersonDoes {
+  if (is_buffering) return 'buffering';
+  if (is_syncing) return 'syncing';
+  return is_ready ? 'ready' : 'connected';
+}
+
 /** Who is there, as a menu of the player, with the code for whoever still wants to join. */
 export function PeopleMenu({
   room,
@@ -64,12 +71,7 @@ export function PeopleMenu({
         {room.self_can_manage_room ? null : <p className="party-lead">{t(whoLeads(room))}</p>}
         <Scrolled onSide={onSide}>
           <PeopleList people={room.members ?? []} room={room}>
-            {(member) => (
-              <PersonState
-                ready={member.is_ready === true && !member.is_buffering}
-                host={member.is_host}
-              />
-            )}
+            {(member) => <PersonState state={stateOf(member)} host={member.is_host} />}
           </PeopleList>
         </Scrolled>
         <p className="party-lead">{t('watchParty.codeIs', { code: room.code })}</p>

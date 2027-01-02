@@ -464,7 +464,7 @@ it.each([true, false])(
   },
 );
 
-it('says whether the host was obeyed, which no answer for five seconds denies', async () => {
+it('says whether the host was obeyed, and after five seconds without an answer that it is not known', async () => {
   const { room, socket } = await joined();
   const ask = (next = false) => {
     const done = next ? room.advance('t1', 'cancel') : room.resume();
@@ -489,7 +489,7 @@ it('says whether the host was obeyed, which no answer for five seconds denies', 
   await vi.advanceTimersByTimeAsync(4900);
   expect(heard).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(200);
-  expect(heard).toHaveBeenCalledWith(false);
+  expect(heard).toHaveBeenCalledWith(undefined);
   socket.drop();
   void room.resume().then(heard);
   await vi.advanceTimersByTimeAsync(100);

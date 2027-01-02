@@ -3,6 +3,7 @@ import type { components } from '../../../api/generated/schema';
 import type { MessageKey } from '../../../i18n';
 import type { CatalogItem } from '../../../ui/media';
 import type { HomeSection } from '../../home/queries';
+import type { PickerShelf } from '../room/roomConnection';
 
 type S = components['schemas'];
 export type Picker = S['WatchTogetherPicker'];
@@ -14,6 +15,8 @@ export type PickerTab = (typeof PICKER_TABS)[number];
 
 export interface PickerRow {
   id: string;
+  /** Where its titles can be hidden. */
+  shelf?: PickerShelf;
   /** What the row is called: a text of ours, or the section of Home it is. */
   name: MessageKey | HomeSection;
   entries: PickerEntry[];
@@ -58,9 +61,32 @@ const NO_DISCOVERY = [
 const DISCOVERY_SECTIONS = 4;
 
 const ofNobody = (item: CatalogItem): PickerEntry => ({ item, members: [] });
-/** What the room has in common. Where it has watched nothing together, what several have begun. */
+/** What the room has watched together. Where the server does not keep that, what several have begun. */
 export const together = ({ shared_history: shared, continue_together: begun }: Picker) =>
-  shared && shared.length > 0 ? shared : begun;
+  shared ?? begun;
+
+/** A card of a row in which titles can be hidden. */
+export interface PickerCardAt {
+  shelf: PickerShelf;
+  item: CatalogItem;
+}
+/** What the server hides as one of what was watched together: an episode with its series. */
+const unitOf = (item: CatalogItem) => item.series_id ?? item.content_id;
+
+/** Whether the picker says that the card is hidden. */
+export const isHidden = (picker: Picker, { shelf, item }: PickerCardAt) =>
+  shelf === 'personal'
+    ? picker.hidden_personal?.includes(item.content_id) === true
+    : !picker.shared_history?.some((one) => unitOf(one.item) === unitOf(item));
+
+/** The picker as it is once the card is hidden. */
+export const withoutCard = (picker: Picker, { shelf, item }: PickerCardAt): Picker =>
+  shelf === 'personal'
+    ? { ...picker, hidden_personal: [...(picker.hidden_personal ?? []), item.content_id] }
+    : {
+        ...picker,
+        shared_history: picker.shared_history?.filter((one) => unitOf(one.item) !== unitOf(item)),
+      };
 
 /** What the viewer has begun, without what they have hidden here and what "Together" already shows. */
 function personal(sections: readonly HomeSection[], picker: Picker | undefined): PickerEntry[] {
@@ -90,9 +116,14 @@ export function pickerRows(
   tab: PickerTab,
   { picker, home, movies, series }: PickerReads,
 ): { rows: PickerRow[]; waiting: boolean; failed: boolean } {
-  const shared = (id: string, name: MessageKey, of: (data: Picker) => PickerEntry[]) => ({
+  const shared = (
+    id: string,
+    name: MessageKey,
+    of: (data: Picker) => PickerEntry[],
+    shelf?: PickerShelf,
+  ) => ({
     from: [picker],
-    rows: [{ id, name, entries: picker.data ? of(picker.data) : [] }],
+    rows: [{ id, shelf, name, entries: picker.data ? of(picker.data) : [] }],
   });
   const added = (id: string, name: MessageKey, read: PickerReads['movies']) => ({
     from: [read],
@@ -100,12 +131,18 @@ export function pickerRows(
   });
   const sections = home.data ?? [];
   const parts = {
-    together: shared('together', 'watchParty.picker.together', together),
+    together: shared(
+      'together',
+      'watchParty.picker.together',
+      together,
+      picker.data?.shared_history && 'together',
+    ),
     personal: {
       from: [home, picker],
       rows: [
         {
           id: 'personal',
+          shelf: 'personal' as const,
           name: 'watchParty.picker.personal' as const,
           entries: personal(sections, picker.data),
         },

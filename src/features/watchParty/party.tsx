@@ -28,6 +28,7 @@ import {
   type RoomSnapshot,
   type WatchPartyRoom,
 } from './queries';
+import { forgetParty, useRememberedParty } from './recentParties';
 import {
   connectRoom,
   type AdvanceAction,
@@ -138,6 +139,7 @@ export function PartyConnection({
   const { baseUrl, profileId } = useReader();
   const queryClient = useQueryClient();
   const { room, over, setLive } = useLiveRoom(roomId);
+  useRememberedParty(room, over);
   const can = useWatchParty();
   // Known by the first connection: what the server can do decided whether there is a party.
   const prepares = useEffectEvent(() => can?.party_upgrades === true);
@@ -478,6 +480,8 @@ export function useRoom(roomId: string) {
       // A room that is over already or unknown is as ended as it can be.
       if (!response.ok && ![404, 409].includes(response.status)) throw toApiError(error, response);
     },
+    // The host leaves with the answer, before the room could say that it is over.
+    onSuccess: () => room && forgetParty(baseUrl, profileId, room.code),
     onError: () => notify(t('watchParty.failed')),
   });
   return {

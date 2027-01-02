@@ -29,6 +29,8 @@ export interface WatchPartyOptions {
    * it together. "Saga Three" is on Mia's watchlist. "Second Title" has a second, smaller version.
    */
   watchParty?: boolean | 'next' | 'playing';
+  /** The viewer has watched "A Show" with others before. */
+  partyHistory?: boolean;
 }
 
 export const partyPerson = (name: string, more: Partial<S['WatchTogetherRoomMember']> = {}) => ({
@@ -90,6 +92,8 @@ const newRoom = (
 const rooms = new Map<string, Room>();
 /** What is suggested in them, in the order of its creation. */
 const suggested = new Map<string, Suggestion[]>();
+/** What the viewer has hidden in the picker, by the room they did it in. */
+const hidden = new Map<string, Set<string>>();
 /** Speaks to the page that is connected to a room. */
 const sockets = new Map<string, (frame: object) => void>();
 
@@ -267,6 +271,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         | { type: 'party_start'; request_id: string }
         | ({ type: 'party_options'; request_id: string } & Partial<Room>)
         | { type: 'advance_action'; transition_id: string; action: string; request_id: string }
+        | { type: `hide_${string}`; content_id: string; hidden: boolean; request_id: string }
         | { type: 'ping'; client_sent_at: string };
       if (frame.type === 'ping') {
         const { client_sent_at } = frame;
@@ -288,6 +293,14 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
         if (frame.action === 'cancel') change(stopped(rooms.get(open!.id)!));
         else begin(transition_id);
         return send({ type: 'party_result', action: 'advance_action', request_id, ok: true });
+      }
+      if ('hidden' in frame) {
+        const { type: action, request_id, content_id } = frame;
+        const ids = hidden.get(open!.id) ?? new Set();
+        hidden.set(open!.id, ids);
+        if (frame.hidden) ids.add(content_id);
+        else ids.delete(content_id);
+        return send({ type: 'party_result', action, request_id, ok: true });
       }
       if (frame.type !== 'lobby_ready') return hear(frame);
       const { members } = rooms.get(open!.id)!;
@@ -316,7 +329,7 @@ export async function routeRoomSocket(page: Page): Promise<RoomSocketHandle> {
   };
 }
 
-export const watchPartyArea: Area = ({ watchParty }) => {
+export const watchPartyArea: Area = ({ watchParty, partyHistory }) => {
   const titled = watchParty === 'next' || watchParty === 'playing';
   const answer = (room: Room) => {
     rooms.set(room.room_id, room);
@@ -444,8 +457,14 @@ export const watchPartyArea: Area = ({ watchParty }) => {
           item: { content_id, title, type, year: 2020 } as S['CatalogItem'],
           members,
         });
+        const gone = hidden.get(room.room_id) ?? new Set();
+        const shared = [entry('s1', 'A Show', 'series', [])];
         return send(200, {
           members: people,
+          hidden_personal: [...gone],
+          shared_history: partyHistory
+            ? shared.filter(({ item }) => !gone.has(item.content_id))
+            : undefined,
           continue_together:
             others.length > 1
               ? [

@@ -1,7 +1,7 @@
 // How long the app is in a Watch Party: from entering its room until the room's page is off the
 // stack, whichever way it goes. In place of the shell stands the page that enters a room.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { ProfileLaunchPrefs } from '../features/profiles/launchPrefs';
 import { watchPartyRoomKey, type WatchPartyRoom } from '../features/watchParty/queries';
 import { WatchPartyScreen } from '../features/watchParty/WatchPartyScreen';
 import { I18nProvider } from '../i18n';
-import { getPlatform, setPlatformForTests } from '../platform';
+import { getPlatform, setPlatformForTests, writeProfileEntry } from '../platform';
 import { account, BASE_URL } from '../test/apiFixtures';
 import { FakeSocket } from '../test/fakeSocket';
 import { profile, profileCollection } from '../test/flowFixtures';
@@ -18,13 +18,13 @@ import { itemDetail } from '../test/detailFixtures';
 import { KEY, pressKey } from '../test/keys';
 import { partyRoom, roomTicket } from '../test/partyFixtures';
 import { playbackCapabilities } from '../test/playbackFixtures';
-import { memoryStorage, testDevice } from '../test/renderFlow';
+import { testDevice } from '../test/renderFlow';
 import { FlowApp } from './FlowApp';
 import type { PlayerRoom, RoomPlayer } from '../playback/room';
 import { clearInstallationCache } from '../playback/session/startSession';
 import { useBackHandler, useNavigator, type NavApi } from './nav';
 import { createQueryClient, SCREEN_CACHE_MS } from './queryClient';
-import { ServerRegistry } from './servers';
+import { ServerRegistry, serverRecordKey } from './servers';
 import type { ShellScreenProps } from './shell';
 
 const PARTY = `${BASE_URL}/api/v2/watch-together`;
@@ -80,14 +80,22 @@ afterAll(() => server.close());
 
 let tickets: string[];
 let relaunch: (params: Record<string, unknown>) => void;
+/** What the app has stored, by the platform's plain storage and the registry. */
+let stored: Map<string, string>;
 beforeEach(() => {
   tickets = [];
+  stored = new Map();
   opened = 0;
   titles = [];
   const handlers = new Set<typeof relaunch>();
   relaunch = (params) => handlers.forEach((handler) => handler(params));
   setPlatformForTests({
     ...getPlatform(),
+    storage: {
+      get: (key) => stored.get(key) ?? null,
+      set: (key, value) => void stored.set(key, value),
+      remove: (key) => void stored.delete(key),
+    },
     onRelaunch: (handler) => {
       handlers.add(handler);
       return () => handlers.delete(handler);
@@ -127,7 +135,7 @@ async function connected(roomId: string) {
 
 /** Opens the app and joins room-1 by its code. */
 async function joinParty() {
-  const storage = memoryStorage();
+  const { storage } = getPlatform();
   const registry = new ServerRegistry(storage);
   registry.add(BASE_URL);
   const prefs = new ProfileLaunchPrefs(storage);
@@ -713,4 +721,90 @@ it('leaves at the end of an episode where the server cannot prepare the next', a
   const { socket } = await watchEpisode(false);
   expect(player.onEnded).toBeUndefined();
   expect(socket.frames().some(({ type }) => type === 'party_features')).toBe(false);
+});
+
+const recent = () =>
+  within(screen.getByRole('group', { name: 'Recent parties' }))
+    .getAllByRole('button')
+    .map((button) => button.textContent);
+
+it('offers the parties of the last day again, the newest first, by their code and last title', async () => {
+  const { socket } = await joinParty();
+  server.use(
+    http.get(`${BASE_URL}/api/v2/catalog/items/:id`, ({ params }) =>
+      HttpResponse.json(itemDetail({ content_id: String(params.id), title: `Film ${params.id}` })),
+    ),
+    http.post(`${PARTY}/join`, async ({ request }) => {
+      const { code } = (await request.json()) as { code: string };
+      const room = partyRoom({ room_id: `room-${code}`, code });
+      return HttpResponse.json({ room, room_access_token: `proof of ${code}` });
+    }),
+  );
+  await plays(socket, 2);
+  await waitFor(() => expect([...stored.values()].join()).toContain('Film m2'));
+  await plays(socket, 3, { selected_content_id: undefined, phase: 'lobby' });
+  expect([...stored.values()].join()).not.toContain('proof');
+  await pressKey(KEY.back);
+  expect(recent()).toEqual(['QWERTYFilm m2']);
+
+  for (const code of ['B', 'C', 'D', 'C']) {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: code } });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(await screen.findByRole('heading', { name: `Room code ${code}` })).toBeInTheDocument();
+    await pressKey(KEY.back);
+  }
+  expect(recent()).toEqual(['C', 'D', 'B']);
+  expect(screen.queryByText('How it works')).toBeNull();
+
+  act(() => nav.push({ name: 'watchTonight' }));
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 3_600_000 });
+  await pressKey(KEY.back);
+  expect(screen.queryByText('Recent parties')).toBeNull();
+  expect(screen.getByText('How it works')).toBeInTheDocument();
+});
+
+it.each<[string, (socket: FakeSocket) => unknown]>([
+  ['the room ends', (socket) => act(() => socket.receive({ type: 'room_closed' }))],
+  [
+    'its host ends it',
+    async () => {
+      server.use(http.delete(`${PARTY}/rooms/:id`, () => new HttpResponse(null, { status: 204 })));
+      fireEvent.click(screen.getByRole('button', { name: 'End room' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'End Party' }));
+    },
+  ],
+])('offers a party no more once %s', async (_, ends) => {
+  const { socket } = await joinParty();
+  expect([...stored.values()].join()).toContain('QWERTY');
+  await ends(socket);
+  await waitFor(() => expect([...stored.values()].join()).not.toContain('QWERTY'));
+});
+
+it('takes away the button of a party that is over, says so, and has the focus on the next or the code', async () => {
+  await joinParty();
+  await pressKey(KEY.back);
+  writeProfileEntry(getPlatform().storage, serverRecordKey(BASE_URL), 'parties:p1', [
+    { code: 'FIRST', at: Date.now() },
+    { code: 'LAST', at: Date.now() },
+  ]);
+  act(() => nav.push({ name: 'watchTonight' }));
+  await pressKey(KEY.back);
+  const answers = (status: number) =>
+    server.use(http.post(`${PARTY}/join`, () => new HttpResponse(null, { status })));
+  const press = async (name: string) => {
+    act(() => screen.getByRole('button', { name }).focus());
+    await pressKey(KEY.enter);
+  };
+  answers(500);
+  await press('FIRST');
+  await screen.findByText("That didn't work. Try again.");
+  expect(recent()).toEqual(['FIRST', 'LAST']);
+  answers(410);
+  await press('FIRST');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'LAST' })).toHaveFocus());
+  expect(screen.getByRole('alert')).toHaveTextContent('That room is no longer active.');
+  answers(404);
+  await press('LAST');
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+  expect(stored.get(serverRecordKey(BASE_URL))).not.toMatch(/FIRST|LAST/);
 });

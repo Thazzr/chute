@@ -139,14 +139,16 @@
   font-weight: var(--fw-semibold);
 }
 
-.party-submit .spinner {
+.party-submit .spinner,
+.party-recent .spinner {
   box-sizing: border-box;
   flex: none;
   margin-right: 14px;
 }
 
 /* On the light fill of the focused button. */
-.party-submit:focus .spinner {
+.party-submit:focus .spinner,
+.party-recent .btn:focus .spinner {
   border-color: rgba(0, 0, 0, 0.2);
   border-top-color: var(--focus-content);
 }
@@ -157,6 +159,39 @@
   font-size: var(--fs-section-title);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.2em;
+}
+
+/* The parties to go back to, on one line. */
+.party-recent {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: calc(8px + 8px * var(--loose));
+}
+
+.party-recent .btn {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.party-recent-code {
+  flex: none;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+}
+
+.party-recent-title {
+  min-width: 0;
+  margin-left: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.party-recent .btn:focus .party-recent-title {
+  color: rgba(0, 0, 0, 0.6);
 }
 
 .party-steps {
@@ -845,7 +880,8 @@
     line-height: 26px;
   }
 
-  .btn.party-submit {
+  .btn.party-submit,
+  .party-recent .btn {
     font-size: calc(26px * var(--text-scale));
   }
 

@@ -539,7 +539,10 @@ function People({ room }: { room: RoomSnapshot }) {
     >
       {(member) => (
         // While the room plays, nobody waits for anyone to be ready.
-        <PersonState ready={room.phase === 'lobby' && member.lobby_ready} host={member.is_host} />
+        <PersonState
+          state={room.phase === 'lobby' && member.lobby_ready ? 'ready' : 'connected'}
+          host={member.is_host}
+        />
       )}
     </PeoplePanel>
   );

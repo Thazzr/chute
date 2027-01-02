@@ -49,6 +49,11 @@ const openSeries = async (page: Page) => {
 };
 
 screenTest('watch party', PARTY, openStart);
+screenTest('watch party to go back to', PARTY, async (page) => {
+  await openRoom(page, 'guest');
+  await page.keyboard.press('Escape');
+  await expect(byKey(page, 'party-recent:K7QM2XPD')).toBeVisible();
+});
 screenTest('watch party for a title', PARTY, async (page) => {
   await holdCard(
     page,

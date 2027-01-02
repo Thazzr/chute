@@ -1,19 +1,21 @@
 import { Check, Crown, Sparkles, Ticket, Vote, type LucideIcon } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { SiloApiError } from '../../api/problem';
-import { FocusableInput, FocusGroup, setFocus } from '../../app/nav';
+import { FocusableInput, FocusGroup, getCurrentFocusKey, setFocus } from '../../app/nav';
 import { Button } from '../../app/ui';
 import { useT, type MessageKey } from '../../i18n';
 import { uuidV4 } from '../../playback/uuid';
 import { useItemDetail } from '../detail/queries';
 import { useTitleForRoom } from './party';
 import { useTitleWords } from './picker/useTitleWords';
-import { useEnterRoom, type NewRoom } from './queries';
+import { useEnterRoom, useReader, type NewRoom } from './queries';
+import { forgetParty, recentParties } from './recentParties';
 import type { PartyTitle } from './startParty';
 
 const MODES_KEY = 'party-modes';
 const CREATE_KEY = 'party-create';
 const CODE_KEY = 'party-code';
+const recentKey = (code: string) => `party-recent:${code}`;
 /** The longest code the server takes. */
 const CODE_LENGTH = 12;
 
@@ -119,7 +121,9 @@ export function WatchPartyScreen({
     bring(() => onEnterRoom(roomId)),
   );
   const [code, setCode] = useState('');
-  const joining = variables !== undefined && 'code' in variables;
+  const joining = variables && 'code' in variables ? variables.code : undefined;
+  const { baseUrl, profileId } = useReader();
+  const [recent, setRecent] = useState(() => (title ? [] : recentParties(baseUrl, profileId)));
 
   const create = () => {
     if (isBringing) return;
@@ -130,14 +134,25 @@ export function WatchPartyScreen({
     });
   };
 
-  const join = (e: FormEvent) => {
+  const join = (code: string) =>
+    enter({ code }, (error) => {
+      if (joinFailure(error) === 'watchParty.failed') return;
+      // The party is over, so its button goes, and the one that takes its place has the focus.
+      forgetParty(baseUrl, profileId, code);
+      const left = recent.filter((party) => party.code !== code);
+      setRecent(left);
+      const at = recent.findIndex((party) => party.code === code);
+      const heir = left[Math.min(at, left.length - 1)];
+      if (getCurrentFocusKey() === recentKey(code))
+        void setFocus(heir ? recentKey(heir.code) : CODE_KEY);
+    });
+  const joinTyped = (e: FormEvent) => {
     e.preventDefault();
-    if (code) enter({ code });
+    if (code) join(code);
     else void setFocus(CODE_KEY);
   };
   // Not `disabled`: the focus has to stay on the button that was pressed.
-  const submit = (busy: boolean, label: string) => ({
-    className: 'party-submit',
+  const busyWith = (busy: boolean, label: ReactNode) => ({
     'aria-busy': busy,
     children: (
       <>
@@ -145,6 +160,10 @@ export function WatchPartyScreen({
         {label}
       </>
     ),
+  });
+  const submit = (busy: boolean, label: string) => ({
+    className: 'party-submit',
+    ...busyWith(busy, label),
   });
 
   return (
@@ -213,7 +232,7 @@ export function WatchPartyScreen({
             lead={t('watchParty.join.lead')}
             error={error && joining ? t(joinFailure(error)) : null}
           >
-            <form onSubmit={join}>
+            <form onSubmit={joinTyped}>
               <FocusableInput
                 focusKey={CODE_KEY}
                 type="text"
@@ -237,28 +256,59 @@ export function WatchPartyScreen({
               <Button
                 focusKey="party-join"
                 type="submit"
-                {...submit(isPending && joining, t('watchParty.join.submit'))}
+                {...submit(isPending && joining === code, t('watchParty.join.submit'))}
               />
             </form>
           </Panel>
         )}
       </div>
-      <section>
-        <h2 className="detail-kicker">{t('watchParty.steps')}</h2>
-        <ol className="party-steps">
-          {STEPS.map(({ title, caption }, index) => (
-            <li key={title}>
-              <span className="party-step-number" aria-hidden="true">
-                {index + 1}
-              </span>
-              <span className="grow">
-                <span className="party-step-title">{t(title)}</span>
-                <span className="party-step-caption">{t(caption)}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {/* They need the room of the steps, which whoever has been in a party knows. */}
+      {recent.length > 0 ? (
+        <section>
+          <h2 id="party-recent-title" className="detail-kicker">
+            {t('watchParty.recent')}
+          </h2>
+          <FocusGroup
+            focusKey="party-recent"
+            enterable
+            className="party-recent"
+            role="group"
+            aria-labelledby="party-recent-title"
+          >
+            {recent.map(({ code, title }) => (
+              <Button
+                key={code}
+                focusKey={recentKey(code)}
+                onClick={() => join(code)}
+                {...busyWith(
+                  isPending && joining === code,
+                  <>
+                    <span className="party-recent-code">{code}</span>
+                    {title ? <span className="party-recent-title">{title}</span> : null}
+                  </>,
+                )}
+              />
+            ))}
+          </FocusGroup>
+        </section>
+      ) : (
+        <section>
+          <h2 className="detail-kicker">{t('watchParty.steps')}</h2>
+          <ol className="party-steps">
+            {STEPS.map(({ title, caption }, index) => (
+              <li key={title}>
+                <span className="party-step-number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span className="grow">
+                  <span className="party-step-title">{t(title)}</span>
+                  <span className="party-step-caption">{t(caption)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </FocusGroup>
   );
 }

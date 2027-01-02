@@ -18,7 +18,15 @@ import { RowStack, useRowStack } from '../../home/RowStack';
 import type { RoomSnapshot } from '../queries';
 import { PickerCard } from './PickerCard';
 import { usePicker, useRecentlyAdded } from './queries';
-import { pickerRows, type PickerEntry, type PickerTab, type Read } from './rows';
+import {
+  pickerRows,
+  type PickerCardAt,
+  type PickerEntry,
+  type PickerRow,
+  type PickerTab,
+  type Read,
+} from './rows';
+import { useHiding } from './useHiding';
 
 const contentId = ({ item }: PickerEntry) => item.content_id;
 
@@ -55,8 +63,9 @@ export function PickerRows({
     const shown = pickerRows(tab, { picker, home, movies, series });
     return {
       ...shown,
-      rows: shown.rows.map(({ id, name, entries }) => ({
+      rows: shown.rows.map(({ id, shelf, name, entries }) => ({
         id,
+        shelf,
         title: typeof name === 'string' ? t(name) : titleOf(name),
         shape: 'poster' as const,
         entries,
@@ -64,63 +73,84 @@ export function PickerRows({
     };
   }, [tab, picker, home, movies, series, t, titleOf]);
   const { offset, stack } = useRowStack(rows, memory);
+  const { openMenu, overlay } = useHiding(room.room_id, queries[0]);
 
-  if (rows.length === 0 && !waiting)
-    return failed ? (
-      <div className="home-message" role="alert" data-testid="party-picker-error">
-        <p className="error">{t('watchParty.failed')}</p>
-        <Button
-          focusKey="party-picker-retry"
-          onClick={() =>
-            queries.forEach((query) => {
-              if (query.isLoadingError) void query.refetch();
-            })
-          }
-        >
-          {t('common.retry')}
-        </Button>
-      </div>
-    ) : (
-      <p className="home-message note" data-testid="party-picker-empty">
-        {t(`watchParty.picker.empty.${tab}`)}
-      </p>
-    );
   return (
-    <div className="party-picker-rows" data-transform-scrolled="page" onScroll={keepAtOrigin}>
-      <div
-        className="party-picker-page"
-        aria-busy={waiting}
-        style={{ transform: `translateY(${-offset}px)` }}
-      >
-        <RowStack
-          stack={stack}
-          focusKey="party-picker-rows"
-          renderRow={({ entries }, place) => (
-            <EntryRow {...place} entries={entries} room={room} onOpen={onOpen} />
-          )}
-        />
-        {waiting ? <RowSkeleton shape="poster" /> : null}
-        {waiting && rows.length === 0 ? <RowSkeleton shape="poster" /> : null}
-      </div>
-    </div>
+    <>
+      {rows.length === 0 && !waiting ? (
+        failed ? (
+          <div className="home-message" role="alert" data-testid="party-picker-error">
+            <p className="error">{t('watchParty.failed')}</p>
+            <Button
+              focusKey="party-picker-retry"
+              onClick={() =>
+                queries.forEach((query) => {
+                  if (query.isLoadingError) void query.refetch();
+                })
+              }
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : (
+          <p className="home-message note" data-testid="party-picker-empty">
+            {t(`watchParty.picker.empty.${tab}`)}
+          </p>
+        )
+      ) : (
+        <div className="party-picker-rows" data-transform-scrolled="page" onScroll={keepAtOrigin}>
+          <div
+            className="party-picker-page"
+            aria-busy={waiting}
+            style={{ transform: `translateY(${-offset}px)` }}
+          >
+            <RowStack
+              stack={stack}
+              focusKey="party-picker-rows"
+              renderRow={({ entries, shelf }, place) => (
+                <EntryRow
+                  {...place}
+                  entries={entries}
+                  shelf={shelf}
+                  room={room}
+                  onOpen={onOpen}
+                  onMenu={openMenu}
+                />
+              )}
+            />
+            {waiting ? <RowSkeleton shape="poster" /> : null}
+            {waiting && rows.length === 0 ? <RowSkeleton shape="poster" /> : null}
+          </div>
+        </div>
+      )}
+      {overlay}
+    </>
   );
 }
 
 function EntryRow({
   entries,
+  shelf,
   room,
   onOpen,
+  onMenu,
   rowIndex,
   onRowFocused,
   ...place
 }: RowPlace & {
   entries: readonly PickerEntry[];
+  shelf: PickerRow['shelf'];
   room: RoomSnapshot;
   onOpen: (item: CatalogItem) => void;
+  onMenu: ((card: PickerCardAt) => void) | undefined;
 }) {
   const artOf = useArtUrl('poster');
   const artUrl = useCallback(({ item }: PickerEntry) => artOf(item), [artOf]);
   const rowFocused = useCallback(() => onRowFocused(rowIndex), [onRowFocused, rowIndex]);
+  const onHold = useMemo(
+    () => onMenu && shelf && ((item: CatalogItem) => onMenu({ shelf, item })),
+    [onMenu, shelf],
+  );
   const renderCard = useCallback(
     (entry: PickerEntry, { focusKey, onFocused }: CardContext) => (
       <PickerCard
@@ -129,9 +159,10 @@ function EntryRow({
         focusKey={focusKey}
         onFocused={onFocused}
         onOpen={onOpen}
+        onHold={onHold}
       />
     ),
-    [room, onOpen],
+    [room, onOpen, onHold],
   );
   const follow = useCallback(
     (card: PickerEntry) => entries.findIndex((entry) => contentId(entry) === contentId(card)),

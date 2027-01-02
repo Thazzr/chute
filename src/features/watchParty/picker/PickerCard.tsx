@@ -28,12 +28,15 @@ export const PickerCard = memo(function PickerCard({
   focusKey,
   onFocused,
   onOpen,
+  onHold,
 }: {
   entry: PickerEntry;
   room: RoomSnapshot;
   focusKey: string;
   onFocused: () => void;
   onOpen: (item: PickerEntry['item']) => void;
+  /** As on the app's other cards: without it OK opens on key-down. */
+  onHold?: (item: PickerEntry['item']) => void;
 }) {
   const t = useT();
   const url = useMediaUrl();
@@ -48,6 +51,7 @@ export const PickerCard = memo(function PickerCard({
       focusKey={focusKey}
       variant="poster"
       onClick={() => onOpen(item)}
+      onHold={onHold && (() => onHold(item))}
       onFocused={onFocused}
       art={
         <>

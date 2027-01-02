@@ -64,6 +64,9 @@ export type PlayerFrame =
 /** What the host can do about the title that is announced. */
 export type AdvanceAction = 'play_now' | 'cancel';
 
+/** The rows of the picker that a profile can hide titles in. */
+export type PickerShelf = 'together' | 'personal';
+
 /**
  * Why there will be no further attempt: the room was closed, this profile joined on another device,
  * or the server gives no ticket for the room any more (it is over, unknown or not ours).
@@ -138,7 +141,7 @@ export function connectRoom(
 ) {
   const readClock = serverClock();
   let answers = 0;
-  const questions = new Map<unknown, (done: boolean) => void>();
+  const questions = new Map<unknown, (done?: boolean) => void>();
   let nextPing: ReturnType<typeof setTimeout> | undefined;
 
   const socket = openTicketSocket(silo, {
@@ -229,13 +232,13 @@ export function connectRoom(
     listener.onEnd(reason);
   }
 
-  /** Asks for what only the host may, and tells whether it was done. */
+  /** Asks for something, and tells whether it was done; undefined when the server has not said. */
   const ask = (question: object) =>
-    new Promise<boolean>((resolve) => {
+    new Promise<boolean | undefined>((resolve) => {
       const request_id = uuidV4();
       questions.set(request_id, resolve);
       const sent = socket.send({ ...question, request_id });
-      setTimeout(resolve, sent ? ANSWER_MS : 0, false);
+      setTimeout(resolve, sent ? ANSWER_MS : 0, sent ? undefined : false);
     });
 
   return {
@@ -249,6 +252,9 @@ export function connectRoom(
     advance: (transition_id: string, action: AdvanceAction) =>
       ask({ type: 'advance_action', transition_id, action }),
     setRules: (rules: RoomRules) => ask({ type: 'party_options', ...rules }),
+    /** Hides a title from this profile in a row of the picker, in every party, or shows it again. */
+    hide: (row: PickerShelf, content_id: string, hidden: boolean) =>
+      ask({ type: `hide_${row}`, content_id, hidden }),
     /** Leaves the room. The server sees the connection go; there is no frame for it. */
     stop: socket.stop,
   };

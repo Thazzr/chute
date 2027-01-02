@@ -5,7 +5,7 @@ import { useTextScale } from '../../ui/textScale';
 import { initials } from '../detail/info';
 import type { RoomSnapshot } from './queries';
 
-type Member = NonNullable<RoomSnapshot['members']>[number];
+export type Member = NonNullable<RoomSnapshot['members']>[number];
 type Person = Pick<Member, 'user_id' | 'profile_id' | 'display_name'>;
 
 /**
@@ -62,13 +62,15 @@ export function PeopleList({ people, room, children }: PeopleProps) {
   );
 }
 
-/** Whether somebody is ready, and who hosts. */
-export function PersonState({ ready, host }: { ready: boolean; host: boolean }) {
+export type PersonDoes = 'buffering' | 'syncing' | 'ready' | 'connected';
+
+/** What somebody is doing, and who hosts. */
+export function PersonState({ state, host }: { state: PersonDoes; host: boolean }) {
   const t = useT();
   return (
     <>
-      {ready ? <Check size={22} aria-hidden="true" /> : null}
-      {t(ready ? 'watchParty.person.ready' : 'watchParty.person.connected')}
+      {state === 'ready' ? <Check size={22} aria-hidden="true" /> : null}
+      {t(`watchParty.person.${state}`)}
       {host ? <span className="party-host">{t('watchParty.host')}</span> : null}
     </>
   );
