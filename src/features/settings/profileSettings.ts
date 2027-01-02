@@ -6,8 +6,7 @@ import { useSilo } from '../../app/SiloContext';
 import { DATE_FORMATS } from '../../i18n/dates';
 import { canonicalLanguageTag } from '../../i18n/languages';
 import { parseLibraryIds } from '../library/libraryOrder';
-import { parseBadgePrefs, type BadgePrefs } from '../../ui/media/badges';
-import { parseServerBadgeChoices, type ServerBadgeChoices } from '../../ui/media/serverBadges';
+import { documentOf, type BadgeDocument } from '../../ui/media/badges';
 import { ORIGINAL_KEYWORD } from './languageChoices';
 
 /** One registry entry: its type lives in `parse`, which returns undefined for an unusable value. */
@@ -56,20 +55,13 @@ const optionalBool = (introducedIn: number): SettingDef<boolean | null> => ({
 });
 
 /**
- * The card overlay document: null when the profile has none (the server's default applies), else
- * the parsed badges. A value that is not a document counts as none.
+ * A card overlay document as it is stored: null when the profile has none (the server's default
+ * applies). A value that is not a document counts as none.
  */
-const badgeDocument = (introducedIn: number): SettingDef<BadgePrefs | null> => ({
+const badgeDocument = (introducedIn: number): SettingDef<BadgeDocument | null> => ({
   introducedIn,
   default: null,
-  parse: (raw) => parseBadgePrefs(raw),
-});
-
-/** The profile's choices for the badges the server defines itself; null when it made none. */
-const serverBadgeDocument = (introducedIn: number): SettingDef<ServerBadgeChoices | null> => ({
-  introducedIn,
-  default: null,
-  parse: parseServerBadgeChoices,
+  parse: documentOf,
 });
 
 /** A closed set of strings or numbers, as the contract's `enum` value schema. */
@@ -223,11 +215,11 @@ export const PROFILE_SETTINGS = {
   'ui.time_format': oneOf(1, ['auto', '12h', '24h'] as const, 'auto'),
   // How the app writes a calendar date; profile scope only (see `../../i18n/dates`).
   'ui.date_format': oneOf(1, DATE_FORMATS, 'auto'),
-  // The badges on cards, read only. Null = the profile has no preference (the server's default
+  // The badges on cards. Null = the profile has no preference (the server's default
   // applies); the switch came with manifest revision 8, the choices for the server's own badges with 38.
   'ui.card_overlays': badgeDocument(1),
   'ui.card_overlays_enabled': optionalBool(8),
-  'ui.custom_card_overlays': serverBadgeDocument(38),
+  'ui.custom_card_overlays': badgeDocument(38),
   // Home, which the server builds: how Next Up episodes sit among the rows, whether a show with a
   // new episode moves to the front, and whether finished titles leave the ordinary rows. The
   // server's default of the first two can be changed by an administrator, so the registry's value
@@ -553,10 +545,11 @@ type ProfileOutranksDeviceKey = 'ui.title_art';
 /**
  * The keys whose new value (or removal) changes what cached reads already hold: watch data carries
  * the per-title audio and subtitle choice, a catalogue read carries titles in the metadata
- * language, and Home's rows are built by the server from the Home preferences and the libraries
- * the profile shows. `ui.library_order` is not here: the app orders the libraries itself.
+ * language, Home's rows are built by the server from the Home preferences and the libraries the
+ * profile shows, and a card says how complete a series is only for a profile that sees that badge.
+ * `ui.library_order` is not here: the app orders the libraries itself.
  */
-export const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
+const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
   'playback.audio_language',
   'catalog.metadata_language',
   'catalog.metadata_language_overrides',
@@ -568,6 +561,8 @@ export const SHAPES_CACHED_READS: readonly ProfileSettingKey[] = [
   'ui.next_up_new_releases_first',
   'home.hide_watched_items',
   'ui.disabled_library_ids',
+  'ui.card_overlays',
+  'ui.card_overlays_enabled',
 ];
 
 /** The settings a library can hold a value of its own for, which then outranks the profile's and this TV's. */
@@ -635,6 +630,23 @@ export function useSetProfileSettingAt<S extends SettingScope>(
       }
     },
     [client, baseUrl, session, queryClient, scope, libraryId],
+  );
+}
+
+/**
+ * The effective values as the cache holds them when it is called, for a write that runs later than
+ * the press that asked for it; undefined while the server has not answered.
+ */
+export function useReadCachedSettings() {
+  const { baseUrl, session } = useSilo();
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      queryClient.getQueriesData<SettingValues>({
+        queryKey: writtenValuesKey(baseUrl, session.get()?.profileId ?? ''),
+        type: 'active',
+      })[0]?.[1],
+    [queryClient, baseUrl, session],
   );
 }
 

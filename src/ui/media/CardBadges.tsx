@@ -19,7 +19,9 @@ import { useLanguage, useT } from '../../i18n';
 import {
   BADGE_POSITIONS,
   cardBadges,
+  channelsOf,
   pictureSteps,
+  takesBlackText,
   type Badge,
   type BadgeGlyph,
   type BadgeItem,
@@ -47,11 +49,11 @@ const GLYPH_ICONS: Record<BadgeGlyph, LucideIcon> = {
 
 /**
  * The profile's overlay badges on a card's art: stacks in the corners and rails on the edges, drawn
- * in one look (a dark pill with a light edge, tinted with the badge's accent). Decoration only:
- * not focusable and hidden from assistive technology, the card's own name stays what it was.
- * What the picture has no room for is left out whole (media.css): the foot stays, the last badge of
- * a rail or of the top stack goes first. `raised` lifts the badges above the progress bar; `without` leaves positions to
- * something else on the card (the marker at the foot of a box set's current film).
+ * in the style the profile chose. Decoration only: not focusable and hidden from assistive
+ * technology. What the picture has no room for is left out whole (media.css): the foot stays, the
+ * last badge of a rail or of the top stack goes first. `raised` lifts the badges above the progress
+ * bar; `without` leaves positions to something else on the card (the marker at the foot of a box
+ * set's current film).
  */
 export function CardBadges({
   item,
@@ -94,6 +96,7 @@ export function CardBadges({
   return (
     <span
       className={`card-badges${raised ? ' card-badges-raised' : ''}`}
+      data-badge-style={prefs.style.id}
       style={reach}
       aria-hidden="true"
     >
@@ -109,6 +112,13 @@ export function CardBadges({
     </span>
   );
 }
+
+/** A badge's accent and the text that reads on it, as the channels that media.css puts an alpha to. */
+const colours = (accent: string) =>
+  ({
+    '--badge-accent': channelsOf(accent).join(', '),
+    '--badge-ink': takesBlackText(accent) ? '#000000' : '#ffffff',
+  }) as CSSProperties;
 
 /** One badge. A picture that does not load gives way to what the badge shows without it. */
 function CardBadge({ badge, steps }: { badge: Badge; steps: number }) {
@@ -141,22 +151,24 @@ function CardBadge({ badge, steps }: { badge: Badge; steps: number }) {
   const picture = usable(badge.picture);
   return (
     <span
-      className="badge"
+      className={`badge${badge.accent ? ' badge-accented' : ''}`}
       data-testid="card-badge"
       data-badge={badge.id}
-      style={
-        badge.accent
-          ? { backgroundImage: `linear-gradient(${badge.accent}47, ${badge.accent}47)` }
-          : undefined
-      }
+      style={badge.accent ? colours(badge.accent) : undefined}
     >
-      <span className={`badge-body${picture ? ' badge-body-pictured' : ''}`}>
+      <span className={`badge-body${picture || badge.source ? ' badge-body-pictured' : ''}`}>
         {picture ? (
           image(picture, 'badge-glyph badge-picture')
+        ) : badge.source ? (
+          <span className="badge-chip">
+            <span className="badge-text">{badge.source}</span>
+          </span>
         ) : badge.glyph ? (
           <GlyphIcon glyph={badge.glyph} />
         ) : null}
-        <span className="badge-text">{(picture && badge.score) ?? badge.text}</span>
+        <span className="badge-text">
+          {((picture || badge.source) && badge.score) || badge.text}
+        </span>
       </span>
     </span>
   );

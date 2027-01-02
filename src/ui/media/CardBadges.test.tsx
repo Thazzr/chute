@@ -406,14 +406,13 @@ describe('card badges', () => {
     expect(document.querySelector('.badge svg')).toBeNull();
   });
 
-  it("tints a badge with its accent as a gradient over the pill's own fill", async () => {
+  it('gives a badge its accent, and a plain one none', async () => {
     serveSettings(server, {
       values: { 'ui.card_overlays': document2({ rating_imdb: { enabled: true } }) },
     });
     poster(catalogItem({ ...movie, rating_imdb: 8.1 }));
     const badge = (await screen.findByText('IMDb 8.1')).closest<HTMLElement>('.badge')!;
-    expect(badge.style.backgroundImage).toContain('linear-gradient');
-    // The plain badges carry no inline tint.
+    expect(badge.style.getPropertyValue('--badge-accent')).toBe('245, 197, 24');
     expect(screen.getByText('1080p').closest('.badge')!.getAttribute('style')).toBeNull();
   });
 });
@@ -476,6 +475,20 @@ describe('the pictures chosen for badges', () => {
     expect(document.querySelector('.card-badges img')).toBeNull();
   });
 
+  it('stand for the source of a rating in the plate, which has it as a chip without them', async () => {
+    const items = document2({ rating_imdb: { enabled: true, image: 'imdb.webp' } });
+    serveSettings(server, {
+      values: { 'ui.card_overlays': { ...items, preset: 'plate' } },
+      overlayConfig: { images: [image('imdb.webp')] },
+    });
+    poster(catalogItem({ ...movie, rating_imdb: 8.1 }));
+    await waitFor(() => expect(pictureOf('rating_imdb')).not.toBeNull());
+    expect(stack('left-edge')).toHaveTextContent(/^8\.1$/);
+    fireEvent.error(pictureOf('rating_imdb')!);
+    expect(screen.getByText('IMDb')).toBeInTheDocument();
+    expect(screen.getByText('8.1')).toBeInTheDocument();
+  });
+
   it('are left out where the server lists them without an address or a size', async () => {
     serveSettings(server, {
       values: {
@@ -515,7 +528,7 @@ describe("the server's own badges", () => {
       await waitFor(() => expect(stack('bottom-right')).toHaveTextContent('Top 250 #14'));
       expect(badgeTexts()).toHaveLength(5);
       const badge = screen.getByText('Top 250 #14').closest<HTMLElement>('.badge')!;
-      expect(badge.style.backgroundImage).toContain('linear-gradient');
+      expect(badge.style.getPropertyValue('--badge-accent')).not.toBe('');
       view.unmount();
     }
   });

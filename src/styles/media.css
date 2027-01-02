@@ -279,7 +279,7 @@
 }
 
 /* The profile's overlay badges (CardBadges): stacks in three corners and rails on the two edges,
-   all in one look, 20 px text (LG checklist). The top right belongs to .watch-status, so there is
+   20 px text (LG checklist). The top right belongs to .watch-status, so there is
    no stack for it. Nothing here takes focus or the pointer.
    The foot takes the height it needs and the top stack what is left of it. The rails are centred on
    the whole picture, whatever the corners hold, and lie clear of them: --badges-top and
@@ -409,7 +409,7 @@
   align-items: flex-end;
 }
 
-/* The look; the server's mark in the top bar wears it too. */
+/* The classic look; the server's mark in the top bar wears it too. */
 .badge {
   box-sizing: border-box;
   font-size: var(--fs-small);
@@ -420,7 +420,14 @@
   letter-spacing: 0.025em;
   background-color: rgba(0, 0, 0, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 999px;
+  border-radius: var(--badge-radius, 999px);
+}
+
+.badge-accented {
+  background-image: linear-gradient(
+    rgba(var(--badge-accent), var(--badge-tint, 0.2784)),
+    rgba(var(--badge-accent), var(--badge-tint, 0.2784))
+  );
 }
 
 /* The outer columns are the space beside the text. Where the width is short they give way first,
@@ -517,12 +524,115 @@
 /* On a rail a badge is a tab: flush with the edge of the picture and straight there. */
 .badge-stack-left-edge > .badge {
   border-left: 0;
-  border-radius: 0 999px 999px 0;
+  border-radius: 0 var(--badge-radius, 999px) var(--badge-radius, 999px) 0;
 }
 
 .badge-stack-right-edge > .badge {
   border-right: 0;
-  border-radius: 999px 0 0 999px;
+  border-radius: var(--badge-radius, 999px) 0 0 var(--badge-radius, 999px);
+}
+
+/* The other styles a profile can choose. They change no height: what fits on a card is counted in
+   --badge-step, so a style without an edge keeps it, transparent. */
+[data-badge-style='minimal'] .badge {
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow:
+    0 1px 3px #000000,
+    0 0 6px rgba(0, 0, 0, 0.6);
+  letter-spacing: 0.08em;
+  background: none;
+  border-color: transparent;
+}
+
+[data-badge-style='minimal'] .badge-accented {
+  color: rgb(var(--badge-accent));
+}
+
+[data-badge-style='vibrant'] {
+  --badge-radius: 10px;
+}
+
+[data-badge-style='vibrant'] .badge {
+  font-weight: var(--fw-bold);
+  color: #000000;
+  background-color: #dcdcdc;
+  border-color: transparent;
+}
+
+[data-badge-style='vibrant'] .badge-accented {
+  color: var(--badge-ink);
+  background: rgb(var(--badge-accent));
+}
+
+[data-badge-style='pill'] {
+  --badge-tint: 0.2;
+}
+
+[data-badge-style='pill'] .badge {
+  background-color: rgba(20, 20, 30, 0.7);
+}
+
+[data-badge-style='pill'] .badge::before,
+[data-badge-style='pill'] .badge::after {
+  width: 12px;
+}
+
+[data-badge-style='square'] {
+  --badge-radius: 5px;
+}
+
+[data-badge-style='square'] .badge {
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+  background: rgba(0, 0, 0, 0.8);
+  border-color: transparent;
+}
+
+[data-badge-style='square'] .badge-accented {
+  color: rgb(var(--badge-accent));
+  border-left: 4px solid rgb(var(--badge-accent));
+}
+
+[data-badge-style='plate'] {
+  --badge-radius: 8px;
+}
+
+[data-badge-style='plate'] .badge {
+  font-weight: var(--fw-extrabold);
+  background: rgba(0, 0, 0, 0.72);
+}
+
+[data-badge-style='plate'] .badge-accented {
+  border-color: rgba(var(--badge-accent), 0.45);
+}
+
+/* The source of a rating. Where the width is short the space beside it gives way, as in the badge,
+   and then the end of the source, never the score. Without an ellipsis: its dots would take the room
+   of the letters that tell the sources apart. */
+.badge-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+  min-width: 0;
+  padding: 0 1px;
+  margin-right: 6px;
+  line-height: calc(24px * var(--text-scale));
+  color: var(--badge-ink);
+  background-color: rgb(var(--badge-accent));
+  border-radius: 5px;
+}
+
+.badge-chip::before,
+.badge-chip::after {
+  width: 5px;
+  content: '';
+}
+
+.badge-chip > .badge-text {
+  text-overflow: clip;
+}
+
+.badge-chip + .badge-text {
+  flex: none;
 }
 
 /* The watch state in the top right of a poster or wide card: 40 px so the digits reach 20 px. */

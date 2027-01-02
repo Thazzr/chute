@@ -177,7 +177,7 @@ describe('the Appearance section', () => {
     await pressKey(KEY.left);
     expect(document.activeElement).toHaveTextContent('On');
     const walked: (string | null | undefined)[] = [focusedRow()];
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 13; i += 1) {
       await pressKey(KEY.down);
       walked.push(focusedRow());
     }
@@ -190,6 +190,7 @@ describe('the Appearance section', () => {
       'settings-spoiler-images',
       'settings-spoiler-overviews',
       'settings-badges',
+      'settings-choose-badges',
       'settings-date-format',
       'settings-time-format',
       'settings-text-size',

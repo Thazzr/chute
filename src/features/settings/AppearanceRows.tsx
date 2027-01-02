@@ -4,8 +4,8 @@ import { formatWallClock } from '../../i18n/clock';
 import { formatCalendarDate } from '../../i18n/dates';
 import { useOverlayConfig } from '../../ui/media/CardPrefs';
 import { useProfileSettingWriter } from './profileSettingWriter';
-import { useProfileSetting, useProfileSettings } from './profileSettings';
-import { PillRow, type Choice } from './settingsRows';
+import { useProfileSetting, useProfileSettings, useServerKnowsSetting } from './profileSettings';
+import { OpenPageRow, PillRow, type Choice } from './settingsRows';
 
 /**
  * "Badges on posters": the stored switch of the profile, or the server's default while the profile
@@ -34,6 +34,40 @@ export function BadgesRow() {
       onPick={(value) => void writer.save(value)}
       busy={writer.saving}
       failed={writer.failed}
+    />
+  );
+}
+
+export const CHOOSE_BADGES_KEY = 'settings-choose-badges';
+
+/**
+ * Whether the page of the single badges is open to the profile: badges are on, and the server can
+ * store a choice. Only once the profile's values and the server's defaults have both been read: a
+ * choice is written over them, so without them it would replace what they hold.
+ */
+export function useCanChooseBadges(): boolean {
+  // Newer than the document itself, so a server that knows the switch can store both.
+  const known = useServerKnowsSetting('ui.card_overlays_enabled');
+  const { values, answered } = useProfileSettings();
+  const config = useOverlayConfig().data;
+  return (
+    known &&
+    answered &&
+    config !== undefined &&
+    (values['ui.card_overlays_enabled'] ?? config.enabled !== false)
+  );
+}
+
+/** "Choose badges": the way to the page that turns single badges on and off. */
+export function ChooseBadgesRow({ onOpen }: { onOpen: () => void }) {
+  const t = useT();
+  return (
+    <OpenPageRow
+      focusKey={CHOOSE_BADGES_KEY}
+      title={t('badges.title')}
+      hint={t('badges.hint')}
+      label={t('badges.open')}
+      onOpen={onOpen}
     />
   );
 }

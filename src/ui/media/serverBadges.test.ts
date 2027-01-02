@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../../i18n';
 import { catalogItem, serverBadge } from '../../test/flowFixtures';
-import { cardBadges, defaultBadgePrefs, type BadgeItem } from './badges';
-import { parseServerBadgeChoices, resolveServerBadges } from './serverBadges';
+import {
+  cardBadges,
+  documentOf,
+  parseBadgePrefs,
+  type BadgeDocument,
+  type BadgeItem,
+} from './badges';
+import { resolveServerBadges, withServerBadgeToggled } from './serverBadges';
 
 const en = {
   t: (key: MessageKey, params?: Record<string, string | number>) => translate('en', key, params),
@@ -22,10 +28,10 @@ function badges(
   choices?: unknown,
   item: Parameters<typeof catalogItem>[0] = {},
 ) {
-  const server = resolveServerBadges(definitions, parseServerBadgeChoices(choices), PICTURES);
+  const server = resolveServerBadges(definitions, documentOf(choices), PICTURES);
   return cardBadges(
     catalogItem({ ...item, custom_overlays: entries }),
-    { ...defaultBadgePrefs(), server },
+    { ...parseBadgePrefs({}), server },
     en,
   );
 }
@@ -191,6 +197,44 @@ describe("the profile's choices", () => {
     expect(texts(badges(three, entries)['top-left'])).toEqual(['c', 'b', 'a']);
     const ranked = { version: 1, items: {}, order: ['custom:gone', 'custom:b', 7] };
     expect(texts(badges(three, entries, ranked)['top-left'])).toEqual(['b', 'c', 'a']);
+  });
+
+  it('change in one switch at a time, and keep what the app does not know', () => {
+    const toggled = (document: BadgeDocument | null, id = 'custom:top-250') =>
+      withServerBadgeToggled(document, id, [
+        top,
+        { ...top, id: 'custom:off', default_enabled: false },
+      ]);
+    // The first choice: the smallest document that the server's schema takes.
+    expect(toggled(null)).toEqual({ version: 1, items: { 'custom:top-250': { enabled: false } } });
+    expect(toggled(null, 'custom:off').items).toEqual({ 'custom:off': { enabled: true } });
+    const stored = {
+      version: 1,
+      later: true,
+      order: ['custom:off'],
+      items: {
+        'custom:top-250': { enabled: false, position: 'right-edge', accentColor: null, later: 1 },
+        'custom:gone': { enabled: false },
+      },
+    };
+    expect(toggled(stored)).toEqual({
+      ...stored,
+      items: {
+        ...stored.items,
+        'custom:top-250': { ...stored.items['custom:top-250'], enabled: true },
+      },
+    });
+  });
+
+  it('drop those for badges that are gone once the document has no room left', () => {
+    const gone = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, i) => [`custom:gone-${i}`, {}]));
+    const named = (count: number) =>
+      Object.keys(
+        withServerBadgeToggled({ version: 1, items: gone(count) }, top.id, [top]).items as object,
+      );
+    expect(named(63)).toHaveLength(64);
+    expect(named(64)).toEqual([top.id]);
   });
 
   it('count for nothing where they are unusable', () => {

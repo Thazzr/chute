@@ -215,15 +215,15 @@
 }
 
 /* On the white fill of a focused row. */
-.detail-choice:focus .subtitle-switch {
+.btn:focus .subtitle-switch {
   background: rgba(0, 0, 0, 0.3);
 }
 
-.detail-choice:focus .subtitle-switch[data-on='true'] {
+.btn:focus .subtitle-switch[data-on='true'] {
   background: #000;
 }
 
-.detail-choice:focus .subtitle-switch::after {
+.btn:focus .subtitle-switch::after {
   background: #fff;
 }
 

@@ -588,9 +588,12 @@ test('Settings: the Appearance section writes the title art for this TV, then fo
   ]);
 
   // The date format: Year-month-day, written for the profile, and the preview follows.
-  for (let i = 0; i < 7; i += 1) await page.keyboard.press('ArrowDown');
   const dateFormat = page.getByTestId('settings-date-format');
-  await expect(dateFormat.getByRole('radio', { name: 'Wie der Fernseher' })).toBeFocused();
+  await pressUntilFocused(
+    page,
+    'ArrowDown',
+    dateFormat.getByRole('radio', { name: 'Wie der Fernseher' }),
+  );
   // The preview stands in this row, so it is on screen while the row has the focus.
   await expect(page.getByTestId('settings-datetime-preview')).toBeInViewport();
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
@@ -625,8 +628,7 @@ test("Settings: a text size chosen for this TV redraws the app around the focuse
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   const row = page.getByTestId('settings-text-size');
-  for (let i = 0; i < 9; i += 1) await page.keyboard.press('ArrowDown');
-  await expect(row.getByRole('radio', { name: 'Standard' })).toBeFocused();
+  await pressUntilFocused(page, 'ArrowDown', row.getByRole('radio', { name: 'Standard' }));
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
