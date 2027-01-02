@@ -67,6 +67,43 @@ export interface Choice<V> {
   label: string;
 }
 
+/** A setting of the profile with a page of its own, and the button that opens it. */
+export function OpenPageRow({
+  focusKey,
+  title,
+  hint,
+  label,
+  onOpen,
+}: {
+  focusKey: string;
+  title: string;
+  hint: string;
+  /** The button's text. */
+  label: string;
+  onOpen: () => void;
+}) {
+  return (
+    <>
+      <p className="settings-name" id={`${focusKey}-label`}>
+        {title}
+      </p>
+      <p className="settings-hint">{hint}</p>
+      <ScopeLine scope="profile" />
+      <div className="settings-choices">
+        <Button
+          focusKey={focusKey}
+          className="choice settings-pill"
+          data-testid={focusKey}
+          aria-describedby={`${focusKey}-label`}
+          onClick={onOpen}
+        >
+          {label}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /**
  * One setting as a row of pills. Like the tabs, focus and hover only move the highlight; OK or a
  * click selects and saves at once. A selected value that is not a choice (or none) marks no pill; focus

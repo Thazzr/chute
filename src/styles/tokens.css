@@ -61,6 +61,7 @@
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
+  --fw-extrabold: 800;
 
   /* Layout */
   --safe-x: 96px;
@@ -114,6 +115,7 @@ html[data-text-weight='strong'] {
   --fw-medium: 600;
   --fw-semibold: 700;
   --fw-bold: 800;
+  --fw-extrabold: 900;
 }
 
 /* The profile's "Contrast: High". Plain values: Chromium 79 has no color-mix(). */

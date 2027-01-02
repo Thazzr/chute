@@ -23,6 +23,7 @@ import {
   restoreViewedEpisode,
   type DetailTarget,
 } from '../features/detail/detailMemory';
+import { BadgesScreen } from '../features/cardBadges/BadgesScreen';
 import { CardMenuProvider } from '../features/cardMenu/CardMenu';
 import { DetailScreen } from '../features/detail/DetailScreen';
 import { PersonMemory, type PersonTarget } from '../features/person/personMemory';
@@ -117,7 +118,9 @@ type FlowScreen =
   /** The device settings. */
   | { name: 'settings' }
   /** The rows of Home, to order, show and hide. */
-  | { name: 'homeRows' };
+  | { name: 'homeRows' }
+  /** The badges on posters, each to turn on and off. */
+  | { name: 'badges' };
 
 export interface FlowAppProps {
   launch: Launch;
@@ -717,6 +720,10 @@ export function FlowApp({
               settingsSections.set(screen, 'home');
               nav.push({ name: 'homeRows' });
             }}
+            onChooseBadges={() => {
+              settingsSections.set(screen, 'appearance');
+              nav.push({ name: 'badges' });
+            }}
             initialSection={settingsSections.get(screen)}
             launchPrefs={prefs}
             origin={origin}
@@ -724,6 +731,13 @@ export function FlowApp({
         );
       case 'homeRows':
         return provideProfile(<HomeRowsScreen />);
+      case 'badges':
+        return provideCards(
+          // The row that led here is gone with the badges: the switch above it takes the focus.
+          <BadgesScreen
+            onOff={() => nav.backTo(({ name }) => name === 'settings', 'settings-badges-false')}
+          />,
+        );
       case 'partyPlayer':
         return providePlayer(<PartyPlayer roomId={screen.roomId} onExit={() => backToRoom(nav)} />);
       case 'player':

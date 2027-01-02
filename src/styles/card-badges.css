@@ -1,0 +1,89 @@
+/* The page that styles the badges and turns them on and off (src/features/cardBadges): the list on the
+   left, which scrolls by transform in the pane of the settings, the sample cards on the right. */
+.screen.badge-choices {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+  padding-bottom: var(--safe-y);
+}
+
+.badge-page {
+  display: flex;
+  flex: 1 1 0;
+  gap: 64px;
+  min-height: 0;
+}
+
+.badge-page .arrange-surface {
+  width: 100%;
+}
+
+.badge-page .settings-group {
+  margin-bottom: 12px;
+}
+
+/* The styles are the list's first group, and their row's title is its caption. */
+.badge-page .settings-name {
+  margin: 0 0 12px;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+}
+
+.badge-side {
+  flex: none;
+}
+
+/* In the title's line: the sample cards do not move when the first choice brings it. */
+.badge-reset {
+  position: absolute;
+  top: var(--safe-y);
+  right: var(--safe-x);
+  text-align: right;
+}
+
+.badge-samples {
+  display: flex;
+  gap: 24px;
+  pointer-events: none;
+}
+
+.badge-sample-movie {
+  background: linear-gradient(160deg, rgba(var(--segment-intro), 0.55), var(--surface-raised));
+}
+
+.badge-sample-series {
+  background: linear-gradient(160deg, rgba(var(--segment-credits), 0.55), var(--surface-raised));
+}
+
+/* A 1280 px window has no room for the reset beside the title: the one above the posters is kept for
+   it, and it is no wider than they are, so that the list keeps its width when it comes. */
+@media (max-width: 1600px) {
+  .screen.badge-choices h1 {
+    margin-bottom: 8px;
+  }
+
+  .badge-reset {
+    position: static;
+    min-height: var(--target);
+    margin-bottom: 16px;
+  }
+
+  .badge-reset .btn.choice {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .badge-page {
+    gap: 32px;
+  }
+
+  .badge-samples .card-grid {
+    width: 240px;
+  }
+
+  .badge-samples .card-grid .card-art {
+    height: 360px;
+  }
+}

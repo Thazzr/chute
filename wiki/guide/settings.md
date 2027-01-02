@@ -68,6 +68,7 @@ A section or a row shows only when your server knows that setting.
 - **Theme music** and **Repeat theme music**
 - **Blur unwatched episode images** and **Hide unwatched episode descriptions:** spoiler protection.
 - **Badges on posters:** small labels such as 4K, Dolby Vision or a rating.
+- **Choose badges:** opens a page with every badge to turn on and off, and six styles for them. Two sample posters beside the list show what you get. **Reset badges** brings back what your server's owner has set. Where a badge sits, its colour and its picture are set in Silo's web app.
 - **Date format** and **Time format**, with a preview.
 - **Text size** (**Default**, **Large**, **Extra large**), **Text weight** (**Default**, **Bolder**) and **Contrast** (**Standard**, **High**). They are set for this TV. **Apply to all devices** shares them with your profile.
 

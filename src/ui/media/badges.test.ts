@@ -3,12 +3,19 @@ import { translate, type MessageKey } from '../../i18n';
 import { catalogItem } from '../../test/flowFixtures';
 import {
   cardBadges,
-  defaultBadgePrefs,
+  documentOf,
+  offeredBadges,
+  offeredStyles,
   parseBadgePrefs,
   pictureSteps,
   type Badge,
   primaryRatingText,
   resolveBadgePrefs,
+  styleOf,
+  takesBlackText,
+  withBadgeToggled,
+  withStyle,
+  type BadgeDocument,
   type BadgePosition,
   type BadgePrefs,
 } from './badges';
@@ -55,12 +62,12 @@ function only(
   order: string[] = [],
 ): BadgePrefs {
   const off = Object.fromEntries(
-    Object.keys(defaultBadgePrefs().items).map((id) => [id, { enabled: false }]),
+    Object.keys(parseBadgePrefs({}).items).map((id) => [id, { enabled: false }]),
   );
   const on = Object.fromEntries(
     Object.entries(items).map(([id, value]) => [id, { enabled: true, ...value }]),
   );
-  return parseBadgePrefs({ version: 2, preset: 'classic', order, items: { ...off, ...on } })!;
+  return parseBadgePrefs({ version: 2, preset: 'classic', order, items: { ...off, ...on } });
 }
 
 describe('pictures', () => {
@@ -179,7 +186,7 @@ describe('parseBadgePrefs', () => {
         resolution: { enabled: false, position: 'bottom-right' },
         rating_imdb: { enabled: true, position: 'right-edge', accentColor: '#112233' },
       },
-    })!;
+    });
     expect(prefs.order).toEqual(['hdr', 'resolution']);
     expect(prefs.items.resolution).toEqual({ enabled: false, position: 'bottom-right' });
     expect(prefs.items.rating_imdb).toEqual({
@@ -196,7 +203,7 @@ describe('parseBadgePrefs', () => {
         resolution: { enabled: 'yes', position: 'middle' },
         rating_tmdb: { accentColor: 'teal' },
       },
-    })!;
+    });
     expect(prefs.items.resolution).toEqual({ enabled: true, position: 'top-left' });
     // The accent that is not a colour leaves the badge's own.
     expect(prefs.items.rating_tmdb).toEqual({
@@ -217,7 +224,7 @@ describe('parseBadgePrefs', () => {
         invented: { enabled: true, position: 'top-left', icon: 'x' },
         hdr: { icon: 'x' },
       },
-    })!;
+    });
     expect(prefs.order).toEqual(['hdr']);
     expect(Object.keys(prefs.items)).not.toContain('invented');
     expect(Object.keys(prefs.items)).not.toContain('imdb_top_250');
@@ -225,22 +232,22 @@ describe('parseBadgePrefs', () => {
   });
 
   it('moves a badge a document placed in the top-right to the right rail', () => {
-    const prefs = parseBadgePrefs({ version: 2, items: { audio: { position: 'top-right' } } })!;
+    const prefs = parseBadgePrefs({ version: 2, items: { audio: { position: 'top-right' } } });
     expect(prefs.items.audio!.position).toBe('right-edge');
   });
 
   it('reads the same document as a JSON string, and the old flat map', () => {
     const asString = parseBadgePrefs(
-      JSON.stringify({ version: 2, items: { year: { enabled: true } } }),
-    )!;
+      documentOf(JSON.stringify({ version: 2, items: { year: { enabled: true } } }))!,
+    );
     expect(asString.items.year!.enabled).toBe(true);
-    const flat = parseBadgePrefs({ year: { enabled: true, position: 'bottom-right' } })!;
+    const flat = parseBadgePrefs({ year: { enabled: true, position: 'bottom-right' } });
     expect(flat.items.year).toEqual({ enabled: true, position: 'bottom-right' });
   });
 
   it('is null for no document: null, undefined, text that is not JSON, an array or a number', () => {
     for (const raw of [null, undefined, 'not json', '[1]', [], 5, '']) {
-      expect(parseBadgePrefs(raw)).toBeNull();
+      expect(documentOf(raw)).toBeNull();
     }
   });
 });
@@ -255,7 +262,7 @@ describe('resolveBadgePrefs', () => {
 
   it('falls back from the profile document to the server defaults to the registry', () => {
     const server = JSON.stringify({ version: 2, items: { resolution: { enabled: false } } });
-    const profile = parseBadgePrefs({ version: 2, items: { audio: { enabled: false } } })!;
+    const profile = { version: 2, items: { audio: { enabled: false } } };
     // The server's document is used when the profile has none ...
     const inherited = resolveBadgePrefs({ ...none, serverDefaults: server })!;
     expect(inherited.items.resolution!.enabled).toBe(false);
@@ -268,7 +275,7 @@ describe('resolveBadgePrefs', () => {
     expect(chosen.items.resolution!.enabled).toBe(true);
     expect(chosen.items.audio!.enabled).toBe(false);
     // ... and without either the registry's own apply.
-    expect(resolveBadgePrefs(none)).toEqual(defaultBadgePrefs());
+    expect(resolveBadgePrefs(none)).toEqual(parseBadgePrefs({}));
   });
 
   it('shows no badges when the profile switched them off, even if the server has them on', () => {
@@ -284,16 +291,112 @@ describe('resolveBadgePrefs', () => {
   });
 });
 
+describe('withStyle', () => {
+  it('writes the preset and leaves everything else in the document as it was', () => {
+    const stored = {
+      version: 2,
+      preset: 'band',
+      style: { size: 1.5 },
+      order: ['hdr'],
+      items: { hdr: { enabled: true, position: 'top-right' }, imdb_top_250: { enabled: true } },
+    };
+    expect(withStyle(stored, 'plate')).toEqual({ ...stored, preset: 'plate' });
+    const flat = { audio: { enabled: false } };
+    expect(withStyle(flat, 'pill')).toEqual({ version: 2, preset: 'pill', order: [], items: flat });
+  });
+});
+
+describe('offeredStyles', () => {
+  it('offers the plate from the revision on that can store it, and never the band', () => {
+    const before = ['classic', 'minimal', 'vibrant', 'pill', 'square'];
+    expect(offeredStyles(24).map(({ id }) => id)).toEqual(before);
+    expect(offeredStyles(25).map(({ id }) => id)).toEqual([...before, 'plate']);
+  });
+});
+
+describe('withBadgeToggled', () => {
+  it('writes the switch of one badge and leaves everything else in the document as it was', () => {
+    const stored = {
+      version: 2,
+      preset: 'plate',
+      style: { size: 1.5 },
+      order: ['hdr', 'imdb_top_250'],
+      later: true,
+      items: {
+        hdr: { enabled: true, position: 'top-right', accentColor: '#112233', image: 'a.webp' },
+        imdb_top_250: { enabled: true, position: 'right-edge' },
+      },
+    };
+    const before = JSON.stringify(stored);
+    expect(withBadgeToggled(stored, 'hdr', 40)).toEqual({
+      ...stored,
+      items: { ...stored.items, hdr: { ...stored.items.hdr, enabled: false } },
+    });
+    // A badge without an entry gets one at its own place, and no other badge is filled in.
+    expect(withBadgeToggled(stored, 'rating_imdb', 25).items).toEqual({
+      ...stored.items,
+      rating_imdb: { enabled: true, position: 'left-edge' },
+    });
+    expect(JSON.stringify(stored)).toBe(before);
+  });
+
+  it('puts a new badge into the corner beside its edge for a server that knows no edges', () => {
+    expect(withBadgeToggled({}, 'rating_imdb', 24)).toEqual({
+      version: 2,
+      preset: 'classic',
+      order: [],
+      items: { rating_imdb: { enabled: true, position: 'top-left' } },
+    });
+    expect(withBadgeToggled({}, 'show_status', 24).items).toEqual({
+      show_status: { enabled: true, position: 'top-right' },
+    });
+  });
+
+  it('moves the old flat map into a version 2 document', () => {
+    const flat = { audio: { enabled: false, position: 'bottom-left' } };
+    expect(withBadgeToggled(flat, 'year', 40)).toEqual({
+      version: 2,
+      preset: 'classic',
+      order: [],
+      items: { ...flat, year: { enabled: true, position: 'bottom-left' } },
+    });
+  });
+});
+
+describe('offeredBadges', () => {
+  const ids = (revision: number, sources: string[] = []) =>
+    offeredBadges(revision, sources).map(({ id }) => id);
+
+  it('offers a badge from the revision on that can store it', () => {
+    for (const [id, since] of [
+      ['advisory_age', 13],
+      ['resolution_hdr_audio', 26],
+      ['availability', 29],
+    ] as const) {
+      expect(ids(since - 1)).not.toContain(id);
+      expect(ids(since)).toContain(id);
+    }
+    expect(ids(1)).toContain('rating_imdb');
+  });
+
+  it('offers a Rotten Tomatoes score only while the server shows that source', () => {
+    expect(ids(40)).not.toContain('rating_rt');
+    expect(ids(40, ['imdb', 'rt_critic'])).toContain('rating_rt');
+    expect(ids(40, ['imdb', 'rt_critic'])).not.toContain('rating_rt_audience');
+    expect(ids(40, ['rt_audience'])).toContain('rating_rt_audience');
+  });
+});
+
 describe('the registry', () => {
   it('draws the default badges of a movie: resolution, range and audio top left, the release bottom left', () => {
-    const prefs = defaultBadgePrefs();
+    const prefs = parseBadgePrefs({});
     expect(texts(movie, prefs, 'top-left')).toEqual(['1080p', 'DV', 'EAC3']);
     expect(texts(movie, prefs, 'bottom-left')).toEqual(['BluRay']);
     expect(texts(movie, prefs, 'bottom-right')).toEqual([]);
   });
 
   it('shows 2160p as 4K and leaves other resolutions as the server wrote them', () => {
-    const prefs = defaultBadgePrefs();
+    const prefs = parseBadgePrefs({});
     const uhd = catalogItem({ overlay_summary: { resolution: '2160p' } });
     expect(texts(uhd, prefs, 'top-left')).toEqual(['4K']);
     const sd = catalogItem({ overlay_summary: { resolution: '576p' } });
@@ -301,7 +404,7 @@ describe('the registry', () => {
   });
 
   it('leaves out a badge the item has no data for', () => {
-    const prefs = defaultBadgePrefs();
+    const prefs = parseBadgePrefs({});
     expect(cardBadges(catalogItem(), prefs, en)['top-left']).toEqual([]);
     const partial = catalogItem({ overlay_summary: { audio: 'AAC', hdr: '  ' } });
     expect(texts(partial, prefs, 'top-left')).toEqual(['AAC']);
@@ -443,7 +546,7 @@ describe('cardBadges layout', () => {
 
 describe("the web's value formats", () => {
   const resolutionOf = (resolution: string) =>
-    texts(catalogItem({ overlay_summary: { resolution } }), defaultBadgePrefs(), 'top-left');
+    texts(catalogItem({ overlay_summary: { resolution } }), parseBadgePrefs({}), 'top-left');
 
   it('labels resolutions like the web: 4K, 8K, a number with p kept, anything else upper-cased', () => {
     for (const value of ['2160p', '4k', 'UHD']) expect(resolutionOf(value)).toEqual(['4K']);
@@ -540,7 +643,7 @@ describe("the web's value formats", () => {
 describe('what a document may carry', () => {
   it('keeps a valid accent in any letter case, and drops one that is not six hex digits', () => {
     const accentOf = (accentColor: string) =>
-      parseBadgePrefs({ version: 2, items: { rating_imdb: { accentColor } } })!.items.rating_imdb!
+      parseBadgePrefs({ version: 2, items: { rating_imdb: { accentColor } } }).items.rating_imdb!
         .accent;
     expect(accentOf('#A1B2C3')).toBe('#A1B2C3');
     expect(accentOf('#a1b2c3')).toBe('#a1b2c3');
@@ -550,20 +653,20 @@ describe('what a document may carry', () => {
   });
 
   it('parses a document with null where an object belongs, without throwing, into the defaults', () => {
-    expect(parseBadgePrefs({ version: 2, items: null })).toEqual(defaultBadgePrefs());
-    expect(parseBadgePrefs({ resolution: null })).toEqual(defaultBadgePrefs());
+    expect(parseBadgePrefs({ version: 2, items: null })).toEqual(parseBadgePrefs({}));
+    expect(parseBadgePrefs({ resolution: null })).toEqual(parseBadgePrefs({}));
     expect(parseBadgePrefs({ version: 2, items: { resolution: null } })).toEqual(
-      defaultBadgePrefs(),
+      parseBadgePrefs({}),
     );
   });
 
   it('reads items without a version or a preset as the flat map, and with a preset as version 2', () => {
     const wrapped = { items: { year: { enabled: true } } };
-    expect(parseBadgePrefs(wrapped)!.items.year!.enabled).toBe(false);
-    expect(parseBadgePrefs({ preset: 'classic', ...wrapped })!.items.year!.enabled).toBe(true);
+    expect(parseBadgePrefs(wrapped).items.year!.enabled).toBe(false);
+    expect(parseBadgePrefs({ preset: 'classic', ...wrapped }).items.year!.enabled).toBe(true);
     // A preset without an items map is not version 2 either.
     expect(
-      parseBadgePrefs({ preset: 'classic', year: { enabled: true } })!.items.year!.enabled,
+      parseBadgePrefs({ preset: 'classic', year: { enabled: true } }).items.year!.enabled,
     ).toBe(true);
   });
 
@@ -571,7 +674,7 @@ describe('what a document may carry', () => {
     const prefs = parseBadgePrefs({
       version: 2,
       items: { resolution: { enabled: 0 }, year: { enabled: 'true' }, hdr: { enabled: false } },
-    })!;
+    });
     expect(prefs.items.resolution!.enabled).toBe(true);
     expect(prefs.items.year!.enabled).toBe(false);
     expect(prefs.items.hdr!.enabled).toBe(false);
@@ -717,7 +820,7 @@ describe('the availability badge', () => {
   it('is absent without data, and off unless the profile turns it on', () => {
     expect(badge(catalogItem({ type: 'series' }))).toEqual([]);
     expect(badge(having(0, 0))).toEqual([]);
-    expect(texts(having(2, 3), defaultBadgePrefs(), 'top-left')).toEqual([]);
+    expect(texts(having(2, 3), parseBadgePrefs({}), 'top-left')).toEqual([]);
   });
 
   it('takes the colour the profile picked for it instead of its own two', () => {
@@ -727,11 +830,47 @@ describe('the availability badge', () => {
   });
 });
 
+describe('the style', () => {
+  it('is the one of the preset, and classic for the band, an unknown one and none', () => {
+    for (const preset of ['classic', 'minimal', 'vibrant', 'pill', 'square', 'plate']) {
+      expect(parseBadgePrefs({ version: 2, preset, items: {} }).style.id).toBe(preset);
+    }
+    for (const preset of ['band', 'invented', 7, undefined]) {
+      expect(parseBadgePrefs({ version: 2, preset, items: {} }).style.id).toBe('classic');
+    }
+    // The page marks none for a style that is drawn as another one.
+    expect(styleOf({ preset: 'band' })).toBeUndefined();
+    expect(styleOf({})!.id).toBe('classic');
+  });
+
+  it('splits a rating into its source and the score in the plate alone', () => {
+    const item = catalogItem({ rating_rt_audience: 80, year: 2020 });
+    const on = { rating_rt_audience: { enabled: true }, year: { enabled: true } };
+    const drawn = (preset: string) =>
+      cardBadges(item, parseBadgePrefs({ version: 2, preset, items: on }), de);
+    const source = de.t('card.badge.rtAudience');
+    const whole = { id: 'rating_rt_audience', text: `${source} 80%`, accent: '#fa6400' };
+    expect(drawn('plate')['left-edge']).toEqual([{ ...whole, source, score: '80%' }]);
+    expect(drawn('plate')['bottom-left']).toEqual([{ id: 'year', text: '2020' }]);
+    expect(drawn('vibrant')['left-edge']).toEqual([whole]);
+  });
+
+  it('writes on an accent in black or white, whichever has the higher contrast', () => {
+    // The two greys lie on either side of the one on which both are as good.
+    for (const light of ['#f5c518', '#01b4e4', '#FA320A', '#767676']) {
+      expect(takesBlackText(light)).toBe(true);
+    }
+    for (const dark of ['#000000', '#1d4ed8', '#b91c1c', '#757575']) {
+      expect(takesBlackText(dark)).toBe(false);
+    }
+  });
+});
+
 describe('glyphs and the preset', () => {
   const item = catalogItem({ overlay_summary: { resolution: '1080p', audio: 'AAC' } });
-  const glyphs = (document: object) =>
+  const glyphs = (document: BadgeDocument) =>
     Object.fromEntries(
-      Object.values(cardBadges(item, parseBadgePrefs(document)!, en))
+      Object.values(cardBadges(item, parseBadgePrefs(document), en))
         .flat()
         .map((badge) => [badge.id, badge.glyph ?? null]),
     );
@@ -776,7 +915,7 @@ describe('glyphs and the preset', () => {
     const full = catalogItem({
       overlay_summary: { resolution: '1080p', hdr: 'HDR10', audio: 'EAC3', release_type: 'BluRay' },
     });
-    const all = cardBadges(full, parseBadgePrefs(real)!, en);
+    const all = cardBadges(full, parseBadgePrefs(real), en);
     expect(all['top-left'].map((badge) => [badge.text, badge.glyph ?? null])).toEqual([
       ['1080p', 'monitor'],
       ['HDR10', null],
@@ -806,7 +945,7 @@ describe('primaryRatingText', () => {
 
   it('does not depend on which rating badges the profile turned on', () => {
     // The default document shows none of the rating badges; the text line still names one.
-    expect(texts(catalogItem({ rating_tmdb: 7 }), defaultBadgePrefs(), 'left-edge')).toEqual([]);
+    expect(texts(catalogItem({ rating_tmdb: 7 }), parseBadgePrefs({}), 'left-edge')).toEqual([]);
     expect(primaryRatingText(catalogItem({ rating_tmdb: 7 }), en)).toBe('TMDB 7.0');
   });
 });

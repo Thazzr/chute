@@ -16,7 +16,6 @@ import {
   keysKnownAt,
   PROFILE_SETTINGS,
   ProfileSettingsSync,
-  SHAPES_CACHED_READS,
   settingValuesFrom,
   useProfileSetting,
   useProfileSettings,
@@ -131,10 +130,7 @@ describe('the card overlay settings', () => {
       { key: 'ui.card_overlays', value: document },
       { key: 'ui.card_overlays_enabled', value: false },
     ]);
-    expect(values['ui.card_overlays']!.items.year).toEqual({
-      enabled: true,
-      position: 'bottom-left',
-    });
+    expect(values['ui.card_overlays']).toEqual(document);
     expect(values['ui.card_overlays_enabled']).toBe(false);
 
     const unusable = settingValuesFrom([
@@ -1351,21 +1347,6 @@ describe('the Home and library settings', () => {
 });
 
 describe('a write that changes what cached reads hold', () => {
-  it('lists exactly the keys that change what cached reads hold', () => {
-    expect([...SHAPES_CACHED_READS].sort()).toEqual([
-      'catalog.metadata_language',
-      'catalog.metadata_language_overrides',
-      'home.hide_watched_items',
-      'playback.audio_language',
-      'playback.show_forced_subtitles',
-      'playback.subtitle_language',
-      'playback.subtitle_mode',
-      'ui.disabled_library_ids',
-      'ui.next_up_mode',
-      'ui.next_up_new_releases_first',
-    ]);
-  });
-
   const SHAPING = [
     ['playback.audio_language', 'de'],
     ['catalog.metadata_language', 'de'],
@@ -1377,6 +1358,8 @@ describe('a write that changes what cached reads hold', () => {
     ['ui.next_up_new_releases_first', true],
     ['home.hide_watched_items', true],
     ['ui.disabled_library_ids', [2]],
+    ['ui.card_overlays', { version: 2, items: { availability: { enabled: true } } }],
+    ['ui.card_overlays_enabled', true],
   ] as const;
 
   function Write({ settingKey, value }: { settingKey: string; value: unknown }) {

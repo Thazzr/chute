@@ -161,6 +161,18 @@ export const settingsArea: Area = (options, { profileSettings }) => {
             })),
             revision: 40,
           });
+        case 'GET /api/v2/capabilities/ratings':
+          if (settingsUnknown) return send(404, { title: 'not found', status: 404 });
+          return send(200, {
+            state: 'available',
+            allowed: true,
+            revision: 'r1',
+            sources: [
+              { source: 'imdb', name: 'IMDb' },
+              { source: 'tmdb', name: 'TMDB' },
+              { source: 'rt_critic', name: 'RT' },
+            ],
+          });
         case 'GET /api/v2/settings/overlay-config':
           if (settingsUnknown) return send(404, { title: 'not found', status: 404 });
           return send(200, {
@@ -183,6 +195,30 @@ export const settingsArea: Area = (options, { profileSettings }) => {
                   )
                 : {},
             }),
+            custom_overlays: options.badges
+              ? [
+                  {
+                    id: 'custom:top-250',
+                    name: 'IMDb Top 250',
+                    description: 'Die 250 am besten bewerteten Filme.',
+                    label: 'Top 250',
+                    label_mode: 'rank',
+                    default_enabled: false,
+                    default_position: 'right-edge',
+                    default_accent: '#f5c518',
+                    sort_order: 1,
+                  },
+                  {
+                    id: 'custom:oscars',
+                    name: 'Oscars',
+                    label: 'Oscar',
+                    label_mode: 'static',
+                    default_enabled: false,
+                    default_position: 'bottom-right',
+                    sort_order: 2,
+                  },
+                ]
+              : [],
             image_uploads_available: false,
             images: [],
             quick_actions_default: 'both',

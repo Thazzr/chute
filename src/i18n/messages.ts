@@ -1,3 +1,4 @@
+import deBadges from './de/badges.json';
 import deBoxset from './de/boxset.json';
 import deCalendar from './de/calendar.json';
 import deCard from './de/card.json';
@@ -35,6 +36,7 @@ import deSignIn from './de/signIn.json';
 import deSubtitleSearch from './de/subtitleSearch.json';
 import deWatchParty from './de/watchParty.json';
 import deWatchTonight from './de/watchTonight.json';
+import enBadges from './en/badges.json';
 import enBoxset from './en/boxset.json';
 import enCalendar from './en/calendar.json';
 import enCard from './en/card.json';
@@ -80,6 +82,7 @@ import enWatchTonight from './en/watchTonight.json';
  */
 
 export const de = {
+  ...deBadges,
   ...deBoxset,
   ...deCalendar,
   ...deCard,
@@ -120,6 +123,7 @@ export const de = {
 };
 
 export const en = {
+  ...enBadges,
   ...enBoxset,
   ...enCalendar,
   ...enCard,

@@ -173,6 +173,15 @@ screenTest(
   },
   DIALOG,
 );
+screenTest('settings, Choose badges in large text', LARGE_TEXT, async (page) => {
+  await openSettings(page);
+  await activate(page, page.getByTestId('settings-nav-appearance'));
+  await activate(page, page.getByTestId('settings-choose-badges'));
+  // The first choice, of another style, brings the reset.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('badges-reset')).toBeVisible();
+});
 // The Connection section exists only where the server offers speed tests. It is walked with the whole
 // screen, because its entry in the section list is on no other walk.
 screenTest(

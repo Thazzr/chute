@@ -13,7 +13,13 @@ import {
   setStillWatchingThreshold,
 } from '../../playback/upnext/stillWatching';
 import { AboutRow } from './AboutRow';
-import { BadgesRow, DateFormatRow } from './AppearanceRows';
+import {
+  BadgesRow,
+  CHOOSE_BADGES_KEY,
+  ChooseBadgesRow,
+  DateFormatRow,
+  useCanChooseBadges,
+} from './AppearanceRows';
 import { useCanArrangeRows } from '../homeRows/queries';
 import {
   ARRANGE_ROWS_KEY,
@@ -112,6 +118,7 @@ const TIME_TEXT: Record<TimeMode, MessageKey> = {
 export function SettingsScreen({
   onBack,
   onArrangeRows,
+  onChooseBadges,
   initialSection,
   launchPrefs,
   origin,
@@ -119,6 +126,8 @@ export function SettingsScreen({
   onBack: () => void;
   /** Opens the page that arranges the rows of Home and the libraries. */
   onArrangeRows: () => void;
+  /** Opens the page that turns single badges on posters on and off. */
+  onChooseBadges: () => void;
   /** The section to open on, when the viewer comes back from a page one of its rows opened. */
   initialSection?: string;
   /** The store of the profile-at-launch choice, and the server it is read and written for. */
@@ -195,6 +204,7 @@ export function SettingsScreen({
   if (settled && listsConnection === null) setListsConnection(offersSpeedTest);
   const titleArt = useTitleArtSetting();
   const readability = useReadabilitySettings();
+  const canChooseBadges = useCanChooseBadges();
   const nextUpMode = useServerDefaultSetting('ui.next_up_mode');
   const newEpisodesFirst = useServerDefaultSetting('ui.next_up_new_releases_first');
   // The row stands above the others of its section: an answer that comes while the focus is in the
@@ -614,6 +624,10 @@ export function SettingsScreen({
     ]),
     ...group('settings.group.posters', [
       known.badges && { focusKey: 'settings-badges', element: <BadgesRow /> },
+      canChooseBadges && {
+        focusKey: CHOOSE_BADGES_KEY,
+        element: <ChooseBadgesRow onOpen={onChooseBadges} />,
+      },
     ]),
     ...group('settings.group.dateTime', [
       known.dateFormat && { focusKey: 'settings-date-format', element: <DateFormatRow /> },
