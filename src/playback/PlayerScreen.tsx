@@ -250,7 +250,7 @@ export function PlayerScreen({
   // What follows a title in a room is the room's to say.
   const isEpisode = !room && ready?.media.isEpisode === true;
   const followed = shuffle !== undefined || isEpisode;
-  useEffect(() => {
+  useLayoutEffect(() => {
     hasSource.current = followed;
   });
   // The end screen: from the moment Show Next Up names, or when the stream ended before that was
@@ -1059,7 +1059,7 @@ function PlayingView({
     seeking: controls.scrub !== null || controls.skipPending,
   });
   const nameEpisode = useEpisodeNaming();
-  const block = titleBlock(heading, title, media.year, nameEpisode, neighbours.lastNumber);
+  const block = titleBlock(heading, title, media.year, t, nameEpisode, neighbours.lastNumber);
   const qualityInUse = qualities ? qualityLabel(qualities, quality) : null;
 
   const trackText: TrackText = {

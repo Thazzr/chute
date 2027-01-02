@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { translate } from '../../../i18n';
 import { episodeOf, itemDetail } from '../../../test/detailFixtures';
 import { listed } from '../../../test/listsFixtures';
 import { partyMember, partyRoom } from '../../../test/partyFixtures';
@@ -35,8 +36,8 @@ it.each<[string, Partial<RoomSnapshot>, ReturnType<typeof pickerWay>, boolean]>(
 const fields = (...[detail]: Parameters<typeof itemDetail>) =>
   suggestionFields(
     itemDetail(detail),
+    (key, params) => translate('en', key, params),
     episodeNaming('en', 'auto'),
-    (season, episode) => `S${season} · E${episode}`,
   );
 
 it('suggests a film with its year and its poster', () => {

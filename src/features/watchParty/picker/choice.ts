@@ -1,12 +1,14 @@
 // What choosing a title does in a room, as pure functions: by whom it is put up next or suggested, what
 // a suggestion says of it, and which episode of a series comes next for the room.
 import type { components } from '../../../api/generated/schema';
-import type { NameEpisode } from '../../../ui/media';
+import type { MessageKey } from '../../../i18n';
+import { episodeNumbers, type NameEpisode } from '../../../ui/media';
 import { isEpisodeDetail, type Episode, type ItemDetail } from '../../detail/info';
 import type { RoomSnapshot } from '../queries';
 import { together, type Picker } from './rows';
 
 type S = components['schemas'];
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 export type MemberStates = S['WatchTogetherMemberState'];
 
 /** The host puts a title up next while nobody votes; everyone else, and then the host too, suggests. */
@@ -23,16 +25,13 @@ export function pickerWay(
   return room.selected_content_id ? 'change' : 'pick';
 }
 
-/**
- * What a suggestion tells of its title: of a film the year, of an episode where it stands in its series.
- * `numbers` words the season and the episode.
- */
+/** What a suggestion tells of its title: of a film the year, of an episode where it stands in its series. */
 export function suggestionFields(
   detail: ItemDetail,
+  t: Translate,
   nameEpisode: NameEpisode,
-  numbers: (season: number, episode: number) => string,
 ): Omit<S['WatchTogetherSuggestionCreateInputBody'], 'suggestion_id'> {
-  const { content_id, season_number: season, episode_number: episode } = detail;
+  const { content_id } = detail;
   if (!isEpisodeDetail(detail))
     return {
       content_id,
@@ -41,8 +40,7 @@ export function suggestionFields(
       subtitle: detail.year ? String(detail.year) : undefined,
       poster_url: detail.poster_url,
     };
-  const known = season !== undefined && episode !== undefined;
-  const { label } = nameEpisode(detail, known ? numbers(season, episode) : null);
+  const { label } = nameEpisode(detail, episodeNumbers(detail, t));
   return {
     content_id,
     content_type: 'episode',

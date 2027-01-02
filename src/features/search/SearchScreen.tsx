@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StartIntent } from '../../playback/resume';
 import { Button } from '../../app/ui';
 import {
@@ -205,7 +205,7 @@ export function SearchScreen({
     retry: failed,
   };
   const presentRef = useRef(present);
-  useEffect(() => {
+  useLayoutEffect(() => {
     presentRef.current = present;
   });
   const arrows = useCallback<ArrowHandler>(
@@ -235,7 +235,7 @@ export function SearchScreen({
 
   // --- Opening a result --------------------------------------------------------------------------
   const latest = useRef({ open, play, onOpenPerson, onOpenBoxSet });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { open, play, onOpenPerson, onOpenBoxSet };
   });
   const openTitle = useCallback((item: CatalogItem) => latest.current.open(item), []);
@@ -288,7 +288,7 @@ export function SearchScreen({
       <PosterCard
         grid
         item={item}
-        subtitle={resultSubtitle(item, nameEpisode)}
+        subtitle={resultSubtitle(item, t, nameEpisode)}
         focusKey={ctx.focusKey}
         onFocused={ctx.onFocused}
         onOpen={openTitle}
@@ -296,7 +296,7 @@ export function SearchScreen({
         onHold={menu}
       />
     ),
-    [openTitle, playTitle, menu, nameEpisode],
+    [openTitle, playTitle, menu, t, nameEpisode],
   );
 
   const requestGridCards = useRequestCards({ onOpenDetail, onOpenRequest }, 'grid');

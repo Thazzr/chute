@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ const holder: { current: NavApi<TestScreen> | null } = { current: null };
 const nav = () => holder.current!;
 function Capture() {
   const api = useNavigator<TestScreen>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     holder.current = api;
   });
   return null;

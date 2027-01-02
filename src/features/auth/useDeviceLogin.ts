@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toApiError } from '../../api/client';
 import type { components } from '../../api/generated/schema';
@@ -33,7 +33,7 @@ export function useDeviceLogin(onSignedIn: () => void) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const requested = useRef(false);
   const signedIn = useRef(onSignedIn);
-  useEffect(() => {
+  useLayoutEffect(() => {
     signedIn.current = onSignedIn;
   });
 

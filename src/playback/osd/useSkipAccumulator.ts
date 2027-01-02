@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampTime, COMMIT_MEMORY_MS, SKIP_COMMIT_MS } from './timing';
 
 export interface SkipAccumulator {
@@ -36,7 +36,7 @@ export function useSkipAccumulator(options: Options): SkipAccumulator {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const last = useRef<{ target: number; at: number } | null>(null);
   const latest = useRef(options);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = options;
   });
 

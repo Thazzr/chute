@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import {
   FocusGroup,
   focusFromPointer,
@@ -146,7 +154,7 @@ function RowImpl<T>({
   // The callbacks of a card must not change when the focus moves, or no card could be skipped
   // while the row re-renders: the latest ones are read when the focus arrives.
   const latest = useRef({ items, getKey, onCardFocused, onExploreFocused, onRowFocused });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { items, getKey, onCardFocused, onExploreFocused, onRowFocused };
   });
   const focusIndex = useCallback(

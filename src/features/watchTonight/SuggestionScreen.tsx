@@ -7,6 +7,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { resumePoint } from '../../playback/resume';
 import {
   cardTitle,
+  episodeNumbers,
   heroProtection,
   isEpisode,
   prefetchImage,
@@ -47,18 +48,12 @@ function Title({ card }: { card: WatchTonightCard }) {
 function Facts({ card }: { card: WatchTonightCard }) {
   const t = useT();
   const { hideOverview } = heroProtection(card, useSpoilerSettings());
-  const { season_number: season, episode_number: episode, series_title } = card;
-  const { label, title } = useNameEpisode()(
-    card,
-    season !== undefined && episode !== undefined
-      ? t('hero.episodeIdentity', { season, episode })
-      : null,
-  );
+  const { label, title } = useNameEpisode()(card, episodeNumbers(card, t));
   const episodeLine = isEpisode(card)
     ? [
         label,
         // Without its series' name the episode's own stands above as the title.
-        series_title ? title : null,
+        card.series_title ? title : null,
       ]
         .filter(Boolean)
         .join(' – ')

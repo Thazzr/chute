@@ -153,7 +153,6 @@
   "player.marker.edited": "Bearbeitet",
   "player.marker.online": "Online",
   "player.upNext.heading": "Als Nächstes",
-  "player.upNext.code": "S{season}:F{episode}",
   "player.upNext.playNext": "Nächste Folge abspielen",
   "player.upNext.close": "Schließen",
   "player.upNext.startsIn": "Startet in {seconds} Sek.",

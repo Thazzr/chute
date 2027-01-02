@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /** What a list knows about the page after its last one. */
 export interface NextPage {
@@ -20,7 +20,7 @@ export function useNextPage(
   nearEnd: boolean,
 ) {
   const latest = useRef(load);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = load;
   });
   const asked = useRef('');

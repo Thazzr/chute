@@ -1,4 +1,5 @@
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
+import { expect } from 'vitest';
 
 export const KEY = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 461 } as const;
 
@@ -30,4 +31,29 @@ export async function pressKey(keyCode: number, target: Element | Window = windo
     fireEvent.keyUp(window, { keyCode });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+/**
+ * Sends a key right after the commit in which `change` draws something (`drawn`), before React runs
+ * that commit's plain effects: a TV may show the picture and take a key in between. `change` must
+ * not use `fireEvent` or `act`, which run the effects first. Needs the real timers.
+ */
+export async function pressAsDrawn(
+  keyCode: number,
+  change: () => void,
+  drawn: () => boolean,
+): Promise<void> {
+  let pressed = false;
+  const observer = new MutationObserver(() => {
+    if (pressed || !drawn()) return;
+    pressed = true;
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { keyCode, bubbles: true, cancelable: true }),
+    );
+  });
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  // `waitFor` lifts the `act` environment while it waits, so React renders as it does in the app.
+  setTimeout(change);
+  await waitFor(() => expect(pressed).toBe(true));
+  observer.disconnect();
 }

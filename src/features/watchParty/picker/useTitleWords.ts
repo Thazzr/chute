@@ -7,10 +7,7 @@ import { suggestionFields } from './choice';
 export function useTitleWords() {
   const t = useT();
   const nameEpisode = useNameEpisode();
-  const fieldsOf = (detail: ItemDetail) =>
-    suggestionFields(detail, nameEpisode, (season, episode) =>
-      t('hero.episodeIdentity', { season, episode }),
-    );
+  const fieldsOf = (detail: ItemDetail) => suggestionFields(detail, t, nameEpisode);
   return {
     fieldsOf,
     nameOf: (detail: ItemDetail) =>

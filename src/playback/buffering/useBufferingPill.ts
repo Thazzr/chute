@@ -43,12 +43,10 @@ export interface BufferingPillControl {
 export function useBufferingPill(args: Args): BufferingPillControl {
   const { offer, slotFree, paused } = args;
   const latest = useRef(args);
-  useEffect(() => {
-    latest.current = args;
-  });
   const [choice, setChoice] = useState<BufferingChoice>('lower');
   const choiceRef = useRef<BufferingChoice>('lower');
-  useEffect(() => {
+  useLayoutEffect(() => {
+    latest.current = args;
     choiceRef.current = choice;
   });
   const left = useRef(PROMPT_MS);
@@ -72,7 +70,6 @@ export function useBufferingPill(args: Args): BufferingPillControl {
   }
   useEffect(() => {
     left.current = PROMPT_MS;
-    choiceRef.current = 'lower';
   }, [id]);
 
   useEffect(() => {

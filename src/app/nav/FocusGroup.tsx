@@ -1,4 +1,12 @@
-import { useContext, useEffect, useMemo, useRef, type HTMLAttributes, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { admitArrowStep } from './arrowPace';
 import { ArrowContext, type ArrowHandler } from './arrows';
@@ -61,8 +69,10 @@ export function FocusGroup({
   const above = useContext(ArrowContext);
   const parentArrow = boundary ? null : above;
   const handler = useRef(onArrow);
-  useEffect(() => {
+  const within = useRef(onFocusWithin);
+  useLayoutEffect(() => {
     handler.current = onArrow;
+    within.current = onFocusWithin;
   });
   const hasHandler = onArrow !== undefined;
   const arrow = useMemo<ArrowHandler | null>(
@@ -74,10 +84,6 @@ export function FocusGroup({
         : parentArrow,
     [hasHandler, parentArrow],
   );
-  const within = useRef(onFocusWithin);
-  useEffect(() => {
-    within.current = onFocusWithin;
-  });
   const {
     ref,
     focusKey: key,

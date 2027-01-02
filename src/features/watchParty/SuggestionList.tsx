@@ -1,5 +1,5 @@
 import { Check, Film, ListVideo, Trash2, Tv } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   FocusGroup,
@@ -56,7 +56,7 @@ export function SuggestionList({
   const [memory] = useState(() => new FocusIndexMemory());
   const { activeRow, stack } = useStackPlace(suggestions, memory);
   const place = useRef(activeRow);
-  useEffect(() => {
+  useLayoutEffect(() => {
     place.current = activeRow;
   });
   // The votes of others can move the row with the focus out of sight, and an element that moves in the

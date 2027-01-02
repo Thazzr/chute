@@ -5,6 +5,7 @@ import {
   CardFrame,
   cardSubtitle,
   cardTitle,
+  episodeNumbers,
   posterArt,
   protectsCardArt,
   useMediaUrl,
@@ -92,12 +93,7 @@ export const PickerCard = memo(function PickerCard({
             {cardTitle(item)}
           </span>
           <span className="card-sub card-sub-meta" data-testid="card-sub">
-            {next
-              ? t('hero.episodeIdentity', {
-                  season: next.season_number,
-                  episode: next.episode_number,
-                })
-              : cardSubtitle(item, t, nameEpisode)}
+            {next ? episodeNumbers(next, t) : cardSubtitle(item, t, nameEpisode)}
           </span>
         </>
       }

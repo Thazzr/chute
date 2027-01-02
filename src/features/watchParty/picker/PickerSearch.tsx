@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FocusGroup, type ArrowHandler } from '../../../app/nav';
 import { Button } from '../../../app/ui';
 import { useT } from '../../../i18n';
@@ -43,18 +43,18 @@ export function PickerSearch({
       <PosterCard
         grid
         item={item}
-        subtitle={resultSubtitle(item, nameEpisode)}
+        subtitle={resultSubtitle(item, t, nameEpisode)}
         focusKey={focusKey}
         onFocused={onFocused}
         onOpen={onOpen}
       />
     ),
-    [nameEpisode, onOpen],
+    [t, nameEpisode, onOpen],
   );
 
   const failed = titles.isLoadingError;
   const present = useRef({});
-  useEffect(() => {
+  useLayoutEffect(() => {
     present.current = { grid: items.length > 0, retry: failed };
   });
   const arrows = useCallback<ArrowHandler>(

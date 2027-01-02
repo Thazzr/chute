@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { focusIsLent } from './lentFocus';
 import { focusFromPointer } from './origin';
 
@@ -15,7 +15,7 @@ import { focusFromPointer } from './origin';
 export function useKeyFocusWithin(apply: (within: boolean) => void): (within: boolean) => void {
   const applyRef = useRef(apply);
   const latest = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyRef.current = apply;
   });
   useEffect(() => {

@@ -1,18 +1,13 @@
 import { useT } from '../../i18n';
-import { useNameEpisode } from '../../ui/media';
+import { episodeNumbers, useNameEpisode } from '../../ui/media';
 import { runtimeChip, type ItemDetail } from '../detail/info';
 
 /** What a title is called and the few facts beside it; an episode stands under its series' title. */
 export function TitleFacts({ detail }: { detail: ItemDetail }) {
   const t = useT();
   const nameEpisode = useNameEpisode();
-  const { season_number: season, episode_number: episode, series_title: series } = detail;
-  const { label, title } = nameEpisode(
-    detail,
-    season !== undefined && episode !== undefined
-      ? t('hero.episodeIdentity', { season, episode })
-      : null,
-  );
+  const series = detail.series_title;
+  const { label, title } = nameEpisode(detail, episodeNumbers(detail, t));
   const meta = [detail.year, runtimeChip(detail.runtime ?? 0, t), detail.content_rating];
   return (
     <>

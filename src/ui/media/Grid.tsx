@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useBarAway } from '../../app/shell/ShellBar';
 import { FocusGroup, focusFromPointer, moveFocusTo, type ArrowDirection } from '../../app/nav';
 import { CardSkeleton, GridHead } from './Skeletons';
@@ -168,7 +176,7 @@ export function Grid<T>({
   );
 
   const gridFocused = useRef(onGridFocused);
-  useEffect(() => {
+  useLayoutEffect(() => {
     gridFocused.current = onGridFocused;
   });
   // What a card does when the focus arrives. It changes only with the row count (a page loading),
@@ -210,7 +218,7 @@ export function Grid<T>({
     byKey: new Map<string, number>(),
     mapped: null as unknown,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current.items = items;
     latest.current.getKey = getKey;
   });
@@ -251,7 +259,7 @@ export function Grid<T>({
     end: windowEnd,
   } = gridWindow(effectiveScroll, totalRows, columns);
   const reportWindow = useRef(onWindow);
-  useEffect(() => {
+  useLayoutEffect(() => {
     reportWindow.current = onWindow;
   });
   useEffect(() => {

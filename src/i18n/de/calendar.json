@@ -19,8 +19,6 @@
   "calendar.refreshFailed": "Der Kalender konnte nicht aktualisiert werden.",
   "calendar.movie": "Film",
   "calendar.season": "Staffel {season}",
-  "calendar.episode": "S{season} · F{episode}",
-  "calendar.episodeTitled": "S{season} · F{episode} – {title}",
   "calendar.badge.seriesPremiere": "Premiere",
   "calendar.badge.seasonPremiere": "Neue Staffel",
   "calendar.badge.finale": "Finale",

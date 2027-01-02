@@ -41,6 +41,15 @@ const DEVICE_SELECTORS = [
   },
 ];
 
+const LISTENER_REF_SELECTORS = [
+  {
+    selector:
+      'CallExpression[callee.name="useEffect"][arguments.length=1] AssignmentExpression[left.property.name="current"]',
+    message:
+      'What listeners read is written in the commit that draws it, with useLayoutEffect, because a key may come before the plain effects.',
+  },
+];
+
 const PLATFORM_IMPORTS = {
   group: [
     '**/platform/webos',
@@ -100,12 +109,13 @@ export default tseslint.config(
         ...RAW_REQUEST_SELECTORS,
         ...PLATFORM_SELECTORS,
         ...DEVICE_SELECTORS,
+        ...LISTENER_REF_SELECTORS,
       ],
     },
   },
   {
     files: ['src/probe/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-syntax': ['error', ...PLATFORM_SELECTORS] },
+    rules: { 'no-restricted-syntax': ['error', ...PLATFORM_SELECTORS, ...LISTENER_REF_SELECTORS] },
   },
   {
     files: ['src/api/transport/**/*.{ts,tsx}'],
@@ -114,7 +124,9 @@ export default tseslint.config(
   {
     // The shared test helpers fake the webOS bridge, so they may name it and Luna URIs.
     files: ['src/test/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-syntax': ['error', ...RAW_REQUEST_SELECTORS] },
+    rules: {
+      'no-restricted-syntax': ['error', ...RAW_REQUEST_SELECTORS, ...LISTENER_REF_SELECTORS],
+    },
   },
   {
     // Everything platform-specific sits behind the Platform adapter (src/platform/index.ts), so

@@ -87,8 +87,8 @@ export function countLabel(total: number, exact: boolean, t: Translate): string 
  * (its series is the first line; the air date may stand for the numbers, see `NameEpisode`), or just
  * its title when the numbers are unknown.
  */
-export function resultSubtitle(item: CatalogItem, nameEpisode: NameEpisode): string {
+export function resultSubtitle(item: CatalogItem, t: Translate, nameEpisode: NameEpisode): string {
   if (!isEpisode(item)) return item.year ? String(item.year) : '';
-  const { label, title } = nameEpisode(item, episodeNumbers(item));
+  const { label, title } = nameEpisode(item, episodeNumbers(item, t));
   return [label, title].filter(Boolean).join(' · ');
 }

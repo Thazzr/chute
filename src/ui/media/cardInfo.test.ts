@@ -36,6 +36,8 @@ import {
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate('en', key, params);
+const de = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+  translate('de', key, params);
 
 const name = episodeNaming('en', 'auto');
 
@@ -75,6 +77,7 @@ describe('captions', () => {
   it('shows an episode under its series with "S1 · E3", a movie with its year', () => {
     expect(cardTitle(episode)).toBe('Severance');
     expect(cardSubtitle(episode, t, name)).toBe('S1 · E3');
+    expect(cardSubtitle(episode, de, name)).toBe('S1 · F3');
     expect(cardTitle(catalogItem({ title: 'Heat' }))).toBe('Heat');
     expect(cardSubtitle(catalogItem({ year: 1995 }), t, name)).toBe('1995');
     expect(cardSubtitle(catalogItem({ year: undefined }), t, name)).toBe('');
