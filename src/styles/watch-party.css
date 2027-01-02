@@ -1,0 +1,1116 @@
+/* ---- Watch Party: the start page and the room ---- */
+/* All of it is shown at once, so larger text takes its room from the spaces: --loose is 1 in standard
+   text and 0 in the largest. */
+.party {
+  --loose: calc(5 - 4 * var(--text-scale));
+  padding: calc(12px * var(--loose)) 80px 0;
+}
+
+/* The start page for a title is a screen of its own, without the top bar. */
+.party-page {
+  padding-top: var(--safe-y);
+}
+
+/* Above the top bar (z-index 5), whose fade would dim it, like the heading of For You. */
+.party-head {
+  position: relative;
+  z-index: 6;
+}
+
+.party-head h1 {
+  margin: 4px 0 8px;
+  font-size: var(--fs-profile-title);
+  line-height: 80px;
+}
+
+.party-lead {
+  margin: 0;
+  font-size: var(--fs-card-title);
+  line-height: calc(34px * var(--text-scale));
+  color: var(--text-secondary);
+}
+
+.party-lead.error {
+  color: var(--error);
+}
+
+.party-head .party-lead {
+  max-width: calc(1200px * var(--text-scale));
+}
+
+.party-panels {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 32px;
+  margin: calc(8px + 28px * var(--loose)) 0;
+}
+
+/* For a title, which needs no joining. */
+.party-panels[data-title='true'] {
+  grid-template-columns: 1fr;
+}
+
+.party-panel,
+.party-invite,
+.party-people {
+  box-sizing: border-box;
+  padding: 32px;
+  background: var(--surface-raised);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+
+.party-panel {
+  padding: calc(16px + 16px * var(--loose)) 32px;
+}
+
+.party-panel h2,
+.party-invite h2,
+.party-people h2 {
+  display: flex;
+  align-items: center;
+  margin: 0 0 8px;
+  font-size: var(--fs-dialog-title);
+  font-weight: var(--fw-semibold);
+}
+
+.party-panel h2 svg {
+  margin-right: 16px;
+  color: var(--text-secondary);
+}
+
+.party-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: calc(12px + 12px * var(--loose)) 0;
+}
+
+.btn.party-mode {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 16px 24px;
+  text-align: left;
+}
+
+.party-mode svg {
+  flex: none;
+}
+
+.party-mode .grow {
+  margin: 0 20px;
+}
+
+.party-mode.selected:not(:focus) {
+  background: var(--chrome-selected);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.party-mode-label,
+.party-mode-caption,
+.party-step-title,
+.party-step-caption {
+  display: block;
+}
+
+.party-mode-label,
+.party-step-title {
+  font-size: var(--fs-tab);
+  font-weight: var(--fw-semibold);
+}
+
+.party-mode-caption,
+.party-step-caption {
+  font-size: var(--fs-meta);
+  color: var(--text-secondary);
+}
+
+.party-mode:focus .party-mode-caption {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.btn.party-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.party-submit .spinner,
+.party-recent .spinner {
+  box-sizing: border-box;
+  flex: none;
+  margin-right: 14px;
+}
+
+/* On the light fill of the focused button. */
+.party-submit:focus .spinner,
+.party-recent .btn:focus .spinner {
+  border-color: rgba(0, 0, 0, 0.2);
+  border-top-color: var(--focus-content);
+}
+
+.input.party-code-input {
+  height: calc(40px + 76px * var(--text-scale));
+  margin: calc(12px + 12px * var(--loose)) 0;
+  font-size: var(--fs-section-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.2em;
+}
+
+/* The parties to go back to, on one line. */
+.party-recent {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: calc(8px + 8px * var(--loose));
+}
+
+.party-recent .btn {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.party-recent-code {
+  flex: none;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+}
+
+.party-recent-title {
+  min-width: 0;
+  margin-left: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.party-recent .btn:focus .party-recent-title {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.party-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  margin: calc(4px + 12px * var(--loose)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-steps li {
+  display: flex;
+}
+
+.party-step-number {
+  flex: none;
+  width: calc(44px * var(--text-scale));
+  height: calc(44px * var(--text-scale));
+  margin-right: 20px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  line-height: calc(44px * var(--text-scale));
+  text-align: center;
+  background: var(--chrome-selected);
+  border-radius: 50%;
+}
+
+/* ---- The room ---- */
+.party-room {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 5vh 5vw;
+}
+
+.party-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.party-strip > * {
+  margin: 0;
+}
+
+.party-state {
+  display: flex;
+  align-items: center;
+  font-weight: var(--fw-semibold);
+}
+
+.party-state::before {
+  width: 14px;
+  height: 14px;
+  margin-right: 16px;
+  content: '';
+  background: #34d399;
+  border-radius: 50%;
+}
+
+.party-state[data-state='connecting']::before,
+.party-state[data-state='disconnected']::before {
+  background: var(--text-secondary);
+}
+
+.party-state[data-state='hostAway']::before {
+  background: var(--warning);
+}
+
+/* As large as its panel is wide, in every text size. */
+.party-code {
+  --text-scale: 1;
+  margin: 0;
+  font-size: calc(64px * var(--text-scale));
+  word-break: break-all;
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+}
+
+.party-strip-mode {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  margin-left: 48px;
+  color: var(--text-secondary);
+}
+
+.party-strip-mode svg,
+.party-button svg {
+  flex: none;
+  margin-right: 14px;
+}
+
+.btn.party-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.party-strip .party-button {
+  margin-left: 20px;
+}
+
+/* The stage, the invitation beside it, and the people at the right. With a title on the stage the
+   invitation stands below it. */
+.party-body {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1fr;
+  grid-template-columns: 1fr 520px 440px;
+  gap: 28px;
+  min-height: 0;
+}
+
+/* A smaller window has no height for the two below each other: there they stay beside each other. */
+@media (min-width: 1601px) {
+  .party-body[data-title='true'] {
+    grid-template-rows: 1fr auto;
+    grid-template-columns: 1fr 440px;
+  }
+
+  .party-body[data-title='true'] .party-people {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+}
+
+.party-stage {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 48px;
+  overflow: hidden;
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-card);
+}
+
+.party-empty {
+  padding: 48px 20px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-style: dashed;
+}
+
+.party-empty .party-lead {
+  max-width: calc(480px * var(--text-scale));
+}
+
+.party-empty h2 {
+  margin: 0 0 16px;
+  font-size: var(--fs-section-title);
+}
+
+.party-empty .party-button {
+  margin-top: 32px;
+}
+
+.party-empty .party-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.party-empty .party-button + .party-button {
+  margin-top: 20px;
+}
+
+.party-over {
+  flex: 1;
+}
+
+/* ---- What is suggested: in the stage while the room votes, else in a dialog ---- */
+.party-vote {
+  padding: 32px;
+}
+
+.party-vote h2 {
+  margin: 0 0 16px;
+  font-size: var(--fs-dialog-title);
+  font-weight: var(--fw-semibold);
+}
+
+.party-vote h2 span {
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+}
+
+.party-vote .party-button {
+  margin: 20px auto 0;
+}
+
+/* Scrolls with the focus. */
+.party-suggestions {
+  --line-poster: 56px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.party-suggestions::-webkit-scrollbar {
+  display: none;
+}
+
+.party-suggestions .line-item:last-child {
+  padding-bottom: 0;
+}
+
+.party-suggestions .line-poster {
+  margin-right: 20px;
+}
+
+.party-suggestions .line-title {
+  font-size: var(--fs-tab);
+  line-height: calc(32px * var(--text-scale));
+}
+
+.party-suggestions .line-title,
+.party-suggestion-facts > :last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.line-text > .party-suggestion-facts {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.party-leading {
+  flex: none;
+  margin-right: 12px;
+  padding: 0 12px;
+  font-weight: var(--fw-semibold);
+  color: var(--focus-content);
+  background: var(--warning);
+  border-radius: 999px;
+}
+
+.party-votes {
+  flex: none;
+  min-width: 84px;
+  margin-left: 16px;
+  padding: 8px 12px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+  text-align: center;
+  border: 2px solid transparent;
+  border-radius: 14px;
+}
+
+.party-votes-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-key);
+  font-weight: var(--fw-semibold);
+  line-height: calc(34px * var(--text-scale));
+  color: var(--text);
+}
+
+.party-votes-count svg {
+  margin-right: 6px;
+}
+
+.party-votes[data-mine='true'],
+.party-votes[data-mine='true'] .party-votes-count {
+  color: #34d399;
+}
+
+.party-votes[data-mine='true'] {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+/* On the white fill of the focus. */
+.line-row:focus .party-votes,
+.line-row:focus .party-votes-count {
+  color: var(--focus-content);
+}
+
+.line-row:focus .party-votes[data-mine='true'] {
+  background: #a7f3d0;
+  border-color: #059669;
+}
+
+.line .btn.party-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 12px;
+  padding: 0;
+}
+
+.dialog .party-suggestions {
+  width: 820px;
+}
+
+.party-title {
+  justify-content: flex-end;
+}
+
+/* The detail page's shade is made for the whole window. Here the text ends 808 px in, and up to there
+   a white picture is dark enough for it (82 % black gives the secondary text 4.5:1). */
+.party-title .detail-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.94) 0,
+    rgba(0, 0, 0, 0.92) 620px,
+    rgba(0, 0, 0, 0.88) 720px,
+    rgba(0, 0, 0, 0.82) 808px,
+    rgba(0, 0, 0, 0.73) 870px,
+    rgba(0, 0, 0, 0.6) 930px,
+    rgba(0, 0, 0, 0.44) 990px,
+    rgba(0, 0, 0, 0.28) 1050px,
+    rgba(0, 0, 0, 0.15) 1110px,
+    rgba(0, 0, 0, 0.06) 1170px,
+    rgba(0, 0, 0, 0) 1240px
+  );
+}
+
+.party-title-text,
+.party-title .party-actions,
+.party-choice .party-people {
+  position: relative;
+}
+
+.party-title-text {
+  max-width: 760px;
+}
+
+.party-title-text > * {
+  margin-top: 12px;
+}
+
+/* Room for what hangs below the line, which the clamp would cut off. */
+.party-title-text .detail-title {
+  margin-bottom: -10px;
+  padding-bottom: 10px;
+}
+
+.party-title .party-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.party-title .btn.party-button {
+  margin: 28px 20px 0 0;
+  padding: 12px 28px;
+}
+
+/* They can stand past the shade. */
+.party-title .party-button:not(:focus) {
+  background: var(--chrome-on-picture);
+}
+
+.party-title .detail-title {
+  font-size: var(--fs-profile-title);
+}
+
+.party-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.party-invite h2 {
+  justify-content: center;
+}
+
+.party-invite .party-code {
+  margin: 16px 0 24px;
+}
+
+.party-invite .qr {
+  width: 340px;
+  height: 340px;
+}
+
+@media (min-width: 1601px) {
+  [data-title='true'] .party-invite {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  [data-title='true'] .party-invite h2 {
+    justify-content: flex-start;
+  }
+
+  [data-title='true'] .party-invite .party-code {
+    margin-bottom: 0;
+  }
+
+  [data-title='true'] .party-invite .qr {
+    width: 240px;
+    height: 240px;
+  }
+}
+
+.party-people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-people-list li {
+  display: flex;
+  align-items: center;
+  min-height: calc(60px * var(--text-scale));
+  margin-top: 24px;
+}
+
+.party-face {
+  --tint: 165, 180, 252;
+  flex: none;
+  font-size: var(--fs-card-title);
+  color: rgb(var(--tint));
+  background: rgba(var(--tint), 0.25);
+}
+
+.party-face[data-tint='1'] {
+  --tint: 253, 164, 175;
+}
+
+.party-face[data-tint='2'] {
+  --tint: 94, 234, 212;
+}
+
+.party-face[data-tint='3'] {
+  --tint: 252, 211, 77;
+}
+
+.party-people > ul + .party-lead {
+  margin-top: 24px;
+}
+
+.party-person {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16px;
+}
+
+.party-person-name {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-tab);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-person-state {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+}
+
+.party-person-state svg {
+  margin-right: 8px;
+  color: #34d399;
+}
+
+/* The same people in the player's menu, which scrolls when they are more than it has room for. */
+.party-menu {
+  flex: 1;
+  min-height: 0;
+  margin: 8px 0;
+  padding: 0 14px 12px;
+  overflow-y: auto;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  outline: none;
+}
+
+.party-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.party-menu:focus {
+  border-color: var(--focus-ring);
+}
+
+.party-menu .party-people-list li {
+  margin-top: 12px;
+}
+
+.player-menu > .party-lead {
+  margin: 0 16px 8px;
+}
+
+.party-host {
+  margin-left: 12px;
+  padding: 2px 14px;
+  font-size: var(--fs-small);
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+}
+
+/* ---- Choosing a title for the room: the picker, the episodes of a series, one title ---- */
+/* The pills stand where the shell has its top bar, and what they choose where its pages start. */
+.party-picker {
+  padding-top: var(--safe-y);
+}
+
+/* As far below the pills as the grid of a library is below its own. */
+.party-picker-rows {
+  position: absolute;
+  top: calc(var(--bar-h) + 18px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.party-picker-page {
+  transition: transform var(--transition);
+  will-change: transform;
+}
+
+.party-card-faces {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+}
+
+/* The search starts where the pills do, and its titles have the room of the pills it has not. */
+.party-picker .search-left {
+  left: 80px;
+}
+
+.party-picker .search-results {
+  --results-grid: calc(100vh - 153px - 48px * var(--text-scale));
+}
+
+/* Over any picture: the tint of the panels on black, with a rim. */
+.party-card-faces .party-face {
+  width: 44px;
+  height: 44px;
+  font-size: var(--fs-small);
+  background: linear-gradient(rgba(var(--tint), 0.25), rgba(var(--tint), 0.25)), #141414;
+  box-shadow: 0 0 0 2px #141414;
+}
+
+.party-card-faces .party-face:not([data-tint]) {
+  --tint: 237, 237, 237;
+}
+
+.party-card-faces .party-face + .party-face {
+  margin-left: 6px;
+}
+
+.party-series {
+  padding-top: var(--safe-y);
+}
+
+.party-series > h1,
+.party-series > .note,
+.party-series > [role='alert'] {
+  margin: 0 100px;
+}
+
+.party-series > h1 {
+  height: calc(84px * var(--text-scale));
+  overflow: hidden;
+  font-size: var(--fs-profile-title);
+  line-height: calc(72px * var(--text-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-series .lib-pills {
+  height: 75px;
+  padding: 0 100px;
+}
+
+.party-season-skeleton {
+  width: 560px;
+  height: 75px;
+  border-radius: 38px;
+}
+
+/* Down to the lower edge: under the title, the pills and the grid's own margin. */
+.party-series .detail-episode-grid .grid-viewport {
+  height: calc(100vh - var(--safe-y) - 91px - 84px * var(--text-scale));
+}
+
+.party-choice {
+  --detail-column: 760px;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 100vh;
+  padding: var(--safe-y) 100px;
+}
+
+.party-choice .party-warning {
+  color: var(--warning);
+}
+
+.party-choice .party-button {
+  margin: 28px 0 0;
+}
+
+.party-choice .party-people {
+  flex: none;
+  width: 520px;
+}
+
+/* ---- A 1280x720 window ---- */
+@media (max-width: 1600px) {
+  /* Everything of the start page has to fit under the top bar. The text keeps its standard size: in
+     this window it is already half as large again on the screen. */
+  .party {
+    --text-scale: 1;
+    padding-top: 0;
+  }
+
+  .party-head h1 {
+    margin: 0 0 2px;
+    font-size: calc(30px * var(--text-scale));
+    line-height: 36px;
+  }
+
+  .party .party-lead,
+  .party-step-caption,
+  .party-mode-caption,
+  .party .detail-kicker {
+    font-size: calc(20px * var(--text-scale));
+    line-height: 24px;
+  }
+
+  .party-panels {
+    grid-template-columns: 1.2fr 1fr;
+    gap: 20px;
+    margin: 8px 0;
+  }
+
+  .party-panel {
+    padding: 10px 16px;
+  }
+
+  .party-panel h2 {
+    margin-bottom: 4px;
+    font-size: calc(24px * var(--text-scale));
+    line-height: 30px;
+  }
+
+  .party-modes {
+    gap: 12px;
+    margin: 8px 0;
+  }
+
+  .btn.party-mode {
+    padding: 4px 14px;
+  }
+
+  .party-mode svg:first-child {
+    display: none;
+  }
+
+  .party-mode .grow {
+    margin: 0;
+  }
+
+  .party-mode-label,
+  .party-step-title {
+    font-size: calc(22px * var(--text-scale));
+    line-height: 26px;
+  }
+
+  .btn.party-submit,
+  .party-recent .btn {
+    font-size: calc(26px * var(--text-scale));
+  }
+
+  .input.party-code-input {
+    height: 82px;
+    margin: 8px 0;
+    font-size: calc(40px * var(--text-scale));
+  }
+
+  .party-steps {
+    gap: 24px;
+    margin-top: 4px;
+  }
+
+  .party-step-number {
+    margin-right: 12px;
+    font-size: calc(20px * var(--text-scale));
+  }
+
+  .party-strip {
+    margin-bottom: 16px;
+  }
+
+  .party-state,
+  .party-strip-mode {
+    font-size: var(--fs-small);
+    white-space: nowrap;
+  }
+
+  .party-strip-mode {
+    margin-left: 28px;
+  }
+
+  .party-room .btn.party-button {
+    padding: 0 20px;
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+
+  .party-strip .btn.party-button {
+    margin-left: 12px;
+    font-size: var(--fs-small);
+  }
+
+  .party-strip .party-button svg {
+    display: none;
+  }
+
+  .party-body {
+    grid-template-columns: 1fr 250px 280px;
+    gap: 20px;
+  }
+
+  .party-room .party-lead {
+    font-size: var(--fs-small);
+    line-height: calc(26px * var(--text-scale));
+  }
+
+  .party-stage,
+  .party-invite,
+  .party-people {
+    padding: 20px;
+  }
+
+  .party-invite h2,
+  .party-people h2,
+  .party-vote h2 {
+    font-size: var(--fs-card-title);
+  }
+
+  .party-vote h2 span {
+    font-size: var(--fs-small);
+  }
+
+  .party-empty h2 {
+    font-size: var(--fs-row-title);
+  }
+
+  .party-empty .party-button {
+    margin-top: 20px;
+  }
+
+  .party-empty .party-button + .party-button,
+  .party-vote .party-button {
+    margin-top: 12px;
+  }
+
+  .party-vote .party-suggestions {
+    --line-poster: 44px;
+  }
+
+  .party-vote .line-poster {
+    margin-right: 12px;
+  }
+
+  .party-vote .line-title {
+    font-size: var(--fs-meta);
+    line-height: calc(28px * var(--text-scale));
+  }
+
+  .party-vote .party-votes {
+    margin-left: 8px;
+    padding: 8px 4px;
+  }
+
+  /* The text is at the foot of the stage, and the picture shows above it. */
+  .party-title .detail-shade {
+    background: linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.92) 0,
+      rgba(0, 0, 0, 0.88) calc(300px * var(--text-scale)),
+      rgba(0, 0, 0, 0.82) calc(390px * var(--text-scale)),
+      rgba(0, 0, 0, 0.45) 100%
+    );
+  }
+
+  .party-title-text > * {
+    margin-top: 8px;
+  }
+
+  .party-title .detail-title {
+    font-size: var(--fs-section-title);
+  }
+
+  .party-title .btn.party-button {
+    margin: 12px 12px 0 0;
+  }
+
+  .party-invite .party-code {
+    margin: 12px 0 16px;
+    font-size: calc(28px * var(--text-scale));
+  }
+
+  .party-invite .qr {
+    width: 180px;
+    height: 180px;
+  }
+
+  .party-person {
+    margin-left: 12px;
+  }
+
+  .party-person-name {
+    font-size: var(--fs-card-title);
+  }
+
+  /* The host's mark takes a line of its own. */
+  .party-room .party-person-state {
+    flex-wrap: wrap;
+  }
+
+  .party-host {
+    margin: 2px 40px 0 0;
+  }
+
+  .party-picker .lib-pills {
+    gap: 12px;
+  }
+
+  .party-picker .lib-pills .btn {
+    padding: 0 calc(56px - 32px * var(--text-scale));
+  }
+
+  .party-picker .search-field {
+    margin-bottom: 8px;
+  }
+
+  /* Smaller keys, so that all of them and two columns of titles beside them are in the window. */
+  .party-picker .search-left {
+    width: 440px;
+  }
+
+  .party-picker .osk {
+    grid-template-columns: repeat(7, 56px);
+  }
+
+  .party-picker .osk-key {
+    height: 56px;
+  }
+
+  .party-picker .osk-key-space,
+  .party-picker .osk-key-delete,
+  .party-picker .osk-key-clear {
+    font-size: var(--fs-small);
+  }
+
+  .party-picker .osk-icon {
+    display: none;
+  }
+
+  .party-picker .search-results {
+    left: 532px;
+  }
+
+  .party-picker .search-message {
+    max-width: calc(95vw - 572px);
+  }
+
+  .party-choice .party-people {
+    width: 400px;
+  }
+}
+
+/* The next title for everyone has the screen to itself: the end page's column, in the middle. */
+.party-next .player-end-column {
+  top: var(--safe-y);
+  right: 0;
+  left: 0;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.party-next .player-end-kicker {
+  position: static;
+  margin-bottom: 12px;
+}
+
+/* Under it: when it starts, and how many are ready. */
+.party-next-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.party-next-status p {
+  margin: 0;
+}
+
+/* A guest has no buttons, and the line takes their distance. */
+.player-end-next + .party-next-status {
+  margin-top: 28px;
+}

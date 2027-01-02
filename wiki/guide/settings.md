@@ -1,6 +1,6 @@
 ---
 title: Settings
-order: 9
+order: 10
 ---
 
 # Settings

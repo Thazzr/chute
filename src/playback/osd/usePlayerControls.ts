@@ -10,7 +10,11 @@ import { useScrub, type ScrubState } from './useScrub';
 import { useSkipAccumulator } from './useSkipAccumulator';
 
 interface Args {
-  engine: PlayerEngine | null;
+  /**
+   * Who says whether a press plays or pauses: the engine, or the room the title plays in. What the
+   * viewer wants goes through `play` and `pause`.
+   */
+  engine: Pick<PlayerEngine, 'paused'> | null;
   /** The first frame has played; before that only Back works. */
   started: boolean;
   /**
@@ -25,10 +29,12 @@ interface Args {
   duration: number;
   /** The live position on the source's timeline. */
   read(): number | null;
+  play(): void;
+  pause(): void;
   seekTo(sourceSeconds: number): void;
+  /** See `useSkipAccumulator`; the overlay shows it as the playhead. */
+  seekTarget?: number | null;
   leave(): void;
-  /** The viewer lets a paused playback go on; called before it does. */
-  onPlay(): void;
   skipBackSeconds: number;
   skipForwardSeconds: number;
   /** The menu buttons that are present, in the order of the row. */
@@ -122,6 +128,7 @@ export function usePlayerControls(args: Args): PlayerControls {
     read: args.read,
     duration,
     commit: args.seekTo,
+    target: args.seekTarget,
   });
   const scrub = useScrub(duration);
   const menuOpen = args.panel.open !== null;
@@ -241,10 +248,8 @@ export function usePlayerControls(args: Args): PlayerControls {
 
   const togglePlay = useCallback(() => {
     if (!engine) return;
-    if (engine.paused) {
-      latest.current.args.onPlay();
-      void engine.play();
-    } else engine.pause();
+    if (engine.paused) latest.current.args.play();
+    else latest.current.args.pause();
   }, [engine]);
 
   /** Enters scrub mode (from the pending target, else the live position) or steps its rate. */
@@ -568,7 +573,7 @@ export function usePlayerControls(args: Args): PlayerControls {
   return {
     visible: osd.visible,
     focus,
-    shownPosition: scrub.state?.target ?? skip.pending ?? position,
+    shownPosition: scrub.state?.target ?? skip.pending ?? args.seekTarget ?? position,
     scrub: scrub.state,
     skipPending: skip.pending !== null,
     setFocus: setFocusState,

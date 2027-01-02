@@ -8,7 +8,18 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, Eye, Heart, Play, Plus, RotateCcw, ThumbsDown, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  Heart,
+  Play,
+  Plus,
+  RotateCcw,
+  ThumbsDown,
+  Trash2,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { focusPlace, type FocusPlace } from '../../app/nav';
 import { ActionNotice } from '../../app/notice';
 import { useT } from '../../i18n';
@@ -18,6 +29,7 @@ import { ChoiceDialog } from '../detail/ChoiceDialog';
 import { useRemoveFromHistory, useSetUserFlag, useSetWatched } from '../detail/itemActions';
 import { useDismissItem, useUndoDismissal, type Dismissal } from '../home/queries';
 import type { PersonalList } from '../lists/lists';
+import { useStartParty } from '../watchParty/startParty';
 import { cardEntries, clearsShow, removedText, type CardAction, type CardEntry } from './entries';
 
 /** Opens the player for an item, the way the screen of the card does it. */
@@ -45,6 +57,8 @@ function icon(action: CardAction): ReactNode {
       return <Play {...look} />;
     case 'beginning':
       return <RotateCcw {...look} />;
+    case 'party':
+      return <UsersRound {...look} />;
     case 'watched':
       return action.played ? <Check {...look} /> : <Eye {...look} />;
     case 'flag':
@@ -69,6 +83,8 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
   const setWatched = useSetWatched();
   const setFlag = useSetUserFlag();
   const dismiss = useDismissItem();
+  const startParty = useStartParty();
+  const parties = startParty !== undefined;
   const [menu, setMenu] = useState<{
     item: CatalogItem;
     play: PlayItem;
@@ -82,11 +98,11 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback(
     (item: CatalogItem, play: PlayItem, playable?: boolean, list?: PersonalList) => {
-      const entries = cardEntries(item, playable, list);
+      const entries = cardEntries(item, playable, list, parties);
       // A card that offers nothing (a series without watch data or anything to play) has no menu.
       if (entries.length > 0) setMenu({ item, play, entries });
     },
-    [],
+    [parties],
   );
 
   const run = (item: CatalogItem, play: PlayItem, action: CardAction) => {
@@ -95,6 +111,8 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
         return play(action.target, { kind: 'resume' });
       case 'beginning':
         return play(action.target, { kind: 'beginning' });
+      case 'party':
+        return startParty?.(action.title);
       case 'watched':
         return setWatched.mutate({ id: item.content_id, played: action.played });
       case 'flag':
@@ -185,8 +203,9 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The `onHold` of a screen's cards. It never changes, so the memoised rows and cards that get
- * it are not drawn again; `play` may be a new function on every render. `list` as in `cardEntries`.
+ * The `onHold` of a screen's cards. It changes only with the server's first word on Watch Parties,
+ * so the memoised rows and cards that get it are not drawn again; `play` may be a new function on
+ * every render. `list` as in `cardEntries`.
  */
 export function useCardMenu(play: PlayItem, list?: PersonalList): OpenMenu {
   const open = useContext(CardMenuContext);

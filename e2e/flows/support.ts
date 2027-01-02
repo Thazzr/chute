@@ -118,14 +118,15 @@ export async function restPointerOnBar(page: Page) {
 
 /** Opens the app on Home with the carousel showing, signed in as the fake server's one profile. */
 export async function openHome(page: Page, options: FakeOptions) {
-  const { origin } = await startFakeSilo(options);
-  await page.goto(`${distIndexUrl}?server=${origin}`);
+  const server = await startFakeSilo(options);
+  await page.goto(`${distIndexUrl}?server=${server.origin}`);
   await expect(page.getByLabel('Serveradresse')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused({
     timeout: 10_000,
   });
+  return server;
 }
 
 /**

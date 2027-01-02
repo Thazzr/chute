@@ -69,17 +69,15 @@ import {
   SEGMENTS,
   type Segment,
 } from './info';
-import { Keyboard } from './Keyboard';
-import { applyKey, type KeySpec } from './keys';
 import {
   SEARCH_GRID,
   SEARCH_PEOPLE_VISIBLE,
   SEARCH_ROW_INSET,
-  fieldShift,
   SEARCH_ROW_VISIBLE,
   rowsScrolledOut,
   type SearchZone,
 } from './layout';
+import { QueryInput } from './QueryInput';
 import { useSearchBoxSets, useSearchPeople, useSearchTitles } from './queries';
 import type { SearchMemory } from './searchMemory';
 
@@ -174,37 +172,10 @@ export function SearchScreen({
       !people.loading
     : requests.nothing;
 
-  // --- The text of the field: left-aligned, shifted left only when it is wider than the field ---
-  const boxRef = useRef<HTMLSpanElement>(null);
-  const runRef = useRef<HTMLSpanElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const run = runRef.current;
-    if (box && run) setShift(fieldShift(run.offsetWidth, box.clientWidth));
-  }, [text]);
-
-  // --- Typing ---------------------------------------------------------------------------------
-  const textRef = useRef(text);
-  const press = useCallback(
-    (key: KeySpec) => {
-      const next = applyKey(textRef.current, key);
-      if (next === textRef.current) return;
-      textRef.current = next;
-      memory.setQuery(next);
-      setText(next);
-      setZone('top');
-    },
-    [memory],
-  );
-  const keyFocused = useCallback(
-    (key: KeySpec) => {
-      memory.rememberKey(key.id);
-      // A hovered key keeps the page where it is (nav/origin.ts).
-      if (!focusFromPointer()) setZone('top');
-    },
-    [memory],
-  );
+  const typed = useCallback((next: string) => {
+    setText(next);
+    setZone('top');
+  }, []);
   const pickSegment = useCallback(
     (id: string) => {
       memory.setSegment(id as Segment);
@@ -213,6 +184,7 @@ export function SearchScreen({
     },
     [memory],
   );
+  // A hovered key or card keeps the page where it is (nav/origin.ts).
   const inTop = useCallback(() => {
     if (!focusFromPointer()) setZone('top');
   }, []);
@@ -499,33 +471,7 @@ export function SearchScreen({
       onArrow={arrows}
       data-testid="search"
     >
-      <div className="search-left">
-        <div className="search-field" data-testid="search-field" aria-label={t('search.field')}>
-          <span ref={boxRef} className="search-field-inner">
-            <span
-              ref={runRef}
-              className="search-run"
-              data-testid="search-run"
-              style={{ transform: `translateX(${-shift}px)` }}
-            >
-              {text === '' ? (
-                <>
-                  <span className="search-caret is-first" aria-hidden="true" />
-                  <span className="search-placeholder">{t('search.placeholder')}</span>
-                </>
-              ) : (
-                <>
-                  <span className="search-text" data-testid="search-text">
-                    {text}
-                  </span>
-                  <span className="search-caret" aria-hidden="true" />
-                </>
-              )}
-            </span>
-          </span>
-        </div>
-        <Keyboard startKey={memory.lastKey ?? 'a'} onPress={press} onFocused={keyFocused} />
-      </div>
+      <QueryInput text={text} memory={memory} onText={typed} onFocused={inTop} />
       <div className="search-results" data-testid="search-results">
         {results}
       </div>

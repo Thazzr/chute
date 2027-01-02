@@ -16,6 +16,7 @@ import {
   Settings,
   SkipBack,
   SkipForward,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { PreviewCard } from './PreviewCard';
@@ -78,6 +79,8 @@ function menuLook(menu: OsdMenu, subtitlesOn: boolean): { label: MessageKey; ico
       return { label: 'player.menu.justSaid', icon: <MessageSquareQuote size={GLYPH} /> };
     case 'settings':
       return { label: 'player.menu.settings', icon: <Settings size={GLYPH} /> };
+    case 'people':
+      return { label: 'player.menu.people', icon: <UsersRound size={GLYPH} /> };
     case 'info':
       return { label: 'player.menu.info', icon: <Info size={GLYPH} /> };
   }

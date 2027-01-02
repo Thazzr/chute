@@ -217,6 +217,34 @@ describe('cardEntries', () => {
   });
 });
 
+it.each<[string, Partial<CatalogItem>, object | undefined]>([
+  ['a film', { type: 'Movie', title: 'Dune' }, { contentId: 'x', type: 'movie', title: 'Dune' }],
+  [
+    'an episode',
+    { type: 'episode', title: 'Pilot', series_title: 'Moss' },
+    { contentId: 'x', type: 'episode', title: 'Moss' },
+  ],
+  [
+    'a series, for the episode it points at',
+    { type: 'series', title: 'Moss', play_content_id: 'e7' },
+    { contentId: 'e7', type: 'episode', title: 'Moss' },
+  ],
+  [
+    'a season, for the episode it points at',
+    { type: 'season', title: 'Season 1', play_content_id: 'e7' },
+    { contentId: 'e7', type: 'episode', title: 'Season 1' },
+  ],
+  ['a series with nothing to play', { type: 'series' }, undefined],
+  ['what no party can play', { type: 'audiobook' }, undefined],
+])('offers a Watch Party for %s, where there are any', (_, changes, title) => {
+  const offered = (parties: boolean) =>
+    cardEntries(catalogItem({ content_id: 'x', ...changes }), true, undefined, parties)
+      .map(({ action }) => action)
+      .filter(({ kind }) => kind === 'party');
+  expect(offered(true)).toEqual(title ? [{ kind: 'party', title }] : []);
+  expect(offered(false)).toEqual([]);
+});
+
 describe('the entries of the rows of a detail page', () => {
   const texts = (item: CatalogItem, playable?: boolean) =>
     cardEntries(item, playable).map(({ label }) => en[label]);

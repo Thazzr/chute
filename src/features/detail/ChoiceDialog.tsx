@@ -28,10 +28,18 @@ export interface Choice {
    * the chosen ones. Left out for a row that is no option but does something else.
    */
   checked?: boolean;
+  /** For a row that is a switch: whether it is on. It acts at once, and the dialog stays open. */
+  on?: boolean;
   /** It can have the focus, so that a viewer can read why, but it cannot be chosen. */
   disabled?: boolean;
   /** A heading over this choice and the ones after it that share it. */
   section?: string;
+}
+
+function roleOf({ on, checked }: Choice, many: boolean) {
+  if (on !== undefined) return 'switch';
+  if (checked === undefined) return undefined;
+  return many ? 'checkbox' : 'radio';
 }
 
 /** The end of an option's row: the check of the current one, or a box where several can be chosen. */
@@ -150,8 +158,8 @@ export function ChoiceDialog({
               <Button
                 focusKey={choice.key}
                 className="detail-choice"
-                role={choice.checked === undefined ? undefined : submit ? 'checkbox' : 'radio'}
-                aria-checked={choice.checked}
+                role={roleOf(choice, submit !== undefined)}
+                aria-checked={choice.on ?? choice.checked}
                 aria-disabled={choice.disabled}
                 onFocused={() => reveal(choice.key)}
                 onClick={choice.disabled ? undefined : choice.onSelect}
@@ -176,6 +184,9 @@ export function ChoiceDialog({
                 </span>
                 {choice.checked === undefined ? null : (
                   <Mark checked={choice.checked} box={submit !== undefined} />
+                )}
+                {choice.on === undefined ? null : (
+                  <span className="subtitle-switch" data-on={choice.on} aria-hidden="true" />
                 )}
               </Button>
             </Fragment>

@@ -43,6 +43,15 @@ import type { SleepTimer } from '../playback/sleepTimer';
 import { MoodScreen } from '../features/watchTonight/MoodScreen';
 import type { WatchTonightMode } from '../features/watchTonight/queries';
 import { SuggestionScreen } from '../features/watchTonight/SuggestionScreen';
+import { PartyConnection, PartyProvider } from '../features/watchParty/party';
+import { PartyPlayer } from '../features/watchParty/PartyPlayer';
+import { PartyRoomScreen } from '../features/watchParty/PartyRoomScreen';
+import { PickerMemory } from '../features/watchParty/picker/pickerMemory';
+import { PickerScreen } from '../features/watchParty/picker/PickerScreen';
+import { SeriesScreen } from '../features/watchParty/picker/SeriesScreen';
+import { TitleScreen } from '../features/watchParty/picker/TitleScreen';
+import { StartPartyProvider, type PartyTitle } from '../features/watchParty/startParty';
+import { WatchPartyScreen } from '../features/watchParty/WatchPartyScreen';
 import { HomeRowsScreen } from '../features/homeRows/HomeRowsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { CardPrefsProvider } from '../ui/media';
@@ -70,6 +79,16 @@ type FlowScreen =
   | ({ name: 'sectionGrid' } & ExploreTarget)
   /** Watch Tonight: the question, and with a mode one suggestion at a time. */
   | { name: 'watchTonight'; mode?: WatchTonightMode }
+  /** The start page of a Watch Party for a title, whose page or card led here. */
+  | { name: 'partyStart'; title: PartyTitle }
+  /** The room of a Watch Party, which a start page has entered. */
+  | { name: 'partyRoom'; roomId: string }
+  /** Over it, the way to a title for the room: the picker, the episodes of a series, and one title. */
+  | { name: 'partyPicker'; roomId: string }
+  | { name: 'partySeries'; roomId: string; seriesId: string }
+  | { name: 'partyTitle'; roomId: string; contentId: string }
+  /** And the player for what the room plays. */
+  | { name: 'partyPlayer'; roomId: string }
   /** One collection, read-only. */
   | ({ name: 'collection' } & CollectionTarget)
   /** A movie, series, season or episode page. */
@@ -212,6 +231,33 @@ function ProfileWatcher() {
   return null;
 }
 
+/**
+ * The app is in the party whose room stands in the screen stack, whatever covers the room's page:
+ * every way that takes the page off the stack leaves it. Of two rooms the later one counts. What the
+ * room plays opens over its page, in place of whatever else is there; a player that is open turns to it
+ * by itself.
+ */
+function PartyWatcher() {
+  const nav = useNavigator<FlowScreen>();
+  const room = nav.screens.findLast((screen) => screen.name === 'partyRoom');
+  return room ? (
+    <PartyConnection
+      key={room.roomId}
+      roomId={room.roomId}
+      onShow={(playing) => {
+        if (playing && nav.screens.at(-1)?.name === 'partyPlayer') return;
+        backToRoom(nav);
+        if (playing) nav.push({ name: 'partyPlayer', roomId: room.roomId });
+      }}
+    />
+  ) : null;
+}
+
+/** Takes off what covers the page of the room, which has the focus back where it was, or on `focusKey`. */
+function backToRoom({ backTo }: NavApi<FlowScreen>, focusKey?: string) {
+  backTo(({ name }) => name === 'partyRoom', focusKey);
+}
+
 /** The app was launched again while it runs: the title that launch names goes to `onTitle`. */
 function RelaunchWatcher({
   onTitle,
@@ -261,6 +307,8 @@ export function FlowApp({
   const [personMemory] = useState(() => new PersonMemory());
   /** What each open box set page remembers (the focused film) while a film covers it. */
   const [boxSetMemory] = useState(() => new BoxSetMemory());
+  /** What each open picker of a Watch Party remembers (tab, text, focused card) while a title covers it. */
+  const [pickerMemory] = useState(() => new PickerMemory());
   /** The section an open settings screen comes back to from a page one of its rows opened. */
   const [settingsSections] = useState(() => new WeakMap<FlowScreen, string>());
   /** The server and profile whose reads the query cache holds. */
@@ -328,6 +376,7 @@ export function FlowApp({
           : null,
       );
     };
+    const enterRoom = (roomId: string) => nav.push({ name: 'partyRoom', roomId });
     const openRequest = (target: RequestTarget) => nav.push({ name: 'requestTitle', ...target });
     // The server's branding is shown for the active server; without one there is nothing to ask.
     const provide = (content: ReactNode, branded?: 'signIn') => (
@@ -352,12 +401,23 @@ export function FlowApp({
       );
 
     // The screens that draw cards read the card preferences (badges, spoiler protection) once, and
-    // share the menu a held OK opens on a card.
+    // share the menu a held OK opens on a card. A title on them can start a Watch Party.
     const provideCards = (content: ReactNode) =>
       provideProfile(
         <CardPrefsProvider>
-          <CardMenuProvider>{content}</CardMenuProvider>
+          <StartPartyProvider onStart={(title) => nav.push({ name: 'partyStart', title })}>
+            <CardMenuProvider>{content}</CardMenuProvider>
+          </StartPartyProvider>
         </CardPrefsProvider>,
+      );
+    const providePlayer = (content: ReactNode) =>
+      provideProfile(
+        <>
+          {/* The player has its own bar and notices where the app's would stand. */}
+          <QuietNotices />
+          <KeepOkRepeats />
+          {content}
+        </>,
       );
     switch (screen.name) {
       case 'servers':
@@ -489,6 +549,7 @@ export function FlowApp({
             onOpenCollection={(target) => nav.push({ name: 'collection', ...target })}
             onOpenPerson={(target) => nav.push({ name: 'person', ...target })}
             onOpenBoxSet={(target) => nav.push({ name: 'boxSet', ...target })}
+            onEnterRoom={enterRoom}
             onSwitchProfile={() => {
               session.update({ profileId: undefined, profileToken: undefined });
               setOffer(null);
@@ -534,6 +595,54 @@ export function FlowApp({
               onChoose={(mode) => nav.push({ name: 'watchTonight', mode })}
             />
           ),
+        );
+      case 'partyStart':
+        return provideCards(
+          <main className="party-page">
+            <WatchPartyScreen title={screen.title} onEnterRoom={enterRoom} />
+          </main>,
+        );
+      case 'partyRoom':
+        return provideCards(
+          <PartyRoomScreen
+            roomId={screen.roomId}
+            onPick={() => nav.push({ name: 'partyPicker', roomId: screen.roomId })}
+            onWatch={() => nav.push({ name: 'partyPlayer', roomId: screen.roomId })}
+            onLeave={nav.pop}
+          />,
+        );
+      case 'partyPicker':
+        return provideCards(
+          <PickerScreen
+            roomId={screen.roomId}
+            memory={pickerMemory.of(screen)}
+            onOpen={({ content_id: id, type }) =>
+              nav.push(
+                type === 'series'
+                  ? { name: 'partySeries', roomId: screen.roomId, seriesId: id }
+                  : { name: 'partyTitle', roomId: screen.roomId, contentId: id },
+              )
+            }
+          />,
+        );
+      case 'partySeries':
+        return provideCards(
+          <SeriesScreen
+            roomId={screen.roomId}
+            seriesId={screen.seriesId}
+            memory={detailMemory.of(screen).rows}
+            onOpen={(contentId) =>
+              nav.push({ name: 'partyTitle', roomId: screen.roomId, contentId })
+            }
+          />,
+        );
+      case 'partyTitle':
+        return provideCards(
+          <TitleScreen
+            roomId={screen.roomId}
+            contentId={screen.contentId}
+            onChosen={(focusKey) => backToRoom(nav, focusKey)}
+          />,
         );
       case 'collection':
         return provideCards(
@@ -615,35 +724,32 @@ export function FlowApp({
         );
       case 'homeRows':
         return provideProfile(<HomeRowsScreen />);
+      case 'partyPlayer':
+        return providePlayer(<PartyPlayer roomId={screen.roomId} onExit={() => backToRoom(nav)} />);
       case 'player':
-        return provideProfile(
-          <>
-            {/* The player has its own bar and notices where the app's would stand. */}
-            <QuietNotices />
-            <KeepOkRepeats />
-            <PlayerScreen
-              contentId={screen.contentId}
-              title={screen.title}
-              intent={screen.intent}
-              automatic={screen.automatic}
-              shuffle={screen.shuffle}
-              sleep={screen.sleep}
-              onExit={nav.pop}
-              onOpenDetail={(itemId) => nav.replace({ name: 'detail', itemId })}
-              // Back from the new episode goes where Back from this one would have gone.
-              onEpisode={(episode) =>
-                nav.replace({
-                  name: 'player',
-                  contentId: episode.contentId,
-                  title: episode.title,
-                  intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
-                  automatic: episode.automatic,
-                  shuffle: episode.shuffle,
-                  sleep: episode.sleep,
-                })
-              }
-            />
-          </>,
+        return providePlayer(
+          <PlayerScreen
+            contentId={screen.contentId}
+            title={screen.title}
+            intent={screen.intent}
+            automatic={screen.automatic}
+            shuffle={screen.shuffle}
+            sleep={screen.sleep}
+            onExit={nav.pop}
+            onOpenDetail={(itemId) => nav.replace({ name: 'detail', itemId })}
+            // Back from the new episode goes where Back from this one would have gone.
+            onEpisode={(episode) =>
+              nav.replace({
+                name: 'player',
+                contentId: episode.contentId,
+                title: episode.title,
+                intent: { kind: episode.shuffle ? 'beginning' : 'resume' },
+                automatic: episode.automatic,
+                shuffle: episode.shuffle,
+                sleep: episode.sleep,
+              })
+            }
+          />,
         );
     }
   };
@@ -651,12 +757,15 @@ export function FlowApp({
   return (
     <NoticeProvider>
       <SiloProvider baseUrl={origin} session={session} device={device}>
-        <Navigator initial={initial} renderScreen={renderScreen}>
-          <SignedOutWatcher session={session} onEnd={clearOffer} />
-          <ProfileLockedWatcher session={session} onLocked={clearOffer} />
-          <RelaunchWatcher onTitle={openLaunchedTitle} />
-          {session ? <ProfileWatcher /> : null}
-        </Navigator>
+        <PartyProvider>
+          <Navigator initial={initial} renderScreen={renderScreen}>
+            <SignedOutWatcher session={session} onEnd={clearOffer} />
+            <ProfileLockedWatcher session={session} onLocked={clearOffer} />
+            <RelaunchWatcher onTitle={openLaunchedTitle} />
+            {session ? <ProfileWatcher /> : null}
+            <PartyWatcher />
+          </Navigator>
+        </PartyProvider>
       </SiloProvider>
     </NoticeProvider>
   );

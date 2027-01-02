@@ -60,7 +60,7 @@ export const EpisodeRow = memo(function EpisodeRow({
         <EpisodeCard
           episode={entry.episode}
           focusKey={focusKey}
-          current={entry.key === currentId}
+          mark={entry.key === currentId ? t('detail.nowViewing') : undefined}
           onOpen={onOpen}
           onPlay={onPlay}
           onHold={onHold}
@@ -69,7 +69,7 @@ export const EpisodeRow = memo(function EpisodeRow({
       ) : (
         <GapCard entry={entry} gaps={gaps} focusKey={focusKey} onFocused={onFocused} />
       ),
-    [currentId, gaps, onOpen, onPlay, onHold],
+    [currentId, gaps, onOpen, onPlay, onHold, t],
   );
   const follow = useCallback((card: SeasonEntry) => placeInSeason(entries, card), [entries]);
   return (

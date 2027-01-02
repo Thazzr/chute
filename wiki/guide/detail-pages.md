@@ -17,7 +17,7 @@ OK on a card opens the title's page. Movies, series, seasons and episodes each h
 | **Mark Watched** / **Mark Unwatched** | Sets the watched state. A series and a season have their own wording, such as **Mark Season Watched**. |
 | The heart | **Favorite** on and off. |
 | The stars | Your rating. Press OK, set it with **Left** and **Right** in half stars, press OK again. **Back** leaves it as it was. |
-| The three dots (**More actions**) | **Play from Beginning**, **Shuffle**, **Add to Watchlist**, **Not Interested** and more, each only when it applies. |
+| The three dots (**More actions**) | **Play from Beginning**, **Shuffle**, **Add to Watchlist**, **Start a Watch Party**, **Not Interested** and more, each only when it applies. |
 | **Translate description** | Translates the description, when your server and profile have AI translation on. The text then says **Translated by AI**. |
 
 If you stopped in the middle of a title, **Resume** may ask **Resume Playback?** with **Resume at …** and **Play from Beginning**.

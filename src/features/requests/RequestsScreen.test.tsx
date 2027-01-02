@@ -63,6 +63,7 @@ it('keeps its rows when a refresh fails, and leaves the focus to the switch once
       onOpenCollection={ignore}
       onOpenPerson={ignore}
       onOpenBoxSet={ignore}
+      onEnterRoom={() => undefined}
       onSwitchProfile={ignore}
       onSwitchServer={ignore}
       onOpenSettings={ignore}

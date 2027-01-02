@@ -198,8 +198,9 @@ Whatever depends on the TV goes below the two interfaces. The app asks what the 
 | Path | What is there |
 |---|---|
 | `src/api/` | the generated client, the transport layer (direct or through the JS service), sign-in tokens and refresh |
-| `src/app/` | app root, flow and routing, the shell with the top bar, focus navigation (`nav/`), server list, the connection for the server's events (`eventSocket.ts`) |
+| `src/app/` | app root, flow and routing, the shell with the top bar, focus navigation (`nav/`), server list, the connection for the server's events (`eventSocket.ts`), and the WebSocket that opens with a one-use ticket and renews it, for events and parties alike (`ticketSocket.ts`) |
 | `src/features/` | the screens, a folder for each area: sign-in, home, library, detail, Live TV, settings and the rest |
+| `src/features/watchParty/` | the Watch Party: `party.tsx` holds the connection above the screens, so that it outlives the room's page and the player; `room/` is the room's protocol, the server's clock and keeping in step, without React; `picker/` is choosing a title. The player knows a room only through `src/playback/room.ts` |
 | `src/playback/` | the player: engine over the video element and hls.js, the protocol v3 session (`session/`), the overlay (`osd/`), menus, skips, subtitles, the device profile |
 | `src/platform/` | the `Platform` adapter: everything webOS-specific, with a browser implementation (a Tizen one follows in Phase 6); `shared/` holds what both use, among it the encrypted store for sign-ins |
 | `src/ui/` | shared UI: cards, rows, grids, skeletons, images |

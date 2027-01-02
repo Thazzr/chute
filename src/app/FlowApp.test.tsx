@@ -437,6 +437,22 @@ describe('live catalog artwork', () => {
     expect(catalog).toHaveLength(before + (retry ? 1 : 0));
   });
 
+  it('reads once after an access change, not again when the connection is back', async () => {
+    const { catalog } = serveData();
+    signedIn(BASE_URL, 'p1');
+    events();
+    flow();
+    await screen.findByRole('button', { name: /Title of/ });
+    const first = await connect();
+    const before = catalog.length;
+    vi.useFakeTimers();
+    first.drop(4001);
+    await advance(100);
+    await connect(2);
+    await advance(12_000);
+    expect(catalog).toHaveLength(before + 1);
+  });
+
   it('catches up missed poster edits on reconnect and resume without another event', async () => {
     serveData();
     signedIn(BASE_URL, 'p1');
@@ -495,7 +511,7 @@ describe('live catalog artwork', () => {
     expect(tickets[0]?.has('X-Profile-Token')).toBe(false);
   });
 
-  it.each(['access_changed', '4001'])('withdraws library access at once on %s', async (signal) => {
+  it.each(['access_changed', '4001', 'both'])('withdraws access at once on %s', async (signal) => {
     serveData();
     signedIn(BASE_URL, 'p1');
     const { tickets } = events();
@@ -507,10 +523,11 @@ describe('live catalog artwork', () => {
     const withdrawn = vi.fn(() => HttpResponse.json({ items: [] }));
     server.use(http.get(`${BASE_URL}/api/v2/user/libraries`, withdrawn));
     vi.useFakeTimers();
-    if (signal === 'access_changed') {
+    if (signal !== '4001') {
       first.deferClose = true;
       first.receive({ type: 'access_changed' });
-    } else first.drop(4001);
+    }
+    if (signal !== 'access_changed') first.drop(4001);
     await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(withdrawn).toHaveBeenCalledTimes(1);
     expect(tickets).toHaveLength(2);

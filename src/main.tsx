@@ -25,6 +25,7 @@ import './styles/arrange-rows.css';
 import './styles/requests.css';
 import './styles/notifications.css';
 import './styles/calendar.css';
+import './styles/watch-party.css';
 import './styles/watch-tonight.css';
 import './styles/player-menus.css';
 import './styles/player-episodes.css';

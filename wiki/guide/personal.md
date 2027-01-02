@@ -9,7 +9,7 @@ Everything here belongs to your profile. Another profile on the same account has
 
 ## Your Stuff
 
-**OK** on the **Your Stuff** tab opens a menu with three lists:
+**OK** on the **Your Stuff** tab opens a menu with three lists, and [**Watch Party**](watch-party.md) when your server offers it:
 
 | List | What it holds |
 |---|---|

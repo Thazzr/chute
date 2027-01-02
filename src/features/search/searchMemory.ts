@@ -5,11 +5,12 @@ import { MAX_QUERY_LENGTH, type Segment } from './info';
  * What the search screen remembers while a title, person or box set page covers it: the typed text,
  * the segment, the last key of the keyboard and, through `indices`, the focused card of each
  * results block. It lives with the shell's memory, because the screen stack unmounts the shell
- * while another page is open. The results themselves come back from the query cache.
+ * while another page is open. The results themselves come back from the query cache. Another page with
+ * the same field names its own segments (`S`); every one of them starts on "all".
  */
-export class SearchMemory {
+export class SearchMemory<S extends string = Segment> {
   private text = '';
-  private current: Segment = 'all';
+  private current: S | 'all' = 'all';
   private key: string | undefined;
   readonly indices = new FocusIndexMemory();
 
@@ -26,7 +27,7 @@ export class SearchMemory {
     this.key = id;
   }
 
-  get segment(): Segment {
+  get segment(): S | 'all' {
     return this.current;
   }
 
@@ -36,7 +37,7 @@ export class SearchMemory {
     this.indices.clear();
   }
 
-  setSegment(segment: Segment): void {
+  setSegment(segment: S | 'all'): void {
     this.current = segment;
     this.indices.clear();
   }

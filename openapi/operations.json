@@ -101,6 +101,36 @@
   { "path": "/api/v2/watch/{id}/trickplay", "method": "get" },
   { "path": "/api/v2/capabilities/watch-companion", "method": "get" },
   { "path": "/api/v2/watch/{id}/dialogue/lines", "method": "get" },
+  { "path": "/api/v2/watch-together/capabilities", "method": "get" },
+  { "path": "/api/v2/watch-together/join", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}", "method": "get" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}", "method": "delete" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/member-state", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/picker", "method": "get" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/playback/start", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/playback/stop", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/policy", "method": "patch" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/selection", "method": "put" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/selection-mode", "method": "patch" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/source-fallback", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/staged-selection", "method": "put" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/suggestions", "method": "get" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/suggestions", "method": "post" },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/suggestions/promote", "method": "post" },
+  {
+    "path": "/api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}",
+    "method": "delete"
+  },
+  {
+    "path": "/api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote",
+    "method": "post"
+  },
+  {
+    "path": "/api/v2/watch-together/rooms/{room_id}/suggestions/{suggestion_id}/vote",
+    "method": "delete"
+  },
+  { "path": "/api/v2/watch-together/rooms/{room_id}/ws-ticket", "method": "post" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "get" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "put" },
   { "path": "/api/v2/audio-prefs/{series_id}", "method": "delete" },

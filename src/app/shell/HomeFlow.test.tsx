@@ -59,6 +59,7 @@ function renderHome({ strict = false }: { strict?: boolean } = {}) {
         onOpenCollection={() => undefined}
         onOpenPerson={() => undefined}
         onOpenBoxSet={() => undefined}
+        onEnterRoom={() => undefined}
         onSwitchProfile={() => undefined}
         onSwitchServer={() => undefined}
         onOpenSettings={() => nav.push({ name: 'settings' })}

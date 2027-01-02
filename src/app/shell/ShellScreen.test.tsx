@@ -139,6 +139,7 @@ function setup(
       onOpenCollection={() => undefined}
       onOpenPerson={() => undefined}
       onOpenBoxSet={() => undefined}
+      onEnterRoom={() => undefined}
       onSwitchProfile={onSwitchProfile}
       onSwitchServer={onSwitchServer}
       onOpenSettings={onOpenSettings}

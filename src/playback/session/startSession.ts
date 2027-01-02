@@ -15,6 +15,7 @@ import {
 } from '../deviceProfile';
 import { collectProfileProbe } from '../probe';
 import { resumePoint } from '../resume';
+import type { PartyPreparation } from '../room';
 import type { SubtitleWatchFields } from '../subtitleAuto';
 import { trackFields, type Item, type Tracks, type Version } from './facts';
 import { SessionError, type Heading, type Plan, type S } from './types';
@@ -30,6 +31,8 @@ export interface Installation {
   /** The server can remux to HLS and negotiate literal playlist URLs. */
   literalRemux?: boolean;
   dv8CompatibilityIds?: boolean;
+  /** A Watch Party's room can go on with another version of a file that does not play for somebody. */
+  partyFallback?: boolean;
 }
 
 // The server's installation id, per server, for the whole app run. Every mutation carries it.
@@ -69,6 +72,7 @@ export async function loadInstallation(client: SiloClient, baseUrl: string): Pro
     ...(data.features.includes('dv8_base_layer_compatibility_ids_v1') && {
       dv8CompatibilityIds: true,
     }),
+    ...(data.features.includes('watch_party_source_fallback_v1') && { partyFallback: true }),
   };
   installations.set(baseUrl, known);
   return known;
@@ -250,6 +254,8 @@ export interface StartRequest {
   /** A file the viewer picked is the one to play, not one of its alternate versions. */
   pinnedFile: boolean;
   origin?: 'tv';
+  /** See `PlayerRoom.preparation`. */
+  preparation?: PartyPreparation;
   profileId: string;
   attemptId: string;
   quality: string;
@@ -274,6 +280,7 @@ export function requestStart(client: SiloClient, start: StartRequest) {
       // A file the viewer picked is the one to play, not one of its alternate versions.
       ...(start.pinnedFile ? { allow_alternate_versions: false } : {}),
       ...(start.origin ? { origin: start.origin, progress_persistence: 'client' } : {}),
+      watch_party_preparation: start.preparation,
       profile_id: start.profileId,
       playback_attempt_id: start.attemptId,
       quality_preference: start.quality,
