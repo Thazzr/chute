@@ -376,7 +376,7 @@ After v0.10.0, before requests. Each package measures before and after: the line
   - the next episode for everyone after a countdown, and another version of a title when the server cannot play the file on one device;
   - the host's rules for guests, starting a party from a title, hiding a title in the picker, and the last parties on the start page
   - The entry stands under "Your Stuff" between the watchlist and the history, as in the web app
-  - The steps are collected on a branch of their own and reach `main` together, so that no release carries half of it. It starts after the "On Now" rows (#149) and "Just said" (#331)
+  - The steps were collected on a branch of their own and came to `main` together on 2027-01-02, before the try on a TV, so that others can test them in the nightly build (user decision of that day)
   - No change of speed to close small gaps, which is how the web player does it (1 to 4 %): measured on the test TV on 2027-01-01 (webOS 26, direct play, no sound), each change of speed, back to normal included, stopped the picture for 0.6 to 0.9 s and threw it back by about 1 to 4 s. The speed itself was then right. It bears out the decision on *Playback speed* in this file; the TV follows the room by pausing for what it is ahead, and when behind by seeking too far and pausing for the surplus
   - Off in a party, as in the web app: skipping intros and recaps by itself, the previous and the next episode, choosing another version. An automatic change of quality asks first. Also off is the sleep timer, whose pause would stop the title for everyone (user decision 2027-01-01)
   - A limit that stays: the server closes a room whose host is away for two minutes, so a host who leaves the app for longer ends the party
@@ -512,7 +512,7 @@ The app follows the web app wherever a TV allows it (user decision 2026-11-11). 
 - **A movie's request is confirmed before it is sent** (user decision 2026-12-30): the web app sends it on the click. On the TV its button has the focus as soon as the page opens, so one OK too many could start a download. A series goes through the choice of its seasons in both.
 - **Missing episodes** (user decision 2026-12-31): OK on one asks whether to request its season, after a question of its own like every request. A run of them that was unfolded stays unfolded, a missing episode shows the season's poster on a plain surface, and the player's episode list leaves them out.
 - **A notification is marked as read by opening it**, or with all the others: the web app has a button for it on every line, which on a TV would be one more stop for the arrow keys. A line that leads nowhere is marked by OK alone. A new notification shows in the menu and the list only; whether it also comes up on the screen for a moment, as in the web app, is still to be decided (#150).
-- **Watch Party** (on its branch, #148):
+- **Watch Party** (#148):
   - the TV gets into step by pausing and seeking, where the web player plays a little faster or slower (see Phase 5);
   - a party is joined by code, or by its QR code on a phone, where the web copies a link;
   - "Start a Watch Party" also stands in a card's menu, and there is no "Suggest to the party" on a title's page, since the way there leaves the party;
