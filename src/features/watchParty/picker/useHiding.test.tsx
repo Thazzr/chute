@@ -89,7 +89,7 @@ async function openMenu(party_upgrades = true) {
     return { frame, answer: (ok: boolean) => receive({ type: 'party_result', request_id, ok }) };
   };
   const receive = (frame: object) => act(async () => socket.receive(frame));
-  return { asked, onOpen };
+  return { asked, onOpen, queryClient };
 }
 
 /** Chooses the menu's one entry; the focus is on the notice's button then, and the film is gone. */
@@ -102,12 +102,22 @@ async function hide() {
 }
 
 it('hides a film of the viewer at once, and brings it back with the focus', async () => {
-  const { asked } = await openMenu();
+  const { asked, queryClient } = await openMenu();
+  // The picker is being read as the viewer hides the film, and that answer does not know of it.
+  let answer!: () => void;
+  const before = new Promise<void>((resolve) => (answer = resolve));
+  server.use(http.get(`${PARTY}/rooms/room-1/picker`, () => before, { once: true }));
+  const queryKey = [...watchPartyRoomKey(BASE_URL, 'p1', 'room-1'), 'picker'];
+  act(() => void queryClient.invalidateQueries({ queryKey }));
   await hide();
+  answer();
+  await waitFor(() => expect(reads).toBe(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(button('Two')).toBeNull();
   expect(asked().frame).toEqual({ type: 'hide_personal', content_id: 'Two', hidden: true });
   hidden = ['Two'];
   await asked().answer(true);
-  await waitFor(() => expect(reads).toBe(2));
+  await waitFor(() => expect(reads).toBe(3));
   expect(button('Two')).toBeNull();
   await pressKey(KEY.enter);
   await waitFor(() => expect(asked().frame).toMatchObject({ content_id: 'Two', hidden: false }));
@@ -128,6 +138,16 @@ it('gives the focus to the neighbour, and says so and brings the film back when 
   await asked().answer(false);
   expect(await screen.findByText(FAILED)).toBeInTheDocument();
   await waitFor(() => expect(button('Two')).not.toBeNull());
+});
+
+it('asks for nothing when the viewer wants the film back before the room has refused to hide it', async () => {
+  const { asked } = await openMenu();
+  await hide();
+  await pressKey(KEY.enter);
+  await asked().answer(false);
+  expect(await screen.findByText(FAILED)).toBeInTheDocument();
+  await waitFor(() => expect(button('Two')).not.toBeNull());
+  expect(asked().frame).toMatchObject({ hidden: true });
 });
 
 it.each([

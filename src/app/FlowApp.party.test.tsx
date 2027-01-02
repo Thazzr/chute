@@ -311,6 +311,8 @@ it('opens a player for every title the room plays, once, from any page of the pa
   await plays(socket, 6);
   act(() => socket.receive({ type: 'connection_replaced' }));
   expect(screen.queryByTestId('player')).toBeNull();
+  // The party goes on, on another device: it can be joined again from the start page.
+  expect([...stored.values()].join()).toContain('QWERTY');
   await pressKey(KEY.enter);
   const again = await connected('room-1');
   await plays(again, 6, { generation: 12 });
@@ -773,6 +775,15 @@ it('offers the parties of the last day again, the newest first, by their code an
 it.each<[string, (socket: FakeSocket) => unknown]>([
   ['the room ends', (socket) => act(() => socket.receive({ type: 'room_closed' }))],
   [
+    'the server lets the app in no more',
+    (socket) => {
+      server.use(
+        http.post(`${PARTY}/rooms/:id/ws-ticket`, () => new HttpResponse(null, { status: 403 })),
+      );
+      act(() => socket.drop());
+    },
+  ],
+  [
     'its host ends it',
     async () => {
       server.use(http.delete(`${PARTY}/rooms/:id`, () => new HttpResponse(null, { status: 204 })));
@@ -790,28 +801,48 @@ it.each<[string, (socket: FakeSocket) => unknown]>([
 it('takes away the button of a party that is over, says so, and has the focus on the next or the code', async () => {
   await joinParty();
   await pressKey(KEY.back);
-  writeProfileEntry(getPlatform().storage, serverRecordKey(BASE_URL), 'parties:p1', [
-    { code: 'FIRST', at: Date.now() },
-    { code: 'LAST', at: Date.now() },
-  ]);
-  act(() => nav.push({ name: 'watchTonight' }));
-  await pressKey(KEY.back);
+  const openWith = async (entry: unknown) => {
+    writeProfileEntry(getPlatform().storage, serverRecordKey(BASE_URL), 'parties:p1', entry);
+    act(() => nav.push({ name: 'watchTonight' }));
+    await pressKey(KEY.back);
+  };
+  const at = Date.now();
+  const kept = ['FIRST', 'MIDDLE', 'NEXT', 'LAST'].map((code) => ({ code, at }));
+  // What is damaged is left out.
+  await openWith([null, { code: 5, at }, ...kept]);
   const answers = (status: number) =>
     server.use(http.post(`${PARTY}/join`, () => new HttpResponse(null, { status })));
   const press = async (name: string) => {
     act(() => screen.getByRole('button', { name }).focus());
     await pressKey(KEY.enter);
   };
+  const next = () => screen.getByRole('button', { name: 'NEXT' });
+  const code = () => screen.getByRole('textbox');
   answers(500);
-  await press('FIRST');
+  await press('MIDDLE');
   await screen.findByText("That didn't work. Try again.");
-  expect(recent()).toEqual(['FIRST', 'LAST']);
+  expect(recent()).toEqual(['FIRST', 'MIDDLE', 'NEXT', 'LAST']);
   answers(410);
-  await press('FIRST');
-  await waitFor(() => expect(screen.getByRole('button', { name: 'LAST' })).toHaveFocus());
+  await press('MIDDLE');
+  await waitFor(() => expect(next()).toHaveFocus());
   expect(screen.getByRole('alert')).toHaveTextContent('That room is no longer active.');
   answers(404);
   await press('LAST');
-  await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
-  expect(stored.get(serverRecordKey(BASE_URL))).not.toMatch(/FIRST|LAST/);
+  await waitFor(() => expect(next()).toHaveFocus());
+
+  // A viewer who has gone on meanwhile stays where they are.
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  server.use(http.post(`${PARTY}/join`, () => held));
+  await press('NEXT');
+  act(() => code().focus());
+  answer();
+  await waitFor(() => expect(recent()).toEqual(['FIRST']));
+  expect(code()).toHaveFocus();
+  await press('FIRST');
+  await waitFor(() => expect(code()).toHaveFocus());
+  expect(stored.get(serverRecordKey(BASE_URL))).not.toMatch(/FIRST|MIDDLE|NEXT|LAST/);
+
+  await openWith('FIRST');
+  expect(screen.getByText('How it works')).toBeInTheDocument();
 });
